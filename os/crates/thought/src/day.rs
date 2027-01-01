@@ -313,6 +313,61 @@ fn lasting(mut page: Answer) -> Answer {
     page
 }
 
+/// A day and its page.
+type DayPage = (String, String);
+
+/// Its last earlier day with a page, by the world's part `today` (0.609), which has it from `pai-memory`, word for word. Memory's own answer counts while the world has no word of it, and behind a
+/// forget until both say the same: till then the world's may be from before it.
+#[derive(Default)]
+pub struct EarlierDay {
+    part: Option<serde_json::Value>,
+    /// None while nobody has said whether there is one.
+    by_world: Option<Option<DayPage>>,
+    by_memory: Option<Option<DayPage>>,
+    behind_a_forget: bool,
+}
+
+impl EarlierDay {
+    /// Takes what the world says, by `newer`, whether it gives another part than the one it is handed.
+    pub fn hears(&mut self, newer: impl Fn(&mut Option<serde_json::Value>) -> bool) {
+        if newer(&mut self.part) {
+            let today = self.part.clone().map(serde_json::from_value);
+            self.by_world = today
+                .and_then(Result::ok)
+                .map(|today: pai_msgs::WorldToday| {
+                    // With none in the week, the newest before it.
+                    let last = today.days.into_iter().next_back().or(today.earlier);
+                    last.map(|last| (last.day, last.text))
+                });
+        }
+        self.agrees();
+    }
+
+    /// Memory has answered with this one.
+    pub fn answered(&mut self, page: Option<DayPage>) {
+        self.by_memory = Some(page.filter(|(_, text)| !text.trim().is_empty()));
+        self.agrees();
+    }
+
+    fn agrees(&mut self) {
+        let day = |page: &Option<Option<DayPage>>| {
+            let page = page.as_ref()?.as_ref();
+            Some(page.map(|(day, text)| (day.clone(), text.trim().to_owned())))
+        };
+        let (world, own) = (day(&self.by_world), day(&self.by_memory));
+        self.behind_a_forget &= own.is_none() || world != own;
+    }
+
+    pub fn forget(&mut self) {
+        (self.by_memory, self.behind_a_forget) = (None, true);
+    }
+
+    pub fn now(&self) -> Option<DayPage> {
+        let world = self.by_world.as_ref().filter(|_| !self.behind_a_forget);
+        world.or(self.by_memory.as_ref()).cloned().flatten()
+    }
+}
+
 /// What a part says changed, beside what is had of it (contract 0.115). The part says its count
 /// each second, so an ask that failed is made again at the next, with no clock here.
 #[derive(Clone, Debug)]
@@ -424,6 +479,48 @@ pub fn counts(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// The world's page of its last earlier day is the one told, with memory's own before it says any. Behind a forget memory's alone, until the world says the same; that there is none is a word too.
+    #[test]
+    fn the_last_earlier_day_comes_from_the_world() {
+        let page = |day: &str, text: &str| (day.to_owned(), text.to_owned());
+        let part = |days: serde_json::Value, earlier: serde_json::Value| serde_json::json!({"day": "2026-12-31", "text": "", "days": days, "earlier": earlier});
+        let none = serde_json::Value::Null;
+        let says = |day: &mut EarlierDay, is: &serde_json::Value| {
+            day.hears(|was| was.replace(is.clone()).as_ref() != Some(is));
+        };
+        let mut day = EarlierDay::default();
+        assert_eq!(day.now(), None);
+        day.answered(Some(page("2026-12-29", "Snow.")));
+        assert_eq!(day.now(), Some(page("2026-12-29", "Snow.")));
+        let week = serde_json::json!([{"day": "2026-12-28", "text": "Old."}, {"day": "2026-12-30", "text": "Rain.\n"}]);
+        says(&mut day, &part(week, none.clone()));
+        assert_eq!(day.now(), Some(page("2026-12-30", "Rain.\n")));
+        let long_ago = serde_json::json!({"day": "2026-11-02", "text": "Fog."});
+        says(&mut day, &part(serde_json::json!([]), long_ago.clone()));
+        assert_eq!(day.now(), Some(page("2026-11-02", "Fog.")));
+
+        day.forget();
+        says(&mut day, &part(serde_json::json!([]), long_ago));
+        assert_eq!(day.now(), None, "nobody has gone through it yet");
+        day.answered(Some(page("2026-11-02", "")));
+        assert_eq!(day.now(), None, "not the world's fog");
+        let gone = part(serde_json::json!([]), none);
+        says(&mut day, &gone);
+        assert!(day.now().is_none() && !day.behind_a_forget);
+        says(
+            &mut day,
+            &part(
+                serde_json::json!([{"day": "2026-12-31", "text": "Sun."}]),
+                serde_json::Value::Null,
+            ),
+        );
+        assert_eq!(
+            day.now(),
+            Some(page("2026-12-31", "Sun.")),
+            "the world counts again"
+        );
+    }
 
     #[test]
     fn the_days_parts_go_before_the_record_and_nothing_is_added_for_none() {

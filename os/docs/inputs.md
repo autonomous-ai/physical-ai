@@ -12,8 +12,8 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-skills` | 37 | yes | 5 | 3 | 14 |
 | `pai-act` | 33 | yes | 3 | 0 | 17 |
 | `pai-light` | 25 | yes | 3 | 0 | 10 |
-| `pai-thought` | 15 | yes | 2 | 0 | 8 |
 | `pai-seen` | 11 | yes | 2 | 0 | 6 |
+| `pai-thought` | 15 | yes | 1 | 0 | 9 |
 | `pai-mind` | 52 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
 | `pai-selftest` | 15 | – | 0 | 0 | 11 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 2 | yes | 0 | 0 | 0 |
-| **all** |  |  | **21** | **21** | **209** |
+| **all** |  |  | **20** | **21** | **210** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -62,7 +62,6 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
 | in `main.rs` the voice's own word, as its end ends an act; in `routine.rs`, through a rest, the source still decides, held beside the world (Mood 2) | `pai-skills` | `voice/state` |
 | a fact, out of `signals.now` (Brain Loop takes it) | `pai-thought` | `body/gaze_command` |
-| the mark of a forget is an order, and that the learned list and the routines are others the world doesn't say; a fact is what was asked of the lamp and its last earlier day, held beside the parts `known/<id>` and `today` (Brain Loop) | `pai-thought` | `memory/pages` |
 
 ## The way back: the world comes first, and this only while it is silent or late
 
@@ -194,6 +193,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | an order: a skill that is due is handed over (Hearing) | `pai-tasks` | `schedule/due` |
 | the answer to its own ask (Moves, Brain Loop) | `pai-thought` | `act/progress` `mind/decision` |
 | a stop: a person's, from the gate itself (Moves, Brain Loop) | `pai-thought` | `act/request` |
+| an order and a permission: its mark tells of a forget that was missed, and its numbers when to ask memory anew for what the lamp was asked, where memory says whose ears each word is for, and for the learned list and the routines, which the world doesn't have; the earlier day and everybody it knows come from the world (Brain Loop) | `pai-thought` | `memory/pages` |
 | its own last word from before it began anew: the last number it was told (Moves, Brain Loop) | `pai-thought` | `mind/state` |
 | that `pai-skills` began anew: what it had under way gets no end then, and the world doesn't say so (Brain Loop) | `pai-thought` | `skills/changed` |
 

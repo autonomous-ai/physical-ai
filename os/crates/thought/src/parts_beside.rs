@@ -1,5 +1,5 @@
-//! Whom the lamp knows and its last earlier day, by the parts of the world (`known/<id>` and `today`, contract 0.609) beside what the thinking asks memory for itself
-//! (#13331, 31 December). Memory's own answers decide for this one train. What stands otherwise is written by its field, never with a name or a word.
+//! The parts of the world the thinking reads (`today`, `can` and `known/<id>`, contract 0.609), on a thread of their own. And what was asked of the lamp by them, beside memory's own lists of it:
+//! those decide, as memory says there who may hear which words. What stands otherwise is written, never with a name or a word.
 use pai_bus::Bus;
 use pai_ipc::world_parts::Reader;
 use pai_msgs::memory_page::One;
@@ -140,25 +140,6 @@ pub fn all_known(world: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Its last earlier day with a page: as memory's page of it has it, and as `today` has it.
-pub fn earlier_day(page: Option<&(String, String)>, today: Option<&Value>) -> (Value, Value) {
-    let day = |day: &str, text: &str| json!([day, text.trim()]);
-    // With none in the week, the newest before it.
-    let newest = |today: &Value| {
-        let days = today["days"]
-            .as_array()
-            .and_then(|days| days.last().cloned());
-        days.or_else(|| Some(today["earlier"].clone()))
-    };
-    let last = (today.and_then(newest))
-        .and_then(|last| Some(day(last["day"].as_str()?, last["text"].as_str()?)));
-    let page = page.filter(|(_, text)| !text.trim().is_empty());
-    (
-        page.map_or(Value::Null, |(of, text)| day(of, text)),
-        last.unwrap_or_default(),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,18 +174,6 @@ mod tests {
         assert_eq!(
             all_known(&json!({"parts": {"n": {"me": 1, "known/p-1": 2}}})),
             ["p-1"]
-        );
-    }
-
-    #[test]
-    fn the_last_earlier_day_is_the_newest_with_a_page() {
-        let today = json!({"day": "2026-12-31", "text": "", "days": [{"day": "2026-12-28", "text": "Old."}, {"day": "2026-12-30", "text": "Rain.\n"}]});
-        let page = ("2026-12-30".to_owned(), "Rain.".to_owned());
-        let (own, world) = earlier_day(Some(&page), Some(&today));
-        assert_eq!(own, world);
-        assert_eq!(
-            earlier_day(None, Some(&json!({"days": []}))),
-            (Value::Null, Value::Null)
         );
     }
 }

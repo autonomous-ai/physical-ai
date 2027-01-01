@@ -1108,6 +1108,10 @@ fn run(args: Args) -> Result<(), String> {
     let mut routines = first_day.routines.clone();
     // The newest that memory answered with: what was asked for a time, and what is told alone.
     let mut newest_day = first_day.clone();
+    let mut earlier = pai_thought::day::EarlierDay::default();
+    if first_day.answered {
+        earlier.answered(first_day.yesterday.clone());
+    }
     let mut linked = pai_thought::linked::Linked::default();
     // The camera's newest picture, asked on a thread of its own while awake (the product owner:
     // stream images to Qwen 4 every few seconds; #12667's `camera/glimpse`).
@@ -1449,7 +1453,9 @@ fn run(args: Args) -> Result<(), String> {
                 .filter(|pages| Some(pages.forgot.as_str()) == mark);
             if let Some(mark) = mark {
                 people.after_forget_mark(mark);
-                room_after_mark(&mut last_forget, mark, &mut ready_for_jobs, &mut asking);
+                if room_after_mark(&mut last_forget, mark, &mut ready_for_jobs, &mut asking) {
+                    earlier.forget();
+                }
             }
             if let Some(told_us) = one.iter().chain(&all).map(|told| told.header.at_us).max() {
                 knows_us = knows_us.max(told_us);
@@ -1481,6 +1487,7 @@ fn run(args: Args) -> Result<(), String> {
                 day_told = day.told();
                 routines.clone_from(&day.routines);
                 newest_day.clone_from(&day);
+                earlier.forget();
                 // An ask under way began before the forget: its answer is never used.
                 if let Some((_, old)) = asking.take() {
                     old.abort();
@@ -1558,6 +1565,8 @@ fn run(args: Args) -> Result<(), String> {
                             ready_for_jobs = true;
                             pages_had.has(mark);
                         }
+                        earlier.answered(day.yesterday.take());
+                        day.yesterday = earlier.now();
                         newest_day.clone_from(&day);
                         routines.clone_from(&day.routines);
                     }
@@ -1579,6 +1588,16 @@ fn run(args: Args) -> Result<(), String> {
                         day_told = told;
                         eprintln!("pai-thought: the opening takes memory's newer pages");
                     }
+                }
+            }
+            earlier.hears(|was| world_parts.newer(pai_msgs::WorldToday::PART, was));
+            if !pages_out && earlier.now() != newest_day.yesterday {
+                newest_day.yesterday = earlier.now();
+                if let Some(told) = told_now.took(&newest_day) {
+                    told_day(&newest_day);
+                    stream.set_opening(pai_thought::day::with_day(&base_opening, told.as_deref()));
+                    day_told = told;
+                    eprintln!("pai-thought: the opening takes the world's newer earlier day");
                 }
             }
             // That `pai-skills` began anew, and nothing else of it: what it had under way gets no end then, and the world doesn't say so.
@@ -1909,17 +1928,13 @@ fn run(args: Args) -> Result<(), String> {
                 let parts = &world_parts;
                 // Once a second: the lists are long, and the journal waits longer than that anyway.
                 parts_at_us = now;
-                use pai_thought::parts_beside::earlier_day;
                 let all = pai_thought::parts_beside::all_known(&view.world);
                 parts.of(&all);
                 let all: Vec<_> = all.into_iter().filter_map(|id| Some((parts.told(&pai_msgs::WorldKnown::part(&id))?, id))).map(|(part, id)| (id, part)).collect();
                 let today = parts.told(pai_msgs::WorldToday::PART);
                 let (wishes, wishes_by_world) = pai_thought::parts_beside::wishes(&newest_day.each, &newest_day.of_all.each, today.as_ref(), &all);
-                let (page, by_world) = earlier_day(newest_day.yesterday.as_ref(), today.as_ref());
-                for (fact, topic, by_world) in [("earlier day", page, by_world), ("wishes", wishes, wishes_by_world)] {
-                    if let Some(other) = parts_held.holds(now, fact, &topic, &by_world) {
-                        eprintln!("pai-thought: parts: {other}");
-                    }
+                if let Some(other) = parts_held.holds(now, "wishes", &wishes, &wishes_by_world) {
+                    eprintln!("pai-thought: parts: {other}");
                 }
                 if let Some(count) = parts_held.count(now) {
                     eprintln!("pai-thought: parts: {count}");
