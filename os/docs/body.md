@@ -5131,9 +5131,13 @@ acceleration 60). Once each.
 | Head roll, 40 either way | 116 to 118 ms | never | 52 to 60% | 16 to 19 counts short |
 | Base yaw, 60 | 114 ms | never | 83% | 10 counts short |
 
-Roll and yaw hold a proportional gain of 16 (pitch 32); a servo with it
-stops well short of a small goal and pushes there, which is why the body
-gives a joint that has arrived its own position.
+Roll and yaw held a proportional gain of 16 (pitch 32), read off this lamp in
+October; a servo with it stops well short of a small goal and pushes there,
+which is why the body gives a joint that has arrived its own position. Most
+lamps hold 32 in all five: by the factory's records 56 of the 63 that passed
+its first test from 27 November to 1 January, told by their register 85
+(#13392). There the same lag reads as about twice the load. Each lamp says its
+own at start ("The gains its servos hold", below).
 
 A nod, head pitch down and back, asked of the servo directly:
 
@@ -5156,6 +5160,22 @@ joint rests is not asked at all.
 has watched it), its cost in heat over many nods, and the folded lamp's
 nods. The raw readings are in
 [`verification/head-follow-lamp-52e6-20261014/`](verification/head-follow-lamp-52e6-20261014/README.md).
+
+### The gains its servos hold
+
+At start, right after each servo's maximum acceleration (register 85), the body
+reads registers 21, 22 and 23 (P, D and I) of all five in one read, and says
+them in one journal line:
+
+```text
+pai-body: servo gains P/D/I (registers 21 to 23): base_yaw 32/32/0, base_pitch 32/32/0, elbow_pitch 32/32/0, wrist_roll unknown, wrist_pitch 32/32/0
+```
+
+A servo that doesn't answer in three tries, or that the body leaves as it is,
+is `unknown`, and the start goes on. Nothing goes by these numbers, and the body
+never writes them. The read is 58 bytes on the wire, 0.6 ms at 1 Mbaud and the
+servos' own answering time; one silent servo costs it three waits of 12 ms and
+two pauses of 20, as it does register 85's read.
 
 ## Verification without a lamp
 
