@@ -78,23 +78,37 @@ pub(crate) fn content_words(value: &str) -> Vec<String> {
 }
 
 /// A heard line past the openings that call the lamp, each in turn ("Hey Lamp. Hey Lamp, my coat
-/// ..."): any of [`pai_msgs::address::SOUNDS`], then a greeting of
-/// [`pai_msgs::address::GREETINGS`] and the name ("Okay, hey Lamp, ..."), the name and "ơi" ("Lamp
-/// ơi, ...", `docs/name.md`; also "oi"), or the name alone with a mark after it ("Lamp, ..."). The
-/// name anywhere else is a word ("my desk lamp"), and a line with no such opening is given whole.
-/// Nothing for a line that is only the call ("Hey Lamp."). For a forget's erased words
-/// ([`crate::days::erase`]): every heard line begins so, and "hey" and "lamp" took every page line
-/// with either word. The hearing's rule, as `pai_msgs::address::past_address` of #13449 has it,
-/// which gives a call-only line whole.
+/// ..."), by the rule of #13449's `pai_msgs::address::past_address`: any of
+/// [`pai_msgs::address::SOUNDS`], then one or more greetings of [`pai_msgs::address::GREETINGS`] and
+/// the name ("Okay, hey Lamp, ...", "Hey, hey Lamp, ..."), the name and "ơi" ("Lamp ơi, ...",
+/// `docs/name.md`; in any Unicode form, or "oi" in plain letters, always after a space), or the name
+/// alone with a mark after it ("Lamp, ...", "Lamp; ..."). The name anywhere else is a word ("my desk
+/// lamp", "Lamp ổi" is the lamp and a guava), and a line with no such opening is given whole. One
+/// difference: a line that is only calls ("Hey Lamp.", "Hey Lamp. Lamp ơi.") is nothing here, where
+/// `past_address` gives its last call whole. For a forget's erased words ([`crate::days::erase`]):
+/// every heard line begins so, and "hey" and "lamp" took every page line with either word.
 pub(crate) fn past_call(heard: &str) -> &str {
+    let mut rest = heard;
+    while let Some(past) = past_one_call(rest) {
+        if past.is_empty() {
+            return past;
+        }
+        rest = past;
+    }
+    rest
+}
+
+/// What follows the one opening call `text` begins with ("" when nothing does), or none: #13449's
+/// `past_one_address` as it stands at e49f15cb4f.
+fn past_one_call(text: &str) -> Option<&str> {
     use pai_msgs::address::{GREETINGS, SOUNDS};
-    const MARKS: [char; 12] = [
-        ',', '.', '!', '?', ':', '-', '–', '—', '，', '。', '！', '？',
+    const MARKS: [char; 14] = [
+        ',', '.', '!', '?', ':', ';', '…', '-', '–', '—', '，', '。', '！', '？',
     ];
     let letter = |c: char| c.is_alphanumeric() || is_combining_mark(c);
-    // The next word in small letters, its marks off ("ơi" is "oi"); an apostrophe or a hyphen
+    // The next word as written and in small letters (composed, NFC); an apostrophe or a hyphen
     // between letters is in it ("Lamp's", "Lamp-post").
-    let word = |rest: &mut &str| -> String {
+    fn word<'a>(rest: &mut &'a str, letter: impl Fn(char) -> bool) -> (&'a str, String) {
         *rest = rest.trim_start_matches(|c: char| !letter(c));
         let mut end = rest.len();
         let mut chars = rest.char_indices().peekable();
@@ -108,36 +122,36 @@ pub(crate) fn past_call(heard: &str) -> &str {
         }
         let (word, after) = rest.split_at(end);
         *rest = after;
-        word.nfd()
-            .filter(|c| !is_combining_mark(*c))
-            .flat_map(char::to_lowercase)
-            .collect()
-    };
-    let mut line = heard;
-    loop {
-        let mut rest = line;
-        let mut first = word(&mut rest);
-        while SOUNDS.contains(&first.as_str()) {
-            first = word(&mut rest);
-        }
-        let greeted = GREETINGS.contains(&first.as_str());
-        if greeted {
-            first = word(&mut rest);
-        }
-        if first != "lamp" {
-            return line;
-        }
-        let mut called = greeted;
-        let mut after = rest;
-        if word(&mut after) == "oi" {
-            (rest, called) = (after, true);
-        }
-        let tail = rest.trim_start();
-        if !(called || tail.is_empty() || tail.starts_with(MARKS)) {
-            return line;
-        }
-        line = rest.trim_start_matches(|c: char| !c.is_alphanumeric());
+        let small = match word.is_ascii() {
+            true => word.to_ascii_lowercase(),
+            false => word.nfc().flat_map(char::to_lowercase).collect(),
+        };
+        (word, small)
     }
+    let mut rest = text;
+    let (_, mut first) = word(&mut rest, letter);
+    while SOUNDS.contains(&first.as_str()) {
+        first = word(&mut rest, letter).1;
+    }
+    let mut greeted = false;
+    while GREETINGS.contains(&first.as_str()) {
+        (greeted, first) = (true, word(&mut rest, letter).1);
+    }
+    if first != "lamp" {
+        return None;
+    }
+    let mut called = greeted;
+    let mut after = rest;
+    let (written, next) = word(&mut after, letter);
+    if rest.starts_with(char::is_whitespace) && (next == "ơi" || written.eq_ignore_ascii_case("oi"))
+    {
+        (rest, called) = (after, true);
+    }
+    let tail = rest.trim_start();
+    if !(called || tail.is_empty() || tail.starts_with(MARKS)) {
+        return None;
+    }
+    Some(rest.trim_start_matches(|c: char| !c.is_alphanumeric()))
 }
 
 /// Phrases that mark a person's line as a correction of something said
@@ -942,20 +956,33 @@ mod call_tests {
             ("Hey Lamp, my coat is blue.", "my coat is blue."),
             ("Okay, hey Lamp, where is it?", "where is it?"),
             ("Hey Lamp. Hey Lamp, lights off", "lights off"),
+            ("Hey, hey Lamp, where?", "where?"),
+            ("Hi, hey Lamp, where?", "where?"),
             ("Lamp ơi, tắt đèn", "tắt đèn"),
+            ("Lamp o\u{31b}i, tắt đèn", "tắt đèn"),
+            ("Lamp oi, tắt đèn", "tắt đèn"),
             ("Lamp, off.", "off."),
+            ("Lamp; off.", "off."),
+            ("Lamp… off.", "off."),
             ("Hey Lamp.", ""),
+            ("Hey Lamp. Lamp ơi.", ""),
+            ("Hey Lamp, 42.", "42."),
             ("Hey Lamp, turn the lamp on", "turn the lamp on"),
-            ("my desk lamp is dim", "my desk lamp is dim"),
-            ("Lamp oil, where is it?", "Lamp oil, where is it?"),
-            ("Lamp-post outside", "Lamp-post outside"),
-            ("Hey, mom!", "Hey, mom!"),
-            (
-                "What's the weather, hey Lamp?",
-                "What's the weather, hey Lamp?",
-            ),
+            ("Hey Lamp, ổi để ở đâu?", "ổi để ở đâu?"),
         ] {
             assert_eq!(past_call(heard), past, "{heard}");
+        }
+        for heard in [
+            "my desk lamp is dim",
+            "Lamp oil, where is it?",
+            "Lamp-post outside",
+            "Lamp ổi để ở đâu?",
+            "Lamp ối, đau quá.",
+            "Hey, mom!",
+            "What's the weather, hey Lamp?",
+            "",
+        ] {
+            assert_eq!(past_call(heard), heard, "{heard}");
         }
     }
 }

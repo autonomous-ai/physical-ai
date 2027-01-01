@@ -448,3 +448,83 @@ fn a_forgotten_exchange_takes_no_page_line_by_the_lamps_call() {
         assert!(text.contains(line), "{line}: {left:?}");
     }
 }
+
+/// Orla's exchange `heard` / `said` at noon forgotten by id, after `day` notes (when, line) and notes on her
+/// page (when, line); the pages left.
+fn forgets_one_exchange(
+    name: &str,
+    day: &[(u64, &str)],
+    orla: &[(u64, &str)],
+    heard: &str,
+    said: &str,
+) -> Vec<(String, String)> {
+    let scratch = Scratch::new(name);
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    for (at, line) in day {
+        pages_now.note(*at, line).unwrap();
+    }
+    for (at, line) in orla {
+        pages_now.note_about(ORLA, *at, line).unwrap();
+    }
+    let (socket, stop) = serve(&scratch, pages_now);
+    let id = ask(
+        &socket,
+        &json!({"op":"append","person":ORLA,"at_unix_ms":NOON,"heard":heard,"said":said}),
+    )["id"]
+        .clone();
+    let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":id}));
+    assert_eq!(answer["removed"], 1, "{answer}");
+    let left = pages(&store_dir);
+    stop();
+    left
+}
+
+/// Past the call, "I like it." has only an opener of the observation writer ("like"): never a word of its
+/// own, or every "Likes ..." line would go. It has no distinctive word, so #8031's rule takes its day's page
+/// and Orla's notes of that day; her other lines and the next day's page stay.
+#[test]
+fn a_forgotten_exchange_of_only_an_opener_takes_its_day_not_every_likes_line() {
+    const NEXT: u64 = NOON + 86_400_000;
+    let left = forgets_one_exchange(
+        "o1",
+        &[
+            (NOON, "Orla liked the song"),
+            (NEXT, "Likes tea in the morning"),
+        ],
+        &[(BEFORE, "Likes jazz"), (NOON, "liked the song")],
+        "Hey Lamp, I like it.",
+        "Ok.",
+    );
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        ["days/2026-10-14.md".to_owned(), format!("people/{ORLA}.md")],
+        "{left:?}"
+    );
+    assert!(left[0].1.contains("Likes tea in the morning"), "{left:?}");
+    assert!(
+        left[1].1.contains("Likes jazz") && !left[1].1.contains("liked the song"),
+        "{left:?}"
+    );
+}
+
+/// "Hey Lamp, 42." / "OK." has no distinctive word past the call ("42" is short), but is more than the call:
+/// #8031's rule takes its day's page, the locker's code with it.
+#[test]
+fn a_forgotten_exchange_with_no_distinctive_word_past_the_call_takes_its_days_page() {
+    const NEXT: u64 = NOON + 86_400_000;
+    let left = forgets_one_exchange(
+        "o2",
+        &[(NOON, "Locker code is 42"), (NEXT, "Watered the roses")],
+        &[],
+        "Hey Lamp, 42.",
+        "OK.",
+    );
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(files, ["days/2026-10-14.md"], "{left:?}");
+    assert!(
+        left.iter().all(|(_, text)| !text.contains("42")),
+        "{left:?}"
+    );
+}

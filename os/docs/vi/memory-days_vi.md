@@ -2612,13 +2612,18 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
   lỡ sự kiện đó vẫn biết.
 - Một lần quên lấy đi khỏi trang của ngày và trang của người những dòng mang từ
   đặc trưng của điều đã bị xóa (chi tiết: [memory.md](../memory.md), "Forgotten
-  with the store"). Từ của một câu nghe được tính sau lời gọi đèn
-  (`search::past_call`, theo luật của phần nghe: "Hey Lamp, my coat is blue." là
-  "my coat is blue."), vì câu nghe được nào cũng mở đầu như vậy: "hey" và "lamp"
-  của lời gọi từng xóa mọi dòng có một trong hai từ ("Likes the desk lamp dim")
-  trên trang của ngày đó và mọi ngày sau. Một lượt nói chỉ có lời gọi ("Hey
-  Lamp." / "Hi!") không mang gì một trang có thể giữ: nó không xóa dòng nào, và
-  không bao giờ xóa cả trang của ngày.
+  with the store"), không tính các động từ mở đầu của người viết quan sát, và
+  không bao giờ chỉ dùng chúng ("I like it." sẽ xóa mọi dòng "Likes ..."). Từ
+  của một câu nghe được tính sau lời gọi đèn (`search::past_call`, theo luật
+  `past_address` của #13449: "Hey Lamp, my coat is blue." là "my coat is
+  blue."), vì câu nghe được nào cũng mở đầu như vậy: "hey" và "lamp" của lời gọi
+  từng xóa mọi dòng có một trong hai từ ("Likes the desk lamp dim") trên trang
+  của ngày đó và mọi ngày sau, và trên trang của người. Điều đã xóa không còn từ
+  đặc trưng nào ("Hey Lamp, I like it.", "Hey Lamp, 42." / "OK.") thì theo luật
+  #8031: trang của ngày đó bị xóa, cùng các ghi chú ngày đó của người đó. Chỉ một
+  lượt nói không có gì ngoài lời gọi ("Hey Lamp." / "Hi!") không mang gì một
+  trang có thể giữ: nó không xóa dòng nào, và không bao giờ xóa cả trang của
+  ngày.
 - Chỉ ở trên đèn, và không skill nào được đọc.
 
 ## Dịch vụ bộ nhớ
