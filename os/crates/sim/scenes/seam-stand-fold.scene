@@ -2,7 +2,7 @@
 # down with his face there, past the second and a half that raises a lamp the body's own clocks folded. A knock, and the stream
 # has it stand: it stays up, he goes, and it stays up past the body's 90 s. The stream is told each time who chose.
 # Then its model fails (scripted: once it is told that it last saw a face 3 min ago). With nobody there a second knock begins no
-# thought; the first that fails is at some 4:52, when it looks up as it had wanted to. It goes on asking, so the lamp stands
+# thought; the first that fails is at some 6:05, when it looks up as it had wanted to. It goes on asking, so the lamp stands
 # through that. Then `pai-thought` is gone for 20 s: nobody can choose and nobody is there, so `pai-act` asks the lamp down, once.
 # Run it with `pai-sim run DIR --kit --brain --mind-script seam-stand-fold.model.json --thought-script seam-stand-fold.thought.json`.
 0:05 arrive
@@ -13,5 +13,5 @@
 1:30 stand
 1:32 leave
 4:35 knock
-5:20 restart pai-thought 20
-5:55 end
+6:40 restart pai-thought 20
+7:15 end
