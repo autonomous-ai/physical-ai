@@ -923,6 +923,11 @@ pub struct HearingTurn {
     /// its sound (contract 0.531).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub began_after: bool,
+    /// It began while the lamp was audible, and so far nothing in it is as sure to be a person as what opens a line in the
+    /// quiet: it may be what is left of the lamp's own voice (contract 0.616). Of an ended line as it was at its end. Whoever
+    /// speaks up in it takes it away again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub faint: bool,
 }
 
 impl HearingTurn {

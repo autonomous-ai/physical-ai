@@ -43,6 +43,7 @@ fn turn(state: TurnState, since_us: u64) -> HearingTurn {
         request: None,
         words: None,
         began_after: false,
+        faint: false,
     }
 }
 
@@ -3523,4 +3524,80 @@ fn jerrys_wordless_lines_at_14_34_stand_the_answer_still_on_the_lite_no_more() {
     );
     assert_eq!(before, OPEN_MS.iter().map(|ms| ms / 20 * 20).sum::<u64>());
     assert_eq!(after, 0);
+}
+
+/// Any lamp (contract 0.616, #13224): a line over its voice that may be what is left of that voice stands nothing still, from
+/// its beginning to its settling with no word, also where it may have called the lamp. One that is surely somebody does.
+#[test]
+fn a_faint_line_over_its_voice_stands_nothing_still_until_a_word() {
+    for faint in [true, false] {
+        let as_told = |turn: Option<HearingTurn>| turn.map(|turn| HearingTurn { faint, ..turn });
+        let mut room = lite_room(Desk::default());
+        let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+        room.desk.talks(as_told(turn));
+        room.steps(10);
+        assert_eq!(goes_on(&mut room, 10), faint, "speaking, faint {faint}");
+        room.desk.judged(&early("l-2"));
+        room.steps(10);
+        assert_eq!(goes_on(&mut room, 10), faint, "called, faint {faint}");
+        for (state, words) in [
+            (TurnState::Pausing, None),
+            (TurnState::Resumed, None),
+            (TurnState::Ended, None),
+        ] {
+            room.desk.talks(as_told(of_line("l-2", state, words)));
+            room.steps(10);
+            assert_eq!(goes_on(&mut room, 10), faint, "{state:?}, faint {faint}");
+        }
+        let end = of_line("l-2", TurnState::Ended, Some(false));
+        room.desk.talks(as_told(end));
+        room.desk.judged(&verdict("l-2", false));
+        assert!(goes_on(&mut room, 20), "no word: it goes on");
+        let told = room.steps(3_000);
+        assert!(told[1].starts_with("a: Did"), "{told:?}");
+    }
+}
+
+/// Whoever begins faintly and then speaks up, or says a word, is given way to at once; and a stop that may be in it is waited
+/// for as ever, however faint.
+#[test]
+fn a_faint_line_that_turns_out_to_be_somebody_stands_it_still_at_once() {
+    let faint = |state, words| {
+        of_line("l-2", state, words).map(|turn| HearingTurn {
+            faint: true,
+            ..turn
+        })
+    };
+    for speaks_up in [true, false] {
+        let mut room = lite_room(Desk::default());
+        let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+        room.desk.talks(turn.map(|turn| HearingTurn {
+            faint: true,
+            ..turn
+        }));
+        assert!(goes_on(&mut room, 20), "nobody yet");
+        room.desk.talks(if speaks_up {
+            of_line("l-2", TurnState::Speaking, None)
+        } else {
+            faint(TurnState::Speaking, Some(true))
+        });
+        room.steps(10);
+        assert!(!goes_on(&mut room, 20), "speaks up {speaks_up}");
+        room.desk.talks(faint(TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-2", true));
+        let told = room.steps(3_000);
+        assert!(
+            told[1].starts_with("a: Cut user_interrupted person"),
+            "{told:?}"
+        );
+    }
+    let mut room = lite_room(Desk::default());
+    room.desk.hold(Some(maybe_stop()));
+    let turn = over_it(&room, "l-2", TurnState::Speaking, None);
+    room.desk.talks(turn.map(|turn| HearingTurn {
+        faint: true,
+        ..turn
+    }));
+    room.steps(10);
+    assert!(!goes_on(&mut room, 20), "a stop may be in it");
 }

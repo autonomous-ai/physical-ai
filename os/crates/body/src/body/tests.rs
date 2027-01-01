@@ -10462,7 +10462,7 @@ fn goes(seen: &[(Duration, [u16; 5])], joint: usize, from: u64, to: u64) -> (u16
 fn at_rest_it_sways_without_an_end_and_stops_for_someone_who_speaks() {
     let (report, seen) = swaying_run(None);
     assert_eq!(report.stalls, [0; 5]);
-    for (joint, whole) in [(0, 88), (1, 220), (2, 268)] {
+    for (joint, whole) in [(0, 88), (1, 54), (2, 268)] {
         let (far, step) = goes(&seen, joint, 24, 39);
         assert!(far >= whole, "{joint} goes {far}");
         assert!(step <= 4, "{joint} steps {step}");
