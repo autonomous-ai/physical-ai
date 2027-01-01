@@ -13,6 +13,7 @@ A request: the sentence with the lamp's name and what its voice says on within 1
 What stood in the way of the late and the never cut, the first that fits, by the questions about that very line (`call/pause`) whose words end from 0.7 s before to 0.4 s behind the
 caller's last sound (a list's end of a sentence has the file's own silence in it, 0.2 to 0.4 s: hear-m2, 8264261127), or behind that:
   done, and dropped · "they may go on" there · only asked with others' words behind, "they may go on" · only asked so, done · asked, no answer · never asked
+A list without one `call/pause` on its record can't say what was asked, and is left out whole, by name of its place among the arguments (hear-m2, 8271711518: 25 of 31 had none).
 Beside each: in how many of them somebody spoke over the caller's last sound, or less than 0.2 s behind it. Numbers alone, no model, never a word.
 Bar, set on 1 January before any run: the piece to build is the largest row, if it has at least 1 of 3 of the late and the never cut together. None has: no piece by this. Under 30 of them: NOT COUNTED."""
 import collections, contextlib, gzip, json, os, re, statistics, sys, tempfile
@@ -28,6 +29,20 @@ def opened(folder, name):
     path = os.path.join(folder, name)
     with (open(path) if os.path.exists(path) else gzip.open(path + ".gz", "rt")) as file:
         yield file
+
+
+class NoPauses(ValueError):
+    """What was asked at the pauses isn't on this record."""
+
+
+def all_of(runs, out=print):
+    some = []
+    for n, run in enumerate(runs, 1):
+        try:
+            some += requests_of(run)
+        except NoPauses:
+            out(f"left out, no call/pause on its record: list {n} of {len(runs)}")
+    return some
 
 
 def request_of(said):
@@ -55,7 +70,7 @@ def way_of(asked, last):
 
 
 def requests_of(run):
-    requests, began, ended, asked, taken, offs = [], {}, {}, collections.defaultdict(dict), {}, []
+    requests, began, ended, asked, taken, offs, pauses = [], {}, {}, collections.defaultdict(dict), {}, [], 0
     with opened(run, "cases.jsonl") as file:
         for text in file:
             if request := request_of(json.loads(text).get("said") or []):
@@ -78,12 +93,13 @@ def requests_of(run):
                 if body.get("state") == "ended":
                     ended.setdefault(line, (at, body["since_us"] / 1_000))
             elif topic == "call/pause":
+                pauses += 1
                 if body.get("until_us") and body.get("finished") in ("yes", "no"):
                     asked[line][body["until_us"] / 1_000] = body["finished"]
             elif body.get("settled"):
                 taken[line] = bool((body.get("called") or {}).get("open"))
-    if not offs:
-        return
+    if not pauses:
+        raise NoPauses
     off = statistics.median(offs)
     for since, last, others in requests:
         if not any(one["to"] > last and one["from"] < last + BEHIND_MS for one in others):
@@ -150,7 +166,11 @@ def test():
         for name, its in (("cases.jsonl", cases), ("bus.jsonl", rows)):
             with open(os.path.join(run, name), "w") as file:
                 file.write("\n".join(map(json.dumps, its)) + "\n")
-        got = list(requests_of(run))
+        got, left = list(requests_of(run)), []
+        assert all_of([run], left.append) == got and not left
+        with open(os.path.join(run, "bus.jsonl"), "w") as file:
+            file.write("\n".join(json.dumps(row) for row in rows if row["t"] != "call/pause") + "\n")
+        assert all_of([run], left.append) == [] and left == ["left out, no call/pause on its record: list 1 of 1"], left
     assert [(one["row"], one.get("way"), one["over_it"]) for one in got] == [("in time", WAYS[0], False), ("never cut", WAYS[0], False), ("late", WAYS[3], True), ("never cut", WAYS[5], False), ("not taken", WAYS[5], False), ("no line", None, False)], got
     assert way_of([(0, "no"), (900, "yes")], 0) == WAYS[1] and way_of([(900, "no")], 0) == WAYS[2] and way_of([(0, None)], 0) == WAYS[4] and way_of([(-900, "yes")], 0) == WAYS[5]
     for some, wanted in ((got[1:2] * 20 + got[3:4] * 15, "the piece: done, and dropped"), ([dict(got[1], way=way) for way in WAYS] * 6, "no piece"), (got * 9, "NOT COUNTED, 27")):
@@ -164,6 +184,6 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         test()
     elif sys.argv[1:]:
-        report([one for run in sys.argv[1:] for one in requests_of(run)])
+        report(all_of(sys.argv[1:]))
     else:
         sys.exit(__doc__)
