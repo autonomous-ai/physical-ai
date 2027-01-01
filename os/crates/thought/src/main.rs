@@ -1913,11 +1913,11 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: {}", if sleeps { "falls asleep, as nobody is around" } else { "awake again" });
             }
             asleep = sleeps;
-            // Asleep the small look goes on, which costs nothing where nothing changes: whoever sits down with an arm in view and no face is seen by it alone.
+            // Asleep the small look goes on: whoever sits down with an arm in view and no face is seen by it alone.
             let looks_on = view.awake;
             known.asleep = asleep;
             view.asleep = asleep;
-            view.awake &= !asleep || stream.takes_in_asleep();
+            view.awake &= !asleep || stream.takes_in_asleep(now);
             // A page may remain the newest through several midnights, even while
             // memory is unavailable. Use the moment's local date before any step.
             if newest_day.today != today {
