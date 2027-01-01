@@ -351,6 +351,8 @@ pub(crate) struct Grown {
     faces: Option<(u64, Vec<FaceSeen>)>,
     /// Each face's passing id. One out of view is kept, for the id that follows it.
     tracks: VecDeque<FaceKept>,
+    /// Whose face had gone out of view before this start ([`Self::gone`]), as the one before it last said: none of them is in `tracks`.
+    gone_before: Vec<pai_msgs::WorldGone>,
     /// The number the newest face got.
     face_n: u64,
     /// Which start of the eyes' publisher the ids are of.
@@ -1130,6 +1132,20 @@ impl Grown {
                 moved: share(at.x - from.x),
             });
         }
+        // They went before this start, and haven't been seen since under any number or as themselves.
+        let again = |one: &pai_msgs::WorldGone| {
+            self.tracks.iter().any(|kept| {
+                kept.n == one.n
+                    || kept.was.contains(&one.n)
+                    || one.person.is_some() && person(kept) == one.person
+            })
+        };
+        let before = self.gone_before.iter();
+        told.extend(
+            before
+                .filter(|one| one.last_us > self.camera_shut_us && !again(one))
+                .cloned(),
+        );
         told.truncate(WorldView::PEOPLE_MOST);
         told
     }
@@ -2569,6 +2585,9 @@ impl World {
     pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.forget_told_us = told_us;
         self.grown.happened.forget(at_us);
+        for one in &mut self.grown.gone_before {
+            one.person = None;
+        }
         self.signals.lines_over(at_us);
         self.steps.forget(at_us);
         self.signals.doing_gone();
@@ -2699,7 +2718,11 @@ impl World {
                 .collect();
         }
         self.stay_goes_on(left.here);
-        if let Some(signals) = left.signals {
+        if let Some(mut signals) = left.signals {
+            self.grown.gone_before = std::mem::take(&mut signals.gone);
+            for one in &mut self.grown.gone_before {
+                one.person = one.person.take().filter(|_| nothing_forgotten);
+            }
             self.grown.seen_to_stir = signals.stirred_us;
             self.grown.stirred_at = signals.stirred_us;
             self.grown.eyes_boot = signals.now.eyes_run.clone().unwrap_or_default();

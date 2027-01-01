@@ -11806,6 +11806,52 @@ fn ids_of_an_earlier_start_of_the_eyes_are_nobodys_after_a_new_start() {
     }
 }
 
+/// Whoever has just walked out is still told as gone by a world that begins anew, as an answer to them asks how they went (`pai-mind`'s `last_seen`): in 3 of 3 starts of
+/// the night to 1 January they weren't any more. Back in view they aren't gone, and behind a shut camera nobody is told of.
+#[test]
+fn who_has_just_gone_is_still_gone_after_a_new_start() {
+    let face = |id: &str, x: f64| json!({"id": id, "xmin": x - 0.05, "ymin": 0.1, "xmax": x + 0.05, "ymax": 0.4, "confidence": 0.9, "facing": true});
+    let gone = |view: &WorldView| view.signals.as_ref().unwrap().gone.clone();
+    let mut run = Replay::new();
+    run.feed(Input::Camera, "gate", T0, json!({"open": true}));
+    for s in 0..8 {
+        // f1 goes to the left and out, f2 stays.
+        let mut faces = vec![face("f2", 0.7)];
+        faces.extend((s < 5).then(|| face("f1", 0.5 - 0.1 * s as f64)));
+        seen_again(&mut run, T0 + s * S, &faces, json!({}));
+    }
+    let left = run.world.view(T0 + 8 * S, false);
+    let went = gone(&left);
+    assert_eq!(went.len(), 1, "{went:?}");
+    assert!(went[0].moved < 0.0);
+
+    let start = |view: &WorldView, at: u64| {
+        let mut anew = Replay::new();
+        anew.world.takes_up(view.clone(), None, at);
+        anew.feed(Input::Camera, "gate", at, json!({"open": true}));
+        anew
+    };
+    let mut anew = start(&left, T0 + 9 * S);
+    seen_again(&mut anew, T0 + 10 * S, &[face("f2", 0.7)], json!({}));
+    let view = anew.world.view(T0 + 10 * S, false);
+    view.check().unwrap();
+    assert_eq!(gone(&view), went);
+    // Somebody else goes as well: both, the newest first.
+    seen_again(&mut anew, T0 + 12 * S, &[], json!({}));
+    let both = gone(&anew.world.view(T0 + 12 * S, false));
+    assert_eq!((both.len(), both[1].n), (2, went[0].n), "{both:?}");
+    // And a third start still knows the first.
+    let mut third = start(&anew.world.view(T0 + 12 * S, false), T0 + 12 * S + 500 * MS);
+    seen_again(&mut third, T0 + 13 * S, &[], json!({}));
+    assert_eq!(gone(&third.world.view(T0 + 13 * S, false)).len(), 2);
+
+    let mut shut = start(&left, T0 + 9 * S);
+    shut.feed(Input::Camera, "gate", T0 + 10 * S, json!({"open": false}));
+    shut.feed(Input::Camera, "gate", T0 + 11 * S, json!({"open": true}));
+    seen_again(&mut shut, T0 + 12 * S, &[face("f2", 0.7)], json!({}));
+    assert!(gone(&shut.world.view(T0 + 12 * S, false)).is_empty());
+}
+
 /// Print 4483, 30 Dec: 1,906 entries in 55 minutes, some 4 in 10 of them turns, near and back, and judgements, and the list reached
 /// 1.8 minutes back. What somebody said and did stays longer than those; a line whose judgement gave way says the same as before.
 #[test]
