@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Beside the answer that keeps a wish for good: did anybody ask that of the lamp? The question of `mind/src/asked_for.md`.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B did_they_ask.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B did_they_ask.py
 
 In the lists of the two days to 28 Dec the lamp kept eleven wishes for good, and three of them nobody had made: somebody told what
 they do themselves, somebody answered another's question, and two people talked about a lamp in a shop. Each was a line
@@ -139,8 +139,8 @@ def ask(user):
     body = {"model": os.environ["TALK"], "reasoning_effort": THINKS, "temperature": 0, "max_tokens": MOST_OUT,
             "messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": user}]}
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
-        {"Content-Type": "application/json", "User-Agent": "asked-for-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        {"Content-Type": "application/json", "User-Agent": "asked-for-count", "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     signal.signal(signal.SIGALRM, too_long)
     signal.alarm(FIRST_S if USED["calls"] == 0 else WITHIN_S)
     USED["calls"] += 1

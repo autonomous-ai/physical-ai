@@ -21,6 +21,7 @@
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/now` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/gaze_command` | kept | `pai-attention` |
 | `body/mood_command` | – | – |
@@ -30,7 +31,6 @@
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `call/verdict` | kept | `pai-mind` |
-| `character/energy` | – | `pai-cloud` |
 | `controls/touch_state` | – | `pai-controls` |
 | `expression/body` | – | `pai-expression`, `pai-selftest` |
 | `gate/hold` | kept | `pai-gate` |
@@ -50,12 +50,12 @@ From the hardware: the servos' own readings.
 | `act/holds/body` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `body/gesture` | – | `pai-world` |
-| `body/hand` | – | `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-thought` |
-| `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop` |
-| `body/limits` | – | `pai-posture`, `pai-skills` |
+| `body/hand` | – | `pai-control`, `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-world` |
+| `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop`, `pai-world` |
+| `body/limits` | – | `pai-control`, `pai-posture`, `pai-skills` |
 | `body/motors` | – | `pai-world` |
-| `body/now` | – | `pai-act`, `pai-name`, `pai-posture`, `pai-skills`, `pai-stop`, `pai-world` |
+| `body/now` | – | `pai-act`, `pai-mind`, `pai-name`, `pai-posture`, `pai-skills`, `pai-stop`, `pai-world` |
 | `body/unplug_state` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 
@@ -75,7 +75,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - From `os/` run `cargo test --locked -p pai-body`.
-- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `living-heard`, `seam-looks-line`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-finds-thing`, `thought-gave-way`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-pale`, `thought-tools`
+- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `living-heard`, `seam-looks-line`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-finds-thing`, `thought-gave-way`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-pale`, `thought-tools`, `warning-talked-into`
 
 <!-- /facts -->
 

@@ -95,7 +95,7 @@ const ELSEWHERE: &str = r#"{"x": 600, "y": 820}"#;
 const NOT_THERE: &str = r#"{"x": null, "y": null}"#;
 
 /// The lamp breathes and somebody moves beside the mug: it isn't asked again, and the place goes on to the newer picture, a little higher where
-/// the camera is a little lower. A hand over it, or that it is gone, is asked about, and so is any place once the head has turned.
+/// the camera is a little lower. A hand over it, or that it is gone, is asked about, and so is a place that isn't where the joints say once the head has turned.
 #[tokio::test]
 async fn a_thing_is_asked_for_again_only_once_something_is_different_where_it_lies() {
     for (what, then, asks, told) in [
@@ -129,6 +129,38 @@ async fn a_thing_is_asked_for_again_only_once_something_is_different_where_it_li
         assert_eq!(first, (1, Some((169, 820, 10))), "{what}");
         let then = thinks(&model, &mut stream, 20, then, &awake()).await;
         assert_eq!(then, (1 + usize::from(asks), Some(told)), "{what}");
+    }
+}
+
+/// While somebody talks with it, or it lies folded, its head goes to no thing, and nobody asks where one is. As soon as it is free that is asked, though no thought begins.
+#[tokio::test]
+async fn where_a_thing_is_waits_till_the_head_could_go_there() {
+    let folded = View {
+        now: pai_mind::now::Now::of(&json!({"self": {"posture": {"stand": "folded"}}})),
+        ..awake()
+    };
+    let talks = View {
+        conversation_open: true,
+        ..awake()
+    };
+    for (what, view) in [("a talk", talks), ("folded", folded)] {
+        let (model, mut stream) = finds(&[THERE], &["the mug"]);
+        assert_eq!(
+            thinks(&model, &mut stream, 10, DESK, &view).await,
+            (0, None),
+            "{what}"
+        );
+        for at_s in [12, 14] {
+            let fresh = Fresh {
+                frames: vec![picture(at_s * 1_000_000, DESK)],
+                ..Fresh::default()
+            };
+            stream.poll(at_s * 1_000_000, &awake(), fresh);
+            let_pass(30).await;
+            stream.poll(at_s * 1_000_000 + 100_000, &awake(), Fresh::default());
+        }
+        assert_eq!(model.where_is.lock().unwrap().len(), 1, "{what}");
+        assert!(stream.attends().unwrap().at.is_some(), "{what}");
     }
 }
 
@@ -179,8 +211,8 @@ async fn no_answer_is_asked_for_again_and_not_there_is_an_answer() {
 async fn another_name_or_somebody_gone_is_asked_about_anew() {
     // Only a thought that is asked what it wants names anything else.
     let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug", "the parcel"]);
-    thinks(&model, &mut stream, 10, DESK, &beside()).await;
-    let got = thinks(&model, &mut stream, 20, DESK, &beside()).await;
+    thinks(&model, &mut stream, 10, DESK, &a_hand_on_it()).await;
+    let got = thinks(&model, &mut stream, 20, DESK, &a_hand_on_it()).await;
     assert_eq!(got, (2, Some((600, 820, 20))));
     let there = |who: serde_json::Value| View {
         world: json!({ "people": who }),
@@ -192,6 +224,36 @@ async fn another_name_or_somebody_gone_is_asked_about_anew() {
         let (model, mut stream) = finds(&[THERE, THERE], &["the mug"; 2]);
         thinks(&model, &mut stream, 10, DESK, &anna).await;
         assert_eq!(thinks(&model, &mut stream, 20, DESK, then).await.0, asks);
+    }
+}
+
+/// From the mug to the parcel and back: with nothing different it knows where the mug is. But once anything is, "the mug" may be one that somebody holds up while the first stands there still
+/// (Reviewer 6, 1 January): then it is asked, and the first is forgotten, also while it goes on.
+#[tokio::test]
+async fn a_thing_named_again_after_another_is_the_same_only_where_nothing_is_different() {
+    let other = Shows {
+        somebody: 50,
+        ..DESK
+    };
+    for (then, asks, told) in [(DESK, 0, (169, 820, 30)), (other, 1, (900, 820, 30))] {
+        let places = [THERE, ELSEWHERE, r#"{"x": 900, "y": 820}"#, NOT_THERE];
+        let (model, mut stream) = finds(&places, &["the mug", "the parcel", "the mug"]);
+        for at_s in [10, 20] {
+            thinks(&model, &mut stream, at_s, DESK, &a_hand_on_it()).await;
+        }
+        let got = thinks(&model, &mut stream, 30, then, &a_hand_on_it()).await;
+        assert_eq!(got, (2 + asks, Some(told)));
+    }
+}
+
+/// A hand goes over the mug and away again: where it stands the picture from before the hand says, and nobody is asked a third time.
+#[tokio::test]
+async fn once_the_hand_has_gone_nobody_is_asked() {
+    let (model, mut stream) = finds(&[THERE, THERE, ELSEWHERE], &["the mug"; 3]);
+    let hand = Shows { hand: true, ..DESK };
+    for (at_s, shows, asked) in [(10, DESK, 1), (20, hand, 2), (30, DESK, 2)] {
+        let got = thinks(&model, &mut stream, at_s, shows, &awake()).await;
+        assert_eq!(got, (asked, Some((169, 820, at_s))));
     }
 }
 

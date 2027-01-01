@@ -115,6 +115,7 @@ Provenance: SDK `scservo_sdk/protocol_packet_handler.py:69–155,241–299,344�
 
 | Register | Address | Size | Interpretation observed in source |
 |---|---:|---:|---|
+| P, D and I gains | 21 / 22 / 23 | 1 each | Most lamps hold a P of 32, some 16; `pai-body` says each servo's at start |
 | Homing offset | 31 | 2 | Sign-magnitude, sign bit 11 |
 | Operating mode | 33 | 1 | Position mode is 0 |
 | Torque enable | 40 | 1 | 0 off, 1 on |

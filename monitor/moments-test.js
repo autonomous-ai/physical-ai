@@ -353,3 +353,5 @@ test("an answer is read under pai-thought's own labels", () => {
   assert.ok(labels.length > 9);
   for (const label of labels) assert.equal(Object.values(written(label + ": so").answers)[0], "so", label);
 });
+
+require("./sent-test.js");               // the checks run this file: the other goes with it

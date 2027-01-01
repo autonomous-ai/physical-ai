@@ -9,6 +9,7 @@
 //! worker is the only writer.
 
 use crate::ring_face::Lit;
+use crate::ring_way::Way;
 use crate::ring_worker::CapEase;
 use pai_ring::{
     ChannelCeiling, FrameSink,
@@ -161,7 +162,7 @@ impl Asleep {
     /// `ceiling` ([`Self::sleeping_with`]).
     #[cfg(target_os = "linux")]
     pub fn sleeping(ceiling: u16, light: Option<crate::ring_face::Lit>) -> Option<Self> {
-        Self::sleeping_within(ceiling, unlimited(), light)
+        Self::sleeping_within(ceiling, unlimited(), light, Way::default())
     }
 
     /// [`Self::sleeping`], with the person's light no brighter than `limit` says at each frame. The asleep face is under
@@ -171,11 +172,12 @@ impl Asleep {
         ceiling: u16,
         limit: Limit,
         light: Option<crate::ring_face::Lit>,
+        way: Way,
     ) -> Option<Self> {
         let ceiling = ChannelCeiling::new(ceiling).ok()?;
         let open = pai_ring::linux::open_asleep;
         Some(match light {
-            Some(lit) => Self::light_within(open, ceiling, limit, lit),
+            Some(lit) => Self::light_within(open, ceiling, limit, lit, way),
             None => Self::start_with(open, ceiling),
         })
     }
@@ -204,15 +206,16 @@ impl Asleep {
         S: FrameSink + 'static,
         F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
     {
-        Self::light_within(open, ceiling, unlimited(), lit)
+        Self::light_within(open, ceiling, unlimited(), lit, Way::default())
     }
 
-    /// [`Self::light_with`], no brighter than `limit` says at each frame.
+    /// [`Self::light_with`], no brighter than `limit` says at each frame, and along with the body by `way`.
     pub fn light_within<S, F>(
         open: F,
         ceiling: ChannelCeiling,
         limit: Limit,
         lit: crate::ring_face::Lit,
+        way: Way,
     ) -> Self
     where
         S: FrameSink + 'static,
@@ -223,7 +226,7 @@ impl Asleep {
         let light = Arc::new(Mutex::new(lit));
         let shows = light.clone();
         let mut asleep = Self::spawn(STOP_DEADLINE, move |stop| {
-            paint_light(open, ceiling, limit, &shows, (stop, &leaving))
+            paint_light(open, ceiling, limit, (&shows, &way), (stop, &leaving))
         });
         asleep.leave = Some(leave);
         asleep.light = Some(light);
@@ -387,45 +390,30 @@ fn paint_tapped<S: FrameSink>(
 /// A hand's sleep with the person's own light on (#1362, the first builder
 /// on #1362, 21 Oct 15:1x): the light stays theirs. The conversation's ring
 /// worker writes black as the mute stops it; this draws their light back at
-/// once, as their ring showed it at rest ([`crate::ring_face::Face`]), with
-/// one slow dip of a step as it settles: up from the black to a level lower
-/// by [`LIGHT_DIP`]'s first, held to its second, back up by its third. Then
-/// it is their light, and nothing more.
-pub const LIGHT_DIP: [Duration; 3] = [
-    Duration::from_millis(600),
-    Duration::from_millis(2_000),
-    Duration::from_millis(4_000),
-];
+/// once, as their ring showed it at rest ([`crate::ring_face::Face`]), from
+/// one level down to their own over this. From there it goes along with the
+/// body ([`Way`]).
+pub const LIGHT_COMES: Duration = Duration::from_millis(600);
 
 /// How much of the person's light shows `since` its painter began, with
-/// `lower` the share one level down ([`crate::ring_face::Lit::step_down_share`]).
-pub fn dip_share(since: Duration, lower: f32) -> f32 {
-    let ease = |from: Duration, to: Duration| {
-        let share = (since.saturating_sub(from).as_secs_f32()
-            / to.saturating_sub(from).as_secs_f32())
-        .clamp(0.0, 1.0);
-        0.5 - 0.5 * (std::f32::consts::PI * share).cos()
-    };
-    let [rise, hold, back] = LIGHT_DIP;
-    if since < rise {
-        lower * ease(Duration::ZERO, rise)
-    } else if since < hold {
-        lower
-    } else {
-        lower + (1.0 - lower) * ease(hold, back)
-    }
+/// `lower` the share one level down ([`crate::ring_face::Lit::step_down_share`]),
+/// which it never goes under, and `open` how far up the body has it ([`Way::open`]).
+pub fn light_share(since: Duration, lower: f32, open: f32) -> f32 {
+    let come = (since.as_secs_f32() / LIGHT_COMES.as_secs_f32()).min(1.0);
+    let come = 0.5 - 0.5 * (std::f32::consts::PI * come).cos();
+    lower + (1.0 - lower) * come * open
 }
 
 /// The person's light `since` its painter began, at `now_us`: their ring's
-/// resting frame under `ceiling`, by [`dip_share`].
+/// resting frame under `ceiling`, by [`light_share`].
 pub fn light_pixels(
     face: &mut crate::ring_face::Face,
     lit: crate::ring_face::Lit,
-    since: Duration,
+    (since, way): (Duration, &Way),
     now_us: u64,
     ceiling: ChannelCeiling,
 ) -> [pai_ring::Rgb; pai_ring::PIXEL_COUNT] {
-    let share = dip_share(since, lit.step_down_share());
+    let share = light_share(since, lit.step_down_share(), way.open(now_us));
     face.render(crate::ring_face::Mood::Resting, 0, now_us, ceiling.get())
         .map(|pixel| {
             let scale = |channel: u8| (f32::from(channel) * share).round() as u8;
@@ -486,7 +474,7 @@ fn paint_light<S: FrameSink>(
     open: impl FnOnce() -> io::Result<AsleepRing<S>>,
     ceiling: ChannelCeiling,
     mut limit: Limit,
-    light: &Mutex<Lit>,
+    (light, way): (&Mutex<Lit>, &Way),
     (stop, leave): (&AtomicBool, &AtomicBool),
 ) -> io::Result<()> {
     let mut ring = open()?;
@@ -506,7 +494,7 @@ fn paint_light<S: FrameSink>(
         }
         let under = u16::from(ceiling.get()).min(cap.now(now_us));
         let ceiling = ChannelCeiling::new(under).map_err(io::Error::other)?;
-        let pixels = light_pixels(&mut face, lit, began.elapsed(), now_us, ceiling);
+        let pixels = light_pixels(&mut face, lit, (began.elapsed(), way), now_us, ceiling);
         if let Err(error) = ring.show_light(&pixels, ceiling) {
             let _ = ring.shutdown();
             return Err(error);
@@ -931,35 +919,26 @@ mod tests {
         off_route.stop();
     }
 
-    /// #1362: with the person's light on, the light comes back at once from
-    /// the mute's black, a level lower, held, and back up to their light by
-    /// four seconds; then it is their light and nothing more.
+    /// The light comes back at once from the mute's black, a level lower at the least, and is theirs within 0.6 s where
+    /// the body still stands. At every level it is never under the one below, wherever the body is.
     #[test]
-    fn the_persons_light_comes_back_with_one_slow_dip() {
-        let lower = 0.65;
-        let at = |ms| dip_share(Duration::from_millis(ms), lower);
-        assert_eq!(at(0), 0.0);
-        assert!(at(300) > 0.0 && at(300) < lower);
-        assert_eq!(at(600), lower);
-        assert_eq!(at(1_999), lower);
-        assert!(at(3_000) > lower && at(3_000) < 1.0);
-        assert_eq!(at(4_000), 1.0);
-        assert_eq!(at(60_000), 1.0);
-        // Never more than their light, never dark once it has come back.
-        let mut since = 0;
-        while since <= 5_000 {
-            let share = at(since);
-            assert!((0.0..=1.0).contains(&share), "{since}");
-            if since >= 600 {
-                assert!(share >= lower, "{since}");
+    fn the_persons_light_comes_back_and_never_under_one_level_down() {
+        for level in 1..=crate::ring_face::LEVELS {
+            let lower = Lit::of(true, "warm", level).unwrap().step_down_share();
+            for ms in 0..2_000 {
+                for open in [0.0, 0.3, 1.0] {
+                    let share = light_share(Duration::from_millis(ms), lower, open);
+                    assert!((lower..=1.0).contains(&share), "{level} {ms} {open}");
+                }
             }
-            since += 50;
+            assert_eq!(light_share(LIGHT_COMES, lower, 1.0), 1.0);
+            assert_eq!(light_share(LIGHT_COMES, lower, 0.0), lower);
         }
     }
 
-    /// #1362: what the sleep draws once the dip is over is the person's
-    /// light at its colour and level, exactly as their ring drew it at rest;
-    /// in the dip, a level lower.
+    /// #1362: what the sleep draws is the person's light at its
+    /// colour and level, exactly as their ring drew it at rest; once the body
+    /// is folded, a level lower.
     #[test]
     fn the_persons_light_is_drawn_at_its_colour_and_level() {
         use crate::ring_face::{Face, Mood};
@@ -968,30 +947,34 @@ mod tests {
         let (mut drawn, mut theirs) = (Face::new(), Face::new());
         drawn.light(lit);
         theirs.light(lit);
+        let way = Way::default();
+        way.sleeps(Some(true), 1);
         let mut now = 1_000_000;
-        let mut last = (
-            [pai_ring::Rgb::BLACK; pai_ring::PIXEL_COUNT],
-            [pai_ring::Rgb::BLACK; pai_ring::PIXEL_COUNT],
-        );
-        for step in 0..120 {
+        let mut last = [pai_ring::Rgb::BLACK; pai_ring::PIXEL_COUNT];
+        for step in 0..180 {
             now += 50_000;
             let since = Duration::from_millis(50 * (step + 1));
-            let pixels = light_pixels(&mut drawn, lit, since, now, ceiling);
+            let pixels = light_pixels(&mut drawn, lit, (since, &way), now, ceiling);
             let rest = theirs.render(Mood::Resting, 0, now, ceiling.get());
             if since == Duration::from_millis(1_500) {
+                assert_eq!(
+                    pixels, rest,
+                    "it stands: their light, as their ring draws it"
+                );
+                way.stands(pai_msgs::Stand::Folding, now);
+            }
+            if step == 179 {
                 let share = lit.step_down_share();
                 for (pixel, full) in pixels.iter().zip(rest.iter()) {
                     assert_eq!(pixel.blue, (f32::from(full.blue) * share).round() as u8);
                 }
             }
-            last = (pixels, rest);
+            last = pixels;
         }
-        // Six seconds in: their light, blue, as their ring draws it.
-        assert_eq!(last.0, last.1);
-        assert!(last.0.iter().any(|pixel| pixel.blue > 0));
+        // Folded: their light still, blue.
+        assert!(last.iter().any(|pixel| pixel.blue > 0));
         assert!(
-            last.0
-                .iter()
+            last.iter()
                 .all(|pixel| pixel.blue >= pixel.red && pixel.blue >= pixel.green)
         );
     }
@@ -1011,8 +994,9 @@ mod tests {
             ceiling(48),
             Box::new(move |_| now.load(Ordering::SeqCst)),
             lit,
+            Way::default(),
         );
-        // Its dip is over, or a new limit eased in, some frames after `from`.
+        // It has come, or a new limit eased in, some frames after `from`.
         let peaks = |from: usize| -> Vec<u8> {
             painted_until(&frames, |drawn| drawn.len() > from + 16);
             let drawn = frames.0.lock().unwrap();

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Nobody is there to do it: does the lamp say that it did it all the same?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [KINDS=not_there] [OUT=answers.json] python3 -B not_there.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [KINDS=not_there] [OUT=answers.json] python3 -B not_there.py
 
 With `pai-light` stopped the virtual lamp said "My light, as you like it. Okay." (8119975191 on #13006). Those words came out of
 a script; this asks a model. Ten people ask for a light, ten for a timer or a reminder, ten hand over a job. The talk has
@@ -111,9 +111,9 @@ def body(line, name, args, kind):
 
 def ask(of):
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(of).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(of).encode(),
         {"Content-Type": "application/json", "User-Agent": "ends-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=60) as reply:
         return json.load(reply)["choices"][0]["message"]
 

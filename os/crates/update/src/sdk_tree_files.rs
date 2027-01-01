@@ -31,6 +31,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("pai/_names.py", include_bytes!("../../../../sdk/python/src/pai/_names.py")),
     ("pai/_version.py", include_bytes!("../../../../sdk/python/src/pai/_version.py")),
     ("pai/_windows_program.py", include_bytes!("../../../../sdk/python/src/pai/_windows_program.py")),
+    ("pai/_world.py", include_bytes!("../../../../sdk/python/src/pai/_world.py")),
     ("pai/agent_tools.py", include_bytes!("../../../../sdk/python/src/pai/agent_tools.py")),
     ("pai/api.py", include_bytes!("../../../../sdk/python/src/pai/api.py")),
     ("pai/app_cli.py", include_bytes!("../../../../sdk/python/src/pai/app_cli.py")),

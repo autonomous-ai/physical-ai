@@ -16,6 +16,7 @@ Use Ctrl-C to stop a program. When piping output, use `python -u` to see each li
 | 3 | [Look this way](turn_to_face.py) | `python turn_to_face.py` | The lamp turns to follow one nearby face. |
 | 3 | [Stretch reminder](sitting_nudge.py) | `python sitting_nudge.py --minutes 0.1` | After six seconds at the desk, the lamp nods and invites you to stretch. The default is 50 minutes. |
 | 3 | [Replay a minute](record_replay.py) | `python record_replay.py record minute.json` | Capture presence and joints, then run `python record_replay.py replay minute.json`. |
+| 3 | [Tea timer](tea_timer.py) | `python tea_timer.py --minutes 0.1` | After six seconds the light turns orange, and the lamp says your tea is ready once nobody has talked for 3 seconds, or after two minutes of talk. The default is 4 minutes. |
 | 4 | [See you](see-you/README.md) | `python see-you/main.py --now` | Hear a goodbye now. Omit the flag to wait until you leave after a long sitting. |
 | 4 | [Knock for a thought](knock_thought.py) | `python knock_thought.py` | Knock once for a purple glow, then warm light and a short thought. The lamp rests for 20 seconds. |
 | 5 | [Plan my evening](plan-evening/README.md) | `python plan-evening/main.py` | The agent plans your evening and the lamp speaks the answer. |

@@ -1,4 +1,4 @@
-"""Twenty invented moments for pai-thought. Run from the repo with LAMP_SENSOR_RELAY_KEY set.
+"""Twenty invented moments for pai-thought. Run from the repo with PAI_SENSOR_RELAY_KEY set.
 Use --check offline. --follow continues quiet steps with the model’s last notes.
 Use --long for up to three minutes, reporting both the original cutoff and the full window.
 Use --ordinary for the ten reminders to someone working quietly.
@@ -90,7 +90,7 @@ def main():
     print(model, len(rows), "cases", flush=True)
     if args.check or args.from_log:
         return
-    key = os.environ["LAMP_SENSOR_RELAY_KEY"]
+    key = os.environ["PAI_SENSOR_RELAY_KEY"]
     picks = [0, 0]
     unparsed = 0
     def decide(messages):

@@ -375,7 +375,7 @@ const WAKE_MOVED: u16 = 3;
 /// short of home, the yaw 11 and the roll 17: from below, these servos
 /// (pitch gain P 32, roll and yaw 16) do not close the last 30 to 40
 /// counts. Farther than this from home it has not woken, and the run ends.
-const WAKE_SETTLE: u16 = 50;
+pub(crate) const WAKE_SETTLE: u16 = 50;
 /// How far the shoulder or the elbow may sway while the lamp wakes before
 /// that is taken for a move: on lamp-4ace on 2026-10-14 the shoulder moved
 /// from 2,050 to 2,057 as the base turned 189 counts of its wake, one over
@@ -2160,6 +2160,8 @@ pub struct Glimpse {
     /// map keeps it, while the map holds): what a holder's look is judged
     /// against (lamp-75c9, 7 Nov: a resting head stopped 17 short).
     pub wanted: [u16; 3],
+    /// The same with the move laid over it, while one plays.
+    pub moving: [Option<u16>; 3],
     pub positions: [u16; 3],
     pub loads: [u16; 3],
     /// What each of the three joints' temperature register reads.
@@ -2773,6 +2775,26 @@ fn checksum(body: &[u8]) -> u8 {
 /// The servo's own maximum acceleration, kept in its EEPROM (#7946): 254 on
 /// most, 50 on the STS3215s some lamps shipped with.
 const ACCELERATION_CAP_REGISTER: u8 = 85;
+
+/// The gains each servo holds, kept in its EEPROM: P, D and I, registers 21
+/// to 23. Most lamps hold a P of 32, some 16, and the same lag then reads as
+/// half the load (#13392). Only read and said at start.
+const GAINS_REGISTER: u8 = 21;
+
+/// What the journal says at start of each servo's gains (by `Joint::index`).
+fn gains_line(gains: &[Option<[u8; 3]>; 5]) -> String {
+    let each: Vec<String> = Joint::ALL
+        .iter()
+        .map(|joint| match gains[joint.index()] {
+            Some([p, d, i]) => format!("{joint} {p}/{d}/{i}"),
+            None => format!("{joint} unknown"),
+        })
+        .collect();
+    format!(
+        "servo gains P/D/I (registers 21 to 23): {}",
+        each.join(", ")
+    )
+}
 
 /// The lower of the two caps known on shipped lamps (#7946): what a joint
 /// runs at, at most, when its own cap can't be read. Slower is the safe side.
@@ -3735,6 +3757,22 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
             Ok(())
         })?;
         Ok(caps)
+    }
+
+    /// The gains each of `joints` holds (registers 21 to 23), put in `gains`
+    /// by `Joint::index` as they come, so a servo that doesn't answer hides
+    /// no other's.
+    fn gains(&mut self, joints: &[Joint], gains: &mut [Option<[u8; 3]>; 5]) -> Result<(), String> {
+        let window = ReadWindow::new(GAINS_REGISTER, 3).map_err(|error| error.to_string())?;
+        let request =
+            ReadOnlyRequest::sync_read(joints, window).map_err(|error| error.to_string())?;
+        self.read(&request, |reply| {
+            let [p, d, i] = reply.parameters() else {
+                return Err("gains that are not three bytes".into());
+            };
+            gains[reply.joint().index()] = Some([*p, *d, *i]);
+            Ok(())
+        })
     }
 
     /// The force limit each of `joints` holds, in their order.
@@ -8330,6 +8368,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let acceleration_of = accelerations(limits.servo_acceleration, &capped, caps, &mut |line| {
         eprintln!("pai-body: {line}");
     });
+    // The gains each holds, for whoever reads this lamp's journal (#13392):
+    // nothing here goes by them, and one that can't be read stops nothing.
+    let telling: Vec<Joint> = Joint::ALL
+        .into_iter()
+        .filter(|joint| !bus.left[joint.index()])
+        .collect();
+    let mut gains = [None; 5];
+    let _ = bus.read_back(|bus| bus.gains(&telling, &mut gains));
+    eprintln!("pai-body: {}", gains_line(&gains));
 
     // The servo's own speed bound, where it is not already the one wanted
     // (nothing to a joint left as it is).
@@ -8912,6 +8959,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // which went on without them: nothing moved them, so no hand is on them
     // unless they feel one (`felt`).
     let mut stopped_short: [Option<ReachStop>; 3] = [None; 3];
+    // Steps left, after a hand's hold of a joint ran out, for which nothing
+    // new is begun until that joint's way back reaches its goal: a hand that
+    // only holds it reads nothing, and the way back is what meets it again
+    // (lamp-b028, 31 Dec: a dance taken 2.2 s after the hold, under the hand).
+    let mut back_from_hand = [0u16; 3];
     // Such a joint that a move was asked of meanwhile: it plays, but not past
     // where it stopped until this step, when its hold would have ended, nor
     // for as long as the move lasts: ended inside it, the goal would jump at
@@ -9635,6 +9687,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let in_hand_now = (0..3)
             .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
             || test_held;
+        // Nor is a gesture begun while a joint a hand held is on its way back.
+        let hand_lately = in_hand_now || back_from_hand.iter().any(|left| *left > 0);
         // An unprompted gesture, a skill's or idle life's, is an invitation:
         // whatever `--arbitration`, it ends the moment a conversation begins
         // or a hand comes on the lamp, and eases out as one ended for a
@@ -10012,7 +10066,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 && !asked_now.paused
                 && !asked_now.asleep
                 && leaving.is_none()
-                && !in_hand_now
+                && !hand_lately
                 && awake_until.is_none_or(|until| now >= until)
             {
                 awake_until = Some(now + up.awake);
@@ -10532,8 +10586,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(("dropped: it is stopping", None))
             } else if slumped {
                 Some(("dropped: it let go and lies where it slumped", None))
-            } else if in_hand_now || stalled_hand.iter().any(|steps| *steps > 0) {
-                // Also in the moment after a hand ended a move, while no joint is held yet.
+            } else if hand_lately || stalled_hand.iter().any(|steps| *steps > 0) {
+                // Also in the moment after a hand ended a move, while no joint is held yet,
+                // and while a joint let go by a hand is on its way back (`back_from_hand`).
                 Some((
                     if asked_now.replace {
                         crate::moves::PERSON_USING
@@ -12209,7 +12264,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // is the stand's own head pitch, under the usual floor: never
         // `limits.pitch_floor`, which the app's reach lowers on a lamp
         // whose servo reaches further (the reviewer-lead's P2-1 on #11334).
-        let low_stand = standing.is_some_and(|up| up.pose[0] < Limits::FOLDED.pitch_floor);
+        // Nor has a lamp that stands lower than its whole stand, as a person asks
+        // it to: a move is drawn for a whole one, and at 30 of 100 the team's lamp
+        // sat down twice, its elbow at load 600 (31 Dec, #13331).
+        let low_stand =
+            standing.is_some_and(|up| up.pose[0] < Limits::FOLDED.pitch_floor || stand < 1.0);
         if let Some(up) = standing.filter(|_| low_stand && !arm_rests && (gesturing || lean > 0.0))
         {
             for (index, goal) in arm_goals.iter_mut().enumerate() {
@@ -12539,6 +12598,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         };
         // A joint that met resistance is asked nothing for now, at rest or not.
         let held = easing.map(|left| left > 0);
+        for index in 0..3 {
+            // A hand's hold ends this step: its way back has two seconds to arrive.
+            back_from_hand[index] =
+                if easing[index] == 1 && (felt[index] || stopped_short[index].is_none()) {
+                    EASE_STEPS
+                } else {
+                    back_from_hand[index].saturating_sub(1)
+                };
+        }
         for left in &mut easing {
             *left = left.saturating_sub(1);
         }
@@ -13569,6 +13637,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 wanted.map(|wanted| wanted.round().clamp(0.0, 4_095.0) as u16)
             },
+            moving: std::array::from_fn(|index| moving_of(&wanted_of, index)),
             positions: COMMANDED.map(|joint| samples[joint.index()].position),
             loads: COMMANDED.map(|joint| samples[joint.index()].load),
             temperatures: COMMANDED.map(|joint| samples[joint.index()].temperature),
@@ -14164,6 +14233,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     || (felt[index] && pressing));
             if written[index].abs_diff(is.position) <= HAND_MOVED {
                 near_goal_at[index] = is.position;
+            }
+            // Back at its goal and its goal back where it is wanted: no hand
+            // stopped its way back (`back_from_hand`).
+            let back = |at: f32| (at - f32::from(is.position)).abs() <= ARRIVED_COUNTS;
+            if !held[index] && back(f32::from(written[index])) && back(wanted_of[index]) {
+                back_from_hand[index] = 0;
             }
             off_track[index] = if written[index].abs_diff(is.position) > astray {
                 off_track[index].saturating_add(1)

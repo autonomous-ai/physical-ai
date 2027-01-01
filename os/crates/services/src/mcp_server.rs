@@ -12,8 +12,9 @@
 //! `hello` with the run's token, then `service.read` or `service.write`,
 //! which pai-control holds to the token's `<code>-read` / `<code>-write`
 //! grants and sends on to pai-services as a skill run's call (#6432). With
-//! no token (Hermes started any other way, outside a skill's run) every
-//! call is refused and nothing is reached.
+//! no token (Hermes started any other way, outside a skill's run, as its
+//! standing gateway is) it offers no tool, every call is refused and nothing
+//! is reached.
 //!
 //! Three tools:
 //! - `services_connected`: the services this run is granted, from the
@@ -275,9 +276,18 @@ fn tool_result(answer: Result<String, String>) -> Value {
 /// What a call reaches: `hello` and, for an op, its reply.
 pub trait Control {
     fn call(&self, op: Option<&Value>) -> Result<(Value, Option<Value>), String>;
+    /// Whether any call can be answered at all. If not, no tool is offered: the agent would try one that can only refuse, and leave
+    /// the robot's own `account` alone, which can answer it (#13237).
+    fn answers(&self) -> bool {
+        true
+    }
 }
 
 impl Control for Link {
+    fn answers(&self) -> bool {
+        self.token.is_some()
+    }
+
     fn call(&self, op: Option<&Value>) -> Result<(Value, Option<Value>), String> {
         let token = self.token.as_deref().ok_or(NO_RUN)?;
         control_call(&self.socket, token, op)
@@ -404,6 +414,7 @@ pub fn answer(line: &str, control: &dyn Control) -> Option<Value> {
             })
         }
         "ping" => json!({}),
+        "tools/list" if !control.answers() => json!({"tools": []}),
         "tools/list" => tools_list(),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or("");

@@ -25,10 +25,13 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `act/library` | – | `pai-act` |
 | `act/now` | – | `pai-act` |
 | `body/joint_states` | – | `pai-body` |
+| `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `expression/rest_request` | – | `pai-skills` |
 | `gate/senses` | kept | `pai-gate` |
+| `memory/rules` | – | `pai-memory` |
+| `robot/pause` | – | `pai-keeper` |
 | `speaker/played` | – | `pai-sound` |
 | `voice/now` | – | `pai-speak` |
 | `voice/playout` | – | – |

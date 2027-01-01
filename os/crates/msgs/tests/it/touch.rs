@@ -670,7 +670,7 @@ fn a_head_pet_is_checked_for_its_times_swaps_and_intensity() {
     };
     assert!(refused(|pet| pet.contact_id = 0));
     assert!(refused(|pet| pet.stamp.sequence = 0));
-    assert!(refused(|pet| pet.swaps = 2));
+    assert!(refused(|pet| pet.swaps = 0));
     assert!(refused(|pet| pet.petted_us = 900_000));
     assert!(refused(|pet| pet.observed_us = 2_100_000));
     assert!(refused(|pet| pet.observed_us = 2_400_000));

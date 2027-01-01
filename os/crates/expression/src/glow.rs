@@ -23,8 +23,8 @@
 //! out, and a person who changes their light has it back until the lamp feels
 //! something anew. It asks at `idle`, under every app's light.
 use pai_msgs::{
-    ActBeat, ActFrom, ActRequest, ActionKind, Dials, Light, LightPattern, LightRequest,
-    PatternKind, StepAction,
+    ActBeat, ActFrom, ActRequest, ActionKind, Dials, FeltKind, Light, LightOwner, LightPattern,
+    LightRequest, PatternKind, StepAction,
 };
 
 /// What it is asked for. It names no feeling: the bus is read by others, and
@@ -211,7 +211,14 @@ pub struct Glow {
     spent: bool,
     /// It has lifted a light they work by, and has gone on feeling something since.
     lifted: bool,
+    /// The ask last said in the journal, when, and how many new ones went unsaid since ([`Self::line`]).
+    said: Option<(String, u64)>,
+    unsaid: u32,
 }
+
+/// The least time between two journal lines of the glow: one a renewal never makes, and a new ask
+/// within it is counted in the next.
+pub const SAID_EVERY_US: u64 = HOLDS_US;
 
 impl Glow {
     /// The request to publish at `now_us`, if one is due. `person` is the
@@ -291,6 +298,55 @@ impl Glow {
     }
 }
 
+impl Glow {
+    /// The journal's line for `ask`, which [`Self::step`] gave for a feeling `kind`: once for each ask, never for its
+    /// renewals, and no more often than [`SAID_EVERY_US`]. It says what was asked, and whether it shows or waits
+    /// under another's light, by whose light the world last said the ring shows (`self.light.whose`).
+    pub fn line(
+        &mut self,
+        ask: &ActRequest,
+        kind: FeltKind,
+        warmth: f32,
+        over: Option<LightOwner>,
+        now_us: u64,
+    ) -> Option<String> {
+        if self.said.as_ref().is_some_and(|(id, _)| *id == ask.id) {
+            return None;
+        }
+        if self
+            .said
+            .as_ref()
+            .is_some_and(|(_, at)| now_us < at + SAID_EVERY_US)
+        {
+            self.unsaid += 1;
+            return None;
+        }
+        self.said = Some((ask.id.clone(), now_us));
+        let name = FeltKind::NAMED
+            .iter()
+            .find_map(|(named, name)| (*named == kind).then_some(*name))
+            .unwrap_or("a feeling");
+        let level = &ask.action.args["level"];
+        let shows = match over {
+            None => "shown, no light known under it".to_owned(),
+            Some(LightOwner::Person | LightOwner::Mood) => "shown".to_owned(),
+            // `light-theirs`, the lamp's own light for a while and its words' light are all the lamp's.
+            Some(LightOwner::Lamp) => {
+                "held under the lamp's light (light-theirs or its own)".to_owned()
+            }
+            Some(whose) => format!("held under a light of {whose:?}").to_lowercase(),
+        };
+        let unsaid = match std::mem::take(&mut self.unsaid) {
+            0 => String::new(),
+            unsaid => format!(" ({unsaid} more unsaid before it)"),
+        };
+        Some(format!(
+            "pai-expression: the feeling's light: {name}, {} at {level}, warmth {warmth:.2}: {shows}{unsaid}",
+            ask.action.what
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,6 +405,54 @@ mod tests {
         assert!(ask.is_none());
         let rests = works.step(2 * S, "boot", glad, YES, Some(&person(LOW + 1)), None);
         assert!(rests.is_some(), "its one lift is still there");
+    }
+
+    /// E17 (Kai, 31 Dec): the journal says each glow asked, once, and whether it shows or waits under another's
+    /// light; renewals say nothing, and a new ask within [`SAID_EVERY_US`] is counted in the next line.
+    #[test]
+    fn each_glow_ask_is_said_once_shown_or_held_under_anothers_light() {
+        let glad = FeltKind::Happy.dials();
+        let person = light("white", LOW);
+        let mut glow = Glow::default();
+        let asks = run(&mut glow, S, 2 * S, Some(glad), YES, &person);
+        assert!(asks.len() > 1, "renewed: {asks:?}");
+        let said: Vec<_> = (asks.iter())
+            .filter_map(|(at, ask)| {
+                glow.line(
+                    ask,
+                    FeltKind::Happy,
+                    glad.warmth,
+                    Some(LightOwner::Person),
+                    *at,
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            ["pai-expression: the feeling's light: happy, warm at 4, warmth 1.00: shown"]
+        );
+        // Another feeling's ask, too soon after: counted, and said with the next.
+        let sad = FeltKind::Sad.dials();
+        let (at, ask) = run(&mut glow, 2 * S, 3 * S, Some(sad), YES, &person).remove(0);
+        assert_eq!(glow.line(&ask, FeltKind::Sad, sad.warmth, None, at), None);
+        let (at, ask) = run(&mut glow, 4 * S, 5 * S, Some(glad), YES, &person).remove(0);
+        let held = glow.line(
+            &ask,
+            FeltKind::Happy,
+            glad.warmth,
+            Some(LightOwner::Lamp),
+            at,
+        );
+        assert_eq!(
+            held.as_deref(),
+            Some(
+                "pai-expression: the feeling's light: happy, warm at 4, warmth 1.00: \
+                 held under the lamp's light (light-theirs or its own) (1 more unsaid before it)"
+            )
+        );
+        let skill = Some(LightOwner::Skill);
+        let again = glow.line(&ask, FeltKind::Happy, glad.warmth, skill, 9 * S);
+        assert_eq!(again, None, "the same ask is said once");
     }
 
     /// Steps of 20 ms, as the planner's, over `[from, to)`: when each ask

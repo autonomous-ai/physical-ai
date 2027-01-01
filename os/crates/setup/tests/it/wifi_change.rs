@@ -1064,7 +1064,7 @@ fn the_product_voice_loads_its_recorded_lines_from_the_fixed_folder() {
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
     assert!(
-        start.contains(" --recordings /opt/pai/speak/notices "),
+        start.contains(" --notices /opt/pai/speak/notices "),
         "{start}"
     );
 }

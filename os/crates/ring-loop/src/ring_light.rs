@@ -2252,6 +2252,7 @@ mod tests {
                 taken_at_us: None,
                 chosen: None,
                 more_at_ms: None,
+                under: None,
             };
             show.publish_json(1, &show_now).unwrap();
         };
@@ -2291,6 +2292,7 @@ mod tests {
             taken_at_us: request.as_ref().map(|_| 1),
             chosen: None,
             more_at_ms: None,
+            under: None,
             request,
         }
     }
@@ -2442,6 +2444,7 @@ mod tests {
                     taken_at_us: None,
                     chosen: None,
                     more_at_ms: None,
+                    under: None,
                 },
             )
             .unwrap();
@@ -2476,6 +2479,7 @@ mod tests {
                 taken_at_us: Some(1),
                 chosen,
                 more_at_ms: None,
+                under: None,
             };
             out.publish_json(1, &show).unwrap();
             ring.tick(STEP_US);
