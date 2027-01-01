@@ -41,13 +41,16 @@ const COMMON: &[&str] = &[
     "gì", "nào",
 ];
 
-/// What a line or a question says past the opening that calls the lamp ("Hey Lamp, ...", "Okay,
-/// hey Lamp, ...": [`pai_msgs::address::past_address`], the hearing's own rule). Every heard line
-/// begins so, and the question asked of memory with it: read as words, names or a meaning, the
-/// opening found every line, counted each word hit twice as a name, and made the short lines
-/// ("Hey, Lamp. Thanks, Lamp.") the closest, so a line found only by meaning came 65th to 112th of
-/// 200 (kit-minilm-share-0101, Nova, 1 Jan 2027). Each reading of words here begins with it;
-/// "lamp" anywhere else in a line is a word as any other ("where is my lamp?").
+/// What a heard line or a question says past the opening that calls the lamp ("Hey Lamp, ...",
+/// "Okay, hey Lamp, ...", "Lamp ơi, ...": [`pai_msgs::address::past_address`], the hearing's own
+/// rule). Every heard line begins so, and the question asked of memory with it: read as words,
+/// names or a meaning, the opening found every line, counted each word hit twice as a name, and made
+/// the short lines ("Hey, Lamp. Thanks, Lamp.") the closest, so a line found only by meaning came
+/// 65th to 112th of 200 (kit-minilm-share-0101, Nova, 1 Jan 2027). Memory reads past it where the
+/// words are a question ([`crate::days::Days`]'s searches) or a heard line compared with another
+/// (the correction pull, a forget's walk, the night's reads), never a kept thing's or an
+/// observation's own words, nor where a line's words are kept for a forget (its erased words, the
+/// pages) or held against the lamp's (the tidy): "lamp" anywhere else is a word as any other.
 pub(crate) fn past_address(value: &str) -> &str {
     pai_msgs::address::past_address(value)
 }
@@ -70,7 +73,7 @@ fn common(word: &str) -> bool {
 /// sixteen-word limit. Only for which rows carry a forgotten fact
 /// (`days::selective_descendants`): a lexical hint, not proof of use.
 pub(crate) fn content_words(value: &str) -> Vec<String> {
-    let normalized = text(past_address(value));
+    let normalized = text(value);
     let mut words = Vec::new();
     for word in normalized.split(|character: char| !character.is_alphanumeric()) {
         if word.chars().count() < 3 || common(word) {
@@ -389,7 +392,7 @@ pub(crate) fn splits_unlike_index(value: &str) -> bool {
 /// the first sixteen of the rest: a question of only those searches
 /// nothing.
 pub fn query_with(value: &str, skip_common: bool) -> Option<String> {
-    let normalized = text(past_address(value));
+    let normalized = text(value);
     let words = collect_words_with(&normalized, skip_common);
     if words.is_empty() {
         return None;
@@ -432,7 +435,7 @@ fn query_words(
     skip_common: bool,
     wider: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
-    let words = collect_words_with(&text(past_address(value)), skip_common);
+    let words = collect_words_with(&text(value), skip_common);
     if words.is_empty() {
         return None;
     }
@@ -474,7 +477,7 @@ fn stem(word: &str) -> String {
 /// list of known people and places if that adds noise in a corpus.
 pub fn names(query: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for word in past_address(query).split(|character: char| !character.is_alphanumeric()) {
+    for word in query.split(|character: char| !character.is_alphanumeric()) {
         if word.chars().next().is_some_and(char::is_uppercase)
             && word.chars().count() >= 2
             && !common(&text(word))
@@ -489,7 +492,7 @@ pub fn names(query: &str) -> Vec<String> {
 /// How many of `names` occur in `line` as whole words, capitalised as
 /// asked.
 pub fn names_in(names: &[String], line: &str) -> usize {
-    let words: Vec<&str> = past_address(line)
+    let words: Vec<&str> = line
         .split(|character: char| !character.is_alphanumeric())
         .collect();
     names
@@ -554,7 +557,7 @@ const TITLES: &[&str] = &[
 /// baby" or "she" are not read, add a pass over them if a corpus shows the
 /// need.
 pub(crate) fn alias_names(query: &str, lines: &[String]) -> Vec<String> {
-    let asked: Vec<String> = text(past_address(query))
+    let asked: Vec<String> = text(query)
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| word.chars().count() >= 3 && !common(word))
         .flat_map(|word| {
@@ -889,50 +892,40 @@ mod stem_tests {
 mod wake_tests {
     use super::*;
 
-    /// A question put to the lamp begins with its name, as every line heard does: the opening is
-    /// no word nor name of it, in any of its forms; "lamp" elsewhere in it is (kit-minilm-share-0101).
+    /// Past the opening, a question's names and words are its own in every form of the call; a kept
+    /// thing's words, and what a forget keeps of a line, are read whole (kit-minilm-share-0101).
     #[test]
-    fn the_opening_that_calls_the_lamp_is_no_word_nor_name_of_the_question() {
-        for opening in ["Hey Lamp,", "Okay, hey Lamp,", "Hello Lamp,", "Lamp,"] {
+    fn the_opening_is_read_past_only_where_it_is_asked() {
+        for opening in [
+            "Hey Lamp,",
+            "Okay, hey Lamp,",
+            "Hello Lamp,",
+            "Lamp,",
+            "Lamp ơi,",
+        ] {
             let asked = format!("{opening} who is Martha?");
-            assert_eq!(names(&asked), ["Martha"], "{asked}");
-            let words = query_stemmed(&asked, true).unwrap();
+            assert_eq!(names(past_address(&asked)), ["Martha"], "{asked}");
+            let words = query_stemmed(past_address(&asked), true).unwrap();
             assert!(
                 words.contains("martha") && !words.contains("lamp"),
                 "{words}"
             );
-            assert_eq!(query_with(&format!("{opening} what is it?"), true), None);
-            assert_eq!(
-                content_words(&format!("{opening} my tea is jasmine")),
-                ["tea", "jasmine"]
-            );
         }
-        assert_eq!(query_with("where is my lamp?", true).unwrap(), "\"lamp\"");
-        assert_eq!(content_words("Lamp oil, where is it?"), ["lamp", "oil"]);
-        assert_eq!(names_in(&["Lamp".into()], "Hey, Lamp. Thanks."), 0);
         assert_eq!(
-            names_in(&["Lamp".into()], "Hey, Lamp. The Lamp is bright."),
-            1
+            query_with(past_address("where is my lamp?"), true).unwrap(),
+            "\"lamp\""
         );
-    }
-
-    /// A heard line's opening is no word it shares with another: a change said to the lamp follows
-    /// up only what shares a word of its own (the correction pull, `newer_first`, the told next
-    /// lines). Read with the opening, every heard line shared "hey" and "lamp" with every other.
-    #[test]
-    fn a_heard_line_s_opening_is_no_word_a_correction_shares() {
-        let dinner = "Hey, Lamp. Dinner with Reg on Wednesday.";
-        let tea = "Hey, Lamp. My tea is jasmine.";
-        let change = "Okay, hey Lamp, actually Reg says Saturday instead.";
-        assert!(follows_up(dinner, change));
-        assert!(!follows_up(tea, change));
-        assert!(!changes_what(
-            tea,
-            "Hey Lamp, scratch the plan, we go by bus."
-        ));
-        let short = "Hey, Lamp. Tea.";
-        let car = "Hey, Lamp. Actually the car is red now.";
-        assert_eq!(corrected_by(&[(1, 1, short), (2, 2, car)]), [None, None]);
+        // Not heard: a kept thing's own words keep "Lamp".
+        assert_eq!(
+            content_words("Lamp, desk and chair are in the van."),
+            ["lamp", "desk", "chair", "van"]
+        );
+        // A line of only the opening still has words for a forget to go by (#8031: none would take
+        // its whole day's page).
+        assert_eq!(
+            content_words("Hey Lamp, what is it? What?"),
+            ["hey", "lamp"]
+        );
     }
 
     /// One list's first is worth two lists' seconds; two lists' thirds come after it.

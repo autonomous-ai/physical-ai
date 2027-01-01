@@ -1645,32 +1645,52 @@ list's first counts as much as two lists' seconds; with the usual
 first 60 put it above the line meaning alone found first.
 
 The opening that calls the lamp ("Hey Lamp, ...", "Okay, hey Lamp, ...",
-"Hello Lamp, ...", "Lamp, ..."), which every heard line and the question the
-mind asks with it begin with, is read past wherever memory takes a line's
-or a question's words: `pai_msgs::address::past_address`, the hearing's own
-`SOUNDS` and `GREETINGS` and the name, one rule (`search::past_address`).
-Read with it, "Lamp" found every line, counted each word hit twice as a
-name, and made the short lines saying it ("Hey, Lamp. Thanks, Lamp.") the
-closest in meaning, and a line found only by meaning came 65th to 112th of
-200 (kit-minilm-share-0101 on Nova, 1 Jan 2027). "lamp" anywhere else is a
-word as any other ("where is my lamp?", "Lamp oil, where ..."); an opening
-with nothing after it ("Hey Lamp.") is read whole. It reaches:
-the keyword query (`search::query_with`, `query_stemmed`, `query_prefix`:
-the recall, search and hits, and the night's reads, `nightly.rs`); the
-names list, both the question's names (`search::names`) and the lines'
-(`search::names_in`); the role names (`search::alias_names`); the meaning
-question (`Days::meant_in`, `Days::meaning_begins`,
-`Days::semantic_find_within`, so `op: semantic` too); and a line's
-distinctive words (`search::content_words`, with `topic_words`): the
-correction pull (`follows_up`), `newer_first` (`corrected_by`), the told
-next lines (`changes_what`, `Days::changed_by`), a selective forget's walk
-(`days::selective_rows`, `walk_words`) and a forget-everything's
-(`room_from_citing`), the page scrub (`pages.rs`), the tidy's
-said-by-the-person check (`tidy::about_words`) and the recall-also journal
-count (`days_protocol.rs`). Read with the opening, two heard lines shared "hey" and
-"lamp": a cued line followed up every older one, and forgetting a thing
-said to the lamp took every linked heard line. The word index itself, the
-stored vectors and the voice's mirror of `search::COMMON` are unchanged. A question that shares no word
+"Hello Lamp, ...", "Lamp ơi, ...", "Lamp, ..."), which every heard line and
+the question the mind asks with it begin with, is read past by one rule,
+`pai_msgs::address::past_address`: the hearing's own `SOUNDS` and
+`GREETINGS` and the name, which ends at a space or a mark ("Lamp-post" and
+"Lamp's" are words; `search::past_address` in memory). Read with it, "Lamp"
+found every line, counted each word hit twice as a name, and made the short
+lines saying it ("Hey, Lamp. Thanks, Lamp.") the closest in meaning, and a
+line found only by meaning came 65th to 112th of 200 (kit-minilm-share-0101
+on Nova, 1 Jan 2027). "lamp" anywhere else is a word as any other ("where
+is my lamp?", "Lamp oil, where ..."); an opening with nothing after it
+("Hey Lamp.") is read whole.
+
+It is read past only where the words are a question or a heard line
+compared with another:
+- the question of a recall, a search or a turn's hits, once at their start
+  (`Days::recall_with_room`, `Days::search_wider_more` with its
+  `meaning_query`, so `find_more_fused`'s keyword query, names and role
+  names, and the meaning question, `op: semantic` too through
+  `Days::semantic_find_within`), and a talk notes' question
+  (`Days::talk_notes`);
+- a question of only common words past it ("what do you remember about
+  me?") is asked of meaning alone, its finds fused with no keyword hits;
+  with no meaning search it finds nothing, as such a question did before;
+- the lines' names in the names list (`find_more_fused`);
+- heard lines compared as a person's words: the correction pull
+  (`Days::pull_scan`, `follows_up`), `newer_first` (`person_lines`,
+  `Days::earlier_entries`, `corrected_by`), the told next lines
+  (`Days::changed_by`, `changes_what`), a tidy job's related observations
+  (`Days::conversation_end_with`'s relevant search) and the night's reads of a
+  heard line (`nightly.rs`, its `query_with`);
+- the rows a forget's walk reaches, as they are checked against the
+  fact's words (`days::heard_body`: a selective forget's
+  `selective_rows` and a forget-everything's `room_from_citing`), so a
+  fact about a lamp no longer takes every linked heard line.
+
+Never read past: a kept thing's or an observation's own words ("Lamp, desk
+and chair are in the van."), the words a forget keeps of a line for the
+pages (`walk_words`: a line of only the call keeps "hey" and "lamp", so its
+day's page is never taken whole, #8031), the copies a forget looks for,
+and the tidy's said-by-the-person check (`tidy::said_by_the_person`, where
+the lamp's name is neither the person's word nor one only the lamp said,
+also in the night's preferences, `nightly.rs`). The word index, which holds
+each heard line whole, and the stored vectors are unchanged: a question
+whose word is "lamp" finds the line about a lamp before the lines whose only
+"Lamp" is the opening, but a line that says the name again past it ("Hey,
+Lamp. Thanks, Lamp.") may still come before it. A question that shares no word
 with the line kept ("best dish yesterday cooking dinner meal" against "the
 crab salad at the Gull and Lantern was lovely") is still answered when
 meaning finds it. Each list holds only what the keyword search could give,

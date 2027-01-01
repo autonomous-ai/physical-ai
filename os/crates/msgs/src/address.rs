@@ -41,33 +41,41 @@ pub fn has_name(text: &str) -> bool {
         .any(|word| word.eq_ignore_ascii_case("lamp"))
 }
 
-/// `text` past the opening that calls the lamp by its name: any [`SOUNDS`], then a greeting of
-/// [`GREETINGS`] and the name ("Okay, hey Lamp, where ..."), or the name alone with a mark after it
-/// ("Lamp, where ..."), as a heard line begins and the question asked of memory with it. The name
-/// anywhere else is words ("where is my lamp?", "Lamp oil, where ..."), and so is a line with no
-/// such opening, or with nothing after it ("Hey Lamp."): those are given whole.
+/// `text` past the opening that calls the lamp by its name, as a heard line begins and the question
+/// asked of memory with it: any [`SOUNDS`], then a greeting of [`GREETINGS`] and the name ("Okay, hey
+/// Lamp, where ..."), the name and "ơi" ("Lamp ơi, ...", the Vietnamese call, `docs/name.md`), or the
+/// name alone with a mark after it ("Lamp, where ..."). The name ends at a space or a mark: "Lamp-post"
+/// and "Lamp's" are words. The name anywhere else is words ("where is my lamp?", "Lamp oil, where
+/// ..."), and so is a line with no such opening, or with nothing after it ("Hey Lamp."): those are
+/// given whole. For what was heard or asked only, never a kept thing's own words.
 pub fn past_address(text: &str) -> &str {
-    let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’');
-    let mut rest = text;
-    let mut word = || {
-        rest = rest.trim_start_matches(separator);
+    const MARKS: [char; 8] = [',', '.', '!', '?', '，', '。', '！', '？'];
+    fn word(rest: &mut &str) -> String {
+        let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’' | '-');
+        *rest = rest.trim_start_matches(separator);
         let (word, after) = rest.split_at(rest.find(separator).unwrap_or(rest.len()));
-        rest = after;
+        *rest = after;
         word.to_lowercase()
-    };
-    let mut first = word();
+    }
+    let mut rest = text;
+    let mut first = word(&mut rest);
     while SOUNDS.contains(&first.as_str()) {
-        first = word();
+        first = word(&mut rest);
     }
     let greeted = GREETINGS.contains(&first.as_str());
     if greeted {
-        first = word();
+        first = word(&mut rest);
     }
-    let marked = || {
-        let tail = rest.trim_start();
-        tail.is_empty() || tail.starts_with([',', '.', '!', '?', '，', '。', '！', '？'])
-    };
-    if first != "lamp" || !(greeted || marked()) {
+    if first != "lamp" {
+        return text;
+    }
+    let mut called = greeted;
+    let mut after = rest;
+    if word(&mut after) == "ơi" {
+        (rest, called) = (after, true);
+    }
+    let tail = rest.trim_start();
+    if !(called || tail.is_empty() || tail.starts_with(MARKS)) {
         return text;
     }
     match rest.trim_start_matches(|c: char| !c.is_alphanumeric()) {
@@ -128,6 +136,8 @@ mod tests {
             ("Hello Lamp, who is Martha?", "who is Martha?"),
             ("um hi lamp what time is it", "what time is it"),
             ("Lamp, what time is it?", "what time is it?"),
+            // Vietnamese: "Lamp ơi" is the lamp's call; the question is "where are the keys?".
+            ("Lamp ơi, chìa khóa để ở đâu?", "chìa khóa để ở đâu?"),
         ] {
             assert_eq!(past_address(line), asked, "{line}");
         }
@@ -135,6 +145,9 @@ mod tests {
             "where is my lamp?",
             "Lamp oil, where did I put it?",
             "Lamplight, please",
+            "Hey Lamp-post, where is it?",
+            "Lamp-post, where is it?",
+            "Lamp's bulb is out.",
             "Hey Lamp.",
             "Hey mom, where is it?",
             "Okay, where is it?",

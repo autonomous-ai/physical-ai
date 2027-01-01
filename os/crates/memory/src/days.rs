@@ -1554,6 +1554,12 @@ impl Days {
         words_first: bool,
         vector_wait: &mut Option<std::time::Duration>,
     ) -> Result<(Vec<Numbered>, bool, BTreeSet<u64>)> {
+        // The question past the opening that calls the lamp ([`search::past_address`]).
+        let asked = Ask {
+            query: ask.query.map(search::past_address),
+            ..*ask
+        };
+        let ask = &asked;
         let room = Person::everyone();
         let mut scopes = vec![person];
         if person != &room {
@@ -1827,16 +1833,25 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
+        // The question past the opening that calls the lamp ([`search::past_address`]).
+        let asked = Ask {
+            query: ask.query.map(search::past_address),
+            ..*ask
+        };
+        let ask = &asked;
+        let wider = Wider {
+            meaning_query: wider.meaning_query.map(search::past_address),
+            ..wider
+        };
         // Nothing to search for in the query nor in any other word, except
         // a day asked with `day_lines`: the day's lines ([`Self::find_more`],
         // RL's P2-1 on #9706).
         let words = || ask.query.into_iter().chain(also.iter().map(String::as_str));
-        if ask.query.is_none()
-            || (words().all(|query| search::query_with(query, wider.second).is_none())
-                && !(wider.day_lines && ask.day.is_some()))
-        {
+        if ask.query.is_none() {
             return Ok((Vec::new(), false, Vec::new()));
         }
+        let no_words = words().all(|query| search::query_with(query, wider.second).is_none())
+            && !(wider.day_lines && ask.day.is_some());
         // #9681: a known person's own lines, by meaning too. Meaning search
         // off or failing gives none: keyword and names still rank. It reads
         // the query alone, and fusion needs the query's own expression
@@ -1851,6 +1866,11 @@ impl Days {
                 || ask
                     .query
                     .is_some_and(|query| search::query_with(query, wider.second).is_some()));
+        // A question of only common words ("what do you remember about me?") is asked of meaning
+        // alone; with no meaning search, nothing is searched for.
+        if no_words && !(fused && self.semantic.is_some()) {
+            return Ok((Vec::new(), false, Vec::new()));
+        }
         let meant = if !fused {
             None
         } else if self.semantic.is_none() {
@@ -2091,7 +2111,9 @@ impl Days {
             if at > at_unix_ms.saturating_add(PULL_WITHIN_MS) {
                 break;
             }
-            if at > at_unix_ms && search::changes_what(heard, &said) {
+            if at > at_unix_ms
+                && search::changes_what(search::past_address(heard), search::past_address(&said))
+            {
                 newest = Some(newer);
             }
         }
@@ -2196,7 +2218,11 @@ impl Days {
         let any_expression = expression.is_some() || others.iter().any(|(_, e)| e.is_some());
         // All common words: nothing, except a day asked with `day_lines`,
         // whose lines the no-word query gives below (RL's P2-1 on #9706).
-        if query.is_some() && !any_expression && !(wider.day_lines && ask.day.is_some()) {
+        // All common words and meaning found nothing: nothing. What meaning found is ranked alone,
+        // fused with no keyword hits.
+        let meant_alone = !any_expression && meant.is_some_and(|meant| !meant.is_empty());
+        let searched = any_expression || meant_alone || (wider.day_lines && ask.day.is_some());
+        if query.is_some() && !searched {
             return Ok((vec![], false, vec![]));
         }
         let day = ask.day.map(|d| d.to_string());
@@ -2222,7 +2248,7 @@ impl Days {
         };
         // Each door has its own most ([`crate::days_protocol`]).
         let limit = ask.limit;
-        let fused = meant.filter(|_| expression.is_some());
+        let fused = meant.filter(|_| expression.is_some() || meant_alone);
         // How many hits one query reads: fused, more to rank against the
         // others; else one past the limit (#10529: no match-count pool).
         let asked = || {
@@ -2370,7 +2396,7 @@ impl Days {
             // looked for is read, never every line: a person waits for this.
             let lines = |of: &str| {
                 format!(
-                    "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM {of} AND e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC"
+                    "SELECT e.id,e.heard,e.said||' '||e.text FROM {of} AND e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC"
                 )
             };
             let read = |of: &str, which: &str| -> Result<Vec<(u64, String)>> {
@@ -2388,7 +2414,15 @@ impl Days {
                             not_ids,
                             which
                         ],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
+                        // A heard line's names past the opening that calls the lamp.
+                        |r| {
+                            let heard: String = r.get(1)?;
+                            let rest: String = r.get(2)?;
+                            Ok((
+                                r.get(0)?,
+                                format!("{} {rest}", search::past_address(&heard)),
+                            ))
+                        },
                     )?
                     .collect::<rusqlite::Result<_>>()?)
             };
@@ -2525,7 +2559,8 @@ impl Days {
         let later: Vec<_> = later
             .into_iter()
             .filter_map(|(id, at, heard)| {
-                search::Correction::read(&heard).map(|change| (id, at, change))
+                search::Correction::read(search::past_address(&heard))
+                    .map(|change| (id, at, change))
             })
             .collect();
         if later.is_empty() {
@@ -2654,9 +2689,11 @@ impl Days {
         let lines: Vec<(u64, u64, &str)> = entries
             .iter()
             .map(|entry| match entry {
-                Entry::Exchange(exchange) => {
-                    (exchange.at_unix_ms, exchange.id, exchange.heard.as_str())
-                }
+                Entry::Exchange(exchange) => (
+                    exchange.at_unix_ms,
+                    exchange.id,
+                    search::past_address(&exchange.heard),
+                ),
                 Entry::Kept(kept) => (kept.at_unix_ms, kept.id, kept.text.as_str()),
             })
             .collect();
@@ -3996,7 +4033,8 @@ impl Days {
         // wording shares no searchable term with the original.
         let mut relevant = std::collections::BTreeMap::<u64, f64>::new();
         for record in &records {
-            if let Some(query) = search::query(&format!("{} {}", record.heard, record.said)) {
+            let heard = search::past_address(&record.heard);
+            if let Some(query) = search::query(&format!("{heard} {}", record.said)) {
                 let mut statement = self.db.prepare("SELECT e.id,search.rank FROM search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?1 AND e.person=?2 AND e.kind='observation' AND e.active=1 AND e.category IN ('promise','thread','preference') ORDER BY search.rank,e.id DESC LIMIT 32")?;
                 for row in statement.query_map(params![query, person.as_str()], |r| {
                     Ok((r.get::<_, u64>(0)?, r.get::<_, f64>(1)?))
@@ -4155,6 +4193,7 @@ impl Days {
         // "What did we talk about earlier?": no word of it is one a talk
         // note would hold, so the newest are what is asked for.
         let expression = query
+            .map(search::past_address)
             .map(without_talk_words)
             .and_then(|query| search::query_with(&query, true));
         let (from, to) = days.map_or((None, None), |(from, to)| {
@@ -5263,11 +5302,11 @@ fn person_lines(records: &[Record]) -> Vec<(u64, u64, &str)> {
         .iter()
         .map(|record| {
             let words = if record.kind == "exchange" {
-                &record.heard
+                search::past_address(&record.heard)
             } else {
                 &record.text
             };
-            (record.at_unix_ms, record.id, words.as_str())
+            (record.at_unix_ms, record.id, words)
         })
         .collect()
 }
@@ -5462,6 +5501,14 @@ const OPENERS: &[&str] = &[
     "enjoys",
 ];
 
+/// A row a forget's walk reached, as its words are read: whole (`heard said text`), and with its
+/// heard line past the opening that calls the lamp ([`search::past_address`]), so that a fact with
+/// "lamp" in it never takes every linked line for the "Lamp" each heard line begins with.
+fn heard_body(heard: String, rest: String) -> (String, String) {
+    let words = format!("{} {rest}", search::past_address(&heard));
+    (format!("{heard} {rest}"), words)
+}
+
 /// [`selective_descendants`] for the doomed rows' `texts`, reading what
 /// `read` says: how many rows it checked word by word.
 fn selective_rows(db: &Connection, person: &Person, texts: &[String], read: Read) -> Result<u64> {
@@ -5503,17 +5550,17 @@ fn selective_rows(db: &Connection, person: &Person, texts: &[String], read: Read
         // recursive walk on `sources_parent`, each row once (#3871). Of
         // those, only the ones the search index finds with a word of the
         // fact, or past ASCII, are read.
-        let candidates: Vec<(bool, String, i64)> = db
+        let candidates: Vec<(bool, (String, String), i64)> = db
             .prepare(
-                "WITH RECURSIVE reach(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN reach r ON s.parent=r.rid JOIN entries e ON e.rid=s.child WHERE e.kind!='kept') SELECT e.rid IN (SELECT rowid FROM search WHERE search MATCH ?1) AS hit,e.heard||' '||e.said||' '||e.text,e.rid FROM entries e WHERE e.rid IN (SELECT rid FROM reach) AND e.rid NOT IN (SELECT rid FROM doomed) AND (?2 OR hit OR e.heard||e.said||e.text GLOB ?3)",
+                "WITH RECURSIVE reach(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN reach r ON s.parent=r.rid JOIN entries e ON e.rid=s.child WHERE e.kind!='kept') SELECT e.rid IN (SELECT rowid FROM search WHERE search MATCH ?1) AS hit,e.heard,e.said||' '||e.text,e.rid FROM entries e WHERE e.rid IN (SELECT rid FROM reach) AND e.rid NOT IN (SELECT rid FROM doomed) AND (?2 OR hit OR e.heard||e.said||e.text GLOB ?3)",
             )?
             .query_map(params![any_word(&any), read == Read::Every, NOT_ASCII], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                Ok((r.get(0)?, heard_body(r.get(1)?, r.get(2)?), r.get(3)?))
             })?
             .collect::<rusqlite::Result<_>>()?;
-        for (hit, body, rid) in candidates {
+        for (hit, (body, words), rid) in candidates {
             if read_row(hit, &body)
-                && search::content_words(&body)
+                && search::content_words(&words)
                     .iter()
                     .any(|word| any.contains(word))
             {
@@ -5824,19 +5871,19 @@ fn room_from_citing(tx: &Transaction<'_>, person: &Person) -> Result<()> {
         return Ok(());
     }
     let every = texts.iter().any(|text| search::splits_unlike_index(text));
-    let candidates: Vec<(bool, String, i64)> = tx
+    let candidates: Vec<(bool, (String, String), i64)> = tx
         .prepare(
-            "WITH RECURSIVE reach(rid) AS (SELECT s.child FROM sources s JOIN entries c ON c.rid=s.child JOIN entries k ON k.rid=s.parent WHERE k.person=?1 AND k.kind='kept' AND c.person=?2 AND c.kind='exchange' UNION SELECT s.child FROM sources s JOIN reach r ON s.parent=r.rid JOIN entries e ON e.rid=s.child WHERE e.kind!='kept') SELECT e.rid IN (SELECT rowid FROM search WHERE search MATCH ?3) AS hit,e.heard||' '||e.said||' '||e.text,e.rid FROM entries e WHERE e.rid IN (SELECT rid FROM reach) AND e.rid NOT IN (SELECT rid FROM doomed) AND (?4 OR hit OR e.heard||e.said||e.text GLOB ?5)",
+            "WITH RECURSIVE reach(rid) AS (SELECT s.child FROM sources s JOIN entries c ON c.rid=s.child JOIN entries k ON k.rid=s.parent WHERE k.person=?1 AND k.kind='kept' AND c.person=?2 AND c.kind='exchange' UNION SELECT s.child FROM sources s JOIN reach r ON s.parent=r.rid JOIN entries e ON e.rid=s.child WHERE e.kind!='kept') SELECT e.rid IN (SELECT rowid FROM search WHERE search MATCH ?3) AS hit,e.heard,e.said||' '||e.text,e.rid FROM entries e WHERE e.rid IN (SELECT rid FROM reach) AND e.rid NOT IN (SELECT rid FROM doomed) AND (?4 OR hit OR e.heard||e.said||e.text GLOB ?5)",
         )?
         .query_map(
             params![person.as_str(), Person::EVERYONE, any_word(&any), every, NOT_ASCII],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, heard_body(r.get(1)?, r.get(2)?), r.get(3)?)),
         )?
         .collect::<rusqlite::Result<_>>()?;
-    for (hit, body, rid) in candidates {
+    for (hit, (body, words), rid) in candidates {
         let read = every || hit || search::splits_unlike_index(&body);
         if read
-            && search::content_words(&body)
+            && search::content_words(&words)
                 .iter()
                 .any(|word| any.contains(word))
         {
@@ -7098,13 +7145,13 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A kept thing said to the lamp ("Hey, Lamp. ...") takes only the linked lines that carry its
-    /// own words, not every heard line, which all begin with the lamp's name.
+    /// A kept thing about a lamp takes only the linked lines that carry its own words: not every heard
+    /// line, which all begin with the lamp's name ("Hey, Lamp. ...").
     #[test]
-    fn a_forget_of_a_thing_said_to_the_lamp_takes_no_line_for_the_lamp_s_name() {
+    fn a_forget_of_a_thing_about_a_lamp_takes_no_line_for_the_lamp_s_name() {
         let (dir, mut store, person, now) = scratch("selective-opening");
-        let tea = store
-            .remember(&person, now, "Hey, Lamp. My tea is jasmine.")
+        let hall = store
+            .remember(&person, now, "The lamp in the hall flickers.")
             .unwrap();
         let car = store
             .append(
@@ -7112,26 +7159,26 @@ mod tests {
                 now + 1,
                 "Hey, Lamp. What car do I have?",
                 "A blue one.",
-                &[tea],
+                &[hall],
             )
             .unwrap();
         let again = store
             .append(
                 &person,
                 now + 2,
-                "Okay, hey Lamp, is jasmine nice?",
-                "It is.",
-                &[tea],
+                "Okay, hey Lamp, the hall lamp flickers again.",
+                "I'll note it.",
+                &[hall],
             )
             .unwrap();
-        store.forget_linked(&person, tea, true).unwrap();
+        store.forget_linked(&person, hall, true).unwrap();
         assert!(
             store.record(&person, car).unwrap().is_some(),
             "the car line stays"
         );
         assert!(
             store.record(&person, again).unwrap().is_none(),
-            "the jasmine line goes"
+            "the flickering line goes"
         );
         drop(store);
         fs::remove_dir_all(dir).unwrap();
