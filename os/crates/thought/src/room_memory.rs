@@ -84,8 +84,8 @@ pub struct Spot {
     pub points: Vec<bool>,
     /// Which place of the room it is and in which of its states now, so that words can be kept by it. None where nothing was known, or in the first picture.
     pub place: Option<Place>,
-    /// The newest view that shows it as it was before this. None where no view that lies under this one does.
-    pub was: Option<Was>,
+    /// The views that show it as it was before this, the newest first. None where no view that lies under this one does.
+    pub was: Vec<Was>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,7 +242,7 @@ impl Room {
                 past: 1.0,
                 points: vec![true; self.high * self.wide],
                 place: None,
-                was: None,
+                was: Vec::new(),
             });
         }
         let lies = self.holds_against_all(&view);
@@ -281,7 +281,7 @@ impl Room {
                 .map(|(spot, changes)| (*spot, changes.now)))
             .collect();
             let spot = (past < 0.5 * share).then(|| self.changed(&mut here, &lies, &points, at_us));
-            let was = spot.and_then(|spot| {
+            let was = spot.map_or_else(Vec::new, |spot| {
                 let before = states.get(&spot).map(|state| Place {
                     spot,
                     state: *state,
@@ -327,8 +327,8 @@ impl Room {
         Place { spot, state }
     }
 
-    /// The newest view under this one that shows all of those points, as they were `before` where they are a spot already. One that didn't vouch for them, or had somebody there, shows nothing of them.
-    fn was(&self, lies: &[Lies], points: &[bool], before: Option<Place>) -> Option<Was> {
+    /// The views under this one that show all of those points, the newest first, as they were `before` where they are a spot already. One that didn't vouch for them, or had somebody there, shows nothing of them.
+    fn was(&self, lies: &[Lies], points: &[bool], before: Option<Place>) -> Vec<Was> {
         let shows = |one: &&Lies| {
             let mut spots = self.views[one.which].spots.iter();
             let is_so = before.is_none_or(|place| {
@@ -336,15 +336,16 @@ impl Room {
             });
             is_so && share_of(points, |point| one.alike[point] >= 0.0) > 0.9
         };
-        let newest = (lies.iter().filter(shows)).max_by_key(|one| self.views[one.which].at_us)?;
-        let (down, right) = newest.aside;
-        Some(Was {
-            at_us: self.views[newest.which].at_us,
+        let was = |one: &Lies| Was {
+            at_us: self.views[one.which].at_us,
             aside: [
-                right as f32 / self.wide as f32,
-                down as f32 / self.high as f32,
+                one.aside.1 as f32 / self.wide as f32,
+                one.aside.0 as f32 / self.high as f32,
             ],
-        })
+        };
+        let mut all: Vec<_> = lies.iter().filter(shows).map(was).collect();
+        all.sort_by_key(|was| std::cmp::Reverse(was.at_us));
+        all
     }
 
     /// Something new lies at `points`: the spot that is there already is in a state it hasn't been in, or it is a spot from now on, and the views that lie here show it as it was before.
@@ -1112,7 +1113,11 @@ mod tests {
         }
         assert_eq!(told.len(), 3, "it comes, goes and comes");
         for (at_us, spot) in &told {
-            let was = spot.was.expect("it had been seen before");
+            let was = spot.was[0];
+            assert!(
+                spot.was
+                    .is_sorted_by_key(|was| std::cmp::Reverse(was.at_us))
+            );
             let ((is_there, now), (was_there, then)) = (taken[at_us], taken[&was.at_us]);
             assert_ne!(is_there, was_there, "as it was before this");
             assert!(lamp.remembers(was.at_us));

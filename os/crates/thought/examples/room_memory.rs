@@ -63,10 +63,10 @@ fn main() {
                 middle(&|at| at / wide),
                 middle(&|at| at % wide),
                 // Whether it can say how the spot was before: past all it remembers there is no before.
-                match (spot.place, spot.was) {
+                match (spot.place, spot.was.is_empty()) {
                     (None, _) => "past",
-                    (_, Some(_)) => "was",
-                    (_, None) => "unsaid",
+                    (_, false) => "was",
+                    (_, true) => "unsaid",
                 }
             );
         }
