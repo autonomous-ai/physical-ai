@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Things put down, moved or taken before somebody, inside their box, and those beside them: how soon is a question asked that has each in a picture, where "still again" counts only with something different beside them, or where one cell that differs beside them has lain still
-for three seconds, whatever moves elsewhere (Brain Loop on #13392)? No model.
+for three seconds, whatever moves elsewhere (Brain Loop on #13392)? By both boxes: theirs now and theirs in the last picture asked of, as whoever leans aside bares what is behind them (Builder 3). No model.
 
     before_them.py FILMS SHEETS [EN2005a.Closeup3.avi]     with the film of the quiet desk also how many looks an hour each asks there
 
@@ -15,7 +15,7 @@ import quiet_desk as q
 
 HERE = pathlib.Path(__file__).parent
 BOXES = json.loads((HERE / "boxes.json").read_text())
-WAYS = ("today", "30 s", "still, and beside them", "a cell beside them lies still")
+WAYS = ("today", "30 s", "still, and beside them", "a cell beside them lies still", "the same, by both boxes")
 
 
 def box(name, share, sure=.4):
@@ -28,7 +28,7 @@ def box(name, share, sure=.4):
 
 def asked(cells, boxes, way, each):
     out, last, waits, moved, newest = [(0, [0])], cells[0], [], 0, -99
-    lain = np.zeros((12, 16), int)
+    lain, was = np.zeros((12, 16), int), boxes[0]
     for t in range(1, len(cells)):
         moved = t if q.differs(cells[t], cells[t - 1]) else moved
         lain = np.where(np.abs(cells[t] - cells[t - 1]) < q.STEP, lain + 1, 0)
@@ -40,12 +40,13 @@ def asked(cells, boxes, way, each):
             continue
         if not waits and (not new or t - out[-1][0] < each):
             continue
-        beside = (np.abs(cells[t] - last) >= q.STEP) & ~boxes[t]
-        reason = {"30 s": False, "still, and beside them": still and beside.any(), "a cell beside them lies still": (beside & (lain >= 3)).any()}[way]
+        differs = np.abs(cells[t] - last) >= q.STEP
+        beside, both = differs & ~boxes[t], differs & ~boxes[t] & ~was
+        reason = {"30 s": False, "still, and beside them": still and beside.any(), "a cell beside them lies still": (beside & (lain >= 3)).any(), "the same, by both boxes": (both & (lain >= 3)).any()}[way]
         if waits and t - waits[0] >= 30 or due and reason:
             if due:
                 out.append((t, waits + [t]))
-                last, waits = cells[t], []
+                last, waits, was = cells[t], [], boxes[t]
             continue
         if t - newest >= each and (not waits or q.differs(cells[t], cells[waits[-1]])):
             waits.append(t)
