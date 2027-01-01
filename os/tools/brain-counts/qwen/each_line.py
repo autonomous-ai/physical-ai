@@ -34,7 +34,7 @@ M = W.with_me
 MOST, FEW = 40, 24
 WAS = "then what you heard)"
 EACH = "then what you heard: a few words of each line that is new, also of those that weren't for you)"
-# The page holds every line to twelve words, two of which are "not for me": in those a few words of each of nine lines have no room, and it would be told two things at once.
+# The page holds every line to twelve words, three of which are "not for me": in those a few words of each of nine lines have no room, and it would be told two things at once.
 SHORT = "Keep every line under twelve words, not counting its label; my notes too."
 ROOM = "Keep every line under twelve words, not counting its label, my notes too; only listening is longer when several things were said."
 WAYS = ("asked", "again", "each", "each again")
