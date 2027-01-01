@@ -3725,6 +3725,10 @@ in the journal at start. pai-npu's `expression` op, asked by this read alone,
 went with it (npu.md). How the read worked and what it measured are in this
 file's history.
 
+### How wide a mouth is (`humans/faces/mouth`)
+
+The face mesh runs on the largest face for the speaking read anyway (`--mouth-model`), and two more of its measures say how wide the mouth is: from corner to corner, over the distance between the eyes' middles (`mesh::mouth_width`). With each look the eyes say it on `humans/faces/mouth`, with the face's passing id and when the picture was taken; the list is empty where the mesh had no such face (`BusOut::mouth`). A look that was passed over says nothing, and the last word stands for up to 2 s; its `at_us` tells how old it is. **It only gives a reason to look at a face. It isn't a smile, and a mouth that stays as it is says nothing about how somebody feels.** The detector's own two mouth corners don't do for this: on 138 still pictures, by a width 16 of 100 above the usual, they found none of 19 glad faces and the mesh 16, with 2 of 81 who only talked. *Still pictures, most of them posed; no lamp.* It stays on the lamp.
+
 ### The activity read: what the person at the desk is doing (`,activity`, #10529, on in the product)
 
 With `,activity` in `PAI_EYES_NPU` and `PAI_BUS=on`, the eyes say on

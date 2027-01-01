@@ -2644,10 +2644,16 @@ fn the_faces_marks_mouths_and_gazes_are_their_own_topics_and_stay_on_the_lamp() 
         &["frame", "at_us", "faces"],
     );
     assert_eq!(gaze.check(), Ok(()));
+    let mouth: FacesMouth = contract(
+        json!({"at_us": 9, "faces": [{"id": "f3", "width": 0.875}]}),
+        &["at_us", "faces"],
+    );
+    assert_eq!(mouth.check(), Ok(()));
     for (topic, declaration) in [
         ("humans/faces/marks", FacesMarks::declaration()),
         ("humans/faces/speaking", FacesSpeaking::declaration()),
         ("humans/faces/gaze", FacesGaze::declaration()),
+        ("humans/faces/mouth", FacesMouth::declaration()),
     ] {
         assert_eq!(declaration.kind, Kind::Latest);
         declared(topic, declaration);
@@ -2683,6 +2689,16 @@ fn the_faces_marks_mouths_and_gazes_are_their_own_topics_and_stay_on_the_lamp() 
         })
         .collect();
     assert!(many.check().is_err());
+    let nobody = FacesMouth {
+        at_us: 9,
+        faces: vec![],
+    };
+    assert_eq!(nobody.check(), Ok(()));
+    for width in [f32::NAN, -0.5] {
+        let mut bad = mouth.clone();
+        bad.faces[0].width = width;
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
     let mut unsure = speaking.clone();
     unsure.faces[0].speaking.score = f32::NAN;
     assert!(unsure.check().is_err());

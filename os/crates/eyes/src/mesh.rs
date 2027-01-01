@@ -31,6 +31,9 @@ pub(crate) const UPPER_LIP: usize = 13;
 pub(crate) const LOWER_LIP: usize = 14;
 pub(crate) const BROW: usize = 10;
 pub(crate) const CHIN: usize = 152;
+/// The mouth's corners, and each eye's two.
+pub(crate) const MOUTH_CORNERS: (usize, usize) = (61, 291);
+pub(crate) const EYE_CORNERS: [(usize, usize); 2] = [(33, 133), (362, 263)];
 
 /// The eye line's angle in the frame, as its sine and cosine: what [`crop`]
 /// turns the face by. `None` for eyes on one point.
@@ -233,6 +236,24 @@ pub fn mouth_open(landmarks: &[f32]) -> Option<f32> {
     let tall = apart(point(BROW), point(CHIN));
     let gap = apart(point(UPPER_LIP), point(LOWER_LIP));
     (tall.is_finite() && gap.is_finite() && tall > 1e-3).then(|| gap / tall)
+}
+
+/// How wide the mouth is, over the distance from the middle of one eye to the middle of the other. `None` if the landmarks are not all
+/// there or the eyes sit on one point. The detector's own two mouth corners hardly follow a smile, these do (Moves and the laptop team,
+/// 1 January 2027).
+pub fn mouth_width(landmarks: &[f32]) -> Option<f32> {
+    if landmarks.len() != LANDMARKS * 3 {
+        return None;
+    }
+    let point = |at: usize| (landmarks[at * 3], landmarks[at * 3 + 1]);
+    let apart = |a: (f32, f32), b: (f32, f32)| (b.0 - a.0).hypot(b.1 - a.1);
+    let middle = |(a, b): (usize, usize)| {
+        let (a, b) = (point(a), point(b));
+        ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)
+    };
+    let eyes = apart(middle(EYE_CORNERS[0]), middle(EYE_CORNERS[1]));
+    let mouth = apart(point(MOUTH_CORNERS.0), point(MOUTH_CORNERS.1));
+    (eyes.is_finite() && mouth.is_finite() && eyes > 1e-3).then(|| mouth / eyes)
 }
 
 /// With this `on` and `--full-look`, the mouths are cut from the frame at its
@@ -469,6 +490,35 @@ mod tests {
             scale: 0.25,
         };
         assert!(crop_full(&broken, &face).is_none());
+    }
+
+    /// Over the eyes' middles: a face twice as near has the same width, a tilted one too, and without eyes there is none.
+    #[test]
+    fn a_mouths_width_is_the_same_near_or_far() {
+        let face = |scale: f32, turn: f32| {
+            let mut landmarks = vec![0.0; LANDMARKS * 3];
+            let mut put = |at: usize, x: f32, y: f32| {
+                let (x, y) = (x * scale, y * scale);
+                landmarks[at * 3] = 128.0 + x * turn.cos() - y * turn.sin();
+                landmarks[at * 3 + 1] = 128.0 + x * turn.sin() + y * turn.cos();
+            };
+            for (at, x, y) in [
+                (33, -40.0, -30.0),
+                (133, -20.0, -30.0),
+                (362, 20.0, -30.0),
+                (263, 40.0, -30.0),
+                (61, -24.0, 30.0),
+                (291, 24.0, 30.0),
+            ] {
+                put(at, x, y);
+            }
+            mouth_width(&landmarks).unwrap()
+        };
+        for (scale, turn) in [(1.0, 0.0), (0.5, 0.0), (1.5, 0.4)] {
+            assert!((face(scale, turn) - 0.8).abs() < 1e-3, "{scale} {turn}");
+        }
+        assert_eq!(mouth_width(&[0.0; 30]), None);
+        assert_eq!(mouth_width(&vec![0.0; LANDMARKS * 3]), None);
     }
 
     #[test]

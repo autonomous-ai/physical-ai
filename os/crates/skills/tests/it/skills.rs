@@ -761,6 +761,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"humans/doing_now\"]",
             "[permissions] topics: humans/doing_now is never a skill's to read",
         ),
+        // How wide a mouth is tells the lamp's thinking when to look (contract 0.617): the same.
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"humans/faces/mouth\"]",
+            "[permissions] topics: humans/faces/mouth is never a skill's to read",
+        ),
         // How loud the person is, drawn from their microphone, is for the
         // ring of light alone (contract 0.23): the same.
         (
