@@ -4025,7 +4025,7 @@ impl Stream {
             // Of whom the eyes had no visit nobody can say whose it is: that counts as one and the same.
             let nobody = self.glanced.is_empty() && self.glancing.is_empty() && !self.glance_waits;
             let told = [self.glanced.as_slice(), &self.glancing].concat();
-            let first = nobody || are_anew(&glance.who, world, &told);
+            let first = nobody || are_anew(&glance.who, world, &told) || self.has_talk_to_tell();
             (self.glance_waits, answered) = (self.glance_waits || first, answered || first);
             for (visit, _) in &glance.who {
                 self.look_began.retain(|had| had != visit);
@@ -4049,6 +4049,16 @@ impl Stream {
             }
         }
         answered
+    }
+
+    /// Whether something was said that no thought has been told yet, nor the one that runs: the lines heard, but for a beep taken for words and the lamp's own voice. Then each look at the lamp
+    /// begins a thought, and its eyes gather nothing: of a lively half hour's talk nothing was clearly had by thoughts any more once glances began none (0 of 20 moments for 9), and at a quiet desk
+    /// nothing was lost by it (the PM and tests-9674 on #13392, 2 January).
+    pub fn has_talk_to_tell(&self) -> bool {
+        use pai_msgs::SaidTo;
+        let told = self.running.as_ref().map_or(0, |running| running.took.1);
+        let nobodys = |id: &String| matches!(self.whom(id), Some(SaidTo::Nobody | SaidTo::Own));
+        self.line_ids.iter().skip(told).any(|id| !nobodys(id))
     }
 
     /// Those that were counted, for the thought that begins now: once, by how many.
@@ -7859,6 +7869,11 @@ impl Stream {
         self.lines
             .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
+        // Whichever of the two came first: somebody looked at it, something was said, and neither has been told.
+        if self.glances.is_some() && !self.glance_waits && self.has_talk_to_tell() {
+            self.glance_waits = true;
+            self.weigh.comes();
+        }
         for again in fresh.again {
             self.read_again(again, now_us);
         }
