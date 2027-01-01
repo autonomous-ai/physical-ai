@@ -988,7 +988,9 @@ impl Happening {
     fn size(&self) -> usize {
         let size = |text: &str| text.chars().count().min(SAID_CHARS);
         match &self.what {
-            What::World(what) | What::Looked(what) | What::Left { what, .. } => size(what),
+            What::World(what) | What::Left { what, .. } => size(what),
+            // Told to its end, however long a look's line is.
+            What::Looked(what) => what.chars().count(),
             What::Heard(heard) => size(&heard.text),
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
