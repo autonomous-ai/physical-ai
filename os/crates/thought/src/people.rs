@@ -25,6 +25,8 @@ struct Held {
     asked: bool,
     /// The world says another thing than memory did behind the forget: memory has the last word.
     again: bool,
+    /// What was had of them is from a world that names them no more: it stands until memory has answered.
+    unsure: bool,
     asking: Option<JoinHandle<Option<MemoryOfPerson>>>,
 }
 
@@ -151,11 +153,13 @@ impl People {
             if held.asking.as_ref().is_some_and(JoinHandle::is_finished) {
                 let asking = held.asking.take().expect("under way");
                 let told = after(&self.forgot, asking.await.ok().flatten());
+                held.unsure &= told.is_none();
                 held.by_memory = told.or(held.by_memory.take());
                 held.agrees();
             }
             // Whoever has gone is asked about behind a forget too: what they left there is told when they come back.
-            let unknown = spoke && held.behind_a_forget && held.by_memory.is_none();
+            let unknown =
+                spoke && (held.unsure || held.behind_a_forget && held.by_memory.is_none());
             if held.asking.is_none() && (std::mem::take(&mut held.again) || unknown) {
                 let (ask, id) = (Arc::clone(&self.ask), id.clone());
                 held.asking = Some(tokio::task::spawn_blocking(move || ask(&id)));
@@ -163,12 +167,16 @@ impl People {
         }
     }
 
-    /// The world has a part of those in `named` and of nobody else. Whom it had and has no more, memory has nothing left of: what was had of them goes, and memory itself says what there is
-    /// (Reviewer 4 on #13392, 1 January). A world that has just begun names nobody yet, and memory is asked too.
+    /// The world has a part of those in `named` and of nobody else. Of whom it had and has no more memory may have nothing left, or that world has just begun: memory itself says what there is, and
+    /// what was had of them stands until it has, or whoever sits there would be a stranger for a second (Reviewer 4 on #13392, 1 January).
     pub fn are_named(&mut self, named: &[String]) {
         for (id, held) in &mut self.held {
             if held.by_world.is_some() && !named.contains(id) {
-                (held.part, held.by_world, held.by_memory) = (None, None, None);
+                held.part = None;
+                // Behind a forget what the world had may be from before it, and isn't told.
+                let had = held.by_world.take().filter(|_| !held.behind_a_forget);
+                held.by_memory = had.or(held.by_memory.take());
+                (held.again, held.unsure) = (true, true);
             }
         }
     }
@@ -188,7 +196,8 @@ impl People {
     pub fn forget(&mut self) {
         for held in self.held.values_mut() {
             (held.by_memory, held.asking) = (None, None);
-            (held.asked, held.again, held.behind_a_forget) = (false, false, true);
+            (held.asked, held.again, held.unsure) = (false, false, false);
+            held.behind_a_forget = true;
         }
     }
 }
@@ -580,16 +589,31 @@ mod tests {
     #[tokio::test]
     async fn whom_the_world_has_no_more_is_asked_about() {
         let (parts, ids) = (Parts::default(), [ANA.to_owned()]);
-        let mut people = People::asking(|_| Some(of("")));
+        let answers = Arc::new(Mutex::new(vec![Some(of("")), None]));
+        let mut people = People::asking(move |_| answers.lock().unwrap().pop().flatten());
         says(&parts, &of("- likes tea"));
         settles(&mut people, &ids, false, &parts).await;
         people.are_named(&ids);
         assert_eq!(about(&people).as_deref(), Some("- likes tea"));
         parts.lock().unwrap().clear();
         people.are_named(&[]);
-        assert_eq!(about(&people), None);
+        assert_eq!(
+            about(&people).as_deref(),
+            Some("- likes tea"),
+            "no stranger meanwhile"
+        );
+        // Memory is busy: it is asked again once it is heard.
+        settles(&mut people, &ids, false, &parts).await;
+        people.are_named(&[]);
+        assert_eq!(about(&people).as_deref(), Some("- likes tea"));
         settles(&mut people, &ids, true, &parts).await;
         assert_eq!(about(&people).as_deref(), Some(""));
+        // Behind a forget nothing that the world had is told.
+        says(&parts, &of("- likes cocoa"));
+        settles(&mut people, &ids, false, &parts).await;
+        people.forget();
+        people.are_named(&[]);
+        assert_eq!(about(&people), None);
     }
 
     /// Whoever had gone as the forget came is known again too, by their last lines.
