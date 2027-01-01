@@ -95,7 +95,7 @@ export declare const topics: {
   readonly consent_state: Topic<"consent/state", ConsentState>;
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   readonly controls_gesture: Topic<"controls/gesture", ControlGesture>;
-  /** A pet on the head (#3997) */
+  /** A hand that strokes the head, once over it or to and fro (#3997, 0.615) */
   readonly controls_pet: Topic<"controls/pet", HeadPet>;
   /** Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) */
   readonly controls_state: Topic<"controls/state", ControlsState>;
@@ -974,7 +974,7 @@ export type HarnessInstall = { install: string; revision: number; at_unix_ms: nu
 /** What told the HAT's version: the board itself, or the factory's record. */
 export type HatFrom = "board" | "factory" | "none";
 
-/** A hand petting the head, the pads taking turns alone (#3997, Part of #4133): its own type on its own topic, `controls/pet`, so no reader of `controls/touch` or `controls/touch_state` sees a new mea… */
+/** A hand stroking the head, once over it or to and fro (#3997, Part of #4133): its own type on its own topic, `controls/pet`, so no reader of `controls/touch` or `controls/touch_state` sees a new mea… */
 export type HeadPet = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; contact_id: number; began_us: number; petted_us: number; observed_us: number; swaps: number; swaps_per_second: number; resting: boolean; ended: boolean };
 
 /** How the whole lamp is (`robot/health`): every part's newest report put together in one snapshot. */
@@ -1136,7 +1136,7 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; over?: AnswerOver | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; over?: AnswerOver | null; tells?: Array<string> };
 
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
@@ -1633,7 +1633,7 @@ export type Withheld = "care" | "forgot" | "sign_in" | "between_us" | "private_r
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign" | "put_right" | "turned" | "anew";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign" | "put_right" | "turned" | "anew" | "found";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };

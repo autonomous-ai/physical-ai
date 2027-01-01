@@ -50,7 +50,8 @@ pub const SCHEMA: u32 = 1;
 /// asked by every renamed build so a lamp on 17 climbs to them first
 /// ([`crate::rollout::LEVEL`], R12e on #12192). 19: `update/status` names
 /// what stopped a round (`detail`). 20: the hardware parts' image files
-/// ([`PARTS_UPDATER`], #12862).
+/// ([`PARTS_UPDATER`], #12862). 21: a round takes off the parts its build
+/// doesn't carry (crate::left_behind, #13392).
 pub const UPDATER: u64 = crate::rollout::LEVEL;
 /// Older updaters can refuse the very build carrying this fix when an
 /// installed skill needs an absent part. Switch lamp-update first.

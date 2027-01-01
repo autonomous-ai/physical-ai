@@ -794,7 +794,7 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
 /// `allowed` with the mind and the action layer as root: these tests name their caller by uid 0,
 /// as a host that builds this has no `pai`.
 fn rooted(allowed: &[Writer]) -> Vec<Writer> {
-    let root = |writer: &Writer| match *writer == MIND || *writer == ACT {
+    let root = |writer: &Writer| match *writer == MIND || *writer == ACT || *writer == WORLD {
         true => Writer::new(writer.unit, "root"),
         false => *writer,
     };
@@ -1239,14 +1239,17 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
         )
         .unwrap();
     let world_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    // The newest step of the line being said, as the world has each of them.
+    let step = Arc::new(Mutex::new(None::<Value>));
     let world_said = {
-        let world_on = Arc::clone(&world_on);
+        let (world_on, step) = (Arc::clone(&world_on), Arc::clone(&step));
         thread::spawn(move || {
             while world_on.load(std::sync::atomic::Ordering::SeqCst) {
                 world
                     .publish_json(
                         pai_ipc::monotonic_us(),
-                        &json!({"people_in_view":1,"known_in_view":1,"people":[{"known":true}]}),
+                        &json!({"people_in_view":1,"known_in_view":1,"people":[{"known":true}],
+                            "signals":{"steps":{"lines":step.lock().unwrap().iter().collect::<Vec<_>>()}}}),
                     )
                     .unwrap();
                 thread::sleep(Duration::from_millis(100));
@@ -1269,47 +1272,43 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
         })
     };
 
-    let mut voice = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
     let mut line = |id: &str, who: Option<u8>| {
-        voice
-            .publish_json(
-                pai_ipc::monotonic_us(),
-                &HearingLine {
-                    name_in_line: None,
-                    words_before_name: false,
-                    since_name: false,
-                    another_voice: false,
-                    line: id.into(),
-                    r#final: false,
-                    called: Called {
-                        open: false,
-                        why: None,
-                    },
-                    who,
-                    face: None,
-                    seen_by: None,
-                    not_by: Vec::new(),
-                    faced: false,
-                    start_us: 1,
-                    until_us: None,
-                    voices: Vec::new(),
-                    person_sure: None,
-                    words: None,
-                    sound: None,
-                    opened: None,
-                    care: false,
-                    harm: false,
-                    cut_answer: false,
-                    words_unknown: false,
-                    again: None,
-                    language: None,
-                    other_reading: None,
-                    first_words: None,
-                },
-            )
-            .unwrap();
+        let said = HearingLine {
+            name_in_line: None,
+            words_before_name: false,
+            since_name: false,
+            another_voice: false,
+            line: id.into(),
+            r#final: false,
+            called: Called {
+                open: false,
+                why: None,
+            },
+            who,
+            face: None,
+            seen_by: None,
+            not_by: Vec::new(),
+            faced: false,
+            start_us: 1,
+            until_us: None,
+            voices: Vec::new(),
+            person_sure: None,
+            words: None,
+            sound: None,
+            opened: None,
+            care: false,
+            harm: false,
+            cut_answer: false,
+            words_unknown: false,
+            again: None,
+            language: None,
+            other_reading: None,
+            first_words: None,
+        };
+        let mut said = serde_json::to_value(said).unwrap();
+        let at_us = pai_ipc::monotonic_us();
+        (said["n"], said["at_us"], said["boot"]) = (json!(at_us), json!(at_us), json!("ear-1"));
+        *step.lock().unwrap() = Some(said);
     };
     // The voice says the line again while the person speaks; so does this,
     // until memory has said what is awaited (a busy machine can pass one
@@ -1508,6 +1507,7 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     for (unit, uid, answered) in [
         (THOUGHT.unit, 0, true),
         (MIND.unit, 0, true),
+        (WORLD.unit, 0, false),
         (CLOUD.unit, 0, false),
     ] {
         let root = PathBuf::from(format!(
@@ -1600,12 +1600,17 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
         } else {
             // Anyone but the stream is refused, with nothing said.
             assert!(page.call("v1", &today, WAIT).is_err());
+            // The world is told how the days and one person stand now, and no page (contract 0.609).
+            for (call, who) in [("days", None), ("one", Some("p-0123456789abcdef"))] {
+                let told = page.call(call, &pai_msgs::MemoryTold::ask(who), WAIT);
+                assert_eq!(told.is_ok(), unit == WORLD.unit, "{unit} {call} {told:?}");
+            }
         }
         stop.stop();
         worker.join().unwrap();
     }
     let (_, _, callers) = Operation::Page.descriptor();
-    assert_eq!(callers, &[THOUGHT, MIND, LEARN]);
+    assert_eq!(callers, &[THOUGHT, MIND, LEARN, WORLD]);
 }
 
 /// `pai-learn` (contract 0.100) reads the talk that's new, writes its list as the `learned`
