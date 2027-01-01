@@ -1,0 +1,12 @@
+Asked of our Qwen, not of the lamp's own judge: a hint, no verdict (the PM, 1 Jan)
+| ended by | over, 0.5 s | over, 0.9 s | over, 1.5 s | over, 2.5 s | thinking, 0.5 s | thinking, 0.9 s | thinking, 1.5 s | thinking, 2.5 s | radio, 0.5 s | radio, 0.9 s | radio, 1.5 s | radio, 2.5 s | |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| today | 10 | 15 | 16 | 16 | 6 | 12 | 13 | 14 | 1 | 2 | 3 | 5 | – |
+| true | 8 | 15 | 15 | 15 | 6 | 10 | 12 | 13 | 0 | 3 | 4 | 4 | MISSED |
+| missing | 16 | 16 | 16 | 16 | 12 | 14 | 15 | 16 | 3 | 6 | 7 | 7 | MISSED |
+of 16 over, 16 thinking, 8 radio
+the first answer today, over: 10 done, 0 middle, 6 another
+the first answer today, thinking: 6 done, 0 middle, 10 another
+the first answer today, radio: 1 done, 0 middle, 7 another
+
+Used: 328 calls, 122495 tokens in.
