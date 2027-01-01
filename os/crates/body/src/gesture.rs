@@ -193,7 +193,8 @@ fn wander_step(
 pub struct Gestures {
     mood: Mood,
     /// Counts the times someone began to speak to it, so that a tilt is not
-    /// always to the same side.
+    /// always to the same side. Somebody who goes on speaking while it thinks
+    /// is still in the same exchange: the head keeps its side and its tilt.
     exchanges: u32,
     voice: f32,
     voice_average: f32,
@@ -254,7 +255,8 @@ impl Gestures {
             as f32;
         self.last_us = Some(now_us);
         if mood != self.mood {
-            if mood == Mood::Listening {
+            // Tilted already, it was thinking about what they had just said.
+            if mood == Mood::Listening && self.tilt == 0.0 {
                 self.exchanges = self.exchanges.wrapping_add(1);
             }
             self.mood = mood;
@@ -519,15 +521,32 @@ mod tests {
             // Thinking on after it, with nobody heard between: still level.
             assert_eq!(gestures.target(Mood::Thinking, 0, 9_040_000).roll, 0.0);
         }
-        // Spoken to again as it thinks: the next listening's own tilt, which
-        // comes home as any does.
-        let mut gestures = Gestures::new();
-        let tilted = gestures.target(Mood::Listening, 0, 1_000_000).roll;
-        gestures.target(Mood::Thinking, 0, 2_000_000);
-        let again = gestures.target(Mood::Listening, 0, 3_000_000).roll;
-        assert_eq!(again, -tilted);
-        assert_eq!(gestures.target(Mood::Thinking, 0, 4_000_000).roll, again);
-        assert_eq!(gestures.target(Mood::Resting, 0, 5_000_000).roll, 0.0);
+    }
+
+    #[test]
+    fn somebody_who_goes_on_speaking_as_it_thinks_finds_the_head_where_it_was() {
+        let mut gestures = Gestures::new().glancing(0.15);
+        let first = gestures.target(Mood::Listening, 0, 1_000_000);
+        let away = gestures.target(Mood::Thinking, 0, 2_000_000);
+        let on = gestures.target(Mood::Listening, 0, 9_000_000);
+        let again = gestures.target(Mood::Thinking, 0, 10_000_000);
+        assert!(first.roll != 0.0 && away.yaw != 0.0);
+        assert_eq!([away.roll, on.roll, again.roll], [first.roll; 3]);
+        assert_eq!(again.yaw, away.yaw, "it looks away to the same side");
+        // Answered, and spoken to anew: the other side.
+        gestures.target(Mood::Speaking, 0, 11_000_000);
+        let next = gestures.target(Mood::Listening, 0, 12_000_000);
+        assert_eq!(next.roll, -first.roll);
+        assert_eq!(
+            gestures.target(Mood::Thinking, 0, 13_000_000).yaw,
+            -away.yaw
+        );
+        // A thinking that no listening came before has no tilt to keep: the
+        // listening after it takes the next side.
+        gestures.target(Mood::Resting, 0, 14_000_000);
+        assert_eq!(gestures.target(Mood::Thinking, 0, 15_000_000).roll, 0.0);
+        let heard = gestures.target(Mood::Listening, 0, 16_000_000);
+        assert_eq!(heard.roll, first.roll);
     }
 
     /// #7418, rule 8 (the first builder's yes on #8432): a thinking that
