@@ -264,8 +264,7 @@ pai-thought	body/gaze_command	open	a fact, out of `signals.now` (Brain Loop take
 pai-thought	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-thought	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-thought	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
-pai-thought	memory/pages	open	a fact, out of the parts `known/<id>` and `today`, whose number says when it is new
-pai-thought	memory/people/<person>	open	a fact, out of the parts `known/<id>` and `today`, whose number says when it is new
+pai-thought	memory/pages	open	the mark of a forget is an order, and that the learned list and the routines are others the world doesn't say; a fact is what was asked of the lamp and its last earlier day, held beside the parts `known/<id>` and `today` (Brain Loop)
 pai-thought	memory/rules	beside	a person's own rule, not to start at noises: it comes from whoever has the say
 pai-thought	mind/decision	kept	the answer to its own ask (Moves, Brain Loop)
 pai-thought	mind/state	kept	its own last word from before it began anew: the last number it was told (Moves, Brain Loop)

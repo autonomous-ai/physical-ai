@@ -1,69 +1,69 @@
-//! What memory has of the people in view (contract 0.245): asked of memory's own service once, as
-//! somebody it knows first comes into view, then followed on their topic (`memory/people/<person>`)
-//! from `pai-memory` alone, as `pai-mind` has it (`pai_mind::pages`).
+//! What memory has of the people in view (contract 0.245), by the world's part of each (`known/<id>`, 0.609), which has it from `pai-memory`.
 //!
-//! A topic heard from its named writer brings only what is said from now on, so it is subscribed to
-//! before memory is asked for what it is now. After a forget nothing held is told again: memory is
-//! asked anew.
+//! Memory's own service is asked where the world has no word of somebody yet, as they first come into view, and behind a forget: nothing held before it is told
+//! again, and the world's part counts once it says what memory itself has answered since.
+use pai_bus::Bus;
 use pai_bus::service::Client;
-use pai_bus::{Bus, Subscriber};
-use pai_msgs::{MemoryOfPerson, MemoryTold, known, memory_page};
+use pai_msgs::{MemoryOfPerson, MemoryTold, WorldKnown, known, memory_page};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::task::JoinHandle;
 
 type Asked = Arc<dyn Fn(&str) -> Option<MemoryOfPerson> + Send + Sync>;
 
-/// One person's topic, what was last said on it, and what memory was asked.
+/// One person: what the world says of them, and what memory itself answered.
+#[derive(Default)]
 struct Held {
-    said: Option<Subscriber>,
-    now: Option<MemoryOfPerson>,
+    /// The part as the world gave it last, and the same as memory has it.
+    part: Option<Value>,
+    by_world: Option<MemoryOfPerson>,
+    by_memory: Option<MemoryOfPerson>,
+    /// A forget came, and the world hasn't said yet what memory has answered since: till then its part may be from before.
+    behind_a_forget: bool,
     /// Whether memory was asked since they first came, or since the last forget.
     asked: bool,
+    /// The world says another thing than memory did behind the forget: memory has the last word.
+    again: bool,
     asking: Option<JoinHandle<Option<MemoryOfPerson>>>,
 }
 
 impl Held {
-    /// Whether memory is to be asked: nothing is held, or it can't be followed.
-    fn wants(&self) -> bool {
-        self.now.is_none() || self.said.is_none()
+    fn now(&self) -> Option<&MemoryOfPerson> {
+        match self.behind_a_forget {
+            true => self.by_memory.as_ref(),
+            false => self.by_world.as_ref().or(self.by_memory.as_ref()),
+        }
     }
 
-    fn read(&mut self, mark: Option<&str>) {
-        let Some(said) = &mut self.said else { return };
-        while let Ok(Some(message)) = said.recv(Duration::ZERO) {
-            if let Ok(now) = message.parse::<MemoryOfPerson>()
-                && mark.is_none_or(|mark| now.forgot == mark)
-            {
-                self.now = Some(now);
-            }
+    /// Takes what the world says of them, by `newer`, whether it gives another part than the one it is handed.
+    fn hears(&mut self, newer: impl Fn(&mut Option<Value>) -> bool) {
+        let is_new = newer(&mut self.part);
+        if is_new {
+            let known = self.part.clone().map(serde_json::from_value::<WorldKnown>);
+            self.by_world = known.and_then(Result::ok).map(Into::into);
+        }
+        self.agrees();
+        self.again |= self.behind_a_forget && self.by_memory.is_some() && is_new;
+    }
+
+    /// The world counts again once it says what memory answered behind the forget.
+    fn agrees(&mut self) {
+        if let (true, Some(world), Some(own)) =
+            (self.behind_a_forget, &self.by_world, &self.by_memory)
+        {
+            let known = |page: &MemoryOfPerson| WorldKnown::from(page.clone());
+            self.behind_a_forget = known(world) != known(own);
         }
     }
 }
 
 /// Everybody seen and known since the start.
 pub struct People {
-    bus: Bus,
     ask: Asked,
     held: HashMap<String, Held>,
     /// The latest mark on memory/pages, independent of the one-shot event.
     forgot: Option<String>,
-}
-
-/// From memory alone, checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe(bus: &Bus, topic: &str) -> io::Result<Subscriber> {
-    let (kind, writers) = (MemoryOfPerson::TYPE, MemoryOfPerson::WRITERS);
-    bus.subscribe_from(topic, "thought", kind, writers)
-}
-
-/// Off Linux no kernel names a writer: typed only.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe(bus: &Bus, topic: &str) -> io::Result<Subscriber> {
-    bus.subscribe_typed(topic, "thought", MemoryOfPerson::TYPE)
 }
 
 /// Memory's ids of those in view in `world`.
@@ -87,18 +87,14 @@ fn told(services: &Bus, person: Option<&str>) -> Option<MemoryTold> {
 }
 
 impl People {
-    /// Their topics are on `bus`; memory's service is asked on `services`.
-    pub fn new(bus: &Bus, services: &Bus) -> Self {
+    /// Memory's service is asked on `services`.
+    pub fn new(services: &Bus) -> Self {
         let services = services.clone();
-        Self::asking(bus, move |id| told(&services, Some(id))?.person)
+        Self::asking(move |id| told(&services, Some(id))?.person)
     }
 
-    fn asking(
-        bus: &Bus,
-        ask: impl Fn(&str) -> Option<MemoryOfPerson> + Send + Sync + 'static,
-    ) -> Self {
+    fn asking(ask: impl Fn(&str) -> Option<MemoryOfPerson> + Send + Sync + 'static) -> Self {
         Self {
-            bus: bus.clone(),
             ask: Arc::new(ask),
             held: HashMap::new(),
             forgot: None,
@@ -114,67 +110,62 @@ impl People {
         }
         self.forgot = Some(mark.to_owned());
         for held in self.held.values_mut() {
-            if held.now.as_ref().is_some_and(|now| now.forgot != mark) {
-                held.now = None;
-            }
+            held.behind_a_forget = true;
+            held.by_memory.take_if(|own| own.forgot != mark);
         }
     }
 
-    /// Takes in what memory said since, and asks it for whoever of `ids` isn't held. The first ask
+    /// Takes in what the world says since, by `newer` of a part and what was had of it, and asks memory for whoever of `ids` nothing is known of. The first ask
     /// for somebody is waited for, as the step that tells they came should know them; a later one,
-    /// made when memory `spoke` and they are still not held, is not.
-    pub async fn follow(&mut self, ids: &[String], spoke: bool) {
+    /// made when memory `spoke` and they are still not known, is not.
+    pub async fn follow(
+        &mut self,
+        ids: &[String],
+        spoke: bool,
+        newer: impl Fn(&str, &mut Option<Value>) -> bool,
+    ) {
         for id in ids {
-            if !self.held.contains_key(id) {
-                let Some(topic) = pai_msgs::person_topic(id) else {
-                    continue;
-                };
-                let said = subscribe(&self.bus, &topic);
-                if let Err(error) = &said {
-                    eprintln!("pai-thought: somebody's topic is not followed: {error}");
-                }
-                let held = Held {
-                    said: said.ok(),
-                    now: None,
-                    asked: false,
-                    asking: None,
-                };
-                self.held.insert(id.clone(), held);
-            }
+            self.held.entry(id.clone()).or_default();
+        }
+        for (id, held) in &mut self.held {
+            held.hears(|had| newer(&WorldKnown::part(id), had));
+        }
+        for id in ids {
             let held = self.held.get_mut(id).expect("held");
+            if held.asking.is_some() || held.now().is_some() {
+                continue;
+            }
             let first = !std::mem::replace(&mut held.asked, true);
-            if held.asking.is_none() && held.wants() && (first || spoke) {
+            if first || spoke {
                 let (ask, id) = (Arc::clone(&self.ask), id.clone());
                 let mut asking = tokio::task::spawn_blocking(move || ask(&id));
                 if first && let Ok(told) = tokio::time::timeout(crate::day::WAIT, &mut asking).await
                 {
-                    held.now = told.ok().flatten().filter(|page| {
-                        self.forgot.as_ref().is_none_or(|mark| *mark == page.forgot)
-                    });
+                    held.by_memory = after(&self.forgot, told.ok().flatten());
                 } else {
                     held.asking = Some(asking);
                 }
             }
         }
-        for held in self.held.values_mut() {
+        for (id, held) in &mut self.held {
             if held.asking.as_ref().is_some_and(JoinHandle::is_finished) {
                 let asking = held.asking.take().expect("under way");
-                let told = asking.await.ok().flatten();
-                // What the topic said meanwhile is the newer.
-                if held.wants() {
-                    held.now = told.filter(|page| {
-                        self.forgot.as_ref().is_none_or(|mark| *mark == page.forgot)
-                    });
-                }
+                let told = after(&self.forgot, asking.await.ok().flatten());
+                held.by_memory = told.or(held.by_memory.take());
+                held.agrees();
             }
-            held.read(self.forgot.as_deref());
+            // Whoever has gone is asked about behind a forget too: what they left there is told when they come back.
+            let unknown = spoke && held.behind_a_forget && held.by_memory.is_none();
+            if held.asking.is_none() && (std::mem::take(&mut held.again) || unknown) {
+                let (ask, id) = (Arc::clone(&self.ask), id.clone());
+                held.asking = Some(tokio::task::spawn_blocking(move || ask(&id)));
+            }
         }
     }
 
-    /// What memory has of `id`, as it last said it.
+    /// What memory has of `id`.
     pub fn of(&self, id: &str) -> Option<MemoryOfPerson> {
-        let now = self.held.get(id)?.now.as_ref()?;
-        now.check().is_ok().then(|| now.clone())
+        self.held.get(id)?.now().cloned()
     }
 
     /// The newest lines of everybody it was told of, those who have gone as well: what they left there is known only after the talk.
@@ -186,11 +177,17 @@ impl People {
     /// A forget: nothing held, and no answer under way, is told again.
     pub fn forget(&mut self) {
         for held in self.held.values_mut() {
-            // What is queued was said before it, and stands for nothing now.
-            held.read(self.forgot.as_deref());
-            (held.now, held.asked, held.asking) = (None, false, None);
+            (held.by_memory, held.asking) = (None, None);
+            (held.asked, held.again, held.behind_a_forget) = (false, false, true);
         }
     }
+}
+
+/// An answer read under another mark than the newest may be from before the forget. The world's part has no mark, and `pai-world` has checked it.
+fn after(mark: &Option<String>, told: Option<MemoryOfPerson>) -> Option<MemoryOfPerson> {
+    told.filter(|page| {
+        page.check().is_ok() && mark.as_ref().is_none_or(|mark| *mark == page.forgot)
+    })
 }
 
 /// The one learned page for a moment, only while that person is alone in view.
@@ -291,6 +288,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::sync::Mutex;
+    use std::time::Duration;
 
     const ANA: &str = "p-0123456789abcdef";
 
@@ -452,95 +450,132 @@ mod tests {
         }
     }
 
-    /// Memory is asked once for somebody in view, and from then on what it says is followed. After a
-    /// forget it is asked anew, and what it said before is not told. While it doesn't answer it is
-    /// asked again only when it is heard.
+    /// The world's parts as they stand, by the name of each.
+    type Parts = Arc<Mutex<HashMap<String, Value>>>;
+
+    fn newer(parts: &Parts) -> impl Fn(&str, &mut Option<Value>) -> bool + use<> {
+        let parts = Arc::clone(parts);
+        move |name, was| {
+            let parts = parts.lock().unwrap();
+            let is = parts.get(name);
+            let newer = is.is_some() && is != was.as_ref();
+            if newer {
+                *was = is.cloned();
+            }
+            newer
+        }
+    }
+
+    fn says(parts: &Parts, page: &MemoryOfPerson) {
+        let part = serde_json::to_value(WorldKnown::from(page.clone())).unwrap();
+        (parts.lock().unwrap()).insert(WorldKnown::part(ANA), part);
+    }
+
+    fn about(people: &People) -> Option<String> {
+        people.of(ANA).map(|of| of.about)
+    }
+
+    /// Follows until nothing is asked any more.
+    async fn settles(people: &mut People, ids: &[String], spoke: bool, parts: &Parts) {
+        people.follow(ids, spoke, newer(parts)).await;
+        let over = async {
+            while people.held.values().any(|held| held.asking.is_some()) {
+                tokio::task::yield_now().await;
+                people.follow(ids, false, newer(parts)).await;
+            }
+        };
+        let over = tokio::time::timeout(Duration::from_secs(10), over).await;
+        over.expect("memory's answer is taken in");
+    }
+
+    /// Somebody the world has is asked of nobody, and what it says of them is followed, also once they have gone. Whom it has no word of memory is asked about, once by itself and again when it
+    /// is heard.
     #[tokio::test]
-    async fn somebody_in_view_is_asked_for_once_and_followed_from_then_on() {
-        let root = tempfile::Builder::new().prefix("tpp").tempdir_in("/tmp");
-        let root = root.unwrap();
-        let bus = Bus::new(root.path()).unwrap();
+    async fn somebody_in_view_is_known_by_the_world_and_memory_is_asked_where_it_cant_say() {
+        let ids =
+            in_view(&json!({"people": [{"person": ANA}, {"person": "Ana"}, {"track": "f2"}]}));
+        assert_eq!(ids, [ANA]);
+        let parts = Parts::default();
         let answers = Arc::new(Mutex::new(vec![Some(of("- likes tea")), None]));
         let (given, asks) = (Arc::clone(&answers), Arc::new(Mutex::new(0)));
         let count = Arc::clone(&asks);
-        let mut people = People::asking(&bus, move |id| {
+        let mut people = People::asking(move |id| {
             assert_eq!(id, ANA);
             *count.lock().unwrap() += 1;
             given.lock().unwrap().pop().flatten()
         });
-        let ids =
-            in_view(&json!({"people": [{"person": ANA}, {"person": "Ana"}, {"track": "f2"}]}));
-        assert_eq!(ids, [ANA]);
-        people.follow(&ids, false).await;
-        assert_eq!(people.of(ANA), None, "memory didn't answer");
-        people.follow(&ids, false).await;
+        settles(&mut people, &ids, false, &parts).await;
+        assert_eq!(about(&people), None, "memory didn't answer");
+        settles(&mut people, &ids, false, &parts).await;
         assert_eq!(*asks.lock().unwrap(), 1, "not asked again by itself");
-        people.follow(&ids, true).await;
-        let answered = async {
-            while people.of(ANA).is_none() {
-                tokio::task::yield_now().await;
-                people.follow(&ids, false).await;
-            }
-        };
-        let answered = tokio::time::timeout(Duration::from_secs(10), answered).await;
-        answered.expect("memory's answer is taken in");
-        assert_eq!(people.of(ANA), Some(of("- likes tea")));
-        assert_eq!(*asks.lock().unwrap(), 2);
-
-        let topic = pai_msgs::person_topic(ANA).unwrap();
-        let declared = MemoryOfPerson::declaration();
-        let mut memory = bus.publisher_declared(&topic, &declared, "memory").unwrap();
-        memory.publish_json(1, &of("- likes coffee")).unwrap();
-        // Nobody in view: it is followed all the same.
-        people.follow(&[], true).await;
-        assert_eq!(people.of(ANA), Some(of("- likes coffee")));
-
-        // One said just before a forget goes with it.
-        memory.publish_json(2, &of("- likes cocoa")).unwrap();
-        people.forget();
-        assert_eq!(people.of(ANA), None);
-        answers.lock().unwrap().push(Some(of("")));
-        people.follow(&ids, false).await;
-        assert_eq!(people.of(ANA), Some(of("")), "asked anew");
-        assert_eq!(*asks.lock().unwrap(), 3);
+        settles(&mut people, &ids, true, &parts).await;
+        assert_eq!(about(&people).as_deref(), Some("- likes tea"));
+        for (words, in_view) in [("- likes coffee", &ids[..]), ("- likes cocoa", &[])] {
+            says(&parts, &of(words));
+            settles(&mut people, in_view, true, &parts).await;
+            assert_eq!(about(&people).as_deref(), Some(words));
+        }
+        assert_eq!(*asks.lock().unwrap(), 2, "the world has them");
     }
+
+    /// Behind a forget the world's part may still be from before it: memory itself is asked, and the part counts again once it says the same. What memory learns in the same moment is never lost.
     #[tokio::test]
-    async fn a_delayed_page_or_private_answer_cannot_restore_a_forgotten_person() {
-        let root = tempfile::Builder::new()
-            .prefix("tpm")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(root.path()).unwrap();
-        let mut people = People::asking(&bus, |_| Some(of("old")));
+    async fn behind_a_forget_the_world_counts_once_it_says_what_memory_does() {
         let ids = [ANA.to_owned()];
-        people.follow(&ids, false).await;
-        assert_eq!(people.of(ANA), Some(of("old")));
-        let mut memory = bus
-            .publisher_declared(
-                &pai_msgs::person_topic(ANA).unwrap(),
-                &MemoryOfPerson::declaration(),
-                "memory",
-            )
-            .unwrap();
-        people.after_forget_mark("2f");
-        assert_eq!(people.of(ANA), None);
-        people.follow(&ids, true).await;
+        let (parts, memory) = (Parts::default(), Arc::new(Mutex::new(of("- likes tea"))));
+        let (given, asks) = (Arc::clone(&memory), Arc::new(Mutex::new(0)));
+        let count = Arc::clone(&asks);
+        let mut people = People::asking(move |_| {
+            *count.lock().unwrap() += 1;
+            Some(given.lock().unwrap().clone())
+        });
+        says(&parts, &of("- likes tea"));
+        settles(&mut people, &ids, false, &parts).await;
         assert_eq!(
-            people.of(ANA),
-            None,
-            "the service still returned the old page"
+            (about(&people).as_deref(), *asks.lock().unwrap()),
+            (Some("- likes tea"), 0)
         );
-        let new = MemoryOfPerson {
+        let now = |about: &str| MemoryOfPerson {
             forgot: "2f".into(),
-            ..of("new")
+            ..of(about)
         };
-        memory.publish_json(1, &new).unwrap();
-        people.follow(&ids, false).await;
-        assert_eq!(people.of(ANA), Some(new.clone()));
-        memory.publish_json(2, &of("old")).unwrap();
-        people.follow(&ids, false).await;
-        assert_eq!(people.of(ANA), Some(new.clone()));
+        // The mark comes first, or the forget itself. The service may still give the page from before.
         people.after_forget_mark("2f");
-        assert_eq!(people.of(ANA), Some(new));
+        assert_eq!(about(&people), None);
+        settles(&mut people, &ids, true, &parts).await;
+        assert_eq!(about(&people), None, "an answer under the mark before");
+        people.forget();
+        *memory.lock().unwrap() = now("");
+        settles(&mut people, &ids, true, &parts).await;
+        assert_eq!(about(&people).as_deref(), Some(""), "not the world's tea");
+        // Memory has learned more, and the world has gone past what it answered: it is asked once more, and both agree.
+        *memory.lock().unwrap() = now("- likes coffee");
+        says(&parts, &now("- likes coffee"));
+        settles(&mut people, &ids, false, &parts).await;
+        assert_eq!(about(&people).as_deref(), Some("- likes coffee"));
+        let asked = *asks.lock().unwrap();
+        says(&parts, &now("- likes cocoa"));
+        settles(&mut people, &ids, true, &parts).await;
+        assert_eq!(about(&people).as_deref(), Some("- likes cocoa"));
+        assert_eq!(*asks.lock().unwrap(), asked, "the world counts again");
+        people.after_forget_mark("2f");
+        assert_eq!(
+            about(&people).as_deref(),
+            Some("- likes cocoa"),
+            "the same mark is no forget"
+        );
+    }
+
+    /// Whoever had gone as the forget came is known again too, by their last lines.
+    #[tokio::test]
+    async fn who_has_gone_is_asked_about_behind_a_forget() {
+        let (parts, ids) = (Parts::default(), [ANA.to_owned()]);
+        let mut people = People::asking(|_| Some(of("- likes tea")));
+        settles(&mut people, &ids, false, &parts).await;
+        people.forget();
+        settles(&mut people, &[], false, &parts).await;
+        assert_eq!(about(&people), None);
+        settles(&mut people, &[], true, &parts).await;
+        assert_eq!(about(&people).as_deref(), Some("- likes tea"));
     }
 }

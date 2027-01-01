@@ -3,7 +3,7 @@
 use pai_bus::Bus;
 use pai_ipc::world_parts::Reader;
 use pai_msgs::memory_page::One;
-use pai_msgs::{MemoryOfPerson, WorldCan, WorldKnown, WorldState, WorldToday};
+use pai_msgs::{WorldCan, WorldKnown, WorldState, WorldToday};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -95,45 +95,6 @@ fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What is held of the people in view, field by field: by memory's own word of each and by the world's part of each. Of somebody memory has nothing of, both have none.
-pub fn people(
-    all: &[(Option<MemoryOfPerson>, Option<Value>)],
-) -> Vec<(&'static str, Value, Value)> {
-    const FIELDS: [(&str, &str); 7] = [
-        ("known: name", "name"),
-        ("known: owner", "owner"),
-        ("known: may have set up", "may_have_set_up"),
-        ("known: about", "about"),
-        ("known: week", "week"),
-        ("known: last lines", "last"),
-        ("known: asked", "asked"),
-    ];
-    let of = |known: WorldKnown| serde_json::to_value(known).unwrap_or_default();
-    let topic: Vec<Value> = (all.iter())
-        .map(|(memory, _)| {
-            memory
-                .clone()
-                .map_or(Value::Null, |of_them| of(of_them.into()))
-        })
-        .collect();
-    let world: Vec<Value> = (all.iter())
-        .map(|(_, part)| part.clone().unwrap_or_default())
-        .collect();
-    (FIELDS.iter())
-        .map(|(fact, field)| {
-            // Of nobody in view, or of those whom nobody knows, nothing is said: that isn't "the same by both".
-            let each = |all: &[Value]| {
-                let each: Vec<Value> = all.iter().map(|one| one[*field].clone()).collect();
-                match each.iter().all(Value::is_null) {
-                    true => Value::Null,
-                    false => Value::Array(each),
-                }
-            };
-            (*fact, each(&topic), each(&world))
-        })
-        .collect()
-}
-
 /// All that anybody asked of the lamp and that stands: by memory's two lists, and by `today` and everybody's `known`. Each with whose it is, as one person's is told to nobody
 /// else (Reviewer 5 on #13331), when it was asked and when it ends. `theirs` is the list of the person it lives with and of the room. On `everybodys` those stand once more,
 /// without an id and without the words of what is between the two of them: there only the others' count.
@@ -202,27 +163,6 @@ pub fn earlier_day(page: Option<&(String, String)>, today: Option<&Value>) -> (V
 mod tests {
     use super::*;
 
-    fn ana() -> MemoryOfPerson {
-        serde_json::from_value(json!({"name": "Ana", "owner": true, "about": "- Likes tea.", "asked": [], "forgot": "a1"})).unwrap()
-    }
-
-    /// The same person by both is the same in every field, memory's mark left out. Another word is another in its own field alone.
-    #[test]
-    fn whom_it_knows_is_held_field_by_field() {
-        let part = serde_json::to_value(WorldKnown::from(ana())).unwrap();
-        let mut other = part.clone();
-        other["about"] = json!("- Likes coffee.");
-        for (by_world, differs) in [(part, vec![]), (other, vec!["known: about"])] {
-            let held = people(&[(Some(ana()), Some(by_world)), (None, None)]);
-            let parted: Vec<_> = held
-                .iter()
-                .filter(|(_, topic, world)| topic != world)
-                .map(|(fact, ..)| *fact)
-                .collect();
-            assert_eq!(parted, differs);
-        }
-    }
-
     /// A wish is the same by both with whose it is, its words, when it was asked and when it ends, in whatever order they stand. The owner's, which everybody's list has
     /// once more without its words, counts once.
     #[test]
@@ -254,18 +194,6 @@ mod tests {
             all_known(&json!({"parts": {"n": {"me": 1, "known/p-1": 2}}})),
             ["p-1"]
         );
-    }
-
-    /// In an empty room, and with somebody neither knows, nothing is held: the count stays at 0.
-    #[test]
-    fn of_nobody_nothing_is_held() {
-        for all in [vec![], vec![(None, None)]] {
-            let held = people(&all);
-            assert!(
-                held.iter()
-                    .all(|(_, own, world)| own.is_null() && world.is_null())
-            );
-        }
     }
 
     #[test]

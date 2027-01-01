@@ -35,7 +35,6 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
-| `memory/people/<person>` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/state` | kept | `pai-thought` |
 | `skills/changed` | kept | `pai-skills` |

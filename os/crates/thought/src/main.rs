@@ -1132,7 +1132,7 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("what changed: {error}"))?;
     let mut pages_had = pai_thought::day::Follow::<pai_thought::day::PagesMark>::new();
     let mut told_now = pai_thought::day::Told::new(&first_day);
-    let mut people = pai_thought::people::People::new(&bus, &asks);
+    let mut people = pai_thought::people::People::new(&asks);
     let mut learned = pai_thought::people::Learned::new(&asks);
     let mut ready_for_jobs = false;
     let mut asking: Option<ReadingPages> = None;
@@ -1902,24 +1902,21 @@ fn run(args: Args) -> Result<(), String> {
             }
             let in_view = pai_thought::people::in_view(&view.world);
             learned.follow(&view.world, memory_pages);
-            people.follow(&in_view, memory_pages.is_some()).await;
+            world_parts.of(&in_view);
+            people.follow(&in_view, memory_pages.is_some(), |part, was| world_parts.newer(part, was)).await;
             // While memory's pages are being asked for anew neither side has the newest: nothing is held then.
             if !pages_out && !view.world.is_null() && now.saturating_sub(parts_at_us) >= 1_000_000 {
                 let parts = &world_parts;
                 // Once a second: the lists are long, and the journal waits longer than that anyway.
                 parts_at_us = now;
-                use pai_thought::parts_beside::{earlier_day, people as each_of};
-                parts.of(&in_view);
+                use pai_thought::parts_beside::earlier_day;
                 let all = pai_thought::parts_beside::all_known(&view.world);
                 parts.of(&all);
                 let all: Vec<_> = all.into_iter().filter_map(|id| Some((parts.told(&pai_msgs::WorldKnown::part(&id))?, id))).map(|(part, id)| (id, part)).collect();
                 let today = parts.told(pai_msgs::WorldToday::PART);
                 let (wishes, wishes_by_world) = pai_thought::parts_beside::wishes(&newest_day.each, &newest_day.of_all.each, today.as_ref(), &all);
-                let known: Vec<_> = (in_view.iter())
-                    .map(|id| (people.of(id), parts.told(&pai_msgs::WorldKnown::part(id))))
-                    .collect();
                 let (page, by_world) = earlier_day(newest_day.yesterday.as_ref(), today.as_ref());
-                for (fact, topic, by_world) in each_of(&known).into_iter().chain([("earlier day", page, by_world), ("wishes", wishes, wishes_by_world)]) {
+                for (fact, topic, by_world) in [("earlier day", page, by_world), ("wishes", wishes, wishes_by_world)] {
                     if let Some(other) = parts_held.holds(now, fact, &topic, &by_world) {
                         eprintln!("pai-thought: parts: {other}");
                     }

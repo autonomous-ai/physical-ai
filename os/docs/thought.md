@@ -627,9 +627,9 @@ own list from `pai-learn`, through `memory/page` with `{page: "learned", who: ID
 starts on arrival, a change of identity or a change in memory's run, learned count or forget mark.
 Until the answer arrives the step proceeds without it. A second person, departure or forget clears
 the list immediately and invalidates an outstanding answer. The old personal profile stays out.
-Memory is asked for them once, as they first come into view, and then
-followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
-it, so it holds from the next step. Beside somebody else only the name, and how long they
+They come from the world's part of each, `known/<id>` ([0.609](contract/0.609.md), `src/people.rs`). Memory
+itself is asked where the world has no word of somebody yet, and behind a forget, which lets go of all of
+it at once: the world's part counts again once it says what memory has answered since. Beside somebody else only the name, and how long they
 were away, is told. Of somebody whose face was added from a photo (`people[].photo`, contract 0.300), that is told, and
 whether they were asked if the lamp may remember them; the voice asks that by itself. These are facts; whether it says hello is the model's.
 The reader checks each person's page against the latest `forgot` mark on
@@ -1126,7 +1126,7 @@ from 8 levels of 255 in the mean of its hundred points.
 - **Begun anew** it goes on behind what the thinking before it was told (`told` in `mind/state`). One that knows of none takes nothing old for new.
 - **Straight from whoever has the say** (the PM's ruling, #13331, 31 December): a person's stop (`act/request`), the forgets, the camera's yes (`gate/senses`), and the answers to its own asks: how they began and ended (`act/progress`) and what became of its wishes to speak (`mind/decision`).
 - **While `pai-world` is gone** the thinking hears nothing new. Whoever says a thing says it to the next `pai-world` once more (`world/missed`, [0.606](contract/0.606.md)), so it comes then.
-- **Whom it knows and its last earlier day** (`parts_beside.rs`) are still asked of memory, and held against the world's parts `known/<id>` and `today` ([0.609](contract/0.609.md)) for one train, field by field (`parts: now beside:`). All that was asked of the lamp is held with when it was asked.
+- **Its last earlier day** (`parts_beside.rs`) is still asked of memory, and held against the world's part `today` ([0.609](contract/0.609.md)) for one train (`parts: now beside:`). All that was asked of the lamp is held with when it was asked.
 - **Who it is** — how a person would like it to be, and its owner's language — is the world's part `me` ([0.593](contract/0.593.md)). What was known goes on while `pai-world` is gone.
 - **How things stand now** (`now_by.rs`) is `signals.now` ([0.590](contract/0.590.md)) and nothing else: whether the lamp is online, what has the head and the voice, and whether head and arm move. The asks its work has come from `act/holds/tasks` still. Where the head was sent is still read from its own topic (`body/gaze_command`) and held against `signals.now` for one train more: a wait ends at its second word that the head is sent to nothing, and the world says the same thing twice only a second later. What stands otherwise for longer than 2.5 s is in the journal by its name (`now beside:`).
 
