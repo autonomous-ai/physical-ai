@@ -4810,10 +4810,10 @@ def talk_over(messages, report, gone):
     begun = min((t["since_us"] for t in talked if story and story[0]["start_us"] < t["since_us"] < story[-1]["end_us"]), default=None)
     if report.check(begun is not None, "talked-over", "somebody talked over the story" if begun else "nobody talked over the story: nothing is shown"):
         behind = next((p for p in story if p["start_us"] > begun + 200_000), None)
-        still = next(((a["end_us"], b["start_us"]) for a, b in zip(story, story[1:]) if b["start_us"] - a["end_us"] > 300_000 and b["start_us"] > begun), None)
         # It talks on till a word of theirs is heard (#13448): held against that, and not against their first sound.
         whose = {t["line"] for t in talked if t["since_us"] == begun}
         word = min((m.at_us for m in on(messages, "hearing/turn") if m.payload["line"] in whose and m.payload.get("words")), default=begun)
+        still = next(((a["end_us"], b["start_us"]) for a, b in zip(story, story[1:]) if b["start_us"] - a["end_us"] > 300_000 and b["start_us"] > word), None)
         report.check(still is not None and still[0] - word <= 500_000, "stands-still",
                      f"silent {(still[0] - word) / 1000:.0f} ms behind their first word, {(still[0] - begun) / 1000:.0f} ms behind their first sound, for {(still[1] - still[0]) / 1e6:.1f} s" if still else "it talked on over them")
         report.check(behind is not None and still is not None, "goes-on", "and the story went on behind it" if behind and still else "the story never went on")
