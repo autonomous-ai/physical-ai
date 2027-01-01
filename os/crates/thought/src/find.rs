@@ -51,16 +51,21 @@ impl First {
     /// Whether it lies outside a picture taken from `now`, unless somebody moved it: then there is nothing to ask. Asked all the same, the
     /// model named the other white thing in it 9 times in 10. Where nobody knows how the lamp stood, or stands, it is asked.
     pub fn is_out_of(&self, now: Option<Pose>) -> bool {
-        let aim = |pose: Pose| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
         let (at, was) = self.last;
-        let Some((was, now)) = was.zip(now) else {
+        let Some([across, down]) = turned(was, now) else {
             return false;
         };
-        let [across, down] = picture_moved(aim(was), aim(now));
         [at.x + across, at.y + down]
             .iter()
             .any(|at| !(0.0..=1.0).contains(at))
     }
+}
+
+/// How far what stands still has moved in the picture since the lamp stood as it `was`, by the joints, to the right and down, in parts of it. None where nobody knows how it stood, or stands.
+fn turned(was: Option<Pose>, now: Option<Pose>) -> Option<[f32; 2]> {
+    let aim = |pose: Pose| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
+    was.zip(now)
+        .map(|(was, now)| picture_moved(aim(was), aim(now)))
 }
 
 /// The picture the thing was last looked for in, and what came of it. A question about a picture is asked once of it, and its answer counts for
@@ -84,11 +89,14 @@ pub(crate) enum Still {
 }
 
 impl LookedFor {
-    /// What is known of the picture `now`, taken from `pose`. None: it has to be asked. Where the lamp points somewhere else it has, and where
-    /// something is different at its place or right beside it. A thing that wasn't there may have come anywhere.
+    /// What is known of the picture `now`, taken from `pose`. None: it has to be asked. It has where
+    /// something is different at its place or right beside it, or where that isn't in both pictures. Where the head has turned since the joints say by how much, and the thing is held against what
+    /// lies there now (1 January: each turn asked anew). A thing that wasn't there may have come anywhere.
     pub fn says_of(&self, now: &Grey, pose: Option<Pose>) -> Option<Still> {
         if !crate::describe::same_place(self.pose, pose) {
-            return None;
+            let (at, turned) = (self.at?, turned(self.pose, pose)?);
+            let (x, y) = now.still_at_turned(&self.grey, (at.x, at.y), turned)?;
+            return Some(Still::At(Place { x, y }));
         }
         let Some(at) = self.at else {
             return (now.differs(&self.grey) == 0).then_some(Still::NotThere);
@@ -221,6 +229,44 @@ mod tests {
         assert_eq!(PROMPT.matches("THING").count(), 1);
         assert_eq!(AGAIN.matches("THING").count(), 1);
         assert_eq!(AGAIN.matches("PLACE").count(), 1);
+    }
+
+    /// The head has turned by a tenth of the picture: the cup is there still, and nobody is asked. Once it is gone somebody is, as where nobody knows how the lamp stood.
+    #[test]
+    fn a_turn_of_the_head_asks_nobody() {
+        let by = 2.0 * f64::from(pai_msgs::head_settle::CAMERA_TURN[0]) * std::f64::consts::TAU;
+        let stands = |share: f64| {
+            Some(Pose {
+                base_yaw: share * by / 4_096.0,
+                shoulder: 0.2,
+                elbow: 0.4,
+                head_roll: 0.0,
+                head_pitch: 0.0,
+            })
+        };
+        let office = |right, cup| Grey::of(&crate::both::tests::office((right, 0), cup, None));
+        // The middle of its cup, 155 and 130 of 320 by 240.
+        let at = Place { x: 0.484, y: 0.542 };
+        let asked = |pose| LookedFor {
+            grey: office(0, true).unwrap(),
+            pose,
+            who: Who::default(),
+            somebody: false,
+            at: Some(at),
+        };
+        let now = office(32, true).unwrap();
+        let Some(Still::At(place)) = asked(stands(0.0)).says_of(&now, stands(0.1)) else {
+            panic!("it is there still");
+        };
+        assert!((place.x - 0.384).abs() < 0.015 && (place.y - at.y).abs() < 0.015);
+        let gone = office(32, false).unwrap();
+        assert!(asked(stands(0.0)).says_of(&gone, stands(0.1)).is_none());
+        assert!(asked(None).says_of(&now, stands(0.1)).is_none());
+        let not_there = LookedFor {
+            at: None,
+            ..asked(stands(0.0))
+        };
+        assert!(not_there.says_of(&now, stands(0.1)).is_none());
     }
 
     #[test]
