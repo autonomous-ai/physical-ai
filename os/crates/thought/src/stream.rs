@@ -4241,6 +4241,10 @@ impl Stream {
             if !self.only_waited || gave_way {
                 return quiet_us > self.not_in_us;
             }
+            // Whoever was heard on the phone is on it until nobody has said a word for a minute ([`Self::they_stopped`]): they listen too, and ten seconds are no end of it (`pai-mind` has it so as well).
+            if self.on_the_phone {
+                return false;
+            }
             let same = self.no_room_since.is_some() && self.no_room_since == self.words_us;
             let refused = same && self.not_in_us >= OTHERS_REST_US;
             quiet_us >= OTHERS_REST_US && !(refused && quiet_us <= 2 * self.not_in_us)
