@@ -3999,6 +3999,7 @@ dependencies = [
 name = "pai-stop"
 version = "0.1.0"
 dependencies = [
+ "pai-audio",
  "pai-bus",
  "pai-env",
  "pai-ipc",

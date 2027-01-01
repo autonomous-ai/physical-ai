@@ -29,6 +29,8 @@ sonora-simd = "=0.2.0"
 serde_json.workspace = true
 
 [dev-dependencies]
+# The count examples/word_ears.rs alone.
+pai-audio = { path = "../audio" }
 # A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tempfile = "3"
