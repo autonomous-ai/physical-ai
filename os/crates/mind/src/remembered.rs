@@ -254,6 +254,8 @@ pub struct Found {
 
 /// The most days one [`RECALL`] names, both ends counted: memory's `SPAN_DAYS` (pai-memory's
 /// `days_protocol.rs`), which mind cannot see. A macro, so that [`why::DAYS`] says the same number.
+/// Nothing checks that it is still memory's 14: a change there must be made here too.
+// ponytail: copied by hand, no crate mind and memory share holds it; move it to pai-msgs if it ever changes.
 macro_rules! span_days {
     () => {
         14
@@ -295,7 +297,9 @@ fn days_shape(days: Option<&(String, String)>) -> String {
     let Some((from, to)) = days else {
         return "none".into();
     };
-    match (day_of(from), day_of(to)) {
+    // As memory reads a day: none before 1970-01-01, day 0 of `day_of`.
+    let read = |day: &str| day_of(day).filter(|day| *day >= 0);
+    match (read(from), read(to)) {
         (Some(first), Some(last)) => format!(
             "from=ok to=ok days={} reversed={}",
             (last - first).abs() + 1,
@@ -512,6 +516,7 @@ mod tests {
         );
         assert_eq!(shape("the ninth", "2027-01-09"), "from=bad to=ok");
         assert_eq!(shape("2027-01-09", "9 Jan"), "from=ok to=bad");
+        assert_eq!(shape("1969-12-31", "1970-01-01"), "from=bad to=ok");
         assert_eq!(
             shape("2027-01-01", "2027-01-15"),
             "from=ok to=ok days=15 reversed=false"
