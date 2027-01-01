@@ -53,10 +53,14 @@ every robot whose id isn't `lamp`, and are told its name and its parts (`pai_min
 text built in (`deploy/robots/lamp/thought/`), so words changed in a lamp's `ROBOT.md` are read by neither. With
 files that can't be read a robot stays the lamp, and both say so in the journal.
 
+**It is offered what its parts can do.** Without a body there are no acts, for the talk and for the thinking, no pose and
+no turn; without eyes no `see`; without a light no `light`. The examples in the talk's text that call one of these are
+left out with it. Skills go by their own `needs` as ever.
+
 **Not yet for another robot:** it is still called by the name "Lamp". The moments shown to its thinking
 (`manners.md`, `record.md`) are a lamp's, with a head that turns and a light, and so are the small questions of
-`pai-mind` that speak of "a small lamp". The talk is offered moves and looks that a robot without a body or eyes can't do. A
-pose comes back as not sent; how the others end without a body hasn't been tried.
+`pai-mind` that speak of "a small lamp". `pai-light`
+starts on a robot without a light as well.
 
 ## Default task agent
 

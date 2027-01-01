@@ -311,7 +311,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    it, built in the same way, so that the lamp knows its speaker, its eye and its motors when
    somebody asks and doesn't guess; the stream doesn't read that file yet. **A robot that isn't the lamp** says who it is in its own
    `ROBOT.md` and what it has in `robot.toml` ([robot-file.md](robot-file.md)): read at the start (`robot.rs`), these take the place of both files, and with ones that can't be read it stays the lamp and
-   says so in the journal. How it is asked to speak, and the functions it is offered, are still the lamp's. How it speaks is a character, not rules (the PM's 11:54 and 12:21
+   says so in the journal. How it is asked to speak is the lamp's, and of the functions it is offered those that its parts can do. How it speaks is a character, not rules (the PM's 11:54 and 12:21
    on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its

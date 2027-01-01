@@ -1317,10 +1317,15 @@ impl Mind {
             tools.extend(acts::turn_skills(&read.turnable, &read.by_itself));
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
-            if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
+            if !(line.all_words().trim().is_empty() && left.open.is_empty())
+                && crate::robot::can(crate::see::NAME)
+            {
                 system.push_str(crate::see::TOLD);
             }
         }
+        tools.retain(|tool| {
+            crate::robot::can(tool["function"]["name"].as_str().unwrap_or_default())
+        });
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = if line.care {
             Vec::new()
