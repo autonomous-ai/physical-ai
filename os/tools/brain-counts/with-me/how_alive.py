@@ -32,8 +32,10 @@ UNSEEN, NO_CHANGE = {"task", "remember", "web_search"}, {"already", "nothing"}
 LATELY_MS, FEW, LITTLE_MIN, FEW_MOVES = 10 * MINUTE, 10, 15, 15
 ASKED, MOVES = "moves a thought asked for, an hour of it, refused ones too", ("act", "body", "look")
 OTHER, OF_IT = "something else than lately, an hour of it", 0.75
+# A skill's run is asked for as `run`, and up to 31 December as `skill`.
+RUNS = ("run", "skill")
 KINDS = ("a move or a look", "a light", "a skill", "a remark", "something else")
-OF = {"act": KINDS[0], "body": KINDS[0], "look": KINDS[0], "call": KINDS[1], "light": KINDS[1], "run": KINDS[2], "it says": KINDS[3]}
+OF = {"act": KINDS[0], "body": KINDS[0], "look": KINDS[0], "call": KINDS[1], "light": KINDS[1], "run": KINDS[2], "skill": KINDS[2], "it says": KINDS[3]}
 
 
 def seen(told, asked=False):
@@ -42,7 +44,7 @@ def seen(told, asked=False):
     for _, topic, body in told:
         if topic == "act/request" and body.get("from") == "thought":
             kind = (body.get("action") or {}).get("kind")
-            (unseen if kind in UNSEEN else runs if kind == "run" else set()).add(body.get("id"))
+            (unseen if kind in UNSEEN else runs if kind in RUNS else set()).add(body.get("id"))
         elif topic == "act/progress" and body.get("effect") in NO_CHANGE:
             unseen.add(body.get("id"))
     left = [(at, topic, body) for at, topic, body in told if not (topic == "act/progress" and (body.get("id") in unseen or body.get("id") in runs and body.get("status") != "done"))]
@@ -55,7 +57,7 @@ def seen(told, asked=False):
 
 def without(told, skills):
     """The record without these skills' runs, what each said with it, and {skill: how often it ran to its end or said something}."""
-    ran = {body.get("id"): (body.get("action") or {}).get("what") for _, topic, body in told if topic == "act/request" and body.get("from") == "thought" and (body.get("action") or {}).get("kind") == "run" and (body.get("action") or {}).get("what") in skills}
+    ran = {body.get("id"): (body.get("action") or {}).get("what") for _, topic, body in told if topic == "act/request" and body.get("from") == "thought" and (body.get("action") or {}).get("kind") in RUNS and (body.get("action") or {}).get("what") in skills}
     did = {body.get("id") for _, topic, body in told if topic == "act/progress" and body.get("status") == "done"} | {body.get("cause_id") for _, topic, body in told if topic == "mind/decision" and body.get("said") is True}
     its = {"act/request": "id", "act/progress": "id", "mind/decision": "cause_id"}
     return [(at, topic, body) for at, topic, body in told if topic not in its or body.get(its[topic]) not in ran], collections.Counter(ran[name] for name in ran if name in did)
@@ -193,6 +195,9 @@ def test():
     rest, left = without(spoke, {"posture", "stuffy-air"})
     kept, kinds_left, _ = count(rest, 0, 3_600 * second)
     assert left == {"posture": 1} and kept["things of its own there"] == 4 and kinds_left[KINDS[3]] == 1 and not kinds_left[KINDS[2]], (left, kept)
+    # The same told by a build that asks for a skill as `skill`.
+    older = [(at, topic, {**body, "action": {**body["action"], "kind": "skill"}} if topic == "act/request" and body["action"]["kind"] == "run" else body) for at, topic, body in spoke]
+    assert count(older, 0, 3_600 * second)[:2] == count(spoke, 0, 3_600 * second)[:2] and without(older, {"posture"})[1] == {"posture": 1}
     less = [row for row in held if row[1] == "world/state" or row[0] < 1_400 * second]
     with contextlib.redirect_stdout(io.StringIO()):
         for rows, is_held in ((held, (True, True)), (less, (False, False)), ([row for row in less if row[1] == "world/state" or row[0] < 1_300 * second], (False, False))):
