@@ -14,9 +14,11 @@ async def follow_something(robot, size=1.0, speed=1.0):
             end,
             # The nod's motor sticks on a slow start.
             ramps={"nod": 0.2, "tilt": 0.45, "turn": 0.45, "elbow": 0.45},
+            # The tilt goes 5 degrees at most at a time, and never first: a roll stiff from rest reads as a hand (#13131).
+            # Drawn so on 1 Jan 2027, after those films; not filmed since.
             nod=[(0.3, 1.7, -14), (10.3, 11.7, 0)],
-            tilt=[(0.8, 3, -10 * side), (3.6, 8.4, 12 * side), (12, 14.9, 0)],
-            turn=[(1.6, 4.4, -13 * side), (5, 10.8, 14 * side), (12.8, 16.4, 0)],
+            turn=[(1, 4, -16 * side), (4.8, 10.6, 17 * side), (12.8, 16.4, 0)],
+            tilt=[(1.4, 3.8, -2.3 * side), (5.4, 9.4, 2.3 * side), (13.2, 15.6, 0)],
             elbow=[(2.8, 5.6, -9), (9.9, 13.2, 8), (14, 16.9, 0)],
         ),
         beat=min(1 / speed, 19.7 / end),  # one move is 20 s at most, however slow it's asked
