@@ -6069,21 +6069,12 @@ fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<Gone>> {
 pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
     // The pages' notes have no ids: they go by the record's words ([`Days::take_erased`]).
     // A room's line is noted on the page of who was seen saying it.
-    let records: Vec<(String, i64, String, String)> = tx
-        .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard,e.said||' '||e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
-        .query_map([Person::EVERYONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+    let records: Vec<(String, i64, String)> = tx
+        .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard||' '||e.said||' '||e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
+        .query_map([Person::EVERYONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    for (person, at, heard, rest) in records {
-        // Past the lamp's call: its "hey" and "lamp" took every page line with either word, that day
-        // and every later one. A line that was only the call ("Hey Lamp." / "Hi!") carries nothing a
-        // page could hold, and is never taken for one with no word at all (#8031's whole day).
-        let past = search::past_call(&heard);
-        let words: Vec<String> = walk_words(&[format!("{past} {rest}")])
-            .into_iter()
-            .collect();
-        if words.is_empty() && past.len() < heard.len() {
-            continue;
-        }
+    for (person, at, text) in records {
+        let words: Vec<String> = walk_words(&[text]).into_iter().collect();
         tx.execute(
             "INSERT INTO erased(person,at_unix_ms,words) VALUES(?1,?2,?3)",
             params![person, at, words.join(" ")],
