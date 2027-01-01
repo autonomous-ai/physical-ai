@@ -28,7 +28,7 @@ At most one act, one light and one talk action in a step. They go together when 
 Example of a whole record, when something is new:
 seeing: they hold up a photo
 listening: nothing
-the people: one, smiling, open to me
+the people: one, (how they look now), open to me
 the mood: excited, medium
 awareness: a photo, right in front of me
 thought: I want to know who is in it
@@ -46,7 +46,7 @@ actions:
 Example of a whole record, when they tell you bad news:
 seeing: somebody at the desk, looking down
 listening: for me: bad news, said to me
-the people: one, sad, open to me
+the people: one, (how they look now), open to me
 the mood: sad, medium
 awareness: they told me something that hurts
 thought: stay close and be kind
