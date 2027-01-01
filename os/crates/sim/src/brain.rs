@@ -1041,6 +1041,16 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             turns.publish_json(since_us, &turn)?;
             begun = Some(turn);
         }
+        // The first running word of it (a scene's `speak`, a while after it began): the turn says so, as the real ears do, and
+        // goes on saying so.
+        if !line.finished
+            && line.text == crate::scene::A_WORD_SO_FAR
+            && let Some(turn) = &mut begun
+        {
+            turn.words = Some(true);
+            turns.publish_json(now_us, turn)?;
+            continue;
+        }
         // Quiet in the middle of the line, with this of it said (a scene's `pause`).
         if !line.finished
             && !line.text.trim().is_empty()
