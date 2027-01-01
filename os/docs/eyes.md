@@ -3780,19 +3780,6 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
   `none` with the largest share. An embedding older than `SPAN` (26.25 s:
   4 reads and one more) leaves the mean, so while asks fail the mean never
   reaches back minutes; the first read after a forgetting is one frame's.
-- **The call cue (`doing_now::CallCue`):** "speaking, and not to the lamp,
-  is on a call". Over the last 20 s of looks: one face in view in at least
-  half of them, that face read speaking (`humans/faces/tracked`'s `yes`,
-  whoever's guess) in at least 10 of its seconds (a second reads speaking
-  when half its looks do), and the voice saying nothing in them
-  (`voice/state` `speaking`, read fresh each look as for the answer's turn;
-  the rule scored offline, below, read the voice's answers from
-  `voice/turn` and `voice/decision` instead, which the eyes don't read:
-  the voice speaks when it answers, so this stands in for it).
-  While it holds, the read is `on_a_call` whatever the head says, its
-  confidence the share of the 20 s read speaking. It uses only the eyes'
-  own speaking read and the `voice/state` they already read
-  (`PAI_EYES_SPEAKING=on`); without them it never holds.
 - **No answer, no read:** there is no CPU model. With the model not yet in
   the Store, the op refused, late or its breaker open, nothing is said; the
   breaker opens after 3 failures and says "no activity read", for
@@ -3804,7 +3791,7 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
 - **Nothing is kept:** no picture outlives its read and no embedding is
   written anywhere. The 4 embeddings are in memory only, dropped after no
   face for 30 s (`FORGET_AFTER`), when the camera closes (as Light-ASD's
-  crops; the call cue's 20 s of looks go then too), or at the next due look
+  crops), or at the next due look
   once the yes is gone (within 5.25 s), a read asked before that dropped
   when it comes back. The yes is read again before each read is said
   (`doing_now::said_with_yes`), so a read in flight when the yes went (up
@@ -3819,11 +3806,12 @@ of 182 it had never seen. It was fitted on, from where it stood, with 3,392
 people doing none and 2,602 doing one. On 690 photos and clips neither had
 seen (float, on a Mac): 563 right against 468; none 136 of 182 against 43; the
 six 427 of 508 against 425; and of the times it names one it is wrong 81 of
-508 against 210 of 635. The one thing the lamp does with it is to hold its own
-words while somebody is on a call, from a share of 0.5 on (`pai-mind`'s
-`SURE_ENOUGH`): on 677 of them that held them for 82 of 87 calls against 79,
-and for 6 of 590 others against 24. Not read again with it: the three measures below, the
-int16 embedding, a lamp.
+508 against 210 of 635. Nothing on the lamp goes by it since 2 January 2027,
+and `world/doing` passes it on for the recordings alone. Until then the lamp held its own words while
+it named a call at 0.5 or more: on 677 of them that was so for 82 of 87 calls,
+and for 6 of 590 others. But beside somebody silent with a headset on, nobody
+on a call, it named one in 28 of 100 readings (#13392). Not read again with it:
+the three measures below, the int16 embedding, a lamp.
 
 **Offline, the head before it:** each item read as the lamp reads it, the mean of 4 frames'
 embeddings (a still's one frame), each frame cut as the eyes cut it
@@ -3912,13 +3900,11 @@ twice 256's). Other models were measured the same way and read less:
 smaller ones with permissive weights (TinyCLIP ViT-8M, MIT; Perception
 Encoder Core T16, MobileNetV4 and other ImageNet backbones, Apache-2.0) read
 51 to 64% of the six.
-The call cue, scored on 11 runs of AMI close-ups played to lamp-6baf (the
-lamp's own speaking reads and voice): talk caught in 95 of 121 stretches
-(79%; 109, 90%, with the voice's answers to the played talk ignored, as
-nobody spoke to the lamp); a call wrongly said in 2 of 99 quiet stretches
-and 3 of 77 with others talking (lamp-vision-evals
-`data/mood-activity-20261215/activity/call-cue-results.txt`; that rule
-read the voice's answers, where the lamp's reads `voice/state`, above).
+Until 2 January 2027 a rule stood over the head: one face talking for 10 of
+the last 20 s, the lamp silent, was `on_a_call`. It had been scored on films of
+meetings, where whoever talks isn't on a call, and in a meeting played to the
+lamp all 111 of its calls were wrong (#13392). A call with no telephone to be
+seen, by headset or the computer's loudspeaker, is found by nothing now.
 On lamp-9e5f (16 Dec; lamp-vision-evals `data/activity-npu-20261216/kit`,
 `timing`) the model's run takes 435 ms at p50 and 447 ms at p95 (npu.md,
 "`activity`"): 8.3% of the NPU at one run each 5.25 s, 4.4% at one each
@@ -3995,13 +3981,12 @@ planes read red first; the embeddings made of length one and the last 4
 averaged, one older than the span left out; the head's seven shares as
 `W x + b` and a softmax, and the 0.35 line; the head naming the JSON it
 was made from; a read come back after the yes went dropped with the window;
-the call cue forgetting its looks; the window forgotten after 30 s
+the window forgotten after 30 s
 with no face, a late read dropped;
 no picture offered without the seen-activity yes (`due`: no yes, or a
 follower that heard none), and the yes as `consent/state` says it from a
 test's publisher (no message, a stale one, the face-expressions yes alone,
-or a kept no beside a yes to the rest offer nothing); the square's edge at 34.3 px (240 wide: the middle square); the call cue's 10 of 20 s,
-the voice speaking and two faces. `npu/tests.rs`: `,activity` in the switch,
+or a kept no beside a yes to the rest offer nothing); the square's edge at 34.3 px (240 wide: the middle square). `npu/tests.rs`: `,activity` in the switch,
 its answer's 768 numbers, its breaker's words. `bus_out.rs`: said only when
 switched on, a kind and a confidence, good for 15 s.
 
