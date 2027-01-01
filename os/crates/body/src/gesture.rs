@@ -65,13 +65,14 @@ const DEEPEN_US: f32 = 4_000_000.0;
 /// The whole look away, as a share of the turn the engine allows.
 pub const AWAY: f32 = 0.9;
 /// The pose the lamp listens in: its lift, which thinking goes on from, and
-/// its tilt, which comes home as the thinking begins.
+/// its tilt, which thinking keeps. The tilt comes home with whatever follows:
+/// the answer, or rest when none comes.
 ///
-/// The tilt used to go over to the other side with the deepening: 110 to 249
-/// counts in about 4 s at energy levels 3 to 5, 32 to 52 counts a second. At
-/// that pace a roll stiff from rest pushes so hard that it reads as a hand
-/// (#13131). Now the head straightens in one soft move at the follower's own
-/// pace, as it does when it answers at once.
+/// The tilt used to go over to the other side as the thinking deepened: 110
+/// to 249 counts at 32 to 52 counts a second at energy levels 3 to 5. So
+/// slow, a roll stiff from rest pushes so hard that it reads as a hand
+/// (#13131); quick, its motor may be heard as somebody speaking and hold the
+/// answer back (#13392). So it doesn't move while the lamp thinks.
 const LISTENING_PITCH: f32 = -0.4;
 const LISTENING_ROLL: f32 = 0.85;
 
@@ -199,6 +200,9 @@ pub struct Gestures {
     last_us: Option<u64>,
     /// When the mood it is in began.
     since_us: u64,
+    /// The head's tilt, a share of its reach: taken as it listens, kept as it
+    /// thinks, none in any other mood.
+    tilt: f32,
     /// The glance a look away begins with, as a share of the turn.
     glance: f32,
     /// Which axes a long thinking's wander has room to move on, as the body
@@ -218,6 +222,7 @@ impl Default for Gestures {
             voice_average: 0.0,
             last_us: None,
             since_us: 0,
+            tilt: 0.0,
             glance: AWAY,
             room: None,
         }
@@ -261,18 +266,23 @@ impl Gestures {
         self.voice_average += (heard - self.voice_average) * follow(step_us, VOICE_SLOW_US);
         // Listening and the thinking that follows it share one side.
         let side = if self.exchanges % 2 == 1 { 1.0 } else { -1.0 };
+        self.tilt = match mood {
+            Mood::Listening => LISTENING_ROLL * side,
+            Mood::Thinking => self.tilt,
+            Mood::Resting | Mood::Speaking | Mood::Reading => 0.0,
+        };
         match mood {
             Mood::Resting | Mood::Reading => Pose::default(),
             Mood::Listening => Pose {
                 pitch: LISTENING_PITCH,
-                roll: LISTENING_ROLL * side,
+                roll: self.tilt,
                 yaw: 0.0,
             },
             Mood::Thinking => {
                 // How far into the whole look away it is: the glance for
                 // the length of a glance, then all of it, eased at both
                 // ends. The lift goes on; the base's turn stays the glance,
-                // and the head is level from the start.
+                // and the head keeps its tilt.
                 let thought_us = now_us.saturating_sub(self.since_us) as f32;
                 let share = ((thought_us - GLANCE_US) / DEEPEN_US).clamp(0.0, 1.0);
                 let eased = share * share * (3.0 - 2.0 * share);
@@ -280,7 +290,7 @@ impl Gestures {
                 let deep = glance + (1.0 - glance) * eased;
                 Pose {
                     pitch: LISTENING_PITCH - 0.3 * deep,
-                    roll: 0.0,
+                    roll: self.tilt,
                     yaw: self.glance * side,
                 }
             }
@@ -434,7 +444,7 @@ mod tests {
         assert!(away.yaw * first.roll > 0.0 && away.pitch < first.pitch);
         // Told nothing of a glance, that is the whole look away at once.
         assert!((away.yaw.abs() - 0.9).abs() < 1e-6 && (away.pitch + 0.7).abs() < 1e-6);
-        assert_eq!(away.roll, 0.0, "its tilt comes home at once");
+        assert_eq!(away.roll, first.roll, "it keeps its tilt");
         gestures.target(Mood::Speaking, 0, 41_000);
         gestures.target(Mood::Resting, 0, 61_000);
         let second = gestures.target(Mood::Listening, 0, 81_000);
@@ -453,12 +463,12 @@ mod tests {
         // At once, and for as long as an easy answer takes: a glance.
         let glance = at(&mut gestures, 0);
         assert!((glance.yaw.abs() - GLANCE).abs() < 1e-6, "{glance:?}");
-        // The lift has gone a sixth of its way with it, and the tilt is home.
+        // The lift has gone a sixth of its way with it; the tilt stays.
         assert!(
             (glance.pitch - (listening.pitch - 0.05)).abs() < 1e-6,
             "{glance:?}"
         );
-        assert!(listening.roll != 0.0 && glance.roll == 0.0, "{glance:?}");
+        assert!(listening.roll != 0.0 && glance.roll == listening.roll);
         for ms in [100, 400, 800] {
             assert_eq!(at(&mut gestures, ms), glance, "{ms}");
         }
@@ -470,8 +480,9 @@ mod tests {
             let now = at(&mut gestures, ms);
             assert_eq!(now.yaw, glance.yaw, "{ms} {now:?}");
             assert!(now.pitch < before.pitch, "{ms} {now:?}");
-            // No slow tilt under it: a stiff roll would read as a hand.
-            assert_eq!(now.roll, 0.0, "{ms} {now:?}");
+            // The roll isn't asked to move: slow, it would read as a hand,
+            // and quick, its motor as somebody speaking.
+            assert_eq!(now.roll, listening.roll, "{ms} {now:?}");
             before = now;
         }
         // After 4.8 s the head is all the way, and stays; the base is where
@@ -479,7 +490,7 @@ mod tests {
         let whole = at(&mut gestures, 4_800);
         assert_eq!(whole.yaw, glance.yaw, "{whole:?}");
         assert!((whole.pitch + 0.7).abs() < 1e-6, "{whole:?}");
-        assert_eq!(whole.roll, 0.0, "{whole:?}");
+        assert_eq!(whole.roll, listening.roll, "{whole:?}");
         assert_eq!(at(&mut gestures, 30_000), whole);
         // A glance is never more than the whole look away, which a lamp
         // told nothing of a glance makes at once.
@@ -496,6 +507,27 @@ mod tests {
         gestures.target(Mood::Listening, 0, start + 32_000_000);
         let again = gestures.target(Mood::Thinking, 0, start + 33_000_000);
         assert_eq!(again.yaw, -glance.yaw);
+    }
+
+    #[test]
+    fn the_tilt_kept_through_the_thinking_comes_home_with_whatever_follows() {
+        for next in [Mood::Speaking, Mood::Resting, Mood::Reading] {
+            let mut gestures = Gestures::new().glancing(0.15);
+            let tilted = gestures.target(Mood::Listening, 0, 1_000_000).roll;
+            assert_eq!(gestures.target(Mood::Thinking, 0, 9_000_000).roll, tilted);
+            assert_eq!(gestures.target(next, 0, 9_020_000).roll, 0.0, "{next:?}");
+            // Thinking on after it, with nobody heard between: still level.
+            assert_eq!(gestures.target(Mood::Thinking, 0, 9_040_000).roll, 0.0);
+        }
+        // Spoken to again as it thinks: the next listening's own tilt, which
+        // comes home as any does.
+        let mut gestures = Gestures::new();
+        let tilted = gestures.target(Mood::Listening, 0, 1_000_000).roll;
+        gestures.target(Mood::Thinking, 0, 2_000_000);
+        let again = gestures.target(Mood::Listening, 0, 3_000_000).roll;
+        assert_eq!(again, -tilted);
+        assert_eq!(gestures.target(Mood::Thinking, 0, 4_000_000).roll, again);
+        assert_eq!(gestures.target(Mood::Resting, 0, 5_000_000).roll, 0.0);
     }
 
     /// #7418, rule 8 (the first builder's yes on #8432): a thinking that

@@ -10230,6 +10230,63 @@ fn stood_up_the_head_tilts_to_listen_and_folded_it_does_not() {
     assert!(tilt(0.0).1 <= 1);
 }
 
+/// Heard, then thinking through its whole look away: the roll is asked
+/// nothing new until what follows begins, and then it comes home, whether
+/// that is an answer, rest, a skill's reading or no word of a mood at all.
+#[test]
+fn the_listening_tilt_stays_through_the_thinking_and_comes_home_after_it() {
+    let follows = [
+        Some(Mood::Speaking),
+        Some(Mood::Resting),
+        Some(Mood::Reading),
+        None,
+    ];
+    for next in follows {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            stand_roll: 200.0,
+            ..Limits::folded_with(Tuning {
+                reach: [150, 15, 1, 250],
+                speed: 300,
+                servo_speed: 1_000,
+                servo_acceleration: 60,
+            })
+            .unwrap()
+        };
+        let (time, at) = (clock.time.clone(), clock.time.clone());
+        let (mut kept, mut home) = (Vec::new(), Vec::new());
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            || match time.get().as_millis() {
+                0..10_000 => Some((Mood::Listening, 100)),
+                // The glance and the deepening: 4.8 s.
+                10_000..14_800 => Some((Mood::Thinking, 0)),
+                _ => next.map(|mood| (mood, 0)),
+            },
+            |glimpse| match at.get().as_millis() {
+                10_000..14_800 => kept.push(glimpse.goals[1]),
+                // A mood nobody sends again is rest after `MOOD_STALE`.
+                19_000..20_000 => home.push(glimpse.goals[1]),
+                _ => {}
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{next:?}: {report:?}");
+        assert!(kept.len() > 200 && home.len() > 40, "{next:?}");
+        assert!(kept[0].abs_diff(HOME[1]) >= 150, "{next:?}: {}", kept[0]);
+        assert!(kept.iter().all(|goal| *goal == kept[0]), "{next:?}");
+        assert!(
+            home.iter().all(|goal| goal.abs_diff(HOME[1]) <= 12),
+            "{next:?}: {home:?}"
+        );
+    }
+}
+
 /// A shift at rest seen in a run: when it began, when it ended, which.
 type Shift = (Duration, Duration, &'static str);
 

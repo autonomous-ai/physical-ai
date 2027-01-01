@@ -652,7 +652,7 @@ that object is ignored.
 | --- | --- |
 | resting | none |
 | listening | pitch 18 up, roll 26 to one side; the side alternates between exchanges |
-| thinking | pitch 30 up, yaw 36 to the side it was tilted from, no roll. With a wider reach this is where it ends, not where it begins: see "A glance first" |
+| thinking | pitch 30 up, yaw 36 to the side it was tilted from, the roll kept as it listened. With a wider reach this is where it ends, not where it begins: see "A glance first" |
 | speaking | pitch 8 up, and a nod of up to 7 either way when its voice is louder or quieter than its last second |
 
 The commanded pose follows the wanted one with no overshoot, inside the speed
@@ -666,20 +666,24 @@ aside and is back as they begin to answer; asked something hard, they
 look away for as long as it takes.
 
 - At once: the base turns 36 counts, a little over three degrees, and
-  the lift goes the same share of its way. The tilt it listened with comes
-  all the way home, in one soft move.
+  the lift goes the same share of its way. The head keeps the tilt it
+  listened with.
 - For the first 0.8 s it stays there.
 - If the lamp is still thinking, the head goes the rest of the way (the
   lift) over the next 4 s, eased at both ends. **The base
   holds the glance:** it turns no further while the lamp thinks.
 
-**Why the tilt comes home at once** (#13131, 1 Jan 2027): it used to go over
-to the other side with the deepening, 110 to 249 counts at 32 to 52 counts a
-second at energy levels 3 to 5. A roll stiff from rest pushes over its bound
-at 20 to 120 counts a second and reads as a hand. Worked out with the pose's
-follower, it now goes 101 to 169 counts at 172 to 220 a second on average, in
-under a second and a half, as it does when the lamp answers at once. It has
-not been tried on a lamp.
+**Why the tilt stays** (#13131, #13392, 1 Jan 2027): it used to go over to
+the other side with the deepening, 110 to 249 counts at 32 to 52 counts a
+second at energy levels 3 to 5. So slow, a roll stiff from rest pushes over its
+bound and reads as a hand. Quick, its motor may be heard as somebody speaking
+and hold the answer back: of 7 lines nobody said one night, 6 had a joint in
+them that moved 110 to 270 counts. So the roll is asked nothing through the
+glance and the deepening, and comes home with the mood that follows: the
+answer, a reading, or rest when no answer comes. Worked out with the pose's
+follower, that is 101 to 169 counts at 172 to 220 a second on average. Spoken
+to again as it thinks, it tilts to the other side. A thinking that no listening
+came before doesn't tilt. None of it has been tried on a lamp.
 
 Within the folded reach (yaw 40) the glance is the whole look away, so a
 lamp started without `--reach` moves exactly as it did. With lamp-4ace's
@@ -4076,7 +4080,7 @@ four rows, "Without it" is what `off` leaves.
 
 Every gesture is a share of the reach (listening lifts 40% of the way up and
 tilts 85% of the roll; thinking lifts 70%, turns 90% of the yaw and
-doesn't roll; speaking sits 20% up and nods 15% of the way either
+keeps that tilt; speaking sits 20% up and nods 15% of the way either
 side), so a wider reach makes every gesture larger. The head's pitch window,
 the load, tracking, drift, status and heat rules do not change with it.
 
