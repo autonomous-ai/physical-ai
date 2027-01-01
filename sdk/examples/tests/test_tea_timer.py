@@ -39,18 +39,23 @@ def talking(bridge, table, ended):
 
 
 @pytest.mark.parametrize("table, waits, words", [
-    ([(99, False)], 0.0, "Your tea is ready."),
-    ([(1.0, True), (99, False)], 0.8, "Your tea is ready."),
-    ([(99, True)], 2.0, "Excuse me, your tea is ready."),
+    ([(99, False)], 0.9, "Your tea is ready."),
+    ([(1.0, True), (99, False)], 1.9, "Your tea is ready."),
+    # A pause between two sentences is not the end of the talk, nor is a moment in which the robot can't tell.
+    ([(0.5, True), (1.0, False), (1.5, True), (99, False)], 2.4, "Your tea is ready."),
+    ([(0.6, False), (1.0, "unknown"), (99, False)], 1.9, "Your tea is ready."),
+    ([(99, True)], 4.0, "Excuse me, your tea is ready."),
 ])
-def test_it_speaks_once_nobody_talks_or_when_the_wait_is_over(tea, table, waits, words):
+def test_it_speaks_once_it_has_been_quiet_or_when_the_wait_is_over(tea, monkeypatch, table, waits, words):
     module, bridge = tea
+    assert module.QUIET_S == 3
+    monkeypatch.setattr(module, "QUIET_S", 1)
     ended = threading.Event()
     feed = threading.Thread(target=talking, args=(bridge, table, ended), daemon=True)
     feed.start()
     began = time.monotonic()
     try:
-        module.main(minutes=0, patience=2)
+        module.main(minutes=0, patience=4)
     finally:
         ended.set()
         feed.join()
