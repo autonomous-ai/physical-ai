@@ -1315,8 +1315,6 @@ fn run(args: Args) -> Result<(), String> {
         let mut beside = pai_thought::beside::Beside::default();
         // How many looks it has asked for, for their names in the day's record.
         let mut looks = 0;
-        // By the look before ([`stream::Stream::sleeps`]): told as it changes.
-        let mut asleep = false;
         // What the last step said it felt, for the day's descriptions.
         let mut mood = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
@@ -1765,17 +1763,16 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         beside.sees(frame.at_us, &frame.jpeg, frame.pose, &view.world);
-                        describer.people_are_at(pai_thought::beside::boxes(&view.world, frame.at_us), frame.pose);
                         if describer.show(&frame, now, at_ms) {
-                            beside.is_asked(describer.asks_of().unwrap_or(frame.at_us));
+                            beside.is_asked(frame.at_us);
                         }
                         if let Some((at_us, pose)) = describer.meets_a_place() {
                             fresh.meets(at_us, pose);
                         }
-                        if let Some((ask, pictures)) = describer.newly_asked() {
+                        if let Some((ask, pictures, turned)) = describer.newly_asked() {
                             looks += 1;
                             let differed = describer.differed();
-                            describer.is_recorded(stream.look_asked(looks, &ask, pictures, &differed, &view, now));
+                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &differed, &view, now));
                         }
                     }
                     // Its answer is kept nowhere but in the day's record, so it needs no day of its own.
@@ -1869,7 +1866,6 @@ fn run(args: Args) -> Result<(), String> {
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
             view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
-            describer.waits_for_something(!view.once.is_empty());
             if taking.as_ref().is_none_or(|task| task.is_finished())
                 && let Some(back) = stream.heard_once(&view)
             {
@@ -1894,6 +1890,7 @@ fn run(args: Args) -> Result<(), String> {
                     let _ = came_in.send((ready.id, came));
                 }));
             }
+            let saw_now = view.awake;
             let mut clock = None;
             let mut today = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
@@ -1907,19 +1904,6 @@ fn run(args: Args) -> Result<(), String> {
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
             }
-            // Behind the clock's own: a wake-up call that rang and that nobody has answered keeps it awake.
-            // An answer names its page: without one, memory hasn't said yet what they asked.
-            let of_all = Some(&newest_day.of_all).filter(|all| !all.page.is_empty() && !view.pages_out);
-            let sleeps = stream.sleeps(now, &view, of_all.map(|all| all.text.as_str()));
-            if sleeps != asleep {
-                eprintln!("pai-thought: {}", if sleeps { "falls asleep, as nobody is around" } else { "awake again" });
-            }
-            asleep = sleeps;
-            // Asleep the small look goes on: whoever sits down with an arm in view and no face is seen by it alone.
-            let looks_on = view.awake;
-            known.asleep = asleep;
-            view.asleep = asleep;
-            view.awake &= !asleep || stream.takes_in_asleep(now);
             // A page may remain the newest through several midnights, even while
             // memory is unavailable. Use the moment's local date before any step.
             if newest_day.today != today {
@@ -2028,13 +2012,6 @@ fn run(args: Args) -> Result<(), String> {
                         // After the record, in its order: a rest asks nothing.
                         let acts_of_it = stream::act_requests(&step, now).into_iter();
                         for act in acts_of_it.filter(|act| !finished.gone.contains(&act.id)) {
-                            // Asleep it only takes in what has come: it keeps a note, and nothing stirs, lights up or sounds.
-                            if asleep && !matches!(act.action.kind, pai_msgs::ActionKind::Note | pai_msgs::ActionKind::Intention) {
-                                let (id, what) = (&act.id, &act.action.what);
-                                let feels = act.action.kind == pai_msgs::ActionKind::Feel;
-                                not_sent.extend((!feels).then(|| lost(ActRequest::TOPIC, now, id, what, "asleep")));
-                                continue;
-                            }
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
                         for start in finished.jobs {
@@ -2158,14 +2135,14 @@ fn run(args: Args) -> Result<(), String> {
                 let cost = describer.take_cost();
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
-                        "pai-thought: descriptions in the last minute: {} asked, {} pictures that had waited went along with them, {} written, {} \
-                         the same, {} failed, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                        "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
+                         the same, {} failed, {} as somebody turned to it, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
                          {} ms, {} not asked as nothing else was there",
                         cost.asked,
-                        cost.along,
                         cost.written,
                         cost.same,
                         cost.failed,
+                        cost.turned,
                         cost.once_more,
                         cost.new_place,
                         cost.unplaced,
@@ -2178,7 +2155,7 @@ fn run(args: Args) -> Result<(), String> {
             match stream.wants_larger().filter(|_| eyes_open) {
                 // Before any newer picture: the eyes keep one frame, that of the last.
                 Some(of_us) => glimpses.ask_larger(of_us),
-                None if looks_on && eyes_open && stream.wants_picture(now) => glimpses.ask(),
+                None if saw_now && eyes_open && stream.wants_picture(now) => glimpses.ask(),
                 None => {}
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {

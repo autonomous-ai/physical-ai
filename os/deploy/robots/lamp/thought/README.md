@@ -24,11 +24,9 @@
 
 `once.md` isn't either: it is the question beside the steps of whether something has happened that somebody asked the lamp to wait for ("when I'm back"), WAITS being what (contract 0.433).
 
-`sleep.md` isn't either: it is the question whether something they asked of the lamp keeps it awake with nobody there, ASKED being their list ([thought.md](../../../../docs/thought.md)). It is asked once for each list, and not at all where nobody asked anything.
-
 `page.md` isn't either: it is how the page of what was is written from the page before and what happened since. What happened belongs on it, and how things are now doesn't: each moment tells that itself (28 December, #13038).
 
-`describe.md` and `describe-again.md` aren't part of the opening. They're what a second call beside the steps is asked: to write down fully what a picture shows, for the day. The first goes with a picture alone, the second with the picture last written down and the one of now, and `describe-several.md` with those taken between the two as well ([thought.md](../../../../docs/thought.md#what-it-saw-today)).
+`describe.md` and `describe-again.md` aren't part of the opening. They're what a second call beside the steps is asked: to write down fully what a picture shows, for the day. The first goes with a picture alone, the second with the picture last written down and the one of now ([thought.md](../../../../docs/thought.md#what-it-saw-today)).
 
 `them.md` isn't either: it is the question, of the newest picture alone, how whoever is near seems ([thought.md](../../../../docs/thought.md), `face.rs`).
 

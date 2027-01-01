@@ -9,7 +9,7 @@
 //! with them: with fewer words to choose from it may say "smiles" of whom it calls tired now.
 use crate::another::Grey;
 use crate::record::labelled;
-use crate::stream::{Call, Frame, Turned, View, quoted, turned_to_it, with_pictures};
+use crate::stream::{Call, Frame, View, quoted, with_pictures};
 use pai_mind::model::{A_WORD, Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
@@ -77,16 +77,6 @@ pub struct New {
     pub words: String,
     /// Whether that is a reason to think: another word for what it had noticed is told alone.
     pub begins: bool,
-    /// Whether that reason is only that they look at it: nobody smiles or laughs who didn't before. The next of them begins none until something else has ([`crate::stream`]).
-    pub glance: bool,
-    /// Whether `words` say nothing but that.
-    pub only_looks: bool,
-    /// Who had turned to it as it asked: their visit, and memory's id where it knows them.
-    pub who: Turned,
-    /// They look at it still, in the same turn, as it looks at them once more: whoever does waits for something ([`Faces::looks_on`]).
-    pub waits: bool,
-    /// Somebody has talked since that turn: whoever rests their eyes on it while another talks listens, and waits for nothing (the PM on #13392, 1 January).
-    pub amid_talk: bool,
     /// When the picture was taken.
     pub at_us: u64,
 }
@@ -94,9 +84,6 @@ pub struct New {
 impl New {
     /// As the stream is told it. A guess by one picture: said to somebody's face as a fact it would hurt.
     pub fn told(&self) -> String {
-        if self.waits {
-            return "somebody still looks at you, as you look at them once more: by two pictures, so you may be wrong".to_owned();
-        }
         format!(
             "you looked at who is there, and by that one picture it seems to you, and you may be wrong: \"{}\"",
             quoted(&self.words)
@@ -147,13 +134,6 @@ pub struct Faces {
     /// Since when somebody is turned to it whom no answer has said yet to look at it; and whether a picture of that has been asked of.
     turned_us: Option<u64>,
     turn_asked: bool,
-    /// Who that was.
-    who_turned: Turned,
-    /// Who looked at it by the last answer to their turn, until they have turned away or were told of as waiting; and what is to be told of that.
-    looking: Turned,
-    waits: Option<New>,
-    /// Whether somebody has talked since the first of them turned to it.
-    talked: bool,
     /// Whether somebody near may be turned to it: not where all who are near are seen turned away. Whom the eyes can't tell of may.
     may_be_turned: bool,
     /// Nobody was here as it last looked: whoever comes now begins a thought, and that one sees how they look.
@@ -176,10 +156,6 @@ impl Faces {
             near: false,
             turned_us: None,
             turn_asked: false,
-            who_turned: Turned::new(),
-            looking: Turned::new(),
-            waits: None,
-            talked: false,
             may_be_turned: false,
             was_empty: false,
             answered: None,
@@ -201,21 +177,11 @@ impl Faces {
         }
         if turned {
             (self.turned_us, self.turn_asked) = (Some(now_us), false);
-            self.talked &= !self.looking.is_empty();
-            // Only who has just turned: whoever looks at it already is faced too, and a newcomer's look is none of theirs (Reviewer 4 on #13392, 1 January).
-            self.who_turned = turned_to_it(&view.world);
-            let looking = &self.looking;
-            (self.who_turned).retain(|(visit, _)| !looking.iter().any(|(of, _)| of == visit));
         }
-        self.talked |= view.world["someone_talking"] == true;
         // Whom the eyes can't tell of for a moment hasn't turned away.
         if people().all(|one| one["turned"] == "away") {
             self.turned_us = None;
         }
-        // Whom the eyes have lost isn't looking any more, as far as anybody knows.
-        self.looking.retain(|(visit, _)| {
-            people().any(|one| one["turned"] != "away" && one["visit"]["id"] == **visit)
-        });
         if view.nobody_here && !view.sees_somebody() {
             (self.noticed, self.turned_us, self.answered) = (Vec::new(), None, None);
             self.was_empty = true;
@@ -241,8 +207,6 @@ impl Faces {
         let same = (self.answered.as_ref().zip(grey.as_ref()))
             .is_some_and(|(last, newest)| newest.differs(last) == 0);
         if same && !turned {
-            // Nothing else is in the picture: what the last answer said holds, and nobody is asked.
-            self.looks_on(frame.at_us);
             return false;
         }
         let ask = Ask {
@@ -288,10 +252,6 @@ impl Faces {
 
     /// What the answer noticed that it hadn't before, once it has come.
     pub fn taken(&mut self) -> Option<New> {
-        if let Some(waits) = self.waits.take() {
-            (self.cost.new, self.cost.begun) = (self.cost.new + 1, self.cost.begun + 1);
-            return Some(waits);
-        }
         let answer = self.running.as_mut()?.call.taken()?;
         self.model_answered |= answer.is_ok();
         let running = self.running.take()?;
@@ -310,59 +270,25 @@ impl Faces {
             return None;
         };
         self.answered = running.grey;
-        let new = self.notices(line, running.turned, running.at_us);
-        let new = new.or_else(|| self.waits.take())?;
+        let new = self.notices(line, running.turned, running.at_us)?;
         self.cost.new += 1;
         self.cost.begun += u32::from(new.begins);
         Some(new)
-    }
-
-    /// Once more it has looked at somebody whose look at it goes on since the last time. A glance is over by then; whoever still looks waits for something, and is too polite to cut in (the PM, Echo and
-    /// Touch on #13392, 1 January). Once for each time they turn.
-    fn looks_on(&mut self, at_us: u64) {
-        if self.looking.is_empty() {
-            return;
-        }
-        self.waits = Some(New {
-            words: "looks at you".to_owned(),
-            begins: true,
-            glance: true,
-            only_looks: true,
-            who: std::mem::take(&mut self.looking),
-            waits: true,
-            amid_talk: self.talked,
-            at_us,
-        });
     }
 
     /// What `line` has that the answer before it hadn't. That somebody looks at the lamp counts only where the eyes say so as well, `turned`, and once for each time they
     /// turn: by a picture alone it said so of 3 of 8 who did, and the eyes can't tell the lamp from the screen behind it.
     fn notices(&mut self, line: &str, turned: bool, at_us: u64) -> Option<New> {
         let mut now = noticed(line);
-        let looks = now.iter().any(|(what, ..)| *what == Noticed::LooksAtIt);
-        if looks && !turned {
-            self.looks_on(at_us);
-        }
         now.retain(|(what, ..)| *what != Noticed::LooksAtIt || turned && self.turned_us.is_some());
         if now.iter().any(|(what, ..)| *what == Noticed::LooksAtIt) {
             self.turned_us = None;
-            // Beside whoever looks at it already: somebody else's look doesn't end theirs (Reviewer 4 on #13392, 1 January).
-            for one in &self.who_turned {
-                if !self.looking.iter().any(|(visit, _)| *visit == one.0) {
-                    self.looking.push(one.clone());
-                }
-            }
         }
-        let has = |kind: Noticed| {
-            let had = self.noticed.iter().any(|(had, _)| *had == kind);
-            !had && now.iter().any(|(what, ..)| *what == kind)
-        };
-        let (looks, glad) = (has(Noticed::LooksAtIt), has(Noticed::Glad));
-        let new: Vec<_> = (now.iter())
-            .filter(|(_, word, _)| !self.noticed.iter().any(|(_, had)| had == word))
-            .collect();
-        let only_looks = (new.iter()).all(|(what, ..)| *what == Noticed::LooksAtIt);
-        let words: Vec<_> = new.iter().map(|(.., words)| *words).collect();
+        let begins =
+            (now.iter()).any(|(what, ..)| !self.noticed.iter().any(|(had, _)| had == what));
+        let new =
+            (now.iter()).filter(|(_, word, _)| !self.noticed.iter().any(|(_, had)| had == word));
+        let words: Vec<_> = new.map(|(.., words)| *words).collect();
         let words = words.join(", ");
         // A look at it is over with its turn, and never waits for a "no".
         self.noticed = (now.into_iter())
@@ -371,12 +297,7 @@ impl Faces {
             .collect();
         (!words.is_empty()).then_some(New {
             words,
-            begins: looks || glad,
-            glance: looks && !glad,
-            only_looks,
-            who: self.who_turned.clone(),
-            waits: false,
-            amid_talk: false,
+            begins,
             at_us,
         })
     }
@@ -561,7 +482,6 @@ mod tests {
         faces.in_view(&view(true, None), false, 14 * S);
         assert!(faces.show(&frame(14 * S), 14 * S));
         assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
-        faces.in_view(&view(true, None), false, 24 * S);
         assert!(faces.show(&frame(24 * S), 24 * S));
         assert_eq!(ended(&mut faces).await, None, "once for that turn");
         faces.in_view(&view(true, Some("away")), false, 25 * S);
@@ -574,77 +494,6 @@ mod tests {
         faces.in_view(&view(true, Some("away")), false, 28 * S);
         assert!(!faces.show(&frame(28 * S), 28 * S));
         assert_eq!(faces.take_cost().turned, 2);
-    }
-
-    /// A look that goes by is over by the time it looks at them again. One that goes on since is somebody who waits, also where nothing else is in the picture and nobody is asked: once in each turn.
-    #[tokio::test]
-    async fn who_still_looks_as_it_looks_again_waits() {
-        let at_you = "them: looks at you";
-        for (until_s, other, second, waits_at) in [
-            (5, true, "them: no", None),
-            (30, true, at_you, Some(12)),
-            (30, false, "", Some(12)),
-            (30, true, "them: no", None),
-        ] {
-            let (model, mut faces) = faces(&[at_you, second, "them: no", "them: no"]);
-            let mut waits = Vec::new();
-            for at_s in 1..30 {
-                let to = if (2..until_s).contains(&at_s) {
-                    "to"
-                } else {
-                    "away"
-                };
-                let mut there = view(true, Some(to));
-                there.world["people"][0]["visit"] = json!({"id": "v-1"});
-                there.world["people"][0]["facing"] = json!(to == "to");
-                faces.in_view(&there, at_s == 2, at_s * S);
-                let mut picture = frame(at_s * S);
-                if !other {
-                    picture.jpeg = crate::both::tests::office((0, 0), false, None);
-                }
-                if faces.show(&picture, at_s * S) {
-                    assert!(ended(&mut faces).await.is_none_or(|new| !new.waits || {
-                        waits.push(at_s);
-                        true
-                    }));
-                } else if faces.taken().is_some_and(|new| new.waits && new.begins) {
-                    waits.push(at_s);
-                }
-            }
-            assert_eq!(
-                waits,
-                Vec::from_iter(waits_at),
-                "{until_s} {other} {second}"
-            );
-            assert!(
-                other || model.asked().len() == 1,
-                "nobody is asked of the same picture"
-            );
-        }
-    }
-
-    /// Somebody else's short look in between takes nothing from whoever looks on: they are who waits, and not the other, who has turned away by then.
-    #[tokio::test]
-    async fn anothers_look_ends_nobodys() {
-        let at_you = "them: looks at you";
-        let (_model, mut faces) = faces(&[at_you; 3]);
-        let to = |is: bool| if is { "to" } else { "away" };
-        let mut waits = Vec::new();
-        for at_s in 2..25 {
-            let mut there = view(true, None);
-            there.world["people"] = json!([
-                {"near": true, "visit": {"id": "v-1"}, "facing": true, "turned": "to"},
-                {"near": true, "visit": {"id": "v-2"}, "facing": (8..11).contains(&at_s), "turned": to((8..11).contains(&at_s))},
-            ]);
-            faces.in_view(&there, [2, 8].contains(&at_s), at_s * S);
-            if faces.show(&frame(at_s * S), at_s * S)
-                && let Some(new) = ended(&mut faces).await
-                && new.waits
-            {
-                waits.push((at_s, new.who));
-            }
-        }
-        assert_eq!(waits, [(18, vec![("v-1".to_owned(), None)])]);
     }
 
     /// Somebody comes into the empty room: the thought that begins then sees how they look, and nobody asks it beside that. Ten seconds on the clock asks as ever, and at once where they turn

@@ -32,7 +32,6 @@ pub mod record;
 pub mod room_memory;
 mod round;
 pub mod seen;
-pub mod sleep;
 pub mod stops;
 pub mod stream;
 mod taken;

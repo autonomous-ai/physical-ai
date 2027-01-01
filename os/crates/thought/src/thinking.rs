@@ -12,8 +12,6 @@ pub struct Known {
     pub online: Option<bool>,
     /// There is a fresh `world/state` to think about.
     pub world: bool,
-    /// It sleeps by itself ([`crate::sleep`]).
-    pub asleep: bool,
 }
 
 /// Whether the model answers, beside what the loop [`Known`].
@@ -51,8 +49,6 @@ impl Thinking {
             Some(MindState::OFFLINE)
         } else if !known.world {
             Some(MindState::NO_WORLD)
-        } else if known.asleep {
-            Some(MindState::ASLEEP)
         } else if self.unanswered {
             Some(MindState::UNANSWERED)
         } else {
@@ -69,7 +65,6 @@ mod tests {
         model: true,
         online: Some(true),
         world: true,
-        asleep: false,
     };
 
     /// The model doesn't answer: it can't think until it does.

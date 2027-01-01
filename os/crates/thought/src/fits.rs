@@ -102,11 +102,6 @@ impl Skill {
         self.seen.iter().any(|(its, _)| its == kind)
     }
 
-    /// Whether `kind` tells how the lamp itself is (`self.condition`), and nothing of the room or of anybody in it: for that no better moment comes.
-    pub fn is_of_itself(&self, kind: &str) -> bool {
-        (self.seen.iter()).any(|(its, path)| its == kind && path == "self.condition")
-    }
-
     /// Whether `kind`, told of at `at_us`, is so still without a break. Where the world says since when it is (`air.dusty_since_us`), one that began later is
     /// another. While a fact isn't said at all nobody knows that it ended.
     pub fn goes_on(&self, kind: &str, at_us: u64, world: &serde_json::Value) -> bool {

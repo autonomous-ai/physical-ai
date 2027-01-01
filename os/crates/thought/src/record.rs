@@ -727,9 +727,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 Err(why) => return Err(why),
                 Ok(Some(action)) => push(&mut record, action, asked, n)?,
                 Ok(None)
-                    // A bare "- none" below "actions:" says the same: 24 of 28 thoughts in eight recordings that were thrown away whole were just that (tests-9674 on #13392, 1 January).
-                    if empty(line.trim_start_matches([' ', '\t', '-', '*']))
-                        || labelled(act).is_some_and(|(_, what)| says_none(what)) => {}
+                    if empty(line) || labelled(act).is_some_and(|(_, what)| says_none(what)) => {}
                 Ok(None) => return Err(Refused("a line under actions that is no action")),
             }
             continue;

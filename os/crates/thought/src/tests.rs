@@ -183,53 +183,9 @@ fn nothing_is_no_action_as_none_is() {
         "actions: Nothing.",
         "actions:\nnothing",
         "actions: none",
-        "actions:\n- none",
-        "actions:\n- None.",
-        "actions:\n- act: none",
     ] {
         let record = record::parse(&format!("thought: rest\n{rest}")).unwrap();
         assert!(record.actions.is_empty(), "{rest}");
-    }
-    // Only the word alone: what it says beside it is still no action on the list.
-    assert!(record::parse("thought: rest\nactions:\n- none of it").is_err());
-}
-
-/// What happened before the last whole thought was asked and came behind it is told again where the answer that had it was no record, and once only.
-#[tokio::test]
-async fn an_event_of_an_answer_that_is_no_record_is_told_again() {
-    const S: u64 = 1_000_000;
-    let model = Scripted::new(vec![
-        Turn::says(&[RECORD]),
-        Turn::says(&["Sure, here you go."]),
-        Turn::says(&[RECORD]),
-        Turn::says(&[RECORD]),
-    ]);
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(20 * S, &awake(), Fresh::default());
-    // It comes in as the first thought runs: one of the two is from before that.
-    stream.events.push((15 * S, "somebody knocked".into()));
-    let faced = Fresh {
-        events: vec!["faced_line (line-3)".into()],
-        once: vec!["faced_line (line-3)".into()],
-        ..Default::default()
-    };
-    stream.poll(20 * S + 1, &awake(), faced);
-    let mut ended = Vec::new();
-    for at_s in [21, 40, 60, 80] {
-        stream.poll(at_s * S, &awake(), Fresh::default());
-        ended.extend(until_said(&mut stream, at_s * S + 1, &awake()).await);
-    }
-    assert!(
-        matches!(
-            ended[..],
-            [Out::Step(..), Out::Refused(..), Out::Step(..), ..]
-        ),
-        "{ended:?}"
-    );
-    let asked = model.asked();
-    for what in ["somebody knocked", "faced_line (line-3)"] {
-        let told = |n: usize| asked[n].words.contains(what);
-        assert!(!told(0) && told(1) && told(2), "{what}: {}", asked[2].words);
     }
 }
 
@@ -4000,65 +3956,6 @@ async fn a_fact_a_skill_waits_for_asks_by_itself_and_without_one_nothing_is_aske
         )
         .await;
         assert_eq!(picks.asked().len(), 1, "{at_s}");
-    }
-}
-
-/// A "none" about how the lamp itself is stands behind thought after thought, until another part has failed or somebody else is there. About the air, or about its light
-/// with nobody there, it doesn't: the moment may yet come.
-#[tokio::test]
-async fn a_none_about_itself_stands_until_that_changes() {
-    const S: u64 = 1_000_000;
-    let is = |failed_s: u64, came_s: u64| {
-        let world = json!({"self": {"condition": "failed", "failed_since_us": failed_s * S, "light_for": "nobody"},
-            "air": {"feel": "stuffy", "since_us": S}, "here": {"someone": true, "since_us": came_s * S}});
-        View {
-            now: pai_mind::now::Now::of(&world),
-            world,
-            ..awake()
-        }
-    };
-    for (name, kind, path, asked) in [
-        (
-            "not-feeling-well",
-            "failed",
-            "self.condition",
-            [1, 1, 1, 2, 2, 3, 3],
-        ),
-        ("stuffy-air", "stuffy", "air.feel", [1, 2, 3, 4, 5, 6, 7]),
-        (
-            "light-out",
-            "nobody",
-            "self.light_for",
-            [1, 2, 3, 4, 5, 6, 7],
-        ),
-    ] {
-        let (picks, may, mut stream) = Slow::stream(&[]);
-        let mut one = skill(name, "Does it.", &[kind], false);
-        one.seen = vec![(kind.into(), path.into())];
-        stream.may_pick(&[one], None);
-        // A line of theirs is new each time. The fourth time another part has failed, the sixth somebody else has come.
-        let times = [
-            (10, 20),
-            (10, 20),
-            (10, 20),
-            (900, 20),
-            (900, 20),
-            (900, 1_200),
-            (900, 1_200),
-        ];
-        for (n, ((failed_s, came_s), asked)) in (0_u64..).zip(times.into_iter().zip(asked)) {
-            may.add_permits(1);
-            let at_s = 3_600 + 60 * n;
-            let view = is(failed_s, came_s);
-            for more in 0..8 {
-                let fresh = match more {
-                    0 => judged((at_s - 1) * S, "I'm so thirsty."),
-                    _ => Fresh::default(),
-                };
-                let _ = picked(&mut stream, (at_s + more) * S, &view, fresh).await;
-            }
-            assert_eq!(picks.asked().len(), asked, "{name}, {n}");
-        }
     }
 }
 
@@ -14451,7 +14348,6 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
         assert!(!asks[0].words.contains("takes that one picture"));
     }
 }
-mod asleep;
 mod found_before;
 mod gap;
 mod hello;

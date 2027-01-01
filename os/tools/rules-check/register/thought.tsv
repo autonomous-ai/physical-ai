@@ -1,4 +1,3 @@
-thought/another.rs ACROSS	plumbing	how many cells of the small picture lie beside each other: its width by a cell's
 thought/another.rs AROUND	signal	The side of the window for that, to each side of the thing, in points of the small picture
 thought/another.rs CELL	signal	How many points of the small picture make a cell: pai-eyes' own grid of 16 by 12, and the most its breath may shift two pictures of one view
 thought/another.rs FLAT	signal	so that two empty spots are alike whatever their grain: the constant of the structural comparison (SSIM), as in room_memory.rs
@@ -26,12 +25,10 @@ thought/both.rs OFF	signal	how far the joints' word and the picture may be apart
 thought/both.rs QUALITY	plumbing	how well a picture that is written anew is kept: 90 of 100, for the model alone
 thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to find the earlier one by its id: memory. One older than that is named by the voice's ask
 thought/day.rs WAIT_FORGETTING	plumbing	how long one question to pai-memory may take right after a forget, asked beside the loop: longer than it answers nobody then; when it runs out the thinking goes on without the pages
-thought/describe.rs APART	plumbing	how close together two pictures are that wait for one look: how densely it sees, and nothing of what it makes of it
 thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small picture is kept in memory to compare with, the newest. One of a place let go is described alone, as at the first look.
 thought/describe.rs SAME_PLACE	signal	How far the lamp's own move may shift a still thing between two pictures for them to be of one place: which older picture is shown beside the new one. The model says whether anything changed.
 thought/describe.rs STOOD	signal	How far the joints of a head that holds still read otherwise between two pictures, as a share of the picture's width: past it a thing that stands elsewhere may be the head's own doing. Set before the count: 33 of 68 such finds in an hour, and all three that somebody would have missed (Quiet on #13392, 1 January).
-thought/describe.rs TURNED	signal	how long a face looks at the lamp before it is looked at: the eyes tell 100 to 200 turns an hour at a desk, most of them on the way to somewhere else. It has the question asked of how they look, and decides nothing, what that sees does (the PM on #13196, 30 December; no small look any more, #13392, 1 January)
-thought/describe.rs WAITS	signal	The longest a changed picture waits for a look with a reason while somebody is here. It holds no find back for good, and what the lamp does with one is the model's
+thought/describe.rs TURNED	signal	how long a face looks at the lamp before it is looked at: the eyes tell 100 to 200 turns an hour at a desk, most of them on the way to somewhere else. It asks for a small look and decides nothing, what the look sees does (the PM on #13196, 30 December)
 thought/find.rs MOST_ASKED_IN	plumbing	How many pictures a thing was asked in are kept, of all things together: bounds memory. With none that fits the model is asked where the thing is, as before
 thought/fits.rs STATE_MOST	plumbing	how long a part's own first clause may be, told word for word beside 'No part of you is told as not working now'; longer, its name alone is told. A size, not a judgment: whether a skill fits stays the model's (#13317)
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
@@ -85,7 +82,6 @@ thought/room_memory.rs TILTS	plumbing	how far the arm's joints move the picture 
 thought/room_memory.rs TOP	plumbing	how many of the views that fit best are compared spot by spot: time on the lamp's processor
 thought/room_memory.rs TRUST	signal	how much of what both show must be alike for a view to lie right
 thought/room_memory.rs TURNS	plumbing	how far the base and the head's roll move the picture sideways, measured on the lamp's own pictures
-thought/sleep.rs NOBODY_FOR	reflex	The product owner's own, 23 December: nobody for fifteen minutes, and it sleeps; for homes by the PM's word of 31 December (#13330). Whoever wants it otherwise asks the lamp, and the model reads that
 thought/stream.rs BESIDE_THEIR_WORDS	plumbing	which of the reasons a thought begins for are no words of theirs, so that what it says itself it says of what came isn't dropped as a second answer; it chooses nothing, the model still says whose the line was and whether to speak
 thought/stream.rs Began::DAY_S	plumbing	the seconds of a day, to work out at which minute something was
 thought/stream.rs HAPPENED	plumbing	the program's own reasons for a thought that are something that happened, to tell it so: they choose nothing of what it does (Echo and Reviewer 1, 30 December)
