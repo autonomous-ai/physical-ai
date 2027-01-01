@@ -623,8 +623,9 @@ pub fn said_by_the_person(input: &Input, proposal: &Proposal) -> bool {
     };
     let heard: BTreeSet<String> = cited()
         .flat_map(|record| {
+            // A heard line past the opening that calls the lamp: "Hey Lamp, yes." says nothing.
             about_words(match record.kind.as_str() {
-                "exchange" => &record.heard,
+                "exchange" => crate::search::past_address(&record.heard),
                 _ => &record.text,
             })
         })
@@ -804,6 +805,27 @@ impl<M: Model> Drop for Pass<M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A heard line of only the call and an assent says nothing of the person's own: "Hey Lamp,
+    /// yes." to a lamp that said nothing of its own is no ground for "Drinks herbal tea at night."
+    #[test]
+    fn a_call_and_an_assent_say_nothing_of_their_own() {
+        for heard in ["Hey Lamp, yes.", "Yes."] {
+            let input: Input = serde_json::from_value(serde_json::json!({
+                "job": "j", "person": "p", "generation": 0, "source_ids": [1],
+                "records": [{"id": 1, "at_unix_ms": 1, "kind": "exchange", "heard": heard,
+                    "said": "Okay.", "text": ""}],
+                "previous": []
+            }))
+            .unwrap();
+            let proposal: Proposal = serde_json::from_value(serde_json::json!({
+                "text": "Drinks herbal tea at night.", "category": "preference",
+                "source_ids": [1], "supersedes": null
+            }))
+            .unwrap();
+            assert!(!said_by_the_person(&input, &proposal), "{heard}");
+        }
+    }
 
     /// A wish about the lamp itself is the person's, whether they said its name or not: the name
     /// is neither their word nor one only the lamp said.

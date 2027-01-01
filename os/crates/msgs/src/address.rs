@@ -41,37 +41,68 @@ pub fn has_name(text: &str) -> bool {
         .any(|word| word.eq_ignore_ascii_case("lamp"))
 }
 
-/// `text` past the opening that calls the lamp by its name, as a heard line begins and the question
-/// asked of memory with it: any [`SOUNDS`], then a greeting of [`GREETINGS`] and the name ("Okay, hey
-/// Lamp, where ..."), the name and "ơi" ("Lamp ơi, ...", the Vietnamese call, `docs/name.md`), or the
-/// name alone with a mark after it ("Lamp, where ..."). The name ends at a space or a mark: "Lamp-post"
-/// and "Lamp's" are words. The name anywhere else is words ("where is my lamp?", "Lamp oil, where
-/// ..."), and so is a line with no such opening, or with nothing after it ("Hey Lamp."): those are
-/// given whole. For what was heard or asked only, never a kept thing's own words.
+/// `text` past the openings that call the lamp by its name, as a heard line begins and the question
+/// asked of memory with it, each in turn ("Hey Lamp. Hey Lamp, where ..."): any [`SOUNDS`], then a
+/// greeting of [`GREETINGS`] and the name ("Okay, hey Lamp, where ..."), the name and "ơi" ("Lamp ơi,
+/// ...", the Vietnamese call, `docs/name.md`; also written "oi", and in any Unicode form), or the name
+/// alone with a mark after it ("Lamp, ...", "Lamp: ...", "Lamp - ..."). The name ends at a space or a
+/// mark: "Lamp-post" and "Lamp's" are words. The name anywhere else is words ("where is my lamp?",
+/// "Lamp oil, where ...", and a call at the end, "..., Lamp?"), and so is a line with no such
+/// opening, or with nothing after it ("Hey Lamp."): those are given whole. For what was heard or
+/// asked only, never a kept thing's own words.
 pub fn past_address(text: &str) -> &str {
-    const MARKS: [char; 8] = [',', '.', '!', '?', '，', '。', '！', '？'];
-    fn word(rest: &mut &str) -> String {
-        let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’' | '-');
-        *rest = rest.trim_start_matches(separator);
-        let (word, after) = rest.split_at(rest.find(separator).unwrap_or(rest.len()));
+    let mut rest = text;
+    loop {
+        match past_one_address(rest) {
+            past if past.len() < rest.len() => rest = past,
+            _ => return rest,
+        }
+    }
+}
+
+/// [`past_address`] for one opening.
+fn past_one_address(text: &str) -> &str {
+    use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+    const MARKS: [char; 12] = [
+        ',', '.', '!', '?', ':', '-', '–', '—', '，', '。', '！', '？',
+    ];
+    let letter = |c: char| c.is_alphanumeric() || is_combining_mark(c);
+    // The next word, in small letters and its marks off ("ơi" is "oi"); an apostrophe or a hyphen
+    // between letters is in it ("Lamp's", "Lamp-post").
+    fn word(rest: &mut &str, letter: impl Fn(char) -> bool) -> String {
+        *rest = rest.trim_start_matches(|c: char| !letter(c));
+        let mut end = rest.len();
+        let mut chars = rest.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            let joins = matches!(c, '\'' | '’' | '-')
+                && chars.peek().is_some_and(|&(_, next)| letter(next));
+            if !letter(c) && !joins {
+                end = at;
+                break;
+            }
+        }
+        let (word, after) = rest.split_at(end);
         *rest = after;
-        word.to_lowercase()
+        word.nfd()
+            .filter(|c| !is_combining_mark(*c))
+            .flat_map(char::to_lowercase)
+            .collect()
     }
     let mut rest = text;
-    let mut first = word(&mut rest);
+    let mut first = word(&mut rest, letter);
     while SOUNDS.contains(&first.as_str()) {
-        first = word(&mut rest);
+        first = word(&mut rest, letter);
     }
     let greeted = GREETINGS.contains(&first.as_str());
     if greeted {
-        first = word(&mut rest);
+        first = word(&mut rest, letter);
     }
     if first != "lamp" {
         return text;
     }
     let mut called = greeted;
     let mut after = rest;
-    if word(&mut after) == "ơi" {
+    if word(&mut after, letter) == "oi" {
         (rest, called) = (after, true);
     }
     let tail = rest.trim_start();
@@ -138,6 +169,21 @@ mod tests {
             ("Lamp, what time is it?", "what time is it?"),
             // Vietnamese: "Lamp ơi" is the lamp's call; the question is "where are the keys?".
             ("Lamp ơi, chìa khóa để ở đâu?", "chìa khóa để ở đâu?"),
+            // The same call written without its marks, and in decomposed Unicode (NFD).
+            ("Lamp oi, chìa khóa để ở đâu?", "chìa khóa để ở đâu?"),
+            (
+                "Lamp o\u{31b}i, chi\u{300}a kho\u{301}a?",
+                "chi\u{300}a kho\u{301}a?",
+            ),
+            (
+                "Hey Lamp. Hey Lamp, where are my keys?",
+                "where are my keys?",
+            ),
+            ("Lamp: where are my keys?", "where are my keys?"),
+            ("Lamp - where are my keys?", "where are my keys?"),
+            ("Hey Lamp: where are my keys?", "where are my keys?"),
+            // Calls and nothing else: the last is given whole, as a single one is.
+            ("Hey Lamp. Hey Lamp.", "Hey Lamp."),
         ] {
             assert_eq!(past_address(line), asked, "{line}");
         }
@@ -149,6 +195,7 @@ mod tests {
             "Lamp-post, where is it?",
             "Lamp's bulb is out.",
             "Hey Lamp.",
+            "Where are my keys, Lamp?",
             "Hey mom, where is it?",
             "Okay, where is it?",
             "",

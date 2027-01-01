@@ -2408,6 +2408,69 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A blank question asks nothing, whatever the meaning question says, as before.
+    #[test]
+    fn a_blank_question_asks_nothing_by_meaning() {
+        let (mut store, dir) = open("blank-meaning");
+        store.enable_recall_fused();
+        let tea = store.remember(&olivia(), NOW, "my tea is jasmine").unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), tea)))
+            .unwrap();
+        let wider = crate::days::Wider {
+            fused: true,
+            second: true,
+            meaning_query: Some("which drink do I like?"),
+            ..Default::default()
+        };
+        for blank in ["", "   "] {
+            let ask = crate::store::Ask {
+                query: Some(blank),
+                day: None,
+                limit: 6,
+                max_bytes: 2400,
+            };
+            let found = store.search_wider(&olivia(), &ask, false, wider).unwrap();
+            assert!(found.is_empty(), "{blank:?}: {found:?}");
+        }
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 0);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A recall without the room reads its question past the call, as one with it does.
+    #[test]
+    fn a_recall_of_their_own_lines_reads_past_the_call() {
+        let (mut store, dir) = open("recall-own-call");
+        for (at, heard) in [
+            "Hey, Lamp. My coat is on the hook.",
+            "Hey, Lamp. Thanks, Lamp.",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let done = op(
+                &mut store,
+                json!({"op": "append", "person": "p-b2471d941bf88836",
+                       "at_unix_ms": NOW + at as u64, "heard": heard, "said": "Okay."}),
+            );
+            assert_eq!(done["ok"], true, "{done}");
+        }
+        let found = op(
+            &mut store,
+            json!({"op": "recall", "person": "p-b2471d941bf88836",
+                   "query": "Hey Lamp, where is my coat?", "recall_v2": true, "stem": true,
+                   "limit": 10}),
+        );
+        let heard: Vec<&str> = (found["entries"].as_array().into_iter().flatten())
+            .filter_map(|entry| entry["heard"].as_str())
+            .collect();
+        assert_eq!(heard, ["Hey, Lamp. My coat is on the hook."], "{found}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// The correction pull with heard lines, each beginning with the lamp's name: a change is pulled
     /// to the line it shares a word with, not to every line for "hey" and "lamp".
     #[test]

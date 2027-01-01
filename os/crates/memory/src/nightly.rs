@@ -1616,7 +1616,9 @@ impl Days {
         limit: usize,
         max_bytes: usize,
     ) -> Result<Vec<Value>> {
+        // The question past the opening that calls the lamp ([`search::past_address`]).
         let expression = query
+            .map(search::past_address)
             .filter(|q| !q.trim().is_empty())
             .map(|q| search::query_with(q, second));
         if let Some(None) = expression {

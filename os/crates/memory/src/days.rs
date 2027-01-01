@@ -1847,7 +1847,8 @@ impl Days {
         // a day asked with `day_lines`: the day's lines ([`Self::find_more`],
         // RL's P2-1 on #9706).
         let words = || ask.query.into_iter().chain(also.iter().map(String::as_str));
-        if ask.query.is_none() {
+        // No question, or a blank one: nothing, whatever the meaning question says.
+        if ask.query.is_none_or(|query| query.trim().is_empty()) {
             return Ok((Vec::new(), false, Vec::new()));
         }
         let no_words = words().all(|query| search::query_with(query, wider.second).is_none())
@@ -2157,8 +2158,13 @@ impl Days {
         history: bool,
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
+        // The question past the opening that calls the lamp ([`search::past_address`]).
+        let asked = Ask {
+            query: ask.query.map(search::past_address),
+            ..*ask
+        };
         let (records, more, _) =
-            self.find_more_fused(person, ask, also, observations, history, wider, None)?;
+            self.find_more_fused(person, &asked, also, observations, history, wider, None)?;
         Ok((records, more))
     }
 
@@ -5588,7 +5594,13 @@ fn selective_rows(db: &Connection, person: &Person, texts: &[String], read: Read
         if !read_row(hit, &body) {
             continue;
         }
-        let words: BTreeSet<String> = search::content_words(&body).into_iter().collect();
+        // Its words with the heard line past the opening that calls the lamp: "Hey Lamp, my coat
+        // is blue." is no copy of a kept "The lamp is blue." The whole text stays for a literal.
+        let heard = search::past_address(&fields[0]);
+        let words: BTreeSet<String> =
+            search::content_words(&format!("{heard} {} {}", fields[1], fields[2]))
+                .into_iter()
+                .collect();
         // Whole words only: "it is so" is not in "bit is sour". A text of
         // fewer than three characters is a copy only as a whole field
         // ("OK" is not every line with "ok" in it).
@@ -7179,6 +7191,43 @@ mod tests {
         assert!(
             store.record(&person, again).unwrap().is_none(),
             "the flickering line goes"
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A forget's copies are read with each heard line past the call: forgetting a kept "The lamp
+    /// is blue." takes a line that says it again, not the unlinked "Hey Lamp, my coat is blue."
+    #[test]
+    fn a_forget_s_copies_of_a_thing_about_a_lamp_are_not_every_call() {
+        let (dir, mut store, person, now) = scratch("copies-opening");
+        let blue = store.remember(&person, now, "The lamp is blue.").unwrap();
+        let coat = store
+            .append(
+                &person,
+                now + 1,
+                "Hey Lamp, my coat is blue.",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        let again = store
+            .append(
+                &person,
+                now + 2,
+                "Hey Lamp, the lamp is blue.",
+                "Noted.",
+                &[],
+            )
+            .unwrap();
+        store.forget_linked(&person, blue, true).unwrap();
+        assert!(
+            store.record(&person, coat).unwrap().is_some(),
+            "the coat line stays"
+        );
+        assert!(
+            store.record(&person, again).unwrap().is_none(),
+            "the copy goes"
         );
         drop(store);
         fs::remove_dir_all(dir).unwrap();
