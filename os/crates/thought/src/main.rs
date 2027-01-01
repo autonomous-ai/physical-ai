@@ -1753,7 +1753,7 @@ fn run(args: Args) -> Result<(), String> {
             if !view.world.is_null() {
                 describer.in_view(&view);
                 let turned = describer.turns(&view, now);
-                describer.gathers(!stream.has_talk_to_tell());
+                describer.gathers(!stream.a_talk_goes_on(&view.world));
                 faces.in_view(&view, turned, now);
             } else {
                 describer.knows_nobody();

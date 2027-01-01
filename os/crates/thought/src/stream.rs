@@ -4025,7 +4025,7 @@ impl Stream {
             // Of whom the eyes had no visit nobody can say whose it is: that counts as one and the same.
             let nobody = self.glanced.is_empty() && self.glancing.is_empty() && !self.glance_waits;
             let told = [self.glanced.as_slice(), &self.glancing].concat();
-            let first = nobody || are_anew(&glance.who, world, &told) || self.has_talk_to_tell();
+            let first = nobody || are_anew(&glance.who, world, &told) || self.a_talk_goes_on(world);
             (self.glance_waits, answered) = (self.glance_waits || first, answered || first);
             for (visit, _) in &glance.who {
                 self.look_began.retain(|had| had != visit);
@@ -4051,10 +4051,20 @@ impl Stream {
         answered
     }
 
+    /// Whether a talk goes on in the room: from its first line until nobody has said a word for a minute, as the world has it (`voices_recent`), whoever it was for and whoever's, also on the phone or from a
+    /// loudspeaker. Then each look at the lamp begins a thought and its eyes gather nothing. By the untold lines alone it was over for seconds at a time as a thought took them, and just there somebody
+    /// lifts a thing or laughs: of 35 such moments 11 were clearly had for 18 (tests-9674 and the PM on #13392, 2 January). Where nobody can tell whether there is one, there may be.
+    pub fn a_talk_goes_on(&self, world: &Value) -> bool {
+        let mut unknown = world["unknown"].as_array().into_iter().flatten();
+        world["voices_recent"].as_u64().is_some_and(|n| n > 0)
+            || unknown.any(|name| name == "voices_recent")
+            || self.has_talk_to_tell()
+    }
+
     /// Whether something was said that no thought has been told yet, nor the one that runs: the lines heard, but for a beep taken for words and the lamp's own voice. Then each look at the lamp
-    /// begins a thought, and its eyes gather nothing: of a lively half hour's talk nothing was clearly had by thoughts any more once glances began none (0 of 20 moments for 9), and at a quiet desk
+    /// begins a thought: of a lively half hour's talk nothing was clearly had by thoughts any more once glances began none (0 of 20 moments for 9), and at a quiet desk
     /// nothing was lost by it (the PM and tests-9674 on #13392, 2 January).
-    pub fn has_talk_to_tell(&self) -> bool {
+    fn has_talk_to_tell(&self) -> bool {
         self.untold_talk().next().is_some()
     }
 
@@ -7167,7 +7177,9 @@ impl Stream {
         // That it looks up by itself is nothing that happened to a film: with "again in 2" it had begun ten thoughts in ten minutes (Quiet 2 there). Nor is a look at the lamp, or whoever
         // glances over while it runs would have each turn of it answered.
         self.by_the_light = new == crate::weigh::THE_LIGHT
-            || self.by_the_light && ["looks up", A_GLANCE, LOOKS_ON].contains(&new);
+            || self.by_the_light
+                && (new == "looks up"
+                    || [A_GLANCE, LOOKS_ON].contains(&new) && !self.a_talk_goes_on(&view.world));
         self.was_ready |= is_ready(&view.world);
         // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
         // 30 December). Any other has had its turn, also in the dark: there would be no end to it.

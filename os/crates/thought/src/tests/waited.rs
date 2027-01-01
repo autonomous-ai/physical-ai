@@ -727,7 +727,7 @@ async fn a_look_begins_one_while_something_said_is_untold() {
     ] {
         let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &busy, false, fresh).await;
         assert_eq!(thoughts, began, "{at_s}, {what}: {:?}", stream.take_news());
-        assert_eq!(stream.has_talk_to_tell(), talk, "{at_s}, {what}");
+        assert_eq!(stream.a_talk_goes_on(&json!(null)), talk, "{at_s}, {what}");
     }
     assert!(
         model
@@ -736,6 +736,32 @@ async fn a_look_begins_one_while_something_said_is_untold() {
             .any(|ask| ask.words.contains("see you at the meeting")
                 && ask.words.contains("looked at you once more"))
     );
+}
+
+/// While a talk goes on in the room each look at the lamp begins a thought, also in the seconds in which every line has been told; not once nobody has said a word for a minute. Where the ears can't tell
+/// there may be one.
+#[tokio::test]
+async fn each_look_begins_one_while_a_talk_goes_on() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let room = |voices: u8, unknown: &[&str]| {
+        desk(
+            json!({"room": "busy", "voices_recent": voices, "unknown": unknown, "people": [{"track": "v-1", "visit": {"id": "v-1"}}]}),
+        )
+    };
+    for (at_s, voices, unknown, began) in [
+        (20, 1, vec![], 1),
+        (30, 1, vec![], 1),
+        (40, 1, vec![], 1),
+        (50, 0, vec![], 0),
+        (60, 0, vec!["voices_recent"], 1),
+        (70, 0, vec!["heard"], 0),
+    ] {
+        let view = room(voices, &unknown);
+        assert_eq!(stream.a_talk_goes_on(&view.world), began == 1, "{at_s}");
+        let look = a_face_of(at_s, "looks at you", true, &["v-1"]);
+        let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &view, false, look).await;
+        assert_eq!(thoughts, began, "{at_s}: {:?}", stream.take_news());
+    }
 }
 
 /// Who waits once more is told of with what it chose then; of somebody else who waits it is no word.
