@@ -89,6 +89,7 @@
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
 //!   life is the host's.
 //! - `camera thing`: from then on something new lies in that picture, low on its right.
+//! - `camera bare`: from then on that picture is as it was at the start.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
 //!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
@@ -434,6 +435,7 @@ pub enum Act {
     Camera(bool),
     /// Something new lies in the camera's picture from now on.
     CameraThing,
+    CameraBare,
     Stand,
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
@@ -638,6 +640,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
             ("camera", "thing") => Act::CameraThing,
+            ("camera", "bare") => Act::CameraBare,
             ("laugh", until) => match time_of(until) {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
@@ -2031,6 +2034,11 @@ fn play_paced(
                         camera.set(*open);
                     }
                     clock.leave_slide(if *open { Slide::Open } else { Slide::Closed })?;
+                }
+                Act::CameraBare => {
+                    if let Some(camera) = &mut out.camera {
+                        camera.picture = crate::kit_stand_ins::test_card()?;
+                    }
                 }
                 Act::CameraThing => {
                     if let Some(camera) = &mut out.camera {
