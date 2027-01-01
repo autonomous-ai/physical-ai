@@ -7,8 +7,8 @@
 //! a recording is replayed.
 use pai_bus::Header;
 use pai_msgs::{
-    Activity, Faces, Light, LightPattern, LightRequest, PatternKind, RoomActivity, RoomPresence,
-    SkillEvent, SkillStage, Speech, StoodUp, Voice, VoiceState, WorldState,
+    Activity, Faces, Light, LightPattern, LightRequest, PatternKind, RoomPresence, SkillEvent,
+    SkillStage, Speech, Voice, VoiceState, WorldState,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -8100,7 +8100,7 @@ struct Nudge {
     /// its height, as shares of the picture.
     face: Option<[f32; 3]>,
     /// What the eyes said the person at the desk was doing as the run
-    /// began (`room/activity`, #1678), if they said it with the sitting's
+    /// began (the world's `signals.desk`, #1678), if they said it with the sitting's
     /// baseline in: before it, a baseline coming in mid-run could say
     /// `head_down` of someone who did nothing (the reviewer's P3 on #1938).
     activity: Option<Activity>,
@@ -8141,10 +8141,9 @@ fn nudged(
         return;
     };
     let face = Engine::fresh(latest, Faces::TOPIC, now_us).and_then(largest_face);
-    let activity = Engine::fresh(latest, RoomActivity::TOPIC, now_us)
-        .and_then(|value| serde_json::from_value::<RoomActivity>(value.clone()).ok())
-        .filter(|activity| activity.baseline)
-        .map(|activity| activity.state);
+    let desk = Engine::fresh(latest, WorldState::TOPIC, now_us).map(facts::at_the_desk);
+    let desk = desk.unwrap_or_default();
+    let activity = (desk.doing).and_then(|(state, baseline)| baseline.then_some(state));
     let nudge = nudges.entry(skill.name.clone()).or_default();
     *nudge = Nudge {
         at_us: now_us,
@@ -9787,33 +9786,15 @@ impl Engine {
             }
             return;
         }
-        // The eyes' own word on the person at the desk (#1678), when they
-        // say it: standing up and leaving is noticing; so is any change of
-        // what they are doing from what it was as the run began (looking up
-        // from the page, leaning in or back), and away is gone.
-        if topic == StoodUp::TOPIC {
-            for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
-                nudge.noticed = true;
-            }
-            return;
-        }
-        if topic == RoomActivity::TOPIC {
-            let Ok(activity) = serde_json::from_value::<RoomActivity>(value.clone()) else {
-                return;
-            };
-            for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
-                if activity.state == Activity::Away {
-                    nudge.gone = true;
-                } else if nudge.activity.is_some_and(|was| was != activity.state) {
-                    nudge.noticed = true;
-                }
-            }
-            return;
-        }
         // Who is in view and turned to the lamp, from the one picture
         // (`world/state`, Brain v3's "one picture, to every part"): a face
-        // turned to the lamp is noticing, and nobody in view is gone.
+        // turned to the lamp is noticing, and nobody in view is gone. So is
+        // what the eyes say of the person at the desk (#1678), when they say
+        // it: standing up and leaving is noticing; so is any change of what
+        // they are doing from what it was as the run began (looking up from
+        // the page, leaning in or back), and away is gone.
         if topic == WorldState::TOPIC {
+            let desk = facts::at_the_desk(value);
             let (Some(in_view), Some(facing)) = (
                 value["people_in_view"].as_u64(),
                 value["facing_lamp"].as_u64(),
@@ -9821,8 +9802,14 @@ impl Engine {
                 return;
             };
             for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
-                nudge.gone = in_view == 0;
-                if facing > 0 {
+                let doing = desk.doing.map(|(state, _)| state);
+                nudge.gone = in_view == 0 || doing == Some(Activity::Away);
+                let another = nudge
+                    .activity
+                    .is_some_and(|was| doing.is_some_and(|is| is != was && is != Activity::Away));
+                // Since the run began, and not "another than was known then": one who had left just before can be told of a word late.
+                let stood_up = (desk.stood_up_us).is_some_and(|at_us| at_us > nudge.at_us);
+                if facing > 0 || another || stood_up {
                     nudge.noticed = true;
                 }
             }
@@ -10600,8 +10587,6 @@ impl Engine {
                 WorldState::TOPIC.to_owned(),
                 Faces::TOPIC.to_owned(),
                 Speech::TOPICS[0].to_owned(),
-                RoomActivity::TOPIC.to_owned(),
-                StoodUp::TOPIC.to_owned(),
             ]);
         }
         // A search reads what was heard before its call, to know which

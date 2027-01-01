@@ -11760,20 +11760,32 @@ fn guard_visit(through_act: bool) {
     );
 }
 
-/// The eyes' `room/activity`, as they say it while someone sits at the desk.
+/// What the person at the desk is doing, as the world has it of the eyes.
 fn activity(engine: &mut Engine, at_ms: u64, state: &str) {
     activity_with(engine, at_ms, state, true);
 }
 
 /// The same, with or without the sitting's baseline in.
 fn activity_with(engine: &mut Engine, at_ms: u64, state: &str, baseline: bool) {
-    engine.observe(
-        "room/activity",
-        at_ms * 1_000,
-        format!(r#"{{"state":"{state}","for_s":0,"sitting_s":600,"baseline":{baseline}}}"#)
-            .as_bytes(),
-        Some(3_000),
-    );
+    at_the_desk(engine, at_ms, state, baseline, None);
+}
+
+/// The same, and when somebody stood up and left: one in view, turned away.
+fn at_the_desk(
+    engine: &mut Engine,
+    at_ms: u64,
+    state: &str,
+    baseline: bool,
+    stood_up_us: Option<u64>,
+) {
+    let mut signals =
+        serde_json::json!({"desk": {"state": state, "baseline": baseline, "since_us": 0}});
+    if let Some(at_us) = stood_up_us {
+        signals["stood_up"] = serde_json::json!({"at_us": at_us, "sitting_s": 600});
+    }
+    let world = serde_json::json!({"people_in_view": 1, "facing_lamp": 0, "signals": signals});
+    let world = world.to_string();
+    engine.observe("world/state", at_ms * 1_000, world.as_bytes(), Some(3_000));
 }
 
 /// The reviewer's P3 on #1938: a run begun before the sitting's baseline
@@ -11790,7 +11802,7 @@ fn a_baseline_coming_in_mid_run_is_no_noticing() {
         assert_eq!(stuffy(&mut engine, 0).len(), 1);
         activity_with(&mut engine, 3_000, "head_down", true);
         if stood {
-            engine.observe("room/stood_up", 5_000_000, br#"{"sitting_s":600}"#, None);
+            at_the_desk(&mut engine, 5_000, "head_down", true, Some(5_000_000));
         }
         engine.tick(10_001_000);
         assert_eq!(
@@ -11802,32 +11814,40 @@ fn a_baseline_coming_in_mid_run_is_no_noticing() {
 }
 
 /// #1685, the eyes' word (#1678): a run is noticed by the person standing up
-/// and leaving (`room/stood_up`), or by any change in what `room/activity`
+/// and leaving, or by any change in what the world
 /// says they are doing from what it said as the run began (looking up from
 /// the page, leaning in), and `away` is gone; the same activity all through,
 /// someone still and turned away, is not noticed, and a skill resting after
-/// one rests. These topics are the program's own reading for a `[rest]`.
+/// one rests. Somebody who had left before the run is no notice of it. All of it is the world's word, read for a `[rest]` by the program itself.
 #[test]
 fn a_run_is_noticed_by_the_eyes_activity_changing_or_a_stand_up() {
     let dir = tempfile::tempdir().unwrap();
     let topics = Engine::new(vec![resting_skill(dir.path(), 1)]).topics();
-    assert!(topics.contains(&"room/activity".to_owned()), "{topics:?}");
-    assert!(topics.contains(&"room/stood_up".to_owned()), "{topics:?}");
+    assert!(topics.contains(&"world/state".to_owned()), "{topics:?}");
+    assert!(
+        !topics.iter().any(|topic| topic.starts_with("room/")),
+        "{topics:?}"
+    );
     for (how, after, noticed) in [
         ("the same", None, false),
         ("looked up", Some("at_desk"), true),
         ("leaned in", Some("leaning_in"), true),
         ("away", Some("away"), true),
         ("stood up", None, true),
+        ("stood up before", None, false),
     ] {
         let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)]);
         faces(&mut engine, 0, &seated(false));
-        activity(&mut engine, 0, "head_down");
+        let before = (how == "stood up before").then_some(0);
+        at_the_desk(&mut engine, 0, "head_down", true, before);
         assert_eq!(stuffy(&mut engine, 0).len(), 1, "{how}");
         activity(&mut engine, 3_000, "head_down");
         match (how, after) {
             ("stood up", _) => {
-                engine.observe("room/stood_up", 5_000_000, br#"{"sitting_s":600}"#, None);
+                at_the_desk(&mut engine, 5_000, "head_down", true, Some(5_000_000));
+            }
+            ("stood up before", _) => {
+                at_the_desk(&mut engine, 5_000, "head_down", true, Some(0));
             }
             (_, Some(state)) => activity(&mut engine, 5_000, state),
             _ => activity(&mut engine, 5_000, "head_down"),
@@ -11839,6 +11859,26 @@ fn a_run_is_noticed_by_the_eyes_activity_changing_or_a_stand_up() {
             engine.resting_until("sip", 11_000_000).is_none(),
             noticed,
             "{how}"
+        );
+    }
+}
+
+/// The world can tell of a stand-up a word late: whoever had left just before the run, or long before, has not noticed it, and whoever leaves after it has (Reviewer 6 on
+/// #13392, 1 January).
+#[test]
+fn a_stand_up_told_late_counts_by_when_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    for (stood_up_us, noticed) in [(9_950_000, false), (6_000_000, false), (12_000_000, true)] {
+        let mut engine = Engine::new(vec![resting_skill(dir.path(), 1)]);
+        faces(&mut engine, 10_000, &seated(false));
+        activity(&mut engine, 10_000, "head_down");
+        assert_eq!(stuffy(&mut engine, 10_000).len(), 1, "{stood_up_us}");
+        at_the_desk(&mut engine, 12_500, "head_down", true, Some(stood_up_us));
+        engine.tick(20_001_000);
+        assert_eq!(
+            engine.resting_until("sip", 21_000_000).is_none(),
+            noticed,
+            "{stood_up_us}"
         );
     }
 }

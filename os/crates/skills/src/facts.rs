@@ -9,7 +9,8 @@
 //! counts as private. Nor is how many faces there are where something private is to be read aloud: that is a permission.
 use crate::clock;
 use pai_bus::Bus;
-use pai_msgs::{Face, Level, WorldState, WorldView};
+use pai_msgs::{Activity, Face, Level, WorldState, WorldView};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
@@ -72,6 +73,25 @@ pub fn body_down(world: &WorldView) -> Option<Option<String>> {
         return Some(Some(crate::BODY_NOT_STARTED.into()));
     }
     Some(crate::body_unwell(body.level, &body.says))
+}
+
+/// What a picture says of whoever is at the desk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AtTheDesk {
+    /// What they are doing, and whether the eyes know this sitting well enough to tell "leaning in" from how they sit.
+    pub doing: Option<(Activity, bool)>,
+    /// When somebody last stood up and left.
+    pub stood_up_us: Option<u64>,
+}
+
+/// Of `world`, a `world/state` as it came: whether a skill's run was noticed hangs on it ([`crate::Engine`]), and nothing where it can't be read.
+pub fn at_the_desk(world: &Value) -> AtTheDesk {
+    let signals = &world["signals"];
+    let doing = serde_json::from_value::<Activity>(signals["desk"]["state"].clone()).ok();
+    AtTheDesk {
+        doing: doing.map(|state| (state, signals["desk"]["baseline"] == true)),
+        stood_up_us: signals["stood_up"]["at_us"].as_u64(),
+    }
 }
 
 /// The parts this lamp has none of, as [`crate::parts_lacked`] has them of `robot/health`. Only `pai-air` ever says that, so the air is all the world has of it. None
@@ -187,7 +207,7 @@ fn in_words(all: &BTreeMap<&str, Beside>) -> String {
 mod tests {
     use super::*;
     use pai_msgs::Health;
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     fn view(signals: Value) -> WorldView {
         serde_json::from_value(json!({"people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
