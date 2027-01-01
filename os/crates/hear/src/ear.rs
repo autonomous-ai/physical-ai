@@ -295,6 +295,8 @@ struct Ear {
     broke_off: bool,
     /// The last pause at which the mind said that others have spoken on after whoever called.
     follow_us: Option<u64>,
+    /// A pause at which they were done, by the mind, and nothing that makes a line was said since.
+    done_us: Option<u64>,
     asked_whose: Option<called_beside::Asked>,
     /// How that reading went: said in the journal once the line is over.
     beside: Option<called_beside::Went>,
@@ -731,6 +733,9 @@ impl Ear {
             Step::Goes => {
                 self.asks_whose(WhoseVoice::ASKED_SAMPLES, 0);
                 self.says_more();
+                if let Some(done_us) = self.done_us {
+                    self.ends_where_they_were_done(done_us);
+                }
             }
             Step::Began {
                 at_us,
@@ -767,6 +772,7 @@ impl Ear {
 
     /// They pause since `since_us`.
     fn paused(&mut self, since_us: u64) {
+        self.done_us = None;
         self.pauses(true, since_us);
         self.asks_the_ears(since_us);
         self.asks_whose(WhoseVoice::LIKE_SAMPLES, since_us);
@@ -944,7 +950,7 @@ impl Ear {
             OpenedBy::Person
         };
         (self.called, self.broke_off, self.asked_whose) = (false, false, None);
-        self.follow_us = None;
+        (self.follow_us, self.done_us) = (None, None);
         // Of a line that was cut in time nothing is said: it stood open for nobody.
         self.beside = None;
         // Of a line that was cut, what others said since may hold a call too.
@@ -1697,6 +1703,7 @@ pub fn serve(
         called: false,
         broke_off: false,
         follow_us: None,
+        done_us: None,
         asked_whose: None,
         beside: None,
         voices: called_beside::Voices::default(),
@@ -1917,6 +1924,10 @@ pub fn serve(
                     && ear.ends_where_they_were_done(answer.until_us)
                 {
                     continue;
+                }
+                // It took the word back.
+                if matches!(answer.finished, Finished::No | Finished::NotKnown) {
+                    (ear.done_us).take_if(|done_us| *done_us == answer.until_us);
                 }
                 // Also true once they have spoken on: it is what stands in the words.
                 if answer.others_follow || (ear.broke_off && answer.finished == Finished::No) {

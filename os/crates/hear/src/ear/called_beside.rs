@@ -241,12 +241,22 @@ impl Ear {
         }
     }
 
-    /// The mind, which knows that others speak on, says of a pause before that that whoever called was done there: theirs is over at that
-    /// pause, and the rest is the others'. Only of a line that opens with the call: where others spoke first it isn't known where theirs
-    /// begins. Whether it was so.
+    /// The mind says of a pause that they were done there, and somebody has spoken since: the line is over at that pause, as it would have
+    /// been had the word come in it, and the rest is a line of its own. How quick the service is changes nothing in it (7 of 20 such lines
+    /// stood open for others' talk, #13392, 1 Jan). Where the mind knows that others speak on, the rest is theirs. Not of a line in which the
+    /// lamp was called out of others' talk: where theirs begins isn't known by that; and not behind a newer pause, which they are asked about
+    /// for itself. Whether it was so.
     pub(super) fn ends_where_they_were_done(&mut self, done_us: u64) -> bool {
         let follow = self.follow_us.is_some_and(|follow_us| done_us < follow_us);
-        if !follow || !self.opened_by_a_call() || !self.another(done_us, None) {
+        if follow && !self.opened_by_a_call() || !follow && (self.called || self.another) {
+            return false;
+        }
+        if !follow {
+            // Too little was said yet for a line: then it is over with what comes, or at the next pause they are asked about.
+            self.done_us = Some(done_us);
+            return self.turn.spoke_since_pause(done_us) && self.another(done_us, None);
+        }
+        if !self.another(done_us, None) {
             return false;
         }
         if let Some(turn) = self.lines.beside(true, monotonic_us()) {
