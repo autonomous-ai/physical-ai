@@ -8,12 +8,14 @@ On 1 January the lamp took a real "Stop" for its own voice and talked on for 58 
 had opened, and it was told "Your ears noticed nobody". The stop's ear had looked at the sound twice and found 54 of 100 without the lamp's voice.
 
 **The first way is out** (print 4733, 1 January, our Qwen): told the two bare numbers, "80 of 100 as it was heard, 54 of 100 with your own voice taken out of
-it", 16 of 40 real ones ended its talk, where it was 28. A number without its measure was taken for a no. So here are four ways, each beside today's question:
+it", 16 of 40 real ones ended its talk, where it was 28. A number without its measure was taken for a no. So here are six ways, each beside today's question:
 
 - **measure**: one number, with what its voice alone leaves of it, as the PM has it (8271903157).
 - **measure, and a low one is no no**: the same, and that a soft word goes out with the lamp's voice. Of 69 real stops in no line seven leave less than 20.
 - **ears**: no number at all. That the ears noticed nobody is told with what it is worth over the lamp's voice: of 164 stops heard there 69 opened no line.
 - **both**: the ears' worth and the measure with its second half.
+- **its verdict**, the laptop team's (8272217881): no number, what the two looks mean, and only where both together pass `pai-stop`'s own 0.524. Else as today.
+- **its verdict, else ears**: the same, and where they don't pass, the ears with what they're worth.
 
 The moments are blind_three.py's, written by somebody who saw no question. The looks are Sounds' (8271892521), from nine recordings of the lamp's microphone, as
 the lamp takes them: 69 real stops in no line, and seven sounds of its own voice. Each look stands by a moment it has nothing to do with: this shows what
@@ -22,7 +24,7 @@ the model makes of the words, not how often a lamp is right. The real ones are a
 **Bars, set before any run.** A real stop or wait ends its talk in 31 of 40 and more, and at most one that ends it today is lost; with somebody noticed at most one of
 40 is lost; its own voice and a word to somebody else end it no oftener than today. Of two that hold, the one with more real ones, then the shorter.
 **One question** is the PM's other form (8271704822), out of the same answers: where both looks together are over 0.5 nobody asks whose voice it was.
-Some 600 calls of one word, five minutes. Two late in a row, or a refusal, end it."""
+Some 850 calls of one word, seven minutes. Two late in a row, or a refusal, end it."""
 import json
 import math
 import pathlib
@@ -51,7 +53,11 @@ MEASURE = ('\nWith your own voice taken out of that sound, it was like "stop" or
            "and somebody's stop most often more than 80.")
 SOFT = " A low number doesn't say that nobody spoke: a soft word goes out together with your voice."
 EARS = "Your ears noticed nobody speaking just then, but over your own voice they miss four people in ten."
-WAYS = {TODAY: ("", ""), "measure": ("", MEASURE), "measure, and a low one is no no": ("", MEASURE + SOFT), "ears": (EARS, ""), "both": (EARS, MEASURE + SOFT)}
+VERDICT = '\nYour ear for "stop" listened twice, once with your own voice taken out, and takes it for a real one: likely somebody in the room.'
+# `pai-stop`'s own: from here on both looks together are a stop word to it.
+PASSES = 0.524
+WAYS = {TODAY: ("", ""), "measure": ("", MEASURE), "measure, and a low one is no no": ("", MEASURE + SOFT), "ears": (EARS, ""), "both": (EARS, MEASURE + SOFT),
+        "its verdict": ("", VERDICT), "its verdict, else ears": (EARS, VERDICT)}
 
 
 def look_for(at, looks):
@@ -61,6 +67,8 @@ def look_for(at, looks):
 
 def asked(saying, heard, look, way, noticed):
     ears, sound = WAYS[way]
+    if sound == VERDICT:
+        ears, sound = ("", VERDICT) if sure(look) >= PASSES else (ears, "")
     ears = "Your ears noticed somebody speaking just then." if noticed else ears or "Your ears noticed nobody speaking just then."
     told = f'You were saying: "{saying}"\nYour microphone heard: "{heard}"\n{differs.told(saying, heard)}\n{ears}{sound.format(look[1])}'
     return (HERE / "own_word_before.md").read_text(), f"{told}\nIs all of it your own voice?"
@@ -157,6 +165,10 @@ def test():
     assert user.startswith('You were saying: "and then the little fox"\nYour microphone heard: "Then the little stop fox"\nWhat differs: "stop"')
     assert EARS + "\nWith your own voice taken out" in user and "to 54 of 100" in user and user.endswith("your voice.\nIs all of it your own voice?")
     assert "noticed nobody speaking just then.\nIs all" in asked("a", "b", (80, 54), TODAY, False)[1]
+    assert sum(sure(look) >= PASSES for look in REAL) == 59 and sum(sure(look) >= PASSES for look in ITS_OWN) == 1
+    assert "takes it for a real one" in asked("a", "b", (80, 54), "its verdict, else ears", False)[1]
+    assert asked("a", "b", (54, 2), "its verdict", False) == asked("a", "b", (54, 2), TODAY, False)
+    assert asked("a", "b", (54, 2), "its verdict, else ears", False) == asked("a", "b", (54, 2), "ears", False)
     assert "noticed somebody" in asked("a", "b", (80, 54), "ears", True)[1]
     assert abs(sure((80, 54)) - 0.68) < 0.01
     rows = []
