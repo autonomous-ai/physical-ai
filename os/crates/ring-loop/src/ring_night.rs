@@ -10,7 +10,7 @@
 //! paints over it as over any resting frame, and the person's light, on,
 //! wins. As with Mood ([`crate::ring_mood`]), the bus is read by a thread
 //! of its own, never by the ring's loop.
-use crate::asleep_beside::{Beside, ByTheWorld};
+use crate::lamp_asleep::LampAsleep;
 use crate::ring_asleep::{AFTER, FADE_IN, breath_at};
 use pai_bus::{Bus, Message};
 use pai_msgs::ExpressionState;
@@ -19,7 +19,7 @@ use std::{
     io,
     path::Path,
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -95,7 +95,7 @@ pub fn over(face: &[Rgb; PIXEL_COUNT], share: f32, now_us: u64) -> [Rgb; PIXEL_C
 
 #[derive(Default)]
 struct Found {
-    state: Mutex<Option<Message>>,
+    asleep: AtomicBool,
     stop: AtomicBool,
 }
 
@@ -151,35 +151,18 @@ impl Said {
 }
 
 impl RingNight {
-    /// Expression's state on the bus under `root`, read by a thread of its
+    /// Whether the lamp sleeps, by the bus under `root` ([`crate::lamp_asleep`]), read by a thread of its
     /// own from now on.
     pub fn on(root: &Path) -> io::Result<Self> {
         let bus = Bus::new(root)?;
-        // The ring goes by its own topic: it shows the night's face whether the world can be read beside it or not.
-        let mut world = ByTheWorld::on(&bus)
-            .inspect_err(|error| {
-                eprintln!("pai-light ring: asleep or not, by the world, isn't read: {error}");
-            })
-            .ok();
-        let mut beside = Beside::default();
+        let mut lamp = LampAsleep::on(bus, "light_ring_asleep");
         let found = Arc::new(Found::default());
         let reading = Arc::clone(&found);
         thread::Builder::new()
             .name("voice-ring-night".into())
             .spawn(move || {
                 while !reading.stop.load(Ordering::Acquire) {
-                    // A bus that cannot be read is no sleep.
-                    let state = bus.latest(ExpressionState::TOPIC).ok().flatten();
-                    let now_us = pai_ipc::monotonic_us();
-                    let own = (state.as_ref()).is_some_and(|state| asleep_in(state, now_us));
-                    if let Some(world) = &mut world
-                        && let Some(line) = beside.look(own, world.says(now_us), now_us)
-                    {
-                        eprintln!("pai-light ring: {line}");
-                    }
-                    if let Ok(mut slot) = reading.state.lock() {
-                        *slot = state;
-                    }
+                    reading.asleep.store(lamp.now(), Ordering::Release);
                     thread::sleep(LOOK_EVERY);
                 }
             })?;
@@ -199,11 +182,7 @@ impl RingNight {
     /// face shows now, where it may (`allowed`: not over the person's light
     /// on). It reads no bus and never waits.
     pub fn tick(&mut self, now_us: u64, allowed: bool) -> f32 {
-        let said = self.found.state.lock().ok().is_some_and(|found| {
-            found
-                .as_ref()
-                .is_some_and(|message| asleep_in(message, now_us))
-        });
+        let said = self.found.asleep.load(Ordering::Acquire);
         let share = self.fade.step(allowed && said, now_us);
         let asleep_for_us = self
             .fade
@@ -237,15 +216,15 @@ impl Drop for RingNight {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use pai_bus::Kind;
     use pai_msgs::ClockStamp;
-    use std::sync::atomic::AtomicU64;
+    use std::sync::{Mutex, atomic::AtomicU64};
 
     const TICK: u64 = 25_000;
 
-    fn state(asleep: Option<bool>, enabled: bool) -> ExpressionState {
+    pub(crate) fn state(asleep: Option<bool>, enabled: bool) -> ExpressionState {
         ExpressionState {
             mood: None,
             stamp: ClockStamp {
@@ -469,7 +448,7 @@ mod tests {
         };
         let night = RingNight::on(&root).unwrap().long_asleep();
         // The reading thread's first look.
-        while night.found.state.lock().unwrap().is_none() && asleep.is_some() {
+        while asleep == Some(true) && !night.found.asleep.load(Ordering::Acquire) {
             thread::sleep(Duration::from_millis(1));
         }
         let frames = Arc::new(Mutex::new(Vec::new()));

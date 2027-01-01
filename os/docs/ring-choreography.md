@@ -625,14 +625,15 @@ A dozing creature looks the same whichever way it fell asleep (CLAUDE.md
 rule 8). A hand's sleep mutes the voice, and its wait paints the asleep face
 (above). The sleep `pai-thought` says
 ([alive.md](alive.md)), mutes nothing: the ring worker keeps the ring.
-It reads `expression/state` every 100 ms, twice as often as
-Expression says it, on a thread of its own (`ring_night::RingNight`). While
-it says `asleep` (falling asleep or asleep), from `expression`, enabled,
-valid and said within 500 ms, the resting face eases into the asleep face:
+It looks every 100 ms, on a thread of its own (`ring_night::RingNight`),
+whether the lamp sleeps: by `world/state`'s `signals.now.asleep`, and while
+the world is silent by `expression/state`, from which the world has it
+(`lamp_asleep::LampAsleep`; there from `expression`, enabled, valid and said
+within 500 ms). While it does, the resting face eases into the asleep face:
 the same five warm pixels at the bottom, at most 12, 5, 1 of 255, breathing
 every 6 s (`pai_ring::asleep::asleep_pixels`), starting 1.5 s into the
 sleep and over 1.5 s, as the body folds (`ring_asleep::AFTER`, `FADE_IN`).
-Awake again, or no fresh state, it eases back out as fast, from wherever it
+Awake again, or with nobody who says so, it eases back out as fast, from wherever it
 was, to the resting face (`ring_night::Fade`, `over`).
 - **One writer:** it shapes only the resting frame, so a turn's cue paints
   over it as over any resting frame, and the privacy switch and the
@@ -668,7 +669,7 @@ light on); Expression's
 Whenever the lamp updates, before or after onboarding, the person can see it
 on the ring. With `PAI_RING_UPDATE=on` in the voice's unit (passed to its
 ring worker only; off unless set), the ring worker reads lamp-update's
-`update/status` (fresh, not stale) and Expression's `expression/state` four
+`update/status` (fresh, not stale) and whether the lamp sleeps (as above) four
 times a second, on a thread of its own (`ring_update::RingUpdate`), and
 shapes **only the resting frame**, as the night's sleep does. So what
 already decides the ring decides it too: a turn's faces paint over it, the

@@ -5,7 +5,7 @@
 //! turn over [`ring_worker::RingLink`]. Nothing here names the voice's own
 //! code: a loop gets its authority, its frames and its stop from the link
 //! alone, so another program can run it.
-mod asleep_beside;
+mod lamp_asleep;
 pub mod ring_asleep;
 pub mod ring_caps;
 pub mod ring_face;

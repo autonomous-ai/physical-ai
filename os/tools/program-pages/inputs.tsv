@@ -116,14 +116,14 @@ pai-learn	gate/senses	kept	a permission: it comes from whoever has the say, and 
 pai-light	act/request	kept	an order: it is asked to do it
 pai-light	controls/pet	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-light	controls/touch_state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-light	expression/state	open	a fact: to be taken from `world/state`
+pai-light	expression/state	kept	whether it sleeps: the way back while the world is silent; else by `world/state` (Light)
 pai-light	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-light	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-light	hearing/turn	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-light	humans/faces/tracked	open	a fact: to be taken from `world/state`
+pai-light	humans/faces/tracked	kept	it answers at once: the ring's eye follows a face ten times a second, and decides nothing by it (Light)
 pai-light	robot/online	kept	it may, must or must stop, or answers at once: named, and not hurried (Peter-actor)
 pai-light	speaker/played	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-light	update/status	open	a fact: to be taken from `world/state`
+pai-light	update/status	kept	the word of whoever does it, for this one sign: the slower breath while an update comes, and the look as it is done (Light)
 pai-light	voice/now	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-light	voice/state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-mind	act/holds/tasks	kept	the answer to its own asks: whether they were taken, and how they ended (the PM)

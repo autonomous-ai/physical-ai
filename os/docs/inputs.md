@@ -11,11 +11,11 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-cloud` | 24 | yes | 6 | 0 | 10 |
 | `pai-skills` | 37 | yes | 5 | 3 | 14 |
 | `pai-act` | 33 | yes | 3 | 0 | 17 |
-| `pai-light` | 25 | yes | 3 | 0 | 10 |
 | `pai-thought` | 16 | yes | 3 | 0 | 8 |
 | `pai-seen` | 11 | yes | 2 | 0 | 6 |
 | `pai-mind` | 52 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
+| `pai-light` | 25 | yes | 0 | 0 | 13 |
 | `pai-selftest` | 15 | – | 0 | 0 | 11 |
 | `pai-body` | 19 | yes | 0 | 0 | 10 |
 | `pai-gate` | 14 | – | 0 | 0 | 10 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 2 | yes | 0 | 0 | 0 |
-| **all** |  |  | **22** | **21** | **209** |
+| **all** |  |  | **19** | **21** | **212** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -51,7 +51,6 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |---|---|---|
 | a fact: to be taken from `world/state` | `pai-act` | `light/show` `voice/line` |
 |  | `pai-cloud` | `call/verdict` |
-|  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
 |  | `pai-seen` | `room/activity` `room/stood_up` |
 |  | `pai-skills` | `humans/faces/tracked` `robot/health` |
 | who the lamp is, out of `me`: Peter-actor has still to say | `pai-act` | `setup/language` |
@@ -163,6 +162,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | it tests or sets up the part itself: through the world it would test the world | `pai-keeper` | `robot/health` `voice/state` |
 |  | `pai-selftest` | `body/hand` `body/joint_states` `controls/state` `controls/touch_state` `gate/muted` `humans/faces/tracked` `light/command` `light/drawn` `light/state` `robot/health` `voice/state` |
 |  | `pai-setup` | `body/joint_states` `controls/touch` |
+| whether it sleeps: the way back while the world is silent; else by `world/state` (Light) | `pai-light` | `expression/state` |
+| it answers at once: the ring's eye follows a face ten times a second, and decides nothing by it (Light) | `pai-light` | `humans/faces/tracked` |
+| the word of whoever does it, for this one sign: the slower breath while an update comes, and the look as it is done (Light) | `pai-light` | `update/status` |
 | the answer to its own asks: whether they were taken, and how they ended (the PM) | `pai-mind` | `act/holds/tasks` `act/progress` |
 | the answer to its own ask, whether it is there, as the world may not have one just sent; for what others asked, the way back while the world is silent (Builder 4, the PM) | `pai-mind` | `act/now` |
 | a stop: a person's, from the gate itself | `pai-mind` | `act/request` |

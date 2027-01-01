@@ -25,7 +25,7 @@
 //! ring's loop.
 use crate::ring_face::Lit;
 use pai_bus::Bus;
-use pai_msgs::{ExpressionState, UpdateStatus};
+use pai_msgs::UpdateStatus;
 use pai_ring::{PIXEL_COUNT, Rgb};
 use std::{
     f32::consts::TAU,
@@ -394,7 +394,7 @@ pub struct RingUpdate {
 }
 
 impl RingUpdate {
-    /// lamp-update's status and Expression's sleep on the bus under `root`,
+    /// lamp-update's status and whether the lamp sleeps, on the bus under `root`,
     /// read by a thread of its own from now on; the kept end at [`KEEP_PATH`].
     pub fn on(root: &Path) -> io::Result<Self> {
         Self::keeping(root, PathBuf::from(KEEP_PATH))
@@ -403,6 +403,7 @@ impl RingUpdate {
     /// As [`Self::on`], the end kept at `path`.
     pub fn keeping(root: &Path, path: PathBuf) -> io::Result<Self> {
         let bus = Bus::new(root)?;
+        let mut lamp = crate::lamp_asleep::LampAsleep::on(bus.clone(), "light_update_asleep");
         let kept = read_kept(&path);
         let found = Arc::new(Found {
             keep: Mutex::new((None, kept)),
@@ -423,14 +424,7 @@ impl RingUpdate {
                     if let Ok(mut slot) = reading.status.lock() {
                         *slot = status;
                     }
-                    let asleep = bus
-                        .latest(ExpressionState::TOPIC)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|message| {
-                            crate::ring_night::asleep_in(&message, pai_ipc::monotonic_us())
-                        });
-                    reading.asleep.store(asleep, Ordering::Release);
+                    reading.asleep.store(lamp.now(), Ordering::Release);
                     reading.night.store(quiet_hours_now(), Ordering::Release);
                     let asked = reading.keep.lock().ok().and_then(|keep| {
                         let (asked, kept) = *keep;
@@ -455,7 +449,7 @@ impl RingUpdate {
         })
     }
 
-    /// Whether Expression says the lamp is asleep, as last read.
+    /// Whether the lamp is asleep ([`crate::lamp_asleep`]), as last read.
     pub fn asleep(&self) -> bool {
         self.found.asleep.load(Ordering::Acquire)
     }
