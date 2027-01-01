@@ -7,8 +7,9 @@
 //! Whom a picture is of the world says, by the name of their visit: it is the same through a look aside, and another once they were away. Whoever shows no face, an arm or a back, has none there: they are counted, and nothing is remembered of how they sit.
 use crate::another::Grey;
 use crate::describe::Ended;
+use crate::one_spot;
 use crate::person_memory::{self, Person, Sits};
-use crate::room_memory::{Kind, Room};
+use crate::room_memory::{Kind, Room, Spot};
 use pai_msgs::head_settle::Pose;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -54,6 +55,8 @@ struct Them {
 struct Said {
     at_us: u64,
     kind: Option<Kind>,
+    /// What of it could be asked with the spot alone.
+    alone: Option<Alone>,
     /// How many were seen for the first time, how many in a way that is new, how many in another they have sat in before, and how many show no face.
     first: u64,
     sits: u64,
@@ -87,6 +90,8 @@ struct Hour {
     again: u64,
     faceless: u64,
     small: u64,
+    /// Of what the room's memory saw at places it knew: how many could be asked with the spot alone, how many not as somebody else may be in the picture from before, and how many for want of one.
+    alone: [u64; 3],
     room: Looks,
     people: Looks,
 }
@@ -297,6 +302,9 @@ impl Beside {
             if let Some((_, word)) = words.into_iter().find(|(many, _)| *many > 0) {
                 self.people.said.push_back((said.at_us, word));
             }
+            if let Some(alone) = said.alone {
+                hour.alone[alone as usize] += 1;
+            }
             let Some(kind) = said.kind else {
                 continue;
             };
@@ -328,11 +336,14 @@ impl Hour {
         };
         format!(
             "beside the looks, an hour, each with how many of today's looks it had something for as well, + soon after, by what they found. The room's memory would have asked {} times and told {} \
-             back and {} bare without asking: {}. The people's saw {} for the first time, {} times somebody in a way that was new and {} times in another they had sat in before, and {} times somebody without a face or a visit, and {} pictures were too small for it: {}. {} pictures, {} \
+             back and {} bare without asking; {} could be asked with that spot alone, {} not for somebody in the picture from before and {} for want of one: {}. The people's saw {} for the first time, {} times somebody in a way that was new and {} times in another they had sat in before, and {} times somebody without a face or a visit, and {} pictures were too small for it: {}. {} pictures, {} \
              times too busy for one, {} views, {} ms each, {} at the most",
             self.new,
             self.back,
             self.bare,
+            self.alone[0],
+            self.alone[1],
+            self.alone[2],
             looks(&self.room),
             self.first,
             self.sits,
@@ -446,18 +457,71 @@ impl Everybody {
     }
 }
 
+/// Whether what the room's memory saw at a place it knew could be asked with that spot alone ([`one_spot`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Alone {
+    Asked,
+    /// Each picture from before has somebody in it who may be somebody else than whoever is here now.
+    SomebodyElse,
+    /// No picture shows all of it as it was.
+    NoBefore,
+}
+
+/// The pictures themselves of the views the room's memory has, by when they were taken, each with whoever was in it: by the name of their visit, none where the world had none. They go with the
+/// room: with a shut camera, with a forget and with its thread.
+#[derive(Default)]
+struct Kept(HashMap<u64, (Vec<u8>, Vec<Option<String>>)>);
+
+impl Kept {
+    /// The newest picture, if the room took it for a view; and only those it still has.
+    fn keeps(&mut self, picture: &Picture, room: &Room) {
+        let who = picture.people.iter().map(|them| them.who.clone());
+        let now = (picture.jpeg.clone(), who.collect());
+        self.0.insert(picture.at_us, now);
+        self.0.retain(|at_us, _| room.remembers(*at_us));
+    }
+
+    /// Whether the question of this spot alone can be put together. No picture of one person goes to the model beside one of somebody else: the room is remembered for hours, and whoever was in it
+    /// then may have left. So one from before counts only if all who are in it are in the newest one too, by their visits; with somebody in it of whom the world has no visit it doesn't.
+    fn asks(&self, picture: &Picture, spot: &Spot) -> Option<Alone> {
+        spot.place?;
+        let is_here = |who: &Option<String>| {
+            who.is_some() && picture.people.iter().any(|them| them.who == *who)
+        };
+        let mut alone = Alone::NoBefore;
+        for was in &spot.was {
+            let Some((jpeg, who)) = self.0.get(&was.at_us) else {
+                continue;
+            };
+            if !who.iter().all(is_here) {
+                alone = Alone::SomebodyElse;
+                continue;
+            }
+            let apart_us = picture.at_us.saturating_sub(was.at_us);
+            let both = [jpeg.as_slice(), &picture.jpeg];
+            if one_spot::asks(both, was.aside, &spot.points, WIDE, apart_us).is_some() {
+                return Some(Alone::Asked);
+            }
+        }
+        Some(alone)
+    }
+}
+
 /// Their thread, until the way to it is gone.
 fn begins() -> Way {
     let (give, given) = sync_channel::<Picture>(1);
     let (say, said) = sync_channel(64);
     let serve = move || {
         let (mut room, mut everybody) = (Room::new(HIGH, WIDE), Everybody::default());
+        let mut kept = Kept::default();
         while let Ok(picture) = given.recv() {
             let began = Instant::now();
             let spot = Grey::points(&picture.jpeg, HIGH, WIDE).and_then(|points| {
                 let people: Vec<_> = picture.people.iter().map(|them| them.edges).collect();
                 room.sees(picture.at_us, &points, &people, picture.pose)
             });
+            let alone = spot.as_ref().and_then(|spot| kept.asks(&picture, spot));
+            kept.keeps(&picture, &room);
             let points = Grey::points(&picture.jpeg, LARGE_HIGH, LARGE_WIDE);
             let is_small = points.is_none();
             let sits = points.map(|points| everybody.sees(&picture, &points));
@@ -465,6 +529,7 @@ fn begins() -> Way {
             let said = Said {
                 at_us: picture.at_us,
                 kind: spot.map(|spot| spot.kind),
+                alone,
                 first,
                 sits,
                 again,
@@ -781,6 +846,55 @@ mod tests {
             "nothing is kept of whoever left"
         );
         assert_eq!(beside.hour.small, 0);
+    }
+
+    /// A cup comes: the spot can be asked alone, beside the picture of the desk without it. Not if only somebody who has left is in that one, or somebody of whom the world has no visit; with the same one
+    /// in both it can. And what the room forgets goes here too.
+    #[test]
+    fn no_picture_of_one_goes_beside_one_of_another() {
+        let jpeg = |cup: bool| crate::both::tests::office((0, 0), false, cup.then_some(40));
+        let them = |who: Option<&str>| Them {
+            who: who.map(str::to_owned),
+            faceless: false,
+            // At the rim, away from the cup.
+            edges: [0.9, 0.5, 0.1, 0.5],
+        };
+        let (ana, ben) = (Some("visit-1-f1"), Some("visit-9-f2"));
+        for (before, now, right) in [
+            (vec![], vec![], Alone::Asked),
+            (vec![], vec![them(ana)], Alone::Asked),
+            (vec![them(ana)], vec![them(ana)], Alone::Asked),
+            (vec![them(ana)], vec![them(ben)], Alone::SomebodyElse),
+            (vec![them(ana)], vec![], Alone::SomebodyElse),
+            (vec![them(None)], vec![them(None)], Alone::SomebodyElse),
+        ] {
+            let (mut room, mut kept) = (Room::new(HIGH, WIDE), Kept::default());
+            let mut said = Vec::new();
+            for second in 1..12 {
+                let cup = second > 5;
+                let picture = Picture {
+                    at_us: second * S,
+                    jpeg: jpeg(cup),
+                    people: if cup { &now } else { &before }
+                        .iter()
+                        .map(|one| them(one.who.as_deref()))
+                        .collect(),
+                    is_nobody: false,
+                    pose: None,
+                };
+                let points = Grey::points(&picture.jpeg, HIGH, WIDE).unwrap();
+                let people: Vec<_> = picture.people.iter().map(|them| them.edges).collect();
+                let spot = room.sees(picture.at_us, &points, &people, None);
+                said.extend(spot.and_then(|spot| kept.asks(&picture, &spot)));
+                kept.keeps(&picture, &room);
+                assert_eq!(
+                    kept.0.len(),
+                    room.views(),
+                    "the pictures of its views, and no others"
+                );
+            }
+            assert_eq!(said, [right], "{before:?} {now:?}");
+        }
     }
 
     /// Many come by: who hasn't been seen for longest goes, and whoever sits there stays.

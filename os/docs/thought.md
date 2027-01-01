@@ -921,7 +921,8 @@ the day.
   any more. Whoever shows no face is counted and not remembered. The journal says both apart, "the room's memory" and "the people's". *Whether looks may go by it, those lines are to say; until then they are asked as before.*
 - **One spot alone (`one_spot.rs`, `one-spot.md`; nobody asks it yet).** What is different at a spot the room's memory names, asked with that spot alone, cut out of the picture as it was and of the one as it is: one
   line comes back in place of six. On drawn things in fifteen free recordings 145 of 150 were named so, and 3 of 60 times a thing where there was none (1 January, `os/tools/brain-counts/thing-or-somebody/one_spot.py`). A spot that isn't whole in both pictures isn't
-  asked of so, nor one of which a picture can't be read, and an answer that says none of what the page asks for says nothing of the spot: then it is a whole look, as today.
+  asked of so, nor one of which a picture can't be read, and an answer that says none of what the page asks for says nothing of the spot: then it is a whole look, as today. The
+  pictures of the remembered views lie with the memory and go with it. No picture of one person goes beside one of somebody else: one from before counts only if all who are in it are in the newest one too, by their visits. The hour's line says how many could be asked so.
 - **Whose picture may go out beside whose (changed on 30 December, for the test lamp alone).** Until then the lamp promised: *a picture of you is never sent
   to its model beside a picture of somebody else.* **Now: if somebody takes your place without the lamp seeing the seat empty, your last picture may be laid beside
   theirs, unless its eyes are sure that it's somebody else.** They are sure where it knows both of you by name, or where the prints of both faces say so (`unlike` in
