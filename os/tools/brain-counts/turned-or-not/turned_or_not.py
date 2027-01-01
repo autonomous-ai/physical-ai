@@ -2,7 +2,7 @@
 """Does it take a line for its own because the one who spoke was turned to it? The judge's own question (`crates/mind/src/for_me_yours.md`, told as `for_me.rs` tells it), about
 real lines of a day with people, each asked twice: "wasn't looking at you" and "was facing you before they spoke too". Nothing else differs.
 
-    URL=… KEY=… MODEL=… python3 -B turned_or_not.py --from 10:07 --to 18:17 [--day YYYY-MM-DD] BUS_FILE...      2 calls a line, two at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B turned_or_not.py --from 10:07 --to 18:17 [--day YYYY-MM-DD] BUS_FILE...      2 calls a line, two at a time (PAI_SENSOR_RELAY_KEY alone will do)
     … --as-before   instead, "is turned away from you" and then "wasn't looking at you". The first was told until 30 Dec 2026, also of whoever faced the lamp and read their screen
                     (hear-m2, #13270). Bar: of the 40 for others at most 2 are the lamp's by today's words that weren't by those; the other 20 have none
     … --check       no model is asked: how many lines there are, and in how many of the day it is told at all which way they were turned
@@ -158,9 +158,9 @@ def main():
     question = (OS / "crates/mind/src/for_me_yours.md").read_text(encoding="utf-8").strip()
     row = next(line.split() for line in (OS / "deploy/robots/lamp/models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", row[1]), os.environ.get("URL", row[2])
-    secret = os.environ.get("KEY") or os.environ.get("LAMP_SENSOR_RELAY_KEY")
+    secret = os.environ.get("KEY") or os.environ.get("PAI_SENSOR_RELAY_KEY")
     if not secret:
-        sys.exit("neither KEY nor LAMP_SENSOR_RELAY_KEY is set")
+        sys.exit("neither KEY nor PAI_SENSOR_RELAY_KEY is set")
     first, second = (BEFORE, AWAY) if given.as_before else (AWAY, FACING)
     names = ("told as turned away", "told as not looking") if given.as_before else ("not looking", "facing")
     for kind, most in MOST.items():

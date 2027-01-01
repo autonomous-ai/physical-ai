@@ -1,0 +1,7 @@
+# As `act-dance`, and a hand takes the lamp's base while it dances (`push`: it turns the base for 0.6 s, holds it there to 2.5 s,
+# then lets go): the dance ends there, by a hand, and nothing moves while the hand is on it; let go, nothing jumps.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, do the 529 dance.
+0:19 push
+0:45 end

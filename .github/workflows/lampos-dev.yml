@@ -67,7 +67,7 @@ jobs:
     if: ${{ !inputs.windows_only && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3') }}
     name: lampOS kit — ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

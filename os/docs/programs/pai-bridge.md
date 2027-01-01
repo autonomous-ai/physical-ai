@@ -51,7 +51,7 @@ No fixed bus service or action provided.
 
 - Start in [`sdk/bridge/src/main.rs`](../../../sdk/bridge/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-bridge.service`
-- **Tests:** beside the code and in `sdk/bridge/tests/bridge.rs`, `sdk/bridge/tests/full_log.rs`, `sdk/bridge/tests/reference_examples.rs`
+- **Tests:** beside the code and in `sdk/bridge/tests/bridge.rs`, `sdk/bridge/tests/full_log.rs`, `sdk/bridge/tests/reference_examples.rs`, `sdk/bridge/tests/world_names.rs`
 - From `os/` run `cargo test --locked -p lamp-bridge --lib`.
 - **Scenes that check a topic it writes:** none
 

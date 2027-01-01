@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A job on the person's computer, from their line to the agent it is given to: find a file, draft a mail, open a page.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… AGENT=… [RUNS=3] python3 -B on_a_computer.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… AGENT=… [RUNS=3] python3 -B on_a_computer.py
 
 First the talk (TALK, its model), in WAYS side by side: `none`, the words it has with no computer known, which every lamp
 had before; `one`, those with the computer `office`; `agents`, with two agents on it; `two`, with a second computer;
@@ -150,9 +150,9 @@ def task_functions(way):
 
 def ask(model, body):
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps({**body, "model": os.environ[model], "stream": False}).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps({**body, "model": os.environ[model], "stream": False}).encode(),
         {"Content-Type": "application/json", "User-Agent": "job-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=90) as reply:
         return json.load(reply)["choices"][0]["message"]
 

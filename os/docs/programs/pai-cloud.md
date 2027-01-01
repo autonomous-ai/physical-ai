@@ -14,11 +14,9 @@ The broker connection stays off until enabled. Each requested device action goes
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/now` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `air/state` | – | `pai-air` |
 | `board/state` | – | `pai-health` |
-| `call/verdict` | kept | `pai-mind` |
 | `chat/out` | – | – |
 | `devices/ask` | – | – |
 | `gate/muted` | kept | `pai-gate` |
@@ -33,8 +31,10 @@ The broker connection stays off until enabled. Each requested device action goes
 | `robot/selftest` | – | `pai-selftest` |
 | `setup/language` | – | `pai-setup` |
 | `setup/meeting` | – | `pai-setup` |
+| `skills/push_kept` | – | `pai-control` |
 | `speaker/played` | – | `pai-sound` |
 | `update/status` | – | `lamp-update` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
@@ -43,11 +43,11 @@ The broker connection stays off until enabled. Each requested device action goes
 | `account/state` | – | `pai-world` |
 | `agent/step` | – | `pai-bridge`, `pai-control` |
 | `attachments/arrived` | – | – |
-| `character/energy` | – | `pai-body` |
+| `character/energy` | – | `pai-world` |
 | `chat/in` | – | – |
 | `devices/answer` | – | – |
 | `relay/near` | kept | `pai-hear`, `pai-mind`, `pai-speak` |
-| `reports/state` | – | `pai-act` |
+| `reports/state` | – | `pai-act`, `pai-control`, `pai-mind` |
 | `update/check` | – | `lamp-update` |
 | `update/engine_install` | – | `lamp-update` |
 

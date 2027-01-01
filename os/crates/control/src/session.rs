@@ -358,6 +358,8 @@ pub struct Door {
     /// (setup's kept `setup/language`, #10709's A41); none, as in tests,
     /// says English.
     language_bus: Option<pai_bus::Bus>,
+    /// Who the lamp is, by the world: its language first of all.
+    me: Option<std::sync::Arc<pai_ipc::world_parts::Me>>,
     /// The bus a skill push kept for the manage helper is said on
     /// (`skills/push_kept`, #10709); none, as in tests, says nothing.
     push_bus: Option<pai_bus::Bus>,
@@ -520,6 +522,7 @@ impl Door {
         Self {
             lamp: json!({"id": id, "name": name, "v": VERSION}),
             language_bus: None,
+            me: None,
             push_bus: None,
             build: None,
             codes: Codes::new(),
@@ -616,7 +619,12 @@ impl Door {
     /// The owner's language read from setup's kept `setup/language` on
     /// `bus` for the welcome's and the hello's `lamp`, at each: `language`
     /// is `en` without it.
-    pub fn with_language_bus(mut self, bus: pai_bus::Bus) -> Self {
+    pub fn with_language_bus(
+        mut self,
+        bus: pai_bus::Bus,
+        me: Option<std::sync::Arc<pai_ipc::world_parts::Me>>,
+    ) -> Self {
+        self.me = me;
         self.language_bus = Some(bus);
         self
     }
@@ -643,7 +651,10 @@ impl Door {
         let language = self
             .language_bus
             .as_ref()
-            .map_or(crate::language::CODES[0], crate::language::read);
+            .map_or(crate::language::CODES[0], |bus| {
+                let me = self.me.as_ref().and_then(|me| me.now());
+                crate::language::read(me, bus)
+            });
         lamp["language"] = json!(language);
         lamp
     }
@@ -3507,7 +3518,7 @@ mod tests {
                 .publish_json(pai_ipc::monotonic_us(), &json!({ "language": language }))
                 .unwrap();
         };
-        let mut door = door.with_language_bus(bus.clone());
+        let mut door = door.with_language_bus(bus.clone(), None);
         assert_eq!(
             said(&mut door, &computer, &mut fake, 2),
             ("en".into(), "en".into()),

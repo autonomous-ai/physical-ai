@@ -2,7 +2,7 @@
 
     cd os && cargo test -p pai-thought --lib told_steps -- --nocapture > LOG; python3 steps.py --from-log LOG       takes the questions anew
     python3 steps.py --check                                              no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 steps.py [--told now|today]           twenty moments, ten steps each, one at a time: at most 200 calls
+    PAI_SENSOR_RELAY_KEY=… python3 steps.py [--told now|today]           twenty moments, ten steps each, one at a time: at most 200 calls
 
 Each question is the program's own (`tests/told.rs`): its voice is telling the story, the reminder sounds between two sentences, and the story goes on
 for seven steps. The notes a step writes go into the next one, as the program does it; the first has notes of before the reminder: "… due soon". A moment
@@ -53,7 +53,7 @@ def main():
         return
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", model), os.environ.get("URL", base)
-    key = os.environ.get("KEY") or os.environ["LAMP_SENSOR_RELAY_KEY"]
+    key = os.environ.get("KEY") or os.environ["PAI_SENSOR_RELAY_KEY"]
 
     failed = []
 

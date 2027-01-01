@@ -40,8 +40,8 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   may be from different moments. Before writing, the lamp budgets the backup, twice the transfer and
   2 GiB spare on each affected filesystem.
 - Let the lamp settle, then run `check` to see the branch, commit date, mute and arm service status.
-  If a switch is interrupted, use `check` and then `back`. If the versions disagree about mute the
-  switch stops. Check privacy on the lamp. The tool never writes either mute record.
+  If a switch is interrupted, use `check` and then `back`. If the version a switch starts would be
+  open where the other is muted or asleep, the switch stops; one that starts muted goes on. Check privacy on the lamp. The tool never writes either mute record.
 - `back` returns to the installed software. The arm stays on. If the motor service stopped during the trial,
   returning to the installed software leaves it down for inspection. If the motor is starting or
   stopping, stay clear. The switch waits up to 225 seconds for it to settle. If it times out
@@ -52,6 +52,7 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   the arm** until you have reconnected and `check` has answered.
   Both return paths leave changes to the lamp's data in place. Older software may set newer files aside.
   The backup is for recovery and is never automatically restored.
+  Before each `on` or `back` switch the lamp lays the `lamp_side.py` this computer sends now in its trial folder, logging both SHA-256s and keeping the older copy beside it under a dated name, so a fix merged after the arm still applies at `back`.
 
 Run `python3 -IB os/tools/brain-v3-arm/on-my-lamp-test.py` for offline checks.
 
@@ -75,7 +76,7 @@ Run it from a checkout at the artifact's commit, or name one with `--root`: the 
 | what is stopped | the units the build no longer has, `RETIRED` in `install.rs` |
 
 **What stays the lamp's own.** Each exception has its reason, and the script says both at its top:
-- the updater and what it runs (`/opt/lampOS`, `/usr/local`): it looks after A;
+- the updater and what it runs ([its folder kept its old name](../../docs/renamed-build.md); `/usr/local`): it looks after A;
 - `pai-body`, unless `--take pai-body` asks for it (`ASKED`). One that didn't run when `on` began, also after a fault, is held off, by a mask in the same folder, before systemd reads the units again: the lamp's target would start it otherwise. `back` leaves it held off, a reboot ends it;
 - whatever `--leave UNIT=REASON` names. What starts the same program stays with it;
 - a unit the lamp's owner masked. One they turned off isn't started, and is the build's if something starts it;
@@ -96,4 +97,4 @@ Run it from a checkout at the artifact's commit, or name one with `--root`: the 
   - A skill a person made, changed or removed while B was on is so on the lamp after it. What can't take its name on the lamp back is put in `/opt/pai-brain-trial/kept`, and said.
 - `barm-steps.sh previous [SCRIPT DIR]` puts the B before this one back in one step, never A: this B's `back`, then that B's own `on` with its DIR, so its own sums, units and drop-ins are the ones put on. Each `on` keeps its script and DIR in `/opt/pai-brain-trial/runs/current`, and the one before moves to `runs/previous`, which is what `previous` takes by default. A script from before this record (the 06:30 build's on 23 Dec) is named with its DIR: `barm-steps.sh previous /opt/pai-brain-trial/<0630>/barm-steps.sh /opt/pai-brain-trial/<0630>`. With no B before, it changes nothing. If A doesn't fully start again in between, it's said, and the previous B goes on anyway.
 
-**Its tests:** `python3 -B -I os/tools/brain-v3-arm/arm-test.py`, run by the brain v3 tools workflow on each pull request that changes the tool. They run the script whole against a stand-in for systemd. [`rehearsal`](../rehearsal/README.md) runs it against the real one, with two real builds.
+**Its tests:** `python3 -B -I os/tools/brain-v3-arm/arm-test.py`, run by the brain v3 tools workflow on each pull request that changes the tool. They run the script whole against a stand-in for systemd. The rehearsal, which runs it against the real one with two real builds, isn't in this branch: it was kept beside it ([`9ee2dc8635`](https://github.com/autonomous-ai/physical-ai/blob/9ee2dc8635/os/tools/rehearsal/README.md), 26 December 2026).

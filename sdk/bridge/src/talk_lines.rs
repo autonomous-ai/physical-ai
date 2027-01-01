@@ -69,11 +69,12 @@ const SAID_BY: &[pai_bus::Writer] = &[
 ];
 /// The fields that say of a line whether it had words, or of what the lamp says whether it answers
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
-/// it runs beside the old voice.
+/// it runs beside the old voice: its `faint` stays on the lamp as `hearing/turn`'s does (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`).
 /// An object left with nothing in it goes too: that it is there would say the same.
 const NOT_TOLD: &[(&str, &str)] = &[
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
+    ("hear2/turn", "faint"),
     ("voice/stt", "used"),
     (VoiceState::TOPIC, "remark"),
     (VoiceState::TOPIC, "holds"),
@@ -93,9 +94,16 @@ const NOT_TOLD: &[(&str, &str)] = &[
     // Why a light went back is told on `act/progress`.
     (LightRequest::TOPIC, "gone"),
     (LightShow::TOPIC, "request.gone"),
+    (LightShow::TOPIC, "under.gone"),
     // Which models the lamp asks is its own matter, and so is how it came to an act.
     (MindDecision::TOPIC, "models"),
     (MindDecision::TOPIC, "acts.looked_back"),
+];
+/// The fields made of another one of their message, each with that one: told with it or not at all.
+const MADE_OF: &[(&str, &str, &str)] = &[
+    (LightShow::TOPIC, "taken_at_us", "request"),
+    (LightShow::TOPIC, "under", "request"),
+    (WorldState::TOPIC, "self.light_for", "self.light"),
 ];
 /// A remark the lamp kept back is told as any line that waited past its time (contract 0.394), and in the mind's own
 /// answer and decision as one that is held.
@@ -629,9 +637,13 @@ impl Marks {
             took = true;
         }
         took |= self.takes_out(&mut body);
-        // The time goes with the light it belongs to.
-        if topic == LightShow::TOPIC && body.get("request").is_none() {
-            took |= (body.as_object_mut()).is_some_and(|body| remove(body, "taken_at_us"));
+        for (_, field, of) in MADE_OF.iter().filter(|(on, ..)| *on == topic) {
+            if body
+                .pointer(&format!("/{}", of.replace('.', "/")))
+                .is_none()
+            {
+                took |= (body.as_object_mut()).is_some_and(|body| remove(body, field));
+            }
         }
         if took {
             message.payload = serde_json::to_vec(&body).ok()?;
@@ -854,6 +866,7 @@ fn passes(marks: &Marks, message: &Message) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
 
     fn line(more: Value) -> Value {
         let mut line = json!({
@@ -1257,7 +1270,7 @@ mod tests {
             for (key, value) in more.as_object().unwrap() {
                 light[key] = value.clone();
             }
-            json!({"seq": 1, "self": {"light": light}})
+            json!({"seq": 1, "self": {"health": "ok", "light": light, "light_for": "somebody"}})
         };
         // A line this bridge heard, one from before it began, a touch, and nobody.
         let mut tell = |body: &Value| {
@@ -1279,7 +1292,7 @@ mod tests {
                 "{asked_by}"
             );
         }
-        // A line that isn't told takes its light with it.
+        // A line that isn't told takes its light with it, and whom that is for.
         for (id, more) in [
             ("a-line-2", json!({"care": true})),
             ("a-line-3", json!({"words": null})),
@@ -1288,7 +1301,8 @@ mod tests {
             of["line"] = json!(id);
             hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
             let body = light(json!({"asked_by": id}));
-            assert_eq!(tell(&body), json!({"seq": 1, "self": {}}), "{id}");
+            let rest = json!({"seq": 1, "self": {"health": "ok"}});
+            assert_eq!(tell(&body), rest, "{id}");
         }
         drop((reads, world, hearing, marks));
         let _ = std::fs::remove_dir_all(root);
@@ -1341,6 +1355,48 @@ mod tests {
         }
     }
 
+    /// What lies under a sign is told as the request over it is, and with it.
+    #[test]
+    fn the_light_under_a_sign_is_told_as_a_request_is() {
+        let root = std::env::temp_dir().join(format!("lu{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut hearing = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        let mut shows = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut reads = bus.subscribe(LightShow::TOPIC, "test").unwrap();
+        for (id, more) in [("l1", json!({})), ("l2", json!({"words": null}))] {
+            let mut of = line(more);
+            of["line"] = json!(id);
+            hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
+        }
+        for (over, id) in [("l1", "l1"), ("l1", "l2"), ("l2", "l1")] {
+            let under = json!({"id": "k0", "cause": id, "light": {"on": true, "colour": "blue", "level": 3}});
+            let mut show = light_show(over);
+            let mut want = show.clone();
+            show["under"] = under.clone();
+            show["under"]["gone"] = json!({"why": "stop"});
+            if over == "l2" {
+                let want = want.as_object_mut().unwrap();
+                want.remove("request");
+                want.remove("taken_at_us");
+            } else if id == "l1" {
+                want["under"] = under;
+            }
+            shows.publish_json(pai_bus::monotonic_us(), &show).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let mut marks = marks.lock().unwrap();
+            marks.read();
+            let told = marks.for_programs(message).unwrap().json().unwrap();
+            assert_eq!(told, want, "{over} {id}");
+        }
+        drop((reads, shows, hearing, marks));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn light_requests_gone_stays_on_the_lamp() {
         let root = std::env::temp_dir().join(format!("lg{}", std::process::id()));
@@ -1367,6 +1423,143 @@ mod tests {
             assert_eq!(told.json().unwrap(), back);
         }
         drop((reads, asks, marks));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The fields that may stand beside something that isn't always told and are made of none of it, by who looked at
+    /// each. Those that are stand in [`MADE_OF`].
+    const BY_THEMSELVES: &[(&str, &str)] = &[
+        (
+            ActNow::TOPIC,
+            "head voice skills posture head.now head.waiting voice.now voice.waiting skills.now skills.waiting",
+        ),
+        (LightShow::TOPIC, "person person_at_ms request"),
+        (
+            WorldState::TOPIC,
+            "people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago \
+             lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq \
+             self turn here hold people air focus touch heard seen news watching_s zone air_unavailable unknown \
+             self.condition self.doing self.failed_since_us self.first_start self.hand self.health self.last self.light \
+             self.meeting self.mood self.motors self.passed self.posture self.ready self.ready_us \
+             self.signed_out_since_us self.waiting",
+        ),
+    ];
+
+    /// The fields beside each thing in `topic` that names the act or the line it came of, at every level above it.
+    fn beside(topic: &str, fields: &str, within: &str) -> BTreeSet<String> {
+        let paths: Vec<_> = within.split_whitespace().collect();
+        let mut levels = BTreeSet::new();
+        for path in &paths {
+            let Some((thing, field)) = path.rsplit_once('.') else {
+                continue;
+            };
+            if field == "ask" || OF_A_LINE.contains(&field) {
+                levels.extend(thing.match_indices('.').map(|(at, _)| &thing[..at]));
+                levels.insert("");
+            }
+        }
+        let always = |field: &str| NOT_TOLD.contains(&(topic, field));
+        (fields.split_whitespace().chain(paths))
+            .filter(|path| levels.contains(path.rsplit_once('.').map_or("", |(above, _)| above)))
+            .filter(|path| !always(path))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// A new field beside something that isn't always told: whoever adds it says whether it is made of that.
+    #[test]
+    fn of_each_field_beside_what_may_go_somebody_has_said_what_it_is_made_of() {
+        let lists = |file: &'static str| {
+            (file.lines())
+                .filter(|line| !line.starts_with('#'))
+                .filter_map(|line| line.split_once(": "))
+                .collect::<HashMap<_, _>>()
+        };
+        // The first part of the list: what says something of a line, or of what is done because of it.
+        let looked_at = include_str!("../tests/looked_at.txt");
+        let (of_lines, _) = looked_at.split_once("# Shows what the lamp does").unwrap();
+        let within = lists(include_str!("../tests/looked_within.txt"));
+        let mut asked = 0;
+        for (topic, fields) in lists(of_lines) {
+            let found = beside(
+                topic,
+                fields,
+                within.get(topic).copied().unwrap_or_default(),
+            );
+            let own = (BY_THEMSELVES.iter()).filter(|(on, _)| *on == topic);
+            let own = own.flat_map(|(_, fields)| fields.split_whitespace());
+            let made = (MADE_OF.iter()).filter(|(on, ..)| *on == topic);
+            let said: BTreeSet<_> = own
+                .chain(made.map(|(_, field, _)| *field))
+                .map(str::to_owned)
+                .collect();
+            let new: Vec<_> = found.difference(&said).collect();
+            assert!(
+                new.is_empty(),
+                "{topic} {new:?}: made of a field beside it? Then into MADE_OF with that one, else into BY_THEMSELVES"
+            );
+            let gone: Vec<_> = said.difference(&found).collect();
+            assert!(
+                gone.is_empty(),
+                "{topic} {gone:?}: no longer there, take it out"
+            );
+            asked += usize::from(!found.is_empty());
+        }
+        assert_eq!(asked, BY_THEMSELVES.len());
+    }
+
+    #[test]
+    fn what_is_made_of_a_field_is_told_with_it_or_not_at_all() {
+        let root = std::env::temp_dir().join(format!("mo{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut marks = marks.lock().unwrap();
+        for id in ["a-line-1", "a-line-2"] {
+            marks.known.add(id);
+        }
+        marks.marked.add("a-line-2");
+        marks.grown.add("k2");
+        for (topic, field, of) in MADE_OF {
+            let mut publisher = bus.publisher(topic, Kind::Event, "part").unwrap();
+            let mut heard = bus.subscribe(topic, "test").unwrap();
+            // Whether `field` is told beside `of` as it is here, or beside none.
+            let mut told = |source: Option<Value>| {
+                let mut body = json!({"seq": 1});
+                for (path, value) in [(field, Some(json!(5))), (of, source)] {
+                    let Some(value) = value else { continue };
+                    let mut at = &mut body;
+                    for step in path.split('.') {
+                        at = &mut at[step];
+                    }
+                    *at = value;
+                }
+                publisher.publish_json(1, &body).unwrap();
+                let message = heard.recv(Duration::from_secs(1)).unwrap().unwrap();
+                let body = marks.for_programs(message).unwrap().json().unwrap();
+                let there = |path: &str| {
+                    body.pointer(&format!("/{}", path.replace('.', "/")))
+                        .is_some()
+                };
+                assert_eq!(there(field), there(of), "{topic} {field}: {body}");
+                there(field)
+            };
+            // By its line, or by the act that grew from it.
+            for (name, hidden) in [
+                ("asked_by", "a-line-2"),
+                ("cause", "a-line-2"),
+                ("ask", "k2"),
+            ] {
+                assert!(
+                    told(Some(json!({name: "a-line-1", "on": true}))),
+                    "{topic} {name}"
+                );
+                assert!(
+                    !told(Some(json!({name: hidden, "on": true}))),
+                    "{topic} {name}"
+                );
+            }
+            assert!(!told(None), "{topic}");
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 

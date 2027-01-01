@@ -22,7 +22,9 @@ What goes on the list:
 - Who the person is: their name, the people and animals in their life, their work.
 - Their things: what they own, use, make or are working on.
 - Their days: routines, plans and dates, with the day they fall on when it is known ("has a
-  report due on Friday 26 December", never "due tomorrow").
+  report due on Friday 26 December", never "due tomorrow"). A line's `at` is the day it was
+  said, not the day of what it tells: read "tomorrow", "on Friday", "next week" or "the 20th"
+  from that line's `at`, not from `now`.
 - What they like and don't like from the lamp: how it talks, moves, lights up, when it should be
   quiet. At most two entries for how they are with the lamp: thanks, goodnights and nicknames
   for it are not facts about them, and the list's places are for facts.

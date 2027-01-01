@@ -49,6 +49,7 @@ pub mod stop_note;
 pub mod volume_call;
 mod wait;
 pub mod well;
+pub mod world_parts;
 pub use clock::clock_synced;
 pub use wait::readable;
 

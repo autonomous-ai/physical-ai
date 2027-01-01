@@ -520,7 +520,7 @@ procedure, spoken cases and measurement boundaries. The
 [Actions adapter contract](../../actions.md#optional-reminders-and-timers) and
 [Voice tool contract](../../tools.md#schedule-tools-and-due-speech) describe the six functions and truthful
 uncertain-commit response. The base service's
-[build/run instructions](../../schedule.md#task-6-service-verification-and-handoff)
+[build/run instructions](../../schedule-software-v2.md#the-first-services-qualification-14-october-2026)
 remain separate from Task 31 qualification.
 
 After the required checks and native ARM64 CI on the offered head pass, with

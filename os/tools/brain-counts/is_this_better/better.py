@@ -2,7 +2,7 @@
 """Told that it's too loud it says "Oh, sorry! Is this better?", and nothing was turned down. Would it be asked to do what it said, if the question before its look back knew such an answer?
 
     python3 -B better.py check        asks nobody
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B better.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B better.py
 
 An answer that called nothing is looked back at only if they count on it (`crates/mind/src/undone.rs`, `counts_on.md`). "no" is "it asks or offers and waits for their answer", and "Is this better?" is a
 question. In `settings24` on 29 Dec the two that said they had done it and ended so got a no, and stayed undone. The lamp asks our Qwen this, thinking low, so this is the lamp's own question to the lamp's own model.
@@ -63,9 +63,9 @@ def question(they, lamp, text):
 
 def ask(text, wait):
     body = {"model": os.environ["TALK"], "stream": False, "messages": [{"role": "user", "content": text}], "max_tokens": 1500, "reasoning_effort": "low"}
-    base = os.environ["LAMP_SENSOR_RELAY_BASE"].rstrip("/").removesuffix("/chat/completions")
+    base = os.environ["PAI_SENSOR_RELAY_BASE"].rstrip("/").removesuffix("/chat/completions")
     request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(),
-                                     {"Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
+                                     {"Authorization": "Bearer " + os.environ["PAI_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     with urllib.request.urlopen(request, timeout=wait) as response:
         got = json.load(response)
     word = (got["choices"][0]["message"].get("content") or "").strip().lower().rstrip(".")
