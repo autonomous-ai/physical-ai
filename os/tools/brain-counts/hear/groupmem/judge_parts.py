@@ -7,11 +7,11 @@
 
 Arms are FOLDER/run-PART-ARM/found.jsonl. A part is judged once: with the arms that are whole as it begins, at least two (WHOLE=715 parts' sizes by the longest).
 What this adds around answers.py: every reply is kept the moment it is there (calls-PART.jsonl), so a break loses nothing and nothing is asked twice; one call at a time; a call that fails on
-the way is asked again with the same words; two out of time in a row, or a refusal, end it. Prints counts alone."""
+the way is asked again with the same words; a question refused for its length is not shortened: its answer stands as LONG, goes to no judge and counts as not right ("unread"), and how many there were is told for each arm; two out of time in a row, or a refusal, end it. Prints counts alone."""
 import glob, hashlib, json, os, random, sys, time, urllib.error
 import answers as A
 A.AT_ONCE = 1
-DO, F, PART = sys.argv[1:4]
+DO, F, PART = sys.argv[1:4]; LONG = "(no answer: too long for the model)"
 os.umask(0o077)
 size = lambda p: sum(1 for _ in open(p, encoding="utf-8"))
 if DO == "ask":
@@ -26,10 +26,15 @@ if DO == "ask":
         global late, again, n
         k = hashlib.sha256((system + "\0" + words).encode()).hexdigest()
         if k in C: return C[k]
+        if system == A.JUDGE and words.endswith("The robot's answer: " + LONG): return "{}"
         for turn in range(4):
             try: said = plain(system, words); break
             except urllib.error.HTTPError as e:
                 if e.code in (401, 402, 403): sys.exit(f"refused, {e.code}: stopped")
+                if e.code in (400, 413) and system == A.ANSWER:
+                    why = e.read(4000).decode("utf-8", "replace").lower()
+                    if e.code == 413 or any(w in why for w in ("context length", "maximum context", "too long", "too large")): said = LONG; break
+                if e.code == 400: sys.exit("refused, 400, and not for its length: stopped")
                 again += 1
             except (TimeoutError, OSError) as e:
                 late = late + 1; again += 1
@@ -43,7 +48,7 @@ if DO == "ask":
     A.model = model
     for a in arms: A.answer(a)
     A.judge(arms)
-    json.dump(dict(arms=[os.path.basename(a) for a in arms], questions=full, calls=n, asked_again=again, seconds=round(time.time() - t0)), open(f"{F}/judged-{PART}.json", "w"))
+    json.dump(dict(arms=[os.path.basename(a) for a in arms], questions=full, calls=n, too_long={os.path.basename(a): sum(r["answer"] == LONG for r in A.rows(a, "answers.jsonl")) for a in arms}, asked_again=again, seconds=round(time.time() - t0)), open(f"{F}/judged-{PART}.json", "w"))
     print(open(f"{F}/judged-{PART}.json").read())
 elif DO == "hand":
     J = json.load(open(f"{F}/judged-{PART}.json")); all_ = [(a, r) for a in J["arms"] for r in A.rows(f"{F}/{a}", "verdicts.jsonl")]
