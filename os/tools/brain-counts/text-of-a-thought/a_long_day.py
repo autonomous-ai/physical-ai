@@ -43,9 +43,9 @@ def told(at):
     return at.strftime("%H:%M on Monday %-d %B %Y")
 
 
-def entries():
+def entries(things=THINGS):
     """[(when, its words)] from the morning to 16:02."""
-    out, small = [], {when: what for when, what, _, _ in THINGS}
+    out, small = [], {when: what for when, what, _, _ in things}
     for n in range(97):
         at = DAY + datetime.timedelta(minutes=5 * n)
         what = [USUAL[n % len(USUAL)], USUAL[(3 * n + 5) % len(USUAL)]]
