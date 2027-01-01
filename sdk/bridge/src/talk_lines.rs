@@ -94,6 +94,7 @@ const NOT_TOLD: &[(&str, &str)] = &[
     // Why a light went back is told on `act/progress`.
     (LightRequest::TOPIC, "gone"),
     (LightShow::TOPIC, "request.gone"),
+    (LightShow::TOPIC, "under.gone"),
     // Which models the lamp asks is its own matter, and so is how it came to an act.
     (MindDecision::TOPIC, "models"),
     (MindDecision::TOPIC, "acts.looked_back"),
@@ -1389,7 +1390,7 @@ mod tests {
             ActNow::TOPIC,
             "head voice skills posture head.now head.waiting voice.now voice.waiting skills.now skills.waiting",
         ),
-        (LightShow::TOPIC, "person person_at_ms request"),
+        (LightShow::TOPIC, "person person_at_ms request under"),
         (
             WorldState::TOPIC,
             "people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago \
@@ -1531,6 +1532,42 @@ mod tests {
             own.as_object_mut().unwrap().remove(gone);
         }
         assert_eq!(without, own);
+    }
+
+    /// The light under a sign goes by its own line, whoever the sign is for.
+    #[test]
+    fn a_light_under_a_sign_goes_with_its_own_line() {
+        let root = std::env::temp_dir().join(format!("lu{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut hearing = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        for (id, more) in [("l1", json!({})), ("l2", json!({"words": null}))] {
+            let mut of = line(more);
+            of["line"] = json!(id);
+            hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
+        }
+        let mut shows = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut reads = bus.subscribe(LightShow::TOPIC, "test").unwrap();
+        let sign = json!({"id": "s1", "light": {"on": true, "colour": "blue", "level": 1}});
+        for (of, told) in [("l1", true), ("l2", false)] {
+            let mut show = light_show(of);
+            let under = std::mem::replace(&mut show["request"], sign.clone());
+            show["under"] = under.clone();
+            show["under"]["gone"] = json!({"why": "stop"});
+            shows.publish_json(pai_bus::monotonic_us(), &show).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let mut marks = marks.lock().unwrap();
+            marks.read();
+            let got = marks.for_programs(message).unwrap().json().unwrap();
+            assert_eq!(got.get("under"), told.then_some(&under), "{got}");
+            assert_eq!(got["request"], sign, "{got}");
+        }
+        drop((reads, shows, hearing, marks));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
