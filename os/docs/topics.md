@@ -26,9 +26,9 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics
 | `act/holds/skills` | The same of `pai-skills` | – | – | – | `pai-skills` | `pai-act` |
 | `act/holds/sound` | The same of `pai-sound` | – | – | – | `pai-sound` | `pai-act` |
 | `act/holds/speak` | The same of `pai-speak` | – | – | – | `pai-speak` | `pai-act` |
-| `act/holds/tasks` | The same of `pai-tasks` | – | – | – | `pai-tasks` | `pai-act`, `pai-mind`, `pai-world` |
+| `act/holds/tasks` | The same of `pai-tasks` | – | – | – | `pai-tasks` | `pai-act`, `pai-mind`, `pai-thought`, `pai-world` |
 | `act/library` | Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say | latest | – | – | `pai-act` | `pai-control`, `pai-expression`, `pai-mind`, `pai-thought` |
-| `act/now` | What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second | latest | 1 s | 3 s | `pai-act` | `pai-act`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-stop`, `pai-world` |
+| `act/now` | What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second | latest | 1 s | 3 s | `pai-act` | `pai-act`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-stop`, `pai-world` |
 | `act/progress` | How one act goes: that it waits, its start, or its end | event | – | – | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `act/request` | One act the lamp's mind wants done (`act/request`): the shared action layer's one way in | event | – | – | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `act/turns` | What became of one asked act (`act/turns`), for the Stream screen and the live watch: ids and codes, never words | event | – | – | `pai-act` | `pai-world` |
@@ -64,7 +64,7 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics
 | `body/unplug_state` | How far the body has come in getting ready to be unplugged | – | – | – | `pai-body` | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
 | `call/open` | That a line begun now is for the lamp without its name, as somebody has just touched it (`call/open`, contract 0.435) | latest | 1 s | 3 s | `pai-mind` | `pai-gate`, `pai-world` |
 | `call/pause` | Whether somebody who paused in a line still open has finished (`call/pause`), by their words so far: the answer to `hearing/line`'s `until_us` | event | – | – | `pai-mind` | `pai-hear`, `pai-speak` |
-| `call/verdict` | Whether a line was meant for the lamp (`call/verdict`), decided before its words are known: by the lamp's name heard in its sound, a tap on the head, or the conversation's window; or, with none of these, by the stream, which has read the words: that waits for its step | latest | – | – | `pai-mind` | `pai-act`, `pai-body`, `pai-cloud`, `pai-control`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `call/verdict` | Whether a line was meant for the lamp (`call/verdict`), decided before its words are known: by the lamp's name heard in its sound, a tap on the head, or the conversation's window; or, with none of these, by the stream, which has read the words: that waits for its step | latest | – | – | `pai-mind` | `pai-act`, `pai-body`, `pai-control`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `camera/image` | Where the camera's newest picture is (`camera/image`) | latest | 0.5 s | – | `pai-eyes` | `pai-bridge`, `pai-control`, `pai-npu`, `pai-seen` |
 | `character/energy` | The level kept now | latest | 5 s | – | `pai-cloud` | `pai-world` |
 | `chat/in` | A text the person sent (`chat/in`) | event | – | – | `pai-cloud` | – |
@@ -127,7 +127,7 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics
 | `memory/forgot_one` | Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps what it saw checks it too | event | – | – | `pai-memory` | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `memory/pages` | Which of memory's pages changed (`memory/pages`) | latest | – | – | `pai-memory` | `pai-mind`, `pai-thought`, `pai-world` |
 | `memory/people/<person>` | What is known of one person, on a topic of their own | – | – | – | `pai-memory` | `pai-thought`, `pai-world` |
-| `memory/rules` | What the people at the lamp asked of it from then on, as facts for its skills, which read no words (`memory/rules`, contract 0.263) | latest | – | – | `pai-memory` | `pai-expression`, `pai-memory`, `pai-thought` |
+| `memory/rules` | What the people at the lamp asked of it from then on, as facts for its skills, which read no words (`memory/rules`, contract 0.263) | latest | – | – | `pai-memory` | `pai-expression`, `pai-thought` |
 | `memory/today` | Today's page, and what the room asked of the lamp | latest | – | – | `pai-memory` | `pai-world` |
 | `memory/week` | The lamp's own pages of the `WEEK_DAYS` before today that have one, oldest first | latest | – | – | `pai-memory` | `pai-world` |
 | `messages/out` | A short text the lamp sends unasked, for the person's phone (`messages/out`): a skill's news while they are away, as guard mode's "Someone was at your desk at 14:31, for about 2 minutes." (`docs/guard-mode.md`) | event | – | 600 s | `pai-skills` | `pai-cloud` |
@@ -149,10 +149,10 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics
 | `robot/pause` | Whether the lamp is paused (`robot/pause`), as the keeper was last told (`docs/keeper.md`, "Named states and the pause") | latest | – | – | `pai-keeper` | `pai-body`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
 | `robot/selftest` | One whole run (`robot/selftest`) | latest | – | – | `pai-selftest` | `pai-body`, `pai-cloud`, `pai-health` |
 | `robot/shutdown_request` | "Turn the lamp off", on `ShutdownRequest::TOPIC` | event | – | – | `pai-controls` | `pai-setup` |
-| `room/activity` | What the person at the lamp is doing, said by the eyes | latest | 1 s | 3 s | `pai-eyes` | `pai-seen`, `pai-skills`, `pai-world` |
+| `room/activity` | What the person at the lamp is doing, said by the eyes | latest | 1 s | 3 s | `pai-eyes` | `pai-skills`, `pai-world` |
 | `room/presence` | Someone at the lamp, or nobody for how long, as the eyes judge it | latest | 1 s | 3 s | `pai-eyes` | `pai-seen`, `pai-skills`, `pai-world` |
 | `room/state` | What the room is like now (`room/state`) | latest | – | – | – | `pai-bridge` |
-| `room/stood_up` | The person at the desk stood up and left: the face rose and grew smaller, then was lost | event | – | 5 s | `pai-eyes` | `pai-control`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/stood_up` | The person at the desk stood up and left: the face rose and grew smaller, then was lost | event | – | 5 s | `pai-eyes` | `pai-control`, `pai-skills`, `pai-world` |
 | `schedule/due` | The oldest actionable notice from the Schedule owner's persistent queue | latest | 1 s | 3 s | `pai-schedule` | `pai-act`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-world` |
 | `schedule/next` | Timers, reminders and skills still to come, the soonest first | latest | 1 s | 3 s | `pai-schedule` | `pai-world` |
 | `seen/opt_in` | Whether the owner's opt-in to seen activity stands, as `pai-seen` holds it: the kept yes (or, with `PAI_NOTICING_BY_DEFAULT`, no answer yet), not taken back, and not undone by a forget since | latest | 1 s | 3 s | `pai-seen` | `pai-eyes` |
@@ -201,7 +201,7 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics
 | `voice/saying` | A piece of what `pai-speak` says, most often a sentence, with its words and where they lie in the ask's sound (contract 0.292) | event | – | – | `pai-speak` | `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `voice/sentence` | A piece of the lamp's own words, most often a sentence, and where its sound lies in the sound of the answer it is part of (contract 0.236) | event | – | – | – | `pai-name` |
 | `voice/sound` | Which sound a piece of speech belonged to; the old voice said it, and nobody does now | – | – | – | – | `pai-expression` |
-| `voice/state` | What the voice is doing now (`voice/state`) | latest | 1 s | – | `pai-speak` | `lamp-update`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-name`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/state` | What the voice is doing now (`voice/state`) | latest | 1 s | – | `pai-speak` | `lamp-update`, `pai-body`, `pai-bridge`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-name`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/timing` | The old voice's turns and edges; nobody says it now | – | – | – | – | `pai-expression` |
 | `world/doing` | What the person at the lamp is doing (`world/doing`, contract 0.5, the vision owner's rule on #10529): the kind the eyes read on `humans/doing_now`, passed on by `pai-world` for `pai-mind` and `pai-thought` alone | latest | 1 s | 3 s | `pai-world` | `pai-mind`, `pai-thought` |
 | `world/events` | Something that happened, or a change in the picture (`world/events`) | event | – | – | `pai-world` | `pai-setup`, `pai-thought` |

@@ -25,6 +25,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/holds/tasks` | – | `pai-tasks` |
 | `act/library` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
