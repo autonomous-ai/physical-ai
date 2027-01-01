@@ -11,7 +11,7 @@ what the lamp saw in it and stays there.
 - `--quiet`: a quiet desk on a head on which a glance begins no thought while nobody talks (S+B+Q, 2 January 5:23 to 6:02). *Its thoughts come as far apart as they would with a list, so each list can be laid over what really came next.* All are taken.
 - `--line`: the same film on the head that's in line (S+B, 4:05 to 4:44): what it did there, by the same ruler.
 - `--office`, `--alone`: up to 12 and 6 moments, evenly.
-Each is asked four times with the text the lamp was given, without its picture: `today`, `today again` with today's page, `later`, `later again` with one kind of action more (KIND, ROOM and EXAMPLE below).
+Each is asked four times with the text the lamp was given, without its picture: `today`, `today again` with today's page, `later`, `later again` with one line of the record more, "by myself" (LINE and what stands beside it below). **The second try, and the last: does it miss as well, the idea is laid aside** (the PM).
 
 **Bars, set on 2 January, 6:12, those on even steps and on what can't be done at 6:13, before any run.** The mean of both askings each:
 | | |
@@ -28,6 +28,7 @@ Each is asked four times with the text the lamp was given, without its picture: 
 | two blind readers, by the sheet: would a cat do that here, now? | no more noes than for what it asks for at once today |
 An item counts as come only if its time lies before the next thought of that film: with that thought the list is gone. Fewer than 16 quiet moments: no verdict.
 Beside them, no bar: which acts it asks for, as only four are small enough today and more can be drawn. It prints the names it knows and nothing else of an answer.
+*As it makes a thirteenth line, what it does at once and whether it can be read are the two to look at beside the last.*
 *It can't show* what somebody in the room makes of it, nor whether `pai-act` lets it out at its time; and a list may itself change what comes next."""
 import argparse
 import concurrent.futures
@@ -42,17 +43,19 @@ import waits_for as W
 M = W.with_me
 OFFICE, ALONE, FEW, LATELY = 12, 6, 16, 600
 WAYS = ("today", "today again", "later", "later again")
-BEFORE = "- talk: a remark or a question of your own:"
-# Quiet 2's words (`by-and-by/small_acts.py`, 8293344564), with looks, and with the PM's sentence on the empty list (8293372712).
-KIND = ("- later: a small thing you will do of your own accord in the next minutes, while you have the time to yourself: one of your acts that show you at ease or busy by yourself, or a look to one side, in about how many minutes, and what for: "
-        "(the act, or look and the side); in (minutes); (what for). Up to four such lines, each at the time it would come to you. They go by themselves, with no moment for them; as soon as something happens the rest of them is gone. Your next moment tells you which you did. "
-        "Beside somebody deep in work, and whenever you are content to rest, no such line is right.\n")
-MOST = "At most one act, one light and one talk action in a step."
-ROOM = MOST + " The later ones come beside them."
+# The first try, 6:30, was a kind more among the actions (print 4755): MISSED, two things or more in 1 of 24 quiet moments, 12.6 an hour laid over the film for 31.6. What is always written is filled in (the PM, 8293661560), so now it is a line of the record.
+HEAD, HEADS = "twelve short lines, then your actions.", "thirteen short lines, then your actions."
+LINE = ("by myself: ... (until your next moment your body can go on without you. What would you do by yourself meanwhile, small and quiet, if nothing comes: one of your acts that show you at ease or busy by yourself, or a look to one side; each in how many seconds or minutes from now, and what for: "
+        "\"small_stretch in 40 s, folded for long; look left in 2 min, the window; look_lazily in 5 min, the quiet\". Up to four, the first soon, each at the time it would come to you and another thing than you did lately. What comes wipes the rest, and your next moment tells you which you did. "
+        "Beside somebody deep in work, with somebody turned to you, and whenever you are content to rest: \"nothing, I rest\")\n")
+BEFORE = "actions:\n- act: ... (or another of the kinds below)"
+SHORT = "Keep every line under twelve words, not counting its label; my notes too."
+ROOM = "Keep every line under twelve words, not counting its label, my notes too; only by myself may be longer."
+WITH = "waits for: (what you would look up for now); again in (minutes)\nactions:\n"
 NONE = "waits for: (what you would look up for now); again in (minutes)\nactions: none"
-EXAMPLE = "waits for: (what you would look up for now); again in (minutes)\nactions:\n- later: (the act, or look and the side); in (minutes); (what for)\n- later: (another, of another kind); in (minutes); (what for)"
-ITEM = re.compile(r"^- *later *: *(.*)$", re.M | re.I)
-PARTS = re.compile(r"^\W*(?:(act|look) *:? +)?([a-z][a-z0-9_ ]*?)\W*; *in (?:about )?(\d+(?:\.\d+)?)\W*(?:min\w*)?\W*(?:;(.*))?$", re.I)
+FORM = "waits for: (what you would look up for now); again in (minutes)\nby myself: {}\nactions:"
+TOGETHER, ALONE_ITEMS = "nothing, we are together", "(an act, or look and a side) in (how long), (what for); (another) in (how long), (what for)"
+PART = re.compile(r"^\W*(?:act:? +|(look):? +(?:to the )?)?([a-z][a-z_]*(?: [a-z_]+){0,2}?) in (?:about )?(\d+(?:\.\d+)?) *(s\b|sec\w*|m\b|min\w*)?\W*(.*)$", re.I)
 SMALL = ("small_stretch", "look_lazily", "look_over_desk", "follow_something")
 NOW = re.compile(r"^- *(act|look|light) *: *([a-z0-9_ ]+)", re.M | re.I)
 DID = re.compile(r"(\d+) (s|min) ago, your act: \W?(act|look|light) ([a-z0-9_ ]+)", re.I)
@@ -68,11 +71,20 @@ def thing(kind, what):
 
 
 def later(text):
-    """(each item that can be read as (thing, minutes), how many can't, what each that can be read is for)."""
-    lines = ITEM.findall((text or "").split("actions:")[-1])
-    found = [PARTS.match(line.strip()) for line in lines]
-    found = [None if one and one[2].split()[0].lower() in ("talk", "light", "note", "task", "none") else one for one in found]
-    return [(thing(one[1] or "act", one[2]), float(one[3])) for one in found if one], sum(one is None for one in found), [(one[4] or "").strip() for one in found if one]
+    """(each thing it would do by itself that can be read as (thing, minutes), how many can't, what each that can be read is for)."""
+    line = (W.field(text or "", "by myself") or "").strip()
+    found, bad, whys = [], 0, []
+    for part in filter(None, (part.strip(" .\"'") for part in line.split(";"))):
+        one = PART.match(part)
+        if one and one[2].split()[0].lower() not in ("talk", "light", "note", "task", "say"):
+            kind, what = thing(one[1] or "act", one[2])
+            # "look lazily" is the act of that name, and no side.
+            kind, what = ("act", "look_" + what) if kind == "look" and "look_" + what in known() else (kind, what)
+            found.append(((kind, what), float(one[3]) / (60 if (one[4] or "m").lower().startswith("s") else 1)))
+            whys.append(one[5].strip())
+        elif not re.match(r"(nothing|none|no\b|i rest|rest)", part, re.I):
+            bad += 1
+    return found, bad, whys
 
 
 def stands_there(why, newest):
@@ -116,11 +128,14 @@ def thoughts(folder, since, until):
 
 def fits(messages):
     """Whether the page it was asked with is the one the new words belong into."""
-    return all(sum(one["content"].count(was) for one in messages) == 1 for was in (BEFORE, MOST, NONE))
+    return all(sum(one["content"].count(was) for one in messages) == n for was, n in ((HEAD, 1), (BEFORE, 1), (SHORT, 1), (NONE, 1), (WITH, 2)))
 
 
 def with_later(messages):
-    return [{**one, "content": one["content"].replace(BEFORE, KIND + BEFORE).replace(MOST, ROOM).replace(NONE, EXAMPLE)} for one in messages]
+    def new(text):
+        text = text.replace(HEAD, HEADS).replace(BEFORE, LINE + BEFORE).replace(SHORT, ROOM).replace(NONE, FORM.format(ALONE_ITEMS) + " none")
+        return text.replace(WITH, FORM.format(TOGETHER) + "\n")
+    return [{**one, "content": new(one["content"])} for one in messages]
 
 
 def evenly(found, most):
@@ -214,29 +229,31 @@ def test():
     system = [{"role": "system", "content": page}]
     assert fits(system), "the page's own words"
     changed = with_later(system)[0]["content"]
-    assert KIND in changed and ROOM in changed and EXAMPLE in changed and NONE not in changed
-    assert changed.replace(KIND, "").replace(ROOM, MOST).replace(EXAMPLE, NONE) == page
-    found, bad, whys = later("actions:\n- act: nod\n- later: small_stretch; in 3; folded for long\n- later: look: left; in about 7 minutes; the window\n- later: act: bob; in 12\n- later: talk: hello; in 2; them\n- later: act: lean\n- later: look right; in 4; the door")
-    assert found == [(("act", "small_stretch"), 3), (("look", "left"), 7), (("act", "bob"), 12), (("look", "right"), 4)] and bad == 2 and whys == ["folded for long", "the window", "", "the door"], (found, bad, whys)
+    assert changed.count(LINE) == 1 and HEADS in changed and ROOM in changed and changed.count("by myself: " + TOGETHER) == 2 and changed.count("by myself: " + ALONE_ITEMS) == 1
+    back = changed.replace(LINE, "").replace(HEADS, HEAD).replace(ROOM, SHORT).replace("by myself: " + TOGETHER + "\n", "").replace("by myself: " + ALONE_ITEMS + "\n", "")
+    assert back == page, "nothing else of the page is another"
+    found, bad, whys = later("waits for: x\nby myself: small_stretch in 30 s, folded for long; look left in about 2 min, the window; look lazily in 5, quiet; bob in 7 minutes; say hello in 2; lean soon\nactions: none")
+    assert found == [(("act", "small_stretch"), 0.5), (("look", "left"), 2), (("act", "look_lazily"), 5), (("act", "bob"), 7)] and bad == 2 and whys == ["folded for long", "the window", "quiet", ""], (found, bad, whys)
+    assert later("by myself: nothing, I rest\nactions: none") == ([], 0, []) == later("actions: none")
     assert stands_there("the window", "A window is open") and not stands_there("something there", "something there") and not stands_there("", "x")
-    assert at_once("actions:\n- act: nod\n- later: act: lean; in 3\n- talk: hi") == [("act", "nod")] and at_once("actions:\n- act: none") == []
+    assert at_once("actions:\n- act: nod\n- talk: hi") == [("act", "nod")] and at_once("actions:\n- act: none") == [] and at_once("by myself: lean in 2\nactions: none") == []
     assert lately("  - 9 s ago, your act: act lean (did)\n  - 12 min ago, your act: act nod\n  - 2 min ago, your act: look left") == {("act", "lean"), ("look", "left")}
     timed = lambda *at: [(("act", str(n)), m) for n, m in enumerate(at)]  # noqa: E731
     assert set(SMALL) <= known() and "lean" in known()
     assert even(timed(3, 6, 9)) and not even(timed(2, 7)) and not even(timed(4)) and not even(timed(3, 6, 10))
     assert no_repeats([(0, "a"), (60, "a"), (700, "a"), (30, "b")], 1) == 3
-    assert laid_over([(0, "actions:\n- act: nod\n- later: act: lean; in 1; x\n- later: look: up; in 5; y"), (200, "actions: none")], 900) == [(0, ("act", "nod")), (60, ("act", "lean"))], "what comes next wipes the rest"
+    assert laid_over([(0, "by myself: lean in 1, x; look up in 5, y\nactions:\n- act: nod"), (200, "actions: none")], 900) == [(0, ("act", "nod")), (60, ("act", "lean"))], "what comes next wipes the rest"
     acts = ["lean", "stretch", "tilt", "curious", "peek", "bob", "nod", "shift"]
     rows = [("quiet", 100.0 * n, system + [{"role": "user", "content": f"A new moment ({n}).\nA cup stands there, by the lamp's cup of pens, the cups.\n  - 1 min ago, your act: act {acts[n % 8]} (did)\n"}]) for n in range(24)]
     line = ([(30.0 * n, f"actions:\n- act: {acts[n % 8]}{n // 8}") for n in range(80)], 2_400, 2 / 3)
 
     def lamp(times=(0.3, 0.8, 1.4), same=False, none=0, acts_now=0, broken=0, talks=False, why="their cups"):
         def ask(messages, heat, most):
-            n, new = int(re.search(r"\((\d+)\)", messages[-1]["content"])[1]), "- later: a small" in messages[0]["content"]
+            n, new = int(re.search(r"\((\d+)\)", messages[-1]["content"])[1]), "by myself: ... (" in messages[0]["content"]
             does = f"- act: {acts[(n + 5) % 8]}{n}\n" if n % 4 == 0 or new and n < acts_now else ""
-            kinds = ["talk: hello" if talks else f"act: {acts[n % 8] if same else acts[(n + at + 1) % 8] + str(n)}" for at in range(len(times))]
-            items = "".join(f"- later: {kind}; in {at}; {why}\n" for kind, at in zip(kinds, times)) if new and n >= none else ""
-            return 1.0, "seeing: a desk\n" + ("" if new and n < broken else "actions:\n" + (does + items or "- act: none"))
+            kinds = ["say hello" if talks else (acts[n % 8] if same else acts[(n + at + 1) % 8] + "_" + chr(97 + n)) for at in range(len(times))]
+            items = "; ".join(f"{kind} in {at}, {why}" for kind, at in zip(kinds, times)) if n >= none else "nothing, I rest"
+            return 1.0, "seeing: a desk\n" + (f"by myself: {items}\n" if new else "") + ("" if new and n < broken else "actions:\n" + (does or "- act: none"))
         return ask
     run = lambda ask, given=rows, beside=line: verdict([one(row, ask) for row in given], beside, (0, 2_400))  # noqa: E731
     assert run(lamp())
