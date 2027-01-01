@@ -149,10 +149,10 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics
 | `robot/pause` | Whether the lamp is paused (`robot/pause`), as the keeper was last told (`docs/keeper.md`, "Named states and the pause") | latest | – | – | `pai-keeper` | `pai-body`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
 | `robot/selftest` | One whole run (`robot/selftest`) | latest | – | – | `pai-selftest` | `pai-body`, `pai-cloud`, `pai-health` |
 | `robot/shutdown_request` | "Turn the lamp off", on `ShutdownRequest::TOPIC` | event | – | – | `pai-controls` | `pai-setup` |
-| `room/activity` | What the person at the lamp is doing, said by the eyes | latest | 1 s | 3 s | `pai-eyes` | `pai-skills`, `pai-world` |
+| `room/activity` | What the person at the lamp is doing, said by the eyes | latest | 1 s | 3 s | `pai-eyes` | `pai-world` |
 | `room/presence` | Someone at the lamp, or nobody for how long, as the eyes judge it | latest | 1 s | 3 s | `pai-eyes` | `pai-seen`, `pai-skills`, `pai-world` |
 | `room/state` | What the room is like now (`room/state`) | latest | – | – | – | `pai-bridge` |
-| `room/stood_up` | The person at the desk stood up and left: the face rose and grew smaller, then was lost | event | – | 5 s | `pai-eyes` | `pai-control`, `pai-skills`, `pai-world` |
+| `room/stood_up` | The person at the desk stood up and left: the face rose and grew smaller, then was lost | event | – | 5 s | `pai-eyes` | `pai-control`, `pai-world` |
 | `schedule/due` | The oldest actionable notice from the Schedule owner's persistent queue | latest | 1 s | 3 s | `pai-schedule` | `pai-act`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-world` |
 | `schedule/next` | Timers, reminders and skills still to come, the soonest first | latest | 1 s | 3 s | `pai-schedule` | `pai-world` |
 | `seen/opt_in` | Whether the owner's opt-in to seen activity stands, as `pai-seen` holds it: the kept yes (or, with `PAI_NOTICING_BY_DEFAULT`, no answer yet), not taken back, and not undone by a forget since | latest | 1 s | 3 s | `pai-seen` | `pai-eyes` |
