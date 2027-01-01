@@ -188,8 +188,8 @@ Two files and no code, written on your laptop and pushed to the lamp
 
 - **Physical Skill:** most agents' skills are digital (email, files, the web); the lamp is a
   physical agent, so its skills move, light up and speak in the room;
-- **Proactive Skill:** a Physical Skill that starts itself when the lamp notices something (a
-  topic trigger), not only when asked by voice.
+- **Proactive Skill:** a Physical Skill for a moment the lamp notices (a topic trigger), not only for
+  when it is asked by voice. On Brain v3 the lamp decides each time whether the moment is good.
 
 ```text
   YOUR LAPTOP                                                  YOUR ROBOT
@@ -199,7 +199,7 @@ Two files and no code, written on your laptop and pushed to the lamp
   A Physical Skill moves, lights up and speaks in the room. It starts when
      you ask: "Hey Lamp, a pep talk" ──▶ the voice's model calls its tool, pep_talk ──┐
      the lamp notices something: room/presence, someone appears ──▶ its [[trigger]] ──┤
-         (a Proactive Skill: it starts itself)                                        ▼
+         (a Proactive Skill: nobody has to ask)                                       ▼
                                         its STEPS, all at once: a nod, a warm light, words
 ```
 
