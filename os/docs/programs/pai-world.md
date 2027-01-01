@@ -84,10 +84,8 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `memory/today` | kept | `pai-memory` |
 | `memory/week` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
-| `mind/moment` | – | – |
 | `mind/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
-| `name/rising` | – | – |
 | `robot/health` | – | `pai-health` |
 | `robot/online` | – | `pai-health` |
 | `robot/pause` | – | `pai-keeper` |
@@ -103,7 +101,6 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `setup/voice` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
 | `skills/changed` | kept | `pai-skills` |
-| `skills/impulses` | kept | – |
 | `speaker/played` | – | `pai-sound` |
 | `speaker/volume` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
@@ -115,7 +112,6 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `voice/care` | – | – |
 | `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |
-| `voice/say` | – | – |
 | `voice/saying` | event | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
 | `world/missed` | event | `pai-act`, `pai-hear`, `pai-speak`, `pai-thought` |
@@ -126,8 +122,8 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `world/doing` | kept | `pai-mind`, `pai-thought`, `pai-world` |
-| `world/events` | event | `pai-setup`, `pai-thought`, `pai-world` |
+| `world/doing` | kept | `pai-mind`, `pai-thought` |
+| `world/events` | event | `pai-setup`, `pai-thought` |
 | `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 
 ## Services and actions

@@ -14,7 +14,9 @@ Everything comes from the lamp's own sources, read fresh each run:
 - the fields: the message types' Rust definitions in `crates/msgs` (and
   `pai_bus::logging` for `Log`), with their doc comments;
 - what each topic means: the tables in `docs/msgs.md`;
-- who publishes and who listens: the tables in `docs/bus.md`;
+- who publishes and who listens: the bus's list, `docs/topics.md`, which
+  `os/tools/program-pages/pages.py` makes from the code, and where that
+  knows nobody the tables in `docs/bus.md`;
 - the services: `sdk/bridge/src/services.rs` (names, sockets, limits);
 - real example payloads: `examples.json`, captured from a lamp through the
   bridge by `--capture` (subscribe only: nothing is published, no service is
@@ -64,6 +66,7 @@ MSGS = LAMPOS / "crates/msgs/src"
 BUS_LOGGING = LAMPOS / "crates/bus/src/logging.rs"
 MSGS_DOC = LAMPOS / "docs/msgs.md"
 BUS_DOC = LAMPOS / "docs/bus.md"
+TOPICS_DOC = LAMPOS / "docs/topics.md"
 SERVICES_RS = HERE.parent / "bridge/src/services.rs"
 EXAMPLES = HERE / "examples.json"
 # The test that reads every example back as its Rust type in CI, made with
@@ -959,8 +962,21 @@ def msgs_meanings() -> dict[str, str]:
 
 
 def bus_map() -> dict[str, dict[str, list[str]]]:
-    """Who publishes each topic and who reads it, from docs/bus.md's tables."""
+    """Who publishes each topic and who reads it: by the bus's list, else by docs/bus.md's tables."""
     out: dict[str, dict[str, list[str]]] = {}
+    known: dict[str, set[str]] = {}
+    for header, rows in tables(TOPICS_DOC):
+        if header[:2] != ["Topic", "What it is"]:
+            continue
+        need(header[-2:] == ["Written by", "Read by"], f"{rel(TOPICS_DOC)}'s table no longer ends with who writes and who reads")
+        for row in rows:
+            for topic in topics_in(row[0]):
+                entry = out.setdefault(topic, {"publishers": [], "readers": [], "carries": []})
+                for key, column in (("publishers", -2), ("readers", -1)):
+                    if row[column] != "–":
+                        entry[key].append(row[column])
+                        known.setdefault(topic, set()).add(key)
+    need(len(out) > 100, f"{rel(TOPICS_DOC)} no longer has its `| Topic | What it is | ...` table")
     found = 0
     for header, rows in tables(BUS_DOC):
         if not header or header[0] != "Topic":
@@ -977,6 +993,8 @@ def bus_map() -> dict[str, dict[str, list[str]]]:
             for topic in topics_in(row[0]):
                 entry = out.setdefault(topic, {"publishers": [], "readers": [], "carries": []})
                 for key, column in (("publishers", publisher), ("readers", reader), ("carries", carries)):
+                    if key in known.get(topic, ()):
+                        continue
                     if column is not None and plain(row[column]) and plain(row[column]) not in entry[key]:
                         entry[key].append(plain(row[column]))
     need(found >= 5, f"{rel(BUS_DOC)} no longer has its `| Topic | ... | Published by | ...` tables")
@@ -1906,8 +1924,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             publishers = "; ".join(w.get("publishers", [])) or (m or {}).get("who", ("", ""))[0]
             readers = "; ".join(w.get("readers", [])) or ((m or {}).get("who", ("", ""))[1] if m else "")
             if publishers or readers:
-                lines += ["", f"- **Published by:** {publishers or 'not said in docs/bus.md'}",
-                          f"- **Listened to by:** {readers or 'not said in docs/bus.md'}"]
+                lines += ["", f"- **Published by:** {publishers or 'no program of the lamp, by its code'}",
+                          f"- **Listened to by:** {readers or 'no program of the lamp, by its code'}"]
             fields: list[dict] = []
             if struct:
                 table = page.fields_table(struct)
@@ -2648,7 +2666,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "",
         "Both pages are made by `gen.py` from the lamp's own sources, read fresh each run: the declarations in "
         "`os/crates/msgs` (evaluated by a small Rust program built against `pai-msgs`), the message types and their doc "
-        "comments, `os/docs/msgs.md`, the publisher and reader tables in `os/docs/bus.md`, and the bridge's "
+        "comments, `os/docs/msgs.md`, who writes and who reads each topic in `os/docs/topics.md`, and the bridge's "
         "`sdk/bridge/src/services.rs`. A source that changed shape stops the run with why. Each service's request, "
         "response and example are curated by hand in `gen.py`'s `SERVICES` table, and checked against the bridge's "
         "list of services, not read from a schema. The Python on both pages is the kit's library (`import pai`); "

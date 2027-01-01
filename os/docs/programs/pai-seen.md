@@ -32,9 +32,9 @@ Camera frames cannot pass a closed gate. Without the account connection it drops
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `humans/doing` | – | `pai-world` |
 | `humans/doing_more` | – | `pai-world` |
-| `humans/doing_seen` | – | `pai-world` |
+| `humans/doing_seen` | – | – |
 | `humans/posture` | – | `pai-world` |
-| `seen/opt_in` | – | `pai-eyes`, `pai-world` |
+| `seen/opt_in` | – | `pai-eyes` |
 
 ## Services and actions
 

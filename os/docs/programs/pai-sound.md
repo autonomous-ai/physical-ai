@@ -27,18 +27,18 @@ Word recognition belongs to [hearing](pai-hear.md). Permission to capture comes 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/sound` | – | `pai-act`, `pai-world` |
+| `act/holds/sound` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `mic2/audio` | – | `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest`, `pai-world` |
-| `mic2/over_voice` | – | `pai-hear`, `pai-name`, `pai-stop`, `pai-world` |
-| `mic2/sleep_audio` | – | `pai-name`, `pai-world` |
-| `output/caps` | – | `pai-light`, `pai-sound`, `pai-world` |
-| `selftest/speaker` | – | `pai-selftest`, `pai-world` |
+| `mic2/audio` | – | `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest` |
+| `mic2/over_voice` | – | `pai-hear`, `pai-name`, `pai-stop` |
+| `mic2/sleep_audio` | – | `pai-name` |
+| `output/caps` | – | `pai-light`, `pai-sound` |
+| `selftest/speaker` | – | `pai-selftest` |
 | `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-world` |
-| `speaker/state` | – | `pai-sound`, `pai-world` |
+| `speaker/state` | – | `pai-sound` |
 | `speaker/volume` | – | `pai-world` |
-| `speaker1/play` | – | `pai-world` |
+| `speaker1/play` | – | – |
 
 ## Services and actions
 

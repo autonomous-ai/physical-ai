@@ -78,19 +78,19 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/mind` | – | `pai-act`, `pai-world` |
+| `act/holds/mind` | – | `pai-act` |
 | `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
-| `apps/call` | – | `pai-control`, `pai-world` |
-| `apps/trigger` | – | `pai-control`, `pai-world` |
+| `apps/call` | – | `pai-control` |
+| `apps/trigger` | – | `pai-control` |
 | `call/open` | kept | `pai-gate`, `pai-world` |
-| `call/pause` | event | `pai-hear`, `pai-speak`, `pai-world` |
+| `call/pause` | event | `pai-hear`, `pai-speak` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-speak`, `pai-thought`, `pai-world` |
-| `stop/settled` | kept | `pai-gate`, `pai-world` |
+| `stop/settled` | kept | `pai-gate` |
 | `talk/state` | kept | `pai-mind`, `pai-world` |
-| `tasks/request` | event | `pai-tasks`, `pai-world` |
+| `tasks/request` | event | `pai-tasks` |
 
 ## Services and actions
 

@@ -60,16 +60,16 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/act` | – | `pai-act`, `pai-world` |
-| `act/library` | – | `pai-control`, `pai-expression`, `pai-mind`, `pai-world` |
+| `act/holds/act` | – | `pai-act` |
+| `act/library` | – | `pai-control`, `pai-expression`, `pai-mind` |
 | `act/now` | – | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-world` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `act/turns` | event | `pai-world` |
-| `body/request` | – | `pai-body`, `pai-world` |
-| `body/stand_asked` | – | `pai-act`, `pai-body`, `pai-posture`, `pai-world` |
-| `light/request` | event | `pai-light`, `pai-world` |
-| `policy/decisions` | event | `pai-world` |
-| `reports/request` | – | `pai-cloud`, `pai-world` |
+| `body/request` | – | `pai-body` |
+| `body/stand_asked` | – | `pai-act`, `pai-body`, `pai-posture` |
+| `light/request` | event | `pai-light` |
+| `policy/decisions` | event | – |
+| `reports/request` | – | `pai-cloud` |
 | `world/missed` | event | `pai-world` |
 
 ## Services and actions
