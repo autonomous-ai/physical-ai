@@ -1750,7 +1750,7 @@ fn run(args: Args) -> Result<(), String> {
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         beside.sees(frame.at_us, &frame.jpeg, frame.pose, &view.world);
                         if describer.show(&frame, now, at_ms) {
-                            beside.is_asked(frame.at_us);
+                            beside.is_asked(describer.asks_of().unwrap_or(frame.at_us));
                         }
                         if let Some((at_us, pose)) = describer.meets_a_place() {
                             fresh.meets(at_us, pose);
@@ -2121,10 +2121,11 @@ fn run(args: Args) -> Result<(), String> {
                 let cost = describer.take_cost();
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
-                        "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
+                        "pai-thought: descriptions in the last minute: {} asked, {} pictures that had waited went along with them, {} written, {} \
                          the same, {} failed, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
                          {} ms, {} not asked as nothing else was there",
                         cost.asked,
+                        cost.along,
                         cost.written,
                         cost.same,
                         cost.failed,
