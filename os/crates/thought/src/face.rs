@@ -9,7 +9,7 @@
 //! with them: with fewer words to choose from it may say "smiles" of whom it calls tired now.
 use crate::another::Grey;
 use crate::record::labelled;
-use crate::stream::{Call, Frame, View, quoted, with_pictures};
+use crate::stream::{Call, Frame, Turned, View, quoted, turned_to_it, with_pictures};
 use pai_mind::model::{A_WORD, Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
@@ -81,6 +81,8 @@ pub struct New {
     pub glance: bool,
     /// Whether `words` say nothing but that.
     pub only_looks: bool,
+    /// Who had turned to it as it asked: their visit, and memory's id where it knows them.
+    pub who: Turned,
     /// When the picture was taken.
     pub at_us: u64,
 }
@@ -138,6 +140,8 @@ pub struct Faces {
     /// Since when somebody is turned to it whom no answer has said yet to look at it; and whether a picture of that has been asked of.
     turned_us: Option<u64>,
     turn_asked: bool,
+    /// Who that was.
+    who_turned: Turned,
     /// Whether somebody near may be turned to it: not where all who are near are seen turned away. Whom the eyes can't tell of may.
     may_be_turned: bool,
     /// Nobody was here as it last looked: whoever comes now begins a thought, and that one sees how they look.
@@ -160,6 +164,7 @@ impl Faces {
             near: false,
             turned_us: None,
             turn_asked: false,
+            who_turned: Turned::new(),
             may_be_turned: false,
             was_empty: false,
             answered: None,
@@ -181,6 +186,7 @@ impl Faces {
         }
         if turned {
             (self.turned_us, self.turn_asked) = (Some(now_us), false);
+            self.who_turned = turned_to_it(&view.world);
         }
         // Whom the eyes can't tell of for a moment hasn't turned away.
         if people().all(|one| one["turned"] == "away") {
@@ -309,6 +315,7 @@ impl Faces {
             begins: looks || glad,
             glance: looks && !glad,
             only_looks,
+            who: self.who_turned.clone(),
             at_us,
         })
     }
