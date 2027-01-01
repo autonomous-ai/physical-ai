@@ -113,10 +113,6 @@ impl Grey {
     /// beside it, whatever else is the same: a hand that takes the cup changes nothing but that. Only what lies around it is laid on each other, as it
     /// breathes with the lamp or is pushed a little: laid on each other whole, they followed whoever moved beside it.
     pub fn still_at(&self, was: &Self, (x, y): (f32, f32)) -> Option<(f32, f32)> {
-        let around = |at: f32, most: usize| {
-            let from = ((at * most as f32) as usize).min(most - 1) / CELL * CELL;
-            from.saturating_sub(CELL)..(from + 2 * CELL).min(most)
-        };
         let (across, along) = (around(x, WIDE), around(y, HIGH));
         let is_same = |shift: (isize, isize)| {
             along.clone().step_by(CELL).all(|top| {
@@ -144,6 +140,94 @@ impl Grey {
         );
         let within = |at: f32| (0.0..=1.0).contains(&at);
         (is_same(shift) && within(now.0) && within(now.1)).then_some(now)
+    }
+
+    /// The same once the head has turned: by the joints, a thing that stands still has moved by `turned` in the picture since, to the right and down, in parts of it. Looked for
+    /// less than a cell about there, and nothing about the thing may differ, in light as in [`Self::still_at`] and in outline ([`OUTLINE`]). On forty-five films with a mug, a box and a
+    /// screen drawn in it was found in six of ten, never in a wrong place, and none of 810 that were gone was taken for still there; without the outlines 47 were, and laid by the whole
+    /// picture and no joints whoever sat there drew it after them (`os/tools/brain-counts/looks/room/thing_kept.py`, 1 January).
+    pub fn still_at_turned(
+        &self,
+        was: &Self,
+        (x, y): (f32, f32),
+        turned: [f32; 2],
+    ) -> Option<(f32, f32)> {
+        let within = |at: f32| (0.0..=1.0).contains(&at);
+        let (to_x, to_y) = (x + turned[0], y + turned[1]);
+        if !within(to_x) || !within(to_y) {
+            return None;
+        }
+        // What stands here stood so far to the right and down in the other.
+        let points = |by: f32, most: usize| (-by * most as f32).round() as isize;
+        let guess = (points(turned[0], WIDE), points(turned[1], HIGH));
+        let (across, along) = (around(to_x, WIDE), around(to_y, HIGH));
+        // Only what both show, however they lie on each other.
+        let both = |part: &Range<usize>, most: usize, by: isize| {
+            let (before, behind) = ((-by).max(0).unsigned_abs(), by.max(0).unsigned_abs());
+            part.start.max(before + CELL)..part.end.min(most.saturating_sub(behind + CELL))
+        };
+        let (inner_across, inner_along) =
+            (both(&across, WIDE, guess.0), both(&along, HIGH, guess.1));
+        if inner_across.len() < CELL || inner_along.len() < CELL {
+            return None;
+        }
+        let less = CELL as isize - 1;
+        let shift = (-less..=less)
+            .flat_map(|right| (-less..=less).map(move |down| (right, down)))
+            .min_by_key(|(right, down)| {
+                let shift = (guess.0 + right, guess.1 + down);
+                let apart = self.apart(was, &inner_across, &inner_along, shift);
+                (apart, right.abs() + down.abs())
+            })
+            .map(|(right, down)| (guess.0 + right, guess.1 + down))?;
+        let is_same = along.clone().step_by(CELL).all(|top| {
+            let mut beside = across.clone().step_by(CELL);
+            beside.all(|left| !self.is_other_in(was, shift, top, left))
+        });
+        let now = (
+            x - shift.0 as f32 / WIDE as f32,
+            y - shift.1 as f32 / HIGH as f32,
+        );
+        let is_there = is_same && within(now.0) && within(now.1);
+        (is_there && self.outline(was, shift, now) >= OUTLINE).then_some(now)
+    }
+
+    /// How alike the outlines about `at` are to the other picture's, which lies `right` and `down` of this one: 1 the same, 0 nothing. Never the light: a light mug before a light wall
+    /// changes no cell by enough, and its edge is there or isn't.
+    fn outline(&self, other: &Self, (right, down): (isize, isize), at: (f32, f32)) -> f32 {
+        let window = |at: f32, most: usize, by: isize| {
+            let (at, most) = ((at * most as f32).round() as isize, most as isize);
+            let from = (at - AROUND).max(1).max(1 - by);
+            from..(at + AROUND + 1).min(most - 1).min(most - 1 - by)
+        };
+        let (across, along) = (window(at.0, WIDE, right), window(at.1, HIGH, down));
+        let size = |part: &Range<isize>| part.end - part.start;
+        if size(&across) <= AROUND || size(&along) <= AROUND {
+            return 0.0;
+        }
+        let points = |of: &Self, (right, down): (isize, isize)| -> Vec<f32> {
+            let lines = along.clone().flat_map(|y| {
+                let y = (y + down) as usize * WIDE;
+                across.clone().map(move |x| y + (x + right) as usize)
+            });
+            lines.map(|at| f32::from(of.0[at])).collect()
+        };
+        let here = points(self, (0, 0));
+        let mean = |all: &[f32]| all.iter().sum::<f32>() / all.len() as f32;
+        // How much two go together, or one with itself.
+        let goes = |one: &[f32], other: &[f32]| {
+            let (one_mean, other_mean) = (mean(one), mean(other));
+            let both = one.iter().zip(other);
+            let sum: f32 = both.map(|(a, b)| (a - one_mean) * (b - other_mean)).sum();
+            sum / one.len() as f32
+        };
+        let spread = goes(&here, &here);
+        let ways = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (right + x, down + y)));
+        ways.map(|way| {
+            let there = points(other, way);
+            (2.0 * goes(&here, &there) + FLAT) / (spread + goes(&there, &there) + FLAT)
+        })
+        .fold(0.0, f32::max)
     }
 
     /// How far the two are from each other there, all points together, with the other one that much to the right and down.
@@ -180,6 +264,9 @@ impl Grey {
         };
         let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (right + x, down + y)));
         let (across, along) = (within(left, WIDE, right), within(top, HIGH, down));
+        if across.is_empty() || along.is_empty() {
+            return false;
+        }
         let step = STEP * (across.len() * along.len()) as i64;
         let (least, most) = around
             .map(|shift| self.brighter(other, &across, &along, shift))
@@ -235,6 +322,12 @@ impl Grey {
             }
         }
     }
+}
+
+/// The cell a place lies in and those beside it.
+fn around(at: f32, most: usize) -> Range<usize> {
+    let from = ((at * most as f32) as usize).min(most - 1) / CELL * CELL;
+    from.saturating_sub(CELL)..(from + 2 * CELL).min(most)
 }
 
 /// What of `part` is a cell and more from the edge of the picture: what two show that lie less than a cell beside each other.
@@ -341,6 +434,11 @@ impl Pictures {
         *self = Self::default();
     }
 }
+
+/// How alike the outlines about a thing have to be once the head has turned, in a window of so many points to each side; and what is added so that two bare spots are alike, whatever their grain.
+const OUTLINE: f32 = 0.8;
+const AROUND: isize = 10;
+const FLAT: f32 = 60.0;
 
 #[cfg(test)]
 mod tests {
@@ -470,6 +568,48 @@ mod tests {
             let at = ((left + 15) as f32 / 320.0, (top + 17) as f32 / 240.0);
             assert_eq!(mug(left, top).still_at(&mug(left, top), at), Some(at));
             assert_eq!(desk(0, |_, _| None).still_at(&mug(left, top), at), None);
+        }
+    }
+
+    /// The head has turned, and the joints say by how much, a little wrong: the mug is where it stands now. Not once it is gone, also a light one before a light wall, nor where nobody says that
+    /// the head has turned.
+    #[test]
+    fn a_thing_is_still_there_once_the_head_has_turned() {
+        // A wall with pictures on it, and a mug, seen from so far to the right and further down.
+        let sees = |right: usize, down: usize, mug: Option<u8>| {
+            let grey: Vec<u8> = (0..SIZE.0 * SIZE.1)
+                .map(|at| {
+                    let (x, y) = (at % SIZE.0 + right, at / SIZE.0 + down);
+                    let wall = 190 + (x / 37 * 7 + y / 29 * 5) % 4 * 8;
+                    match mug {
+                        // Its handle and its rim are dark.
+                        Some(_) if (176..180).contains(&x) && (130..164).contains(&y) => 110,
+                        Some(light) if (150..176).contains(&x) && (130..164).contains(&y) => light,
+                        _ => wall as u8,
+                    }
+                })
+                .collect();
+            Grey::shrunk(&grey, SIZE.0, SIZE.1)
+        };
+        let (was, at) = (sees(0, 0, Some(215)), (163.0 / 320.0, 147.0 / 240.0));
+        for (right, down) in [(0, 0), (40, 0), (72, 24), (20, 48)] {
+            let moved = [-(right as f32) / 320.0, -(down as f32) / 240.0];
+            let now = sees(right, down, Some(215));
+            for wrong in [0.0, 0.015, -0.015] {
+                let turned = moved.map(|by| by + wrong);
+                let (x, y) = now.still_at_turned(&was, at, turned).unwrap();
+                assert!((x - at.0 - moved[0]).abs() <= 0.015, "{right} {down}: {x}");
+                assert!((y - at.1 - moved[1]).abs() <= 0.015, "{right} {down}: {y}");
+            }
+            let gone = sees(right, down, None);
+            assert_eq!(gone.still_at_turned(&was, at, moved), None);
+        }
+        let now = sees(72, 24, Some(215));
+        assert_eq!(now.still_at_turned(&was, at, [0.0; 2]), None);
+        // Out of the picture, and at its very edge.
+        assert_eq!(now.still_at_turned(&was, at, [-0.9, 0.0]), None);
+        for turned in [[-0.5, 0.0], [0.48, 0.38], [0.0, -0.6]] {
+            assert_eq!(now.still_at_turned(&was, at, turned), None, "{turned:?}");
         }
     }
 
