@@ -1,6 +1,6 @@
 """What is somebody's usual mouth, so that no smile hides the next one? Replays face.rs's rules for one person near, who never turns, over the widths smile_number.py read from four films.
 
-    python3 mouth_width_usual.py FOLDER        FOLDER: <film>.txt; beside it smiles_in_films.json and smile_number_asks.py
+    python3 mouth_width_usual.py FOLDER [smiles_in_new_films.json]        FOLDER: <film>.txt; beside it smiles_in_films.json and smile_number_asks.py
 
 clock: no width, every ten seconds. once: all widths count, the clock silent once an answer has seen the usual (113db99db2). anew: the same, and the usual begins anew when a smile is over that never showed in the
 width. calm: a width counts only after an answer that saw no smile, and not while the last one saw one. both: calm, and silent only once an answer has seen the usual. back: calm, an answer with a smile takes back all widths since the last one without, and silent once twenty widths have been
@@ -78,7 +78,7 @@ def made(smiling):
 if __name__ == "__main__":
     for smiling in ([(2, 28)], [(2, 28), (41, 49)], [(2, 28), (60, 68)], [(2, 62), (80, 92)], [(2, 62), (100, 112)], [(30, 90), (110, 122)], [(2, 9), (12, 40)], [(11, 40), (55, 75)], [(11, 40), (44, 70)], [(40, 100), (115, 130), (150, 153)]):
         print(smiling, *(f"{way} {[round(t) for t in begun]} {len(asks)} asked;" for way in WAYS for asks, begun in [play(made(smiling), way, 0.5, 0)]))
-    marks, films = {name: one for name, one in table("smiles_in_films.json").items() if os.path.exists(os.path.join(sys.argv[1], name + ".txt"))}, {}
+    marks, films = {name: one for name, one in table(sys.argv[2] if len(sys.argv) > 2 else "smiles_in_films.json").items() if os.path.exists(os.path.join(sys.argv[1], name + ".txt"))}, {}
     for name in marks:
         with open(os.path.join(sys.argv[1], name + ".txt")) as f:
             films[name] = [(float(p[0]), float(p[3]), float(p[5])) for p in map(str.split, f) if p[1] != "-"]
