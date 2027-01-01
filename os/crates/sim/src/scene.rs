@@ -2583,7 +2583,8 @@ fn play_paced(
                 } else {
                     0
                 },
-                baseline: false,
+                // Without one nobody can be seen to lean in, and the message is refused.
+                baseline: state == Activity::LeaningIn,
                 yawns: 0,
             };
             out.activity.publish_json(now_us, &value)?;
