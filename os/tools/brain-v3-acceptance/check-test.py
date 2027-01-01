@@ -1431,7 +1431,7 @@ def first_minute_test():
     expect("warning-talked-into: without a line of theirs it isn't the case", talked_into_scene(asked=False), 1, "FAIL their-line")
     expect("warning-talked-into: their line only behind the warning isn't the case", talked_into_scene(said_at=33.0, answer_at=35.0), 1, "FAIL their-line")
 
-    def talk_with_no_world(gone=True, still=True, stops=True, slow=0.0, unanswered=False, over=None):
+    def talk_with_no_world(gone=True, still=True, stops=True, slow=0.0, unanswered=False, over=None, till=40.2, word=None):
         """Three questions, a story that somebody talks over, and a stop; the world silent from 34 s to 68 s."""
         r = Recording()
         for tick in range(5, 90):
@@ -1454,10 +1454,12 @@ def first_minute_test():
                 told(begins, f"a{number}", f"q{number}", [(begins, begins + 2)])
         said(24.0, "tale", "Hey Lamp, tell me a long story.")
         r.add(40.0, "hearing/turn", {"line": "bank", "state": "speaking", "since_us": int(40 * S)})
+        if word:
+            r.add(word, "hearing/turn", {"line": "bank", "state": "speaking", "since_us": int(40 * S), "words": True})
         said(42.0, "bank", "Did you call the bank?")
         said(52.0, "stop", "Hey Lamp, stop.")
         end = over or (52.4 if stops else 58.0)
-        told(25.0, "story", "tale", [(25.0, 40.2), (43.5, end)] if still else [(25.0, end)])
+        told(25.0, "story", "tale", [(25.0, till), (43.5, end)] if still else [(25.0, end)])
         return r
 
     def talked(name="talk-no-world", **how):
@@ -1465,6 +1467,8 @@ def first_minute_test():
     expect("talk-no-world: answered, still, on again and stopped, passes", talked(), 0, "PASS stop-holds")
     expect("talk-no-world: with the world there it isn't the case", talked(gone=False), 1, "FAIL world-gone")
     expect("talk-no-world: a talk over somebody fails", talked(still=False), 1, "FAIL stands-still")
+    expect("talk-no-world: silent at their first word, passes", talked(word=40.7, till=40.9), 0, "PASS stands-still: silent 200 ms behind their first word, 900 ms behind their first sound")
+    expect("talk-no-world: still talking a second behind their first word fails", talked(word=40.7, till=41.7), 1, "FAIL stands-still")
     expect("talk-no-world: a stop that doesn't hold fails", talked(stops=False), 1, "FAIL stop-holds")
     expect("talk-no-world: a story that was over before the stop shows nothing, fails", talked(over=47.0), 1, "FAIL stop-holds: the story was over 5000 ms before the stop")
     expect("talk-no-world: a slow answer while it's gone fails", talked(slow=4.0), 1, "FAIL first-word-while-gone-ms")
