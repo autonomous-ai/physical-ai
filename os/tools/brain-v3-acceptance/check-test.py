@@ -2029,22 +2029,26 @@ def first_minute_test():
     expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
            "FAIL steps-on-wake")
 
-    def muted(every_s=8.0, asleep=False, said=True):
+    def muted(steps_at=(24.0, 84.0), asleep=False, said=True, hand=80.0):
         r = Recording().world(4.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         if said:
             r.add(20.0, "world/state", {"people": [{"track": 1}], "muted": True, **facts("settled"),
                                         "self": {"posture": {"stand": "standing", "share": 100}}})
-        t = 21.0
-        while t < 140.0:
-            step(r, t, f"m{int(t)}", cause="clock")
-            t += every_s
-        r.add(60.0, "mood/state", {"asleep": asleep, "mood": "calm"})
+        for t in sorted((*steps_at, 60.0, *([hand] if hand else []))):
+            if t == hand:
+                r.add(t, "world/events", {"kind": "hand_on", "at_us": int(t * S)})
+            elif t == 60.0:
+                r.add(t, "mood/state", {"asleep": asleep, "mood": "calm"})
+            else:
+                step(r, t, f"m{int(t)}", cause="clock")
         r.world(140.0)
         return r
-    expect("sleep-muted: muted, awake and stepping every 8 s passes", muted().run("sleep-muted"), 0, "PASS thinks-muted")
+    expect("sleep-muted: muted, awake and a step 4 s after a hand passes", muted().run("sleep-muted"), 0, "PASS thinks-muted")
     expect("sleep-muted: asleep while muted fails", muted(asleep=True).run("sleep-muted"), 1, "FAIL awake-muted")
-    expect("sleep-muted: no steps while muted fails", muted(every_s=200.0).run("sleep-muted"), 1, "FAIL thinks-muted")
+    expect("sleep-muted: no step after the hand fails", muted(steps_at=(24.0,)).run("sleep-muted"), 1, "FAIL thinks-muted")
+    expect("sleep-muted: a step long after the hand fails", muted(steps_at=(24.0, 120.0)).run("sleep-muted"), 1, "FAIL thinks-muted")
+    expect("sleep-muted: no hand doesn't make the case", muted(hand=None).run("sleep-muted"), 1, "FAIL hand-muted")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
 
     def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):

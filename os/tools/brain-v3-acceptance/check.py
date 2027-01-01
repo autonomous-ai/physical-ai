@@ -2212,7 +2212,7 @@ def scene_thought_cancel(messages, report, args, requests):
 
 # A busy office (the PM, 06:50): a line every 1 to 3 s. The rhythm awake is 5 to 15 s (`stream.rs`, `PACE_*`).
 RHYTHM_FASTEST_US = 5_000_000
-RHYTHM_SLOWEST_US = 15_000_000
+MUTED_NEWS_US = 15_000_000     # a thought begins only for something new (30 Dec): muted, a hand on the lamp is, and this is how soon
 NONSTOP_GAP_US = 3_000_000     # nonstop (#12525): the next step starts as the last ends; the scripted model takes ~1 s
 
 
@@ -3386,7 +3386,7 @@ def fresh_on_wake(report, requests, came_us, slept_us, back_us):
 
 
 def scene_sleep_muted(messages, report, args, requests):
-    """Muted with someone in view: awake, and the stream steps on through the muted minutes."""
+    """Muted with someone in view: awake, and what still reaches it is thought of: a hand takes hold of it, and a step follows."""
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
@@ -3398,10 +3398,14 @@ def scene_sleep_muted(messages, report, args, requests):
     slept = [at for at, asleep in moods(messages) if asleep and start <= at <= end]
     report.check(not slept, "awake-muted", "awake through the muted span" if not slept
                  else f"asleep while muted, from {(slept[0] - start) / 1e6:.1f} s")
-    thought = [m for m in steps(messages) if start <= m.at_us <= end]
-    least = int((end - start) / RHYTHM_SLOWEST_US) - 1
-    report.check(len(thought) >= max(least, 1), "thinks-muted",
-                 f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
+    hand = next((m for m in events(messages, "hand_on") if start < m.at_us), None)
+    if not report.check(hand is not None, "hand-muted", f"a hand took hold {(hand.at_us - start) / 1e6:.0f} s after the mute" if hand
+                        else "`world/events` has no `hand_on` while muted (the scene's `push`)"):
+        return
+    thought = next((m for m in steps(messages) if m.at_us > hand.at_us), None)
+    after = (thought.at_us - hand.at_us) / 1e6 if thought else None
+    report.check(thought is not None and thought.at_us - hand.at_us <= MUTED_NEWS_US, "thinks-muted",
+                 f"a step ended {after:.1f} s after the hand (at most {MUTED_NEWS_US / 1e6:.0f})" if thought else "no step after the hand")
 
 
 def scene_told_to_sleep(messages, report, args, requests):
