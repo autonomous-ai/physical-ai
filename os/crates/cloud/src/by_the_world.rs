@@ -1,9 +1,9 @@
 //! What the app is shown of the lamp, as `world/state` has it, held beside each part's own word for one build (the product owner, 31 December, #13331: one source of
 //! truth for all programs). **The source still decides.** The journal says once whether the two agree, and again when that changes; then the source's way goes.
+//! It has gone for [`dance_under_way`] and [`voice_rests`]: the world alone says them.
 use pai_bus::Bus;
 use pai_msgs::{
-    ActNow, AirState, Light, MutedBy, SetupMeeting, Voice, VoiceMute, VoiceState, WorldNow,
-    WorldState, WorldView,
+    AirState, Light, MutedBy, SetupMeeting, Voice, VoiceMute, WorldNow, WorldState, WorldView,
 };
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -48,32 +48,20 @@ pub const MUTE: Fact<(bool, Option<MutedBy>)> = Fact {
     },
 };
 
-/// Whether a dance has the head now, for the page that waits until it is over. Without anybody to say what the lamp does, nobody knows.
-pub const DANCE: Fact<bool> = Fact {
-    name: "a dance under way",
-    source: |bus| good(bus, ActNow::TOPIC).map(|acts| dances(&acts)),
-    world: |world| Some(dances(&now(world)?.acts.as_ref()?.it)),
-};
-
-/// Whether the voice rests, for a report that waits until a talk is over: with all it holds, so a sentence that stands still is no rest.
-pub const VOICE_RESTS: Fact<bool> = Fact {
-    name: "the voice at rest",
-    source: |bus| good(bus, VoiceState::TOPIC).map(|voice| rests(&voice)),
-    world: |world| {
-        let steps = &world.signals.as_ref()?.steps;
-        steps.voice.last().map(|step| rests(&step.it))
-    },
-};
-
-/// Whether what has the head is one of the library's dances.
-pub fn dances(acts: &ActNow) -> bool {
-    let what = acts.head.now.as_ref().and_then(|act| act.what.as_deref());
-    what.is_some_and(crate::onboarding_page::is_dance)
+/// Whether a dance has the head now, for the page that waits until it is over. Of a `pai-world` that says nothing nobody knows of any.
+pub fn dance_under_way(bus: &Bus) -> bool {
+    let signals = good::<WorldView>(bus, WorldState::TOPIC).and_then(|world| world.signals);
+    let acts = signals.and_then(|signals| signals.now.acts);
+    let what = acts.and_then(|acts| acts.it.head.now?.what);
+    what.is_some_and(|what| crate::onboarding_page::is_dance(&what))
 }
 
-/// Whether the voice is in the middle of nothing.
-pub fn rests(voice: &VoiceState) -> bool {
-    voice.with_what_it_holds() == Voice::Resting
+/// Whether the voice is in the middle of nothing, for a report that waits until a talk is over: with all it holds, so a sentence that
+/// stands still is no rest. None where nobody says it, and then the report goes: it may be of `pai-world` itself.
+pub fn voice_rests(bus: &Bus) -> Option<bool> {
+    let world = good::<WorldView>(bus, WorldState::TOPIC)?;
+    let voice = world.signals.as_ref()?.steps.voice.last()?.it;
+    Some(voice.with_what_it_holds() == Voice::Resting)
 }
 
 fn now(world: &WorldView) -> Option<&WorldNow> {
@@ -147,6 +135,7 @@ fn tell(name: &'static str, agree: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::{ActNow, VoiceState};
     use serde_json::{Value, json};
 
     /// The parts' own words, each as its writer says it.
@@ -181,12 +170,10 @@ mod tests {
                 MEETING.agree(bus),
                 AIR.agree(bus),
                 MUTE.agree(bus),
-                DANCE.agree(bus),
-                VOICE_RESTS.agree(bus),
             ]
         };
         // Nobody says anything: neither knows it.
-        assert_eq!(all(&bus), [true; 6]);
+        assert_eq!(all(&bus), [true; 4]);
         say(
             &bus,
             Light::TOPICS[1],
@@ -211,14 +198,7 @@ mod tests {
             &VoiceMute::declaration(),
             &of(MUTED),
         );
-        say(&bus, ActNow::TOPIC, &ActNow::declaration(), &of(DANCING));
-        say(
-            &bus,
-            VoiceState::TOPIC,
-            &VoiceState::declaration(),
-            &of(HOLDS),
-        );
-        assert_eq!(all(&bus), [false; 6]);
+        assert_eq!(all(&bus), [false; 4]);
 
         let mut view = pai_world::World::new().view(5_000_000, false);
         let signals = view.signals.as_mut().unwrap();
@@ -232,16 +212,6 @@ mod tests {
             at_us: 5_000_000,
             it: of(AIR_SAID),
         });
-        signals.now.acts = Some(pai_msgs::SaidAt {
-            at_us: 5_000_000,
-            it: of(DANCING),
-        });
-        signals.steps.voice = vec![pai_msgs::Step {
-            n: 1,
-            at_us: 5_000_000,
-            boot: String::new(),
-            it: of(HOLDS),
-        }];
         let told = |view: &WorldView| {
             say(
                 &bus,
@@ -251,18 +221,78 @@ mod tests {
             )
         };
         told(&view);
-        assert_eq!(all(&bus), [true; 6]);
+        assert_eq!(all(&bus), [true; 4]);
 
-        // Another light, a first start left out once all of it is met, one number less, a mute that is nobody's, a head that
-        // nothing has, and a voice at rest.
+        // Another light, a first start left out once all of it is met, one number less, and a mute that is nobody's.
         let signals = view.signals.as_mut().unwrap();
         signals.now.light_kept.as_mut().unwrap().it.colour = "red".into();
         signals.now.meeting = None;
         signals.now.air.as_mut().unwrap().it.pm10 = None;
         signals.mute.as_mut().unwrap().muted_by = None;
-        signals.now.acts.as_mut().unwrap().it.head.now = None;
-        signals.steps.voice[0].it = VoiceState::of(Voice::Resting);
         told(&view);
-        assert_eq!(all(&bus), [false; 6]);
+        assert_eq!(all(&bus), [false; 4]);
+    }
+
+    /// By what `pai-world` makes of each part's own words: a dance, and no other act, holds the page; a voice that has more to say is at
+    /// no rest. Each is over as its source says so or says nothing more, and of a world that says nothing nobody knows either.
+    #[test]
+    fn a_dance_and_the_voice_at_rest_come_from_the_world() {
+        use pai_world::read::{Clock, Counts, Input, feed, gone};
+        let folder = tempfile::tempdir().unwrap();
+        let bus = Bus::new(folder.path()).unwrap();
+        assert!(!dance_under_way(&bus) && voice_rests(&bus).is_none());
+        let mut world = pai_world::World::new();
+        let now = || Clock {
+            now_us: pai_ipc::monotonic_us(),
+            now_unix_ms: 1,
+        };
+        let hears = |world: &mut pai_world::World,
+                     input,
+                     topic: &str,
+                     kind: &pai_bus::Declaration,
+                     said: &str| {
+            say(&bus, topic, kind, &of(said));
+            let message = bus.latest(topic).unwrap().unwrap();
+            feed(world, input, &message, now(), &mut Counts::default());
+        };
+        let told = |world: &mut pai_world::World| {
+            let view = world.view(pai_ipc::monotonic_us(), false);
+            say(
+                &bus,
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                &json!(view),
+            );
+            (dance_under_way(&bus), voice_rests(&bus))
+        };
+        let acts = |world: &mut pai_world::World, said: &str| {
+            hears(
+                world,
+                Input::ActNow,
+                ActNow::TOPIC,
+                &ActNow::declaration(),
+                said,
+            );
+        };
+        let voice = |world: &mut pai_world::World, said: &str| {
+            hears(
+                world,
+                Input::VoiceState,
+                VoiceState::TOPIC,
+                &VoiceState::declaration(),
+                said,
+            );
+        };
+        assert_eq!(told(&mut world), (false, None));
+        acts(&mut world, DANCING);
+        voice(&mut world, HOLDS);
+        assert_eq!(told(&mut world), (true, Some(false)));
+        acts(&mut world, &DANCING.replace("music_jazz", "greeting"));
+        voice(&mut world, r#"{"state": "resting"}"#);
+        assert_eq!(told(&mut world), (false, Some(true)));
+        voice(&mut world, r#"{"state": "speaking"}"#);
+        assert_eq!(told(&mut world), (false, Some(false)));
+        gone(&mut world, Input::VoiceState, pai_ipc::monotonic_us());
+        assert_eq!(told(&mut world), (false, None));
     }
 }
