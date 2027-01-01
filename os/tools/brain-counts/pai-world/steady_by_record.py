@@ -12,13 +12,12 @@ Each field is taken as `pai.world` gives it to a program: "unknown" where `world
 - *turned*: how often it became another: somebody or nobody in view, how many, somebody talking or not
 - *gaps and flashes*, apart: somebody, nobody, somebody again is a gap, as when the eyes lose a face; nobody, somebody, nobody is a flash. A program that greets or stops by it would do so for each. What is unknown in between makes neither. A line of talk ends for the world 2 s behind its last sound, so a "no" between two of them stands for a pause of 2 to 5 s
 
-*Here* is `here` in `world/state`: a stay begins as `someone` turns true. *Visits* are the lamp's own (`people[].visit`), which no program is given. A visit that begins anew within 5 s or a minute of another's end, which is not in view by then, is told by the face: the same number is the same person taken for a new one; another number with the old one in its `was` is so by the eyes' print, which can be wrongly alike; another without it may be a real change; with no number nobody can tell. *While the eyes didn't look*: their word of the faces was older than 5 s as it happened.
+*Here* is `here` in `world/state`: a stay begins as `someone` turns true. *Visits* are the lamp's own (`people[].visit`), which no program is given. A visit that begins anew within 5 s or a minute of another's end, which is not in view by then, is told by the face: the same number is a face told otherwise than before: a new one is first taken for the one just lost, and gets a visit of its own once the eyes' print says that it isn't (blue, by made recordings), or the other way round; which of the two, and who was right, the script can't tell. Another number with the old one in its `was` is so by the eyes' print, which can be wrongly alike; another without it may be a real change; with no number nobody can tell. *While the eyes didn't look*: their word of the faces was older than 5 s as it happened.
 
 The bar of `here` and the visits, set before any run, 1 January 2027, for an hour:
 - `here.someone`, a gap of 5 s or less: at most once
 - `here.since_us` another within one stay: never
-- a new visit within a minute for the same number of a face: at most twice
-A gap of a minute or less has no bar: `someone` turns false only some 80 s after the last face, so nobody was seen for 80 s or more before it: gone and back, or turned away that long; the script can't tell which. (Put right before any run: the bar was first set on the minute.) Nor has a visit gone from `people` and back: it follows the face. `people` lists the nearest four: in a crowd a fifth's visit ends without their going. TOO FEW to say: under 20 minutes; HELD only where `someone` turned 3 times or more, and where 3 visits or more were seen.
+A gap of a minute or less has no bar: `someone` turns false only some 80 s after the last face, so nobody was seen for 80 s or more before it: gone and back, or turned away that long; the script can't tell which. (Put right before any run: the bar was first set on the minute.) Nor has a new visit under the same number: it had one of two in an hour for the first count, set when it was taken for the same person told as a new one, which it mostly isn't. Nor has a visit gone from `people` and back: it follows the face. `people` lists the nearest four: in a crowd a fifth's visit ends without their going. TOO FEW to say: under 20 minutes; HELD only where `someone` turned 3 times or more. Of the visits it gives numbers alone.
 
 The bar of the two fields, set before any run, 1 January 2027, for an hour:
 - each field known 99 % of the time; less is no fault of the world's if its source was silent for it, and is said so
@@ -298,15 +297,14 @@ def verdict(missed, long, enough):
 
 
 def word_here(did):
-    hours, here, visits = did["took"] / 3600 / S, did["here"], did["visits"]
+    hours, here = did["took"] / 3600 / S, did["here"]
     missed = []
     if here["gaps"][0] > max(1, hours):
         missed.append("somebody, nobody, somebody within 5 s")
     if here["since"]:
         missed.append("since when is another within one stay")
     long = did["took"] >= ENOUGH and FACES not in did["missing"]
-    anew = ["a new visit for the same face within a minute"] if visits["anew"][MINUTE]["same"] > max(2, 2 * hours) else []
-    return verdict(missed, long, here["turned"] >= 3), verdict(anew, long, visits["seen"] >= 3)
+    return verdict(missed, long, here["turned"] >= 3)
 
 
 def word(did):
@@ -341,7 +339,7 @@ def show(did):
     print(f"- visits: {visits['seen']} seen; begun {visits['begun']} ({visits['unlooked']} while the eyes didn't look, {visits['behind']} out of an unknown), ended {visits['ended']} ({visits['ended_unlooked']} while they didn't look); gone and back as the same one within 5 s and within a minute: {visits['back'][0]} and {visits['back'][1]}")
     for within, name in ((NEAR, "5 s"), (MINUTE, "a minute")):
         anew = visits["anew"][within]
-        print(f"- ... begun within {name} of another's end: the same face {anew['same']}, the same by its print {anew['print']}, another face {anew['another']}, can't tell {anew['untold']}")
+        print(f"- ... begun within {name} of another's end: told otherwise than before, under the same number {anew['same']}, the same by its print {anew['print']}, another face {anew['another']}, can't tell {anew['untold']}")
     print(f"- ... with more than one track: {visits['tracks']}, the most in one {visits['most']}; tracks that went through more than one visit: {visits['shared']}; moments with somebody in view who has no visit: {visits['nameless']}")
     for key, name, source in (("view", "how many are in view", "the eyes"), ("talk", "somebody is talking", "the hearing and the ears")):
         one = did[key]
@@ -355,8 +353,7 @@ def show(did):
     dark = [name for key, name in (("view", "how many are in view"), ("talk", "somebody is talking")) if did[key]["dark"] > 0.01 * took]
     if broken:
         print(f"- lines left out as they could not be read, as where a recording was cut off: {len(broken)}")
-    for name, said in zip(("somebody is here", "visits"), word_here(did)):
-        print(f"{name}: {said}")
+    print(f"somebody is here: {word_here(did)}")
     if not enough:
         print("the two fields: TOO FEW to say")
     elif missed:
@@ -429,22 +426,21 @@ def test():
     assert here["stays"] == 4 and here["turned"] == 7 and here["gaps"] == here["flashes"] == (0, 0) and here["since"] == 0, here
     assert here["view"]["gaps"] == (15, 15) and 0.03 < here["nobody"] / here["took"] < 0.04, here
     assert (visits["seen"], visits["begun"], visits["ended"], visits["back"], visits["most"]) == (1, 0, 1, (15, 15), 1), visits
-    assert word_here(did) == ("HELD", "TOO FEW to say")
+    assert word_here(did) == "HELD"
     # Nobody for 30 s in the middle of each stay, which is no fault, and for 4 s; and a stay that is told anew without an end.
     for lasts, seen, said in ((30, (0, 4), "HELD"), (4, (4, 4), "NOT HELD: somebody, nobody, somebody within 5 s")):
         did = counts(day(here=lambda t, lasts=lasts: (t % 600 < 300 and not 100 <= t % 600 < 100 + lasts, int(t // 300), False)))
-        assert did["here"]["gaps"] == seen and word_here(did)[0] == said, did["here"]
+        assert did["here"]["gaps"] == seen and word_here(did) == said, did["here"]
     # Who is in view unknown for a while: that time is left out of the share.
     did = counts(day(here=lambda t: (True, 1, False), who=lambda t: U if t < 600 else () if t < 900 else (("visit-1", 1, (), "a"),)))
     assert did["here"]["took"] == did["took"] - 540 * S and did["here"]["nobody"] == 300 * S, did["here"]
     did = counts(day(here=lambda t: (True, int(t >= 900), t >= 900)))
-    assert did["here"]["since"] == 1 and did["here"]["unwatched"] == 1 and word_here(did)[0] == "NOT HELD: since when is another within one stay", did["here"]
-    # Each five minutes another visit, 3 s behind the last: the same face, the same by its print, another, one that can't be told.
+    assert did["here"]["since"] == 1 and did["here"]["unwatched"] == 1 and word_here(did) == "NOT HELD: since when is another within one stay", did["here"]
+    # Each five minutes another visit, 3 s behind the last: under the same number, the same by its print, another, one that can't be told.
     for face, kind in ((lambda k: (1, ()), "same"), (lambda k: (k, (k - 1,)), "print"), (lambda k: (k, ()), "another"), (lambda k: (None, ()), "untold")):
         did = counts(day(who=lambda t: () if t % 300 < 3 else ((f"visit-{int(t // 300)}", *face(int(t // 300)), "a"),)))
         anew = {name: 7 * (name == kind) for name in ("same", "print", "another", "untold")}
         assert did["visits"]["anew"] == {NEAR: anew, MINUTE: anew} and did["visits"]["begun"] == 7 and did["visits"]["shared"] == 1, did["visits"]
-        assert word_here(did)[1] == ("NOT HELD: a new visit for the same face within a minute" if kind == "same" else "HELD")
     # The second comes while the first is there: nobody was taken for a new one. And the eyes away as it begins.
     did = counts(day(who=lambda t: (("visit-1", 1, (), "a"), ("visit-2", 2, (), "b")) if t >= 900 else (("visit-1", 1, (), "a"),), eyes=lambda t: not 880 <= t < 902))
     assert did["visits"]["begun"] == did["visits"]["unlooked"] == 1 and not any(did["visits"]["anew"][MINUTE].values()), did["visits"]
