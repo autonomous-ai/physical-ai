@@ -35,6 +35,7 @@ rest: not the same, by a world/state 4 ms old`). *Thế giới*: chỉ nó quy�
 | ánh sáng do người đặt | chỉ nguồn của nó: ánh sáng của kỹ năng dựa trên đó |
 | vì sao thân đèn không cử động được | thế giới; nguồn cũ chỉ khi thế giới không biết |
 | đèn không có bộ phận nào | thế giới; nguồn cũ chỉ khi thế giới không biết |
+| người ở bàn đang làm gì, và họ vừa đứng dậy: có ai để ý đến kỹ năng có `[rest]` không | chỉ thế giới |
 | lần cuối có người xin sáng nhất | thế giới; nguồn cũ chỉ khi thế giới im lặng |
 | giờ yên tĩnh của chủ | nguồn cũ, thế giới bên cạnh |
 | ngôn ngữ | thế giới (`me`); `setup/language` khi nó chưa biết |
