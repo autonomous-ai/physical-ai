@@ -739,6 +739,19 @@ pub struct Quiet {
     pub word: Duration,
     /// Since the last sound in the line, where one without a word came after that.
     pub sound: Option<Duration>,
+    /// For how long it had been when the model said that somebody else had spoken on after them: the one of the times it was asked
+    /// before at which it didn't say "middle".
+    pub others: Option<Duration>,
+}
+
+impl Quiet {
+    /// What the model said as it had been `then`, in the words the next question tells it.
+    fn said(&self, then: Duration) -> &'static str {
+        match self.others == Some(then) {
+            true => "that somebody else had spoken on after them",
+            false => "middle",
+        }
+    }
 }
 
 /// The same at a pause, and, once the model has waited, each time it did and how long the silence is
@@ -752,22 +765,22 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> Stri
     }
     if let Some(sound) = quiet.sound {
         text.push_str("\nThen no word more.");
-        for quiet in waited {
-            let quiet = quiet.as_secs_f32();
+        for then in waited {
+            let (said, then) = (quiet.said(*then), then.as_secs_f32());
             let _ = write!(
                 text,
-                " After {quiet:.1} s you said middle, and no word came."
+                " After {then:.1} s you said {said}, and no word came."
             );
         }
         let _ = write!(text, " {}", since_both(quiet.word, sound));
         return text;
     }
     text.push_str("\nThen silence.");
-    for quiet in waited {
-        let quiet = quiet.as_secs_f32();
+    for then in waited {
+        let (said, then) = (quiet.said(*then), then.as_secs_f32());
         let _ = write!(
             text,
-            " After {quiet:.1} s you said middle, and it stayed silent."
+            " After {then:.1} s you said {said}, and it stayed silent."
         );
     }
     let quiet = quiet.word.as_secs_f32();
@@ -1155,6 +1168,11 @@ pub enum AtPause {
     SaySomething,
 }
 
+/// How [`AT_A_LONGER_PAUSE`] says what the model answered before, and how where that was that somebody else had spoken on. Told "you said
+/// middle" there, it was told what it never said, and two who spoke up over the lamp waited 3 and 6 s (`second.json`, #13392, 1 Jan).
+const SAID_MIDDLE: &str = "You said middle a moment ago.";
+const SAID_OTHERS: &str = "You said a moment ago that it isn't time to answer.";
+
 /// What [`finished`] may be answered with, at first and once the model has said "middle".
 const AT_FIRST: [&str; 3] = ["done", "middle", "another"];
 const LATER: [&str; 3] = ["done", "wait", "ask"];
@@ -1173,7 +1191,11 @@ pub async fn finished(
 ) -> Result<AtPause, NoAnswer> {
     let told = told_at_a_pause(heard, waited, quiet);
     let first = waited.is_empty();
-    let question = if first { at_first } else { AT_A_LONGER_PAUSE };
+    let question = match quiet.others {
+        _ if first => at_first.to_owned(),
+        None => AT_A_LONGER_PAUSE.to_owned(),
+        Some(_) => AT_A_LONGER_PAUSE.replace(SAID_MIDDLE, SAID_OTHERS),
+    };
     let ask =
         Ask::line(question.trim_end(), &told, Vec::new()).of("whether they have finished", A_WORD);
     let words = if first { AT_FIRST } else { LATER };
@@ -2745,6 +2767,7 @@ mod tests {
         let quiet = |sound| Quiet {
             word: ms(1_100),
             sound,
+            others: None,
         };
         // A sound without a word is told as one, and no silence.
         assert_eq!(
@@ -2876,6 +2899,36 @@ mod tests {
         assert_eq!(said.await, Ok(AtPause::Finished));
     }
 
+    /// The next question tells it what it said itself, word for word as it was counted (`first_words_missing.py`, "true").
+    #[tokio::test]
+    async fn it_is_told_what_it_said_itself_at_the_pause_before() {
+        let ms = Duration::from_millis;
+        let quiet = |sound| Quiet {
+            word: ms(1_500),
+            sound,
+            others: Some(ms(500)),
+        };
+        let waited = [ms(500), ms(900)];
+        let model = Scripted::new(vec![Turn::says(&["done"])]);
+        let (heard, taken): (_, Taken) = (logo(), Arc::new(|_: &str| {}));
+        let said = finished(&*model, AT_A_PAUSE, &heard, &waited, quiet(None), taken);
+        assert_eq!(said.await, Ok(AtPause::Finished));
+        let asked = &model.asked()[0];
+        assert_eq!(
+            asked.words,
+            told(&heard)
+                + "\nThen silence. After 0.5 s you said that somebody else had spoken on after them, and it stayed silent. \
+                   After 0.9 s you said middle, and it stayed silent. That is 1.5 s of silence now."
+        );
+        assert!(asked.system.contains(SAID_OTHERS) && !asked.system.contains(SAID_MIDDLE));
+        assert!(AT_A_LONGER_PAUSE.contains(SAID_MIDDLE));
+        assert!(
+            told_at_a_pause(&heard, &waited, quiet(Some(ms(300)))).contains(
+                "After 0.5 s you said that somebody else had spoken on after them, and no word came. After 0.9 s you said middle, and no word came."
+            )
+        );
+    }
+
     #[tokio::test]
     async fn a_model_that_broke_off_is_out_of_reach() {
         let model = Scripted::new(vec![Turn::says(&[]).ending(End::Failed)]);
@@ -2887,6 +2940,7 @@ mod tests {
             Quiet {
                 word: Duration::ZERO,
                 sound: None,
+                others: None,
             },
             Arc::new(|_: &str| {}),
         )

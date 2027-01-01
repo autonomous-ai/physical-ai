@@ -324,7 +324,7 @@ the caller's. Known once, it stays so for the line. Where nobody can say whether
 decides. Where the caller never paused before the others, all the words are judged as before. The first time it is asked of a pause, it is told how they
 sounded as they stopped, by their voice alone (`sound.finished`, contract 0.546): "Is it all right to freeze" reads like a
 sentence and doesn't sound like one. Where the ear couldn't say that by then, nobody waits for it. The journal says of an answer that the last words are another's, and that they had been done at a pause before, with fewer words. After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
+again while they stay quiet, and told how often it has waited and how long that has been. Where its answer had been that others spoke on, it is told that, and not that it had said "middle". That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
 answer to that: at the pause after it the silence still counts from their last word, and it is told how long ago the sound was. From then on two
 questions are asked at once. One is the first one afresh, told how long the silence is now (or, where something sounded without a word, how long ago their last word and that sound were) and how they sounded, and nothing of what was answered before:
 told that it had said "middle", the model repeated itself for 39 of 40 whole lines and didn't look at the words (29 Dec). A "done" to it ends the line.

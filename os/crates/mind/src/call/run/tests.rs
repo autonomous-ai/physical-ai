@@ -2145,15 +2145,16 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{ANSWERS, AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS, TALKS_ON};
+        use crate::for_me::{ANSWERS, AT_A_PAUSE, TALKS_ON};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
         // Where the lamp waits for an answer: none of these lines is one.
         if asks(ANSWERS) || asks(TALKS_ON) {
             return Scripted::new(vec![Turn::says(&["no"])]).ask(ask);
         }
-        let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_LONGER_PAUSE]
-            .into_iter()
-            .any(asks);
+        // The three questions at a pause begin alike, and no other does.
+        let of_the_pause = (AT_A_PAUSE.lines().next())
+            .zip(ask.messages[0]["content"].as_str())
+            .is_some_and(|(begins, question)| question.starts_with(begins));
         let model = if of_the_pause {
             &self.finished
         } else {
@@ -2709,7 +2710,7 @@ async fn at_a_pause_the_voice_is_told_that_others_spoke_on() {
         to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
         finished: Scripted::new(vec![Turn::says(&["another"]), Turn::says(&["done"])]),
     });
-    let mut lamp = Lamp::new("pause-others-follow", Some(model));
+    let mut lamp = Lamp::new("pause-others-follow", Some(model.clone()));
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let (_, said) = paused(&mut lamp, &mut pauses).await;
     assert_eq!((said.finished, said.others_follow), (Finished::No, true));
@@ -2724,6 +2725,15 @@ async fn at_a_pause_the_voice_is_told_that_others_spoke_on() {
     // Everybody is quiet now: it is over all the same.
     let over = over.await.unwrap();
     assert_eq!((over.finished, over.others_follow), (Finished::Yes, false));
+    // And it was told its own answer, not that it had said "middle".
+    let asked = model.finished.asked();
+    assert_eq!(asked.len(), 2);
+    assert!(
+        asked[1]
+            .words
+            .contains("you said that somebody else had spoken on after them")
+    );
+    assert!(!asked[1].words.contains("you said middle"));
 }
 
 /// Says of words with "asleep" in them that they are another's. Of the first one's own: "middle" and "wait", until `whole`.

@@ -2909,6 +2909,47 @@ fn what_is_said_after_a_sound_without_a_word_still_holds() {
     assert_eq!(said(&mut call, Finished::Yes), None);
 }
 
+/// "Somebody else has spoken on" is remembered as that, and not as "middle": through a sound without a word, and where more words came
+/// behind it. With another reading it is gone, as everything that was said of the words before.
+#[test]
+fn what_it_said_at_a_pause_is_told_as_it_said_it() {
+    let asked = |call: &mut Call| {
+        let ask = call.pauses_to_ask().remove(0);
+        (ask.waited, ask.others)
+    };
+    let others = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "For potato.", 102 * S);
+        assert_eq!(asked(&mut call), (vec![], None));
+        call.finished("l-1", 102 * S, QUIET, Finished::No, 103 * S);
+        call.said_others("l-1", 102 * S, QUIET);
+        call
+    };
+    let mut call = others();
+    assert_eq!(asked(&mut call), (vec![QUIET], Some(QUIET)));
+    // Then "middle": the first stays what it was.
+    call.finished("l-1", 102 * S, 2 * QUIET, Finished::No, 104 * S);
+    assert_eq!(asked(&mut call), (vec![QUIET, 2 * QUIET], Some(QUIET)));
+    call.turn("l-1", TurnState::Resumed, 109 * S);
+    at_a_pause(&mut call, "l-1", "For potato.", 110 * S);
+    assert_eq!(asked(&mut call), (vec![QUIET, 2 * QUIET], Some(QUIET)));
+    // More words: all new.
+    let mut call = others();
+    call.turn("l-1", TurnState::Resumed, 109 * S);
+    at_a_pause(&mut call, "l-1", "For potato or two.", 110 * S);
+    assert_eq!(asked(&mut call), (vec![], None));
+    // It said "middle", or a line nobody knows: nothing of others.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    at_a_pause(&mut call, "l-1", "For potato.", 102 * S);
+    call.pauses_to_ask();
+    call.finished("l-1", 102 * S, QUIET, Finished::No, 103 * S);
+    call.said_others("l-2", 102 * S, QUIET);
+    call.said_others("l-1", 102 * S, 2 * QUIET);
+    assert_eq!(asked(&mut call), (vec![QUIET], None));
+}
+
 /// A line that opens with the lamp's name is read by the quick reader and, at each pause, by the better one behind it. Whether
 /// a word came is seen in one reader's words alone: the quick one's lack what the better one has, and the two spell the same
 /// sound differently (Reviewer 1 on #12992, 27 Dec).

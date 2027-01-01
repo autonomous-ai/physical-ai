@@ -184,6 +184,8 @@ struct Pause {
     /// Only what was said of the words as they are read now: with others for the same sound, a garbled line that was put
     /// right was told as judged already, and stayed open for 7 s (core-loop-m2 on #13006, 27 Dec).
     waited_us: Vec<u64>,
+    /// The one of these at which it said that somebody else had spoken on after them ([`Call::said_others`]).
+    others_us: Option<u64>,
     /// The line as it stood when the model was asked last.
     asked_of: Option<HearingLine>,
     /// It said so of this pause.
@@ -231,11 +233,10 @@ impl Pause {
         }
     }
 
-    /// How long no word had come each time the model said that they were in the middle of it.
-    fn waited(&self) -> Vec<Duration> {
-        let since = self.quiet_since();
-        let waited = self.waited_us.iter().filter(|at| **at > since);
-        waited.map(|at| Duration::from_micros(at - since)).collect()
+    /// How long no word had come each time the model said that they were in the middle of it, and at which of them it said that
+    /// somebody else had spoken on.
+    fn waited(&self) -> (Vec<Duration>, Option<Duration>) {
+        waited(&self.waited_us, self.others_us, self.quiet_since())
     }
 
     /// `heard` has the very words that its reader told before, and it isn't known to be another voice that spoke since.
@@ -283,6 +284,18 @@ impl Pause {
     }
 }
 
+/// The times of `waited_us` as how long it had been since `since_us`, those before it left out, and `others_us` the same way.
+fn waited(
+    waited_us: &[u64],
+    others_us: Option<u64>,
+    since_us: u64,
+) -> (Vec<Duration>, Option<Duration>) {
+    let quiet = |at: u64| (at > since_us).then(|| Duration::from_micros(at - since_us));
+    let others_us = others_us.filter(|at| waited_us.contains(at));
+    let waited = waited_us.iter().filter_map(|at| quiet(*at)).collect();
+    (waited, others_us.and_then(quiet))
+}
+
 /// A pause before the newest, with fewer words: whoever called may have been done there, before somebody else spoke on.
 #[derive(Debug)]
 struct Own {
@@ -290,6 +303,7 @@ struct Own {
     until_us: u64,
     since_us: u64,
     waited_us: Vec<u64>,
+    others_us: Option<u64>,
     /// The model said that they had finished with these words.
     done: bool,
     /// It was to say so of them, or that they hadn't, and may not have.
@@ -307,6 +321,7 @@ impl Own {
             until_us: pause.until_us,
             since_us: pause.quiet_since(),
             waited_us: pause.waited_us.clone(),
+            others_us: pause.others_us,
             done: pause.done,
             was_asked: pause.asked_of.is_some(),
             open: pause.asked && !pause.behind,
@@ -334,6 +349,8 @@ pub struct AtAPause {
     pub since_us: u64,
     /// How long no word had come each time the model said they were in the middle of it.
     pub waited: Vec<Duration>,
+    /// The one of these at which it said that somebody else had spoken on after them.
+    pub others: Option<Duration>,
     /// The words at a pause before this one, if the model had said there that they had finished: more words came since.
     pub said_done: Option<String>,
     /// Nothing was asked of this pause yet.
@@ -823,11 +840,13 @@ impl Call {
                 // Its service has the one question, and not yet this one.
                 pause.taken &= !was_behind;
             }
+            let (waited, others) = pause.waited();
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
                 since_us: pause.quiet_since(),
-                waited: pause.waited(),
+                waited,
+                others,
                 said_done,
                 first,
                 begins,
@@ -845,14 +864,13 @@ impl Call {
         {
             if let Some(own) = line.own.last_mut().filter(|own| !own.asked) {
                 own.asked = true;
-                let waited = own.waited_us.iter().filter(|at| **at > own.since_us);
+                let (waited, others) = waited(&own.waited_us, own.others_us, own.since_us);
                 ask.push(AtAPause {
                     line: own.heard.clone(),
                     until_us: own.until_us,
                     since_us: own.since_us,
-                    waited: waited
-                        .map(|at| Duration::from_micros(at - own.since_us))
-                        .collect(),
+                    waited,
+                    others,
                     said_done: None,
                     first: false,
                     begins: false,
@@ -952,6 +970,7 @@ impl Call {
         }
         let before = before.filter(|before| before.says_the_same(heard));
         let done = before.as_ref().is_some_and(|before| before.done);
+        let others_us = before.as_ref().and_then(|before| before.others_us);
         let (since_us, waited_us, mut readings) = before
             .map_or((until_us, Vec::new(), [None, None]), |before| {
                 (before.since_us, before.waited_us, before.readings)
@@ -970,6 +989,7 @@ impl Call {
             readings,
             since_us,
             waited_us,
+            others_us,
             asked_of: None,
             middle: false,
             over: false,
@@ -1267,6 +1287,22 @@ impl Call {
             finished,
             at_us: now_us,
         })
+    }
+
+    /// What the model said of the pause at `until_us` in `line`, when they had been quiet for `quiet`, was that somebody else had spoken on
+    /// after them, and not "middle": so it is told at the next question.
+    pub fn said_others(&mut self, line: &str, until_us: u64, quiet: Duration) {
+        let asked_us = until_us + quiet.as_micros() as u64;
+        let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
+            return;
+        };
+        let pause = (line.pause.iter_mut()).map(|pause| (&pause.waited_us, &mut pause.others_us));
+        let own = (line.own.iter_mut()).map(|own| (&own.waited_us, &mut own.others_us));
+        for (waited_us, others_us) in pause.chain(own) {
+            if waited_us.contains(&asked_us) {
+                *others_us = Some(asked_us);
+            }
+        }
     }
 
     /// By the words at that pause somebody else has spoken on after whoever spoke first. Told now, if the line is the lamp's as far as
