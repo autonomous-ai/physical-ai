@@ -578,7 +578,7 @@ They take the same road as the executive's: a thread of its own, 1.5 s at
 most, at most eight waiting, the answer only to the connection that
 asked. While someone the eyes know is at the lamp they use that person's
 memory, and a recall's entries from it carry `"theirs":true`, before the
-room's ([memory.md](memory.md#each-persons-own-764)); with none of theirs
+room's ([memory.md](memory-software-v2.md#each-persons-own-764)); with none of theirs
 (and no service record) and some of the room's, the answer's `own` says nothing of theirs matched
 and not to tell the room's lines as theirs (#11510). A memory that does not answer is told to the model as "My memory
 is not answering right now, so I could not do that." An executive that
@@ -587,7 +587,7 @@ lists a function of one of these names does not get it.
 With the Days memory and `PAI_MEMORY_RULES=on` (#813, off unless set) a
 session is told of three more, for corrections and standing preferences
 about how the lamp behaves with the person, never tasks or things to
-remember ([memory.md](memory.md#what-a-person-teaches-and-corrects-813)):
+remember ([memory.md](memory-software-v2.md#what-a-person-teaches-and-corrects-813)):
 
 | Function | When the model calls it | What it is told |
 |---|---|---|
