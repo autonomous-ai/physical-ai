@@ -64,6 +64,10 @@ impl WorkerCommand {
     pub fn smart_turn_fast(program: PathBuf, model: PathBuf) -> Self {
         let mut command = Self::smart_turn(program, model);
         command.args.push("--fast".into());
+        // ONNX Runtime's telemetry switch, read as it is loaded.
+        command
+            .env
+            .push(("ORT_DISABLE_TELEMETRY".into(), "1".into()));
         command
     }
 
@@ -863,6 +867,13 @@ fn observe_exit_and_drain<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The worker's environment is emptied, so a unit's own line never reaches it.
+    #[test]
+    fn the_fast_worker_starts_with_onnx_runtimes_telemetry_off() {
+        let worker = WorkerCommand::smart_turn_fast("/nowhere/pai-turn-end".into(), "m".into());
+        assert_eq!(worker.env, [("ORT_DISABLE_TELEMETRY".into(), "1".into())]);
+    }
 
     #[test]
     fn native_reap_is_visible_while_reader_and_teardown_are_pending() {
