@@ -608,12 +608,6 @@ fn visit(world: &Value, id: &str) -> Option<String> {
     people.find(has)?["visit"]["id"].as_str().map(str::to_owned)
 }
 
-/// Where somebody is in the picture taken at `at_us`, from the left, from the top, how wide, how high, in shares of it: as far as the eyes have a face or a body of them.
-pub fn boxes(world: &Value, at_us: u64) -> Vec<[f32; 4]> {
-    let all = people(world, at_us).into_iter();
-    all.map(|them| them.edges).collect()
-}
-
 /// Where the eyes have somebody in the picture taken at `at_us`: about each face what a body below it takes, down to the picture's edge; and the points of a body, where no face is on it.
 fn people(world: &Value, at_us: u64) -> Vec<Them> {
     let signals = &world["signals"];

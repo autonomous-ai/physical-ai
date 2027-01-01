@@ -84,6 +84,9 @@ refusal is final: a longer timeout won't change it, so never retry by yourself o
 body's guards. Reuse a move's name: new frames under it replace the move.
 While `body/now` has `arm_seat`, the arm rests, too warm or strained, as its `reason` says: say so
 ("my arm is resting, it's too warm") instead of trying the same move again.
+On Brain v3 the lamp looks at people by itself. `body/gaze` is a wish that it mostly passes over, and
+`sent` doesn't say that the head turned. To turn the head yourself, ask for a move with `pai.move()`;
+it turns from where it stands, for as long as the move lasts.
 
 ```text
   pai.gesture("nod") ── body/mood ──▶ bridge sends ──▶ {"sent": true}; wait=False ends here
@@ -189,8 +192,9 @@ Two files and no code, written on your laptop and pushed to the lamp
 
 - **Physical Skill:** most agents' skills are digital (email, files, the web); the lamp is a
   physical agent, so its skills move, light up and speak in the room;
-- **Proactive Skill:** a Physical Skill that starts itself when the lamp notices something (a
-  topic trigger), not only when asked by voice.
+- **Proactive Skill:** a Physical Skill for a moment the lamp notices (a topic trigger), not only for
+  when it is asked by voice. On Brain v3 the lamp decides each time whether the moment is good;
+  only a skill with a set time of day, and nothing else to wait for, simply runs then.
 
 ```text
   YOUR LAPTOP                                                  YOUR ROBOT
@@ -200,7 +204,7 @@ Two files and no code, written on your laptop and pushed to the lamp
   A Physical Skill moves, lights up and speaks in the room. It starts when
      you ask: "Hey Lamp, a pep talk" ──▶ the voice's model calls its tool, pep_talk ──┐
      the lamp notices something: room/presence, someone appears ──▶ its [[trigger]] ──┤
-         (a Proactive Skill: it starts itself)                                        ▼
+         (a Proactive Skill: nobody has to ask)                                       ▼
                                         its STEPS, all at once: a nod, a warm light, words
 ```
 

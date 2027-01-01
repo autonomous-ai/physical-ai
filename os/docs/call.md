@@ -226,15 +226,16 @@ by a model, with the words as backup, and `pai-call` decides.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.
-  "Stop that" is a stop too, and stands, but "that" right behind a stop word points at a thing,
-  such as the only work going (`points_at_a_thing`): the settled stop is answered by the talk as well,
-  as a line for the lamp (`for_me`), so its `stop_agent_task` can stop that work (`aloud::serve`, contract 0.185;
-  the Alex lamp, 1 Jan 2027, #13440: "Hey Lamp, stop that." stopped only the lamp, and the work went on).
-  "Stop it" and "stop" are a stop alone.
   **Where the model heard a stop too,** a line of up to 4 words that ends in
   one is it, whatever the rest was written as ("Hey land, stop"), but not
   "Hey, don't stop" or, with the name right, "Hey Lamp, bus stop": its words
   don't take the pause back.
+  **"Stop that" is a stop too, and may mean the work in hand:** "that" right behind a stop word points at a thing
+  (`points_at_a_thing`). While work somebody asked for is there, said over a move or to a still lamp, the talk hears it as a line for
+  the lamp as well (`aloud.rs`, `asks_more`) and is told that it was a stop, and that what the lamp was doing has ended by it, so its `stop_agent_task` can stop that work (the Alex
+  lamp, 1 Jan 2027, #13440: the work went on). Over the lamp's own words it is a stop alone: those they wanted no more of.
+  So it is with no work there.
+  "Stop it" and "stop" are a stop alone always.
   Words come after the line, so they don't stop what the lamp began to say
   since. A stop the model heard in the line was asked before that began, so the words that
   tell it end a remark begun meanwhile too (the test lamp, 26 Dec). Its verdict says when the line

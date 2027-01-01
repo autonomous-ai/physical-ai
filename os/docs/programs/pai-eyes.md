@@ -59,9 +59,9 @@ From the hardware: the camera.
 | `humans/familiar` | – | `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | `pai-control` |
-| `room/activity` | – | `pai-skills`, `pai-world` |
+| `room/activity` | – | `pai-world` |
 | `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
-| `room/stood_up` | – | `pai-control`, `pai-skills`, `pai-world` |
+| `room/stood_up` | – | `pai-control`, `pai-world` |
 
 ## Services and actions
 

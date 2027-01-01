@@ -4763,9 +4763,7 @@ trợ lý nào thực hiện và xác nhận việc giao như bình thường.
 
 ## Dừng việc đó (`stop_agent_task`)
 
-Người dùng có thể bảo đèn dừng việc đang giao ("dừng việc đó đi", "stop that"). "Stop that" vẫn là lệnh
-dừng, dừng ngay việc của chính đèn, và câu cũng đến mô hình nói chuyện, nên việc duy nhất đang chạy được dừng
-([call.md](../call.md), "By the words"); "stop" hay "stop it" trơn chỉ dừng việc của chính đèn ([act.md](../act.md)). Mô hình nói chuyện
+Người dùng có thể bảo đèn dừng việc đang giao ("dừng việc đó đi"). Mô hình nói chuyện
 (`pai-mind`) gọi `stop_agent_task`; `pai-act` hỏi việc nào đang chạy rồi gọi `tasks/stop`.
 Không cần hỏi lại, và ai nói với đèn cũng dừng được. Nếu nhiều việc đang chạy mà chưa rõ
 việc nào thì chưa dừng gì cả: đèn hỏi lại. Đèn chỉ nói đúng điều phần tasks trả lời, không bao

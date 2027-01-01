@@ -12,8 +12,8 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-light` | 25 | yes | 1 | 0 | 12 |
 | `pai-mind` | 52 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
-| `pai-skills` | 37 | yes | 0 | 4 | 18 |
 | `pai-act` | 33 | yes | 0 | 0 | 20 |
+| `pai-skills` | 35 | yes | 0 | 4 | 16 |
 | `pai-cloud` | 21 | yes | 0 | 2 | 11 |
 | `pai-selftest` | 15 | – | 0 | 0 | 11 |
 | `pai-body` | 19 | yes | 0 | 0 | 10 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 1 | yes | 0 | 0 | 0 |
-| **all** |  |  | **3** | **24** | **220** |
+| **all** |  |  | **3** | **24** | **218** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -186,7 +186,6 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a permission: one face alone, before something private is read aloud; the world leaves out a face the eyes aren't sure of, and that may be somebody else (Mood 2) | `pai-skills` | `humans/faces/tracked` |
 | a skill's glow is built on it: right behind somebody's "off" the ring's own word is the newest (Mood 2, Rooms A) | `pai-skills` | `light/state` |
 | a stop: it ends a move and forbids reading aloud (Mood 2) | `pai-skills` | `robot/pause` |
-| a promise to developers: a skill with a `[rest]` in its file hears by it that somebody noticed it; the feature is the promise, and the world can tell it as well (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
 | a promise to developers: told from `world/state` already, by its old name (Mood 2) | `pai-skills` | `room/presence` |
 | it ends an act, and the night's rest too: the voice's own word (Mood 2) | `pai-skills` | `voice/state` |
 | whether `pai-act` is there at all, by its own word | `pai-speak` | `act/now` |

@@ -2,7 +2,7 @@
 
 ## Background
 
-A Proactive Skill is a Physical Skill that starts itself when the robot notices something.
+A Proactive Skill is a Physical Skill for a moment the robot notices; nobody has to ask for it.
 This one watches `room/presence`: back at your desk after five minutes away, you get a nod and a warm glow.
 
 Use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#without-a-build-or-docker) for this lesson. The SDK simulator can store folders but omits the permission summary and cannot run the skills.
@@ -23,7 +23,7 @@ Make a folder named `back-at-desk` with these two files.
 ```markdown
 ---
 name: back-at-desk
-description: When someone comes back to the desk after five minutes or more away, the robot gives a small nod and a warm glow. It starts itself; nobody calls it.
+description: The robot gives a small nod and a warm glow when someone comes back to the desk after five minutes or more away.
 ---
 
 # Back at your desk
@@ -78,6 +78,9 @@ It starts only if each part passes, in turn:
                     [[do]]        a nod and a warm glow, all at once
 ```
 
+On Brain v3 the trigger doesn't start the skill. It tells the lamp when the skill could fit, and the lamp
+decides each time whether this is a good moment, so sometimes you'll see nothing, and that is no fault in your skill.
+
 Deploy it:
 
 ```sh
@@ -100,8 +103,8 @@ pai topic sub room/presence
 1. Check that `someone` is true. Leave the desk or press **They leave**.
 2. **Start the five-minute timer when `someone` first becomes false.** The simulator can take about 20 seconds to register a departure.
 3. Stay away for at least five full minutes after that message. Let the voice finish any conversation.
-4. Return or press **Someone comes**. Look for `someone: true`, a nod and a warm level 3 light for 20 seconds. A built-in greeting alone does not confirm this skill ran.
+4. Return or press **Someone comes**. Look for `someone: true` and, if the lamp finds the moment good, a nod and a warm level 3 light for 20 seconds. `pai topic sub skills/events` shows that it noticed the moment, whether the skill then starts or not. A built-in greeting alone does not confirm this skill ran.
 
-Stop the listener with Ctrl-C. After a successful run the 30-minute cooldown prevents an immediate repeat.
+Stop the listener with Ctrl-C. Once the lamp has noticed the moment, whether the skill started or not, `skills/events` shows no second one during the 30-minute cooldown. Wait that long before you try again.
 
 Next → [Celebrate](04-celebrate.md)

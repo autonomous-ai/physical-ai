@@ -9254,9 +9254,7 @@ Tests: `agent_tasks::tests::tasks_now_is_declared_and_run_only_with_its_switch`,
 ### Stop that task (`stop_agent_task`)
 
 The person can ask the lamp to stop work an agent is doing ("stop that task",
-"stop that", "cancel the poem one"). "Stop that" is a stop, which ends the lamp's own acts at
-once, and it reaches the talk too, so the only work going is stopped ([call.md](call.md), "By the
-words"); a bare "stop" or "stop it" ends only the lamp's own acts ([act.md](act.md)). The talk's model has `stop_agent_task` for it
+"cancel the poem one"). The talk's model has `stop_agent_task` for it
 (`mind/src/tasks.rs`), offered with the tasks part. The call goes to `pai-act`
 as a `task` with `args.stop` ([act.md](act.md), "Work for the agent"), which
 asks `tasks/tasks_now` what is going, `tasks/get_task` what each is, and then

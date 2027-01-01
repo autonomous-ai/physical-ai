@@ -6706,6 +6706,7 @@ async fn a_stop_past_the_most_of_one_answer_is_asked() {
         was: Some(LineWas {
             over: vec![pai_msgs::OverWhat::Words],
             stop_sound: true,
+            stopped: false,
             ended_us: Some(77),
         }),
         ..line("l-36", "Cancel all of them, and be quiet.")
@@ -17018,6 +17019,7 @@ async fn a_sound_like_a_stop_is_told_in_one_place() {
             was: Some(LineWas {
                 over: vec![pai_msgs::OverWhat::Words],
                 stop_sound: true,
+                stopped: false,
                 ended_us: Some(77),
             }),
             ..line("l-2", "what time is it")
@@ -22762,6 +22764,7 @@ async fn a_care_turn_still_takes_a_stop() {
         was: Some(LineWas {
             over: vec![pai_msgs::OverWhat::Words],
             stop_sound: true,
+            stopped: false,
             ended_us: Some(77),
         }),
         ..line("l-180", "I can't go on. Be quiet.")
@@ -24494,12 +24497,12 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
     assert!(model.asked().is_empty());
 }
 
-/// "Hey Lamp, stop that." over a move, through the judge and the mind together: the stop stands, as any stop, and the talk hears
-/// the line too and stops the only work going (contract 0.185). "Hey Lamp, stop it." is a stop alone, answered by nothing (the Alex
-/// lamp, 1 Jan, #13440: task 382 went on).
+/// "Hey Lamp, stop that." over a move is a stop, and may mean the work in hand too: the talk hears it, is told that the stop has
+/// ended what the lamp did, and stops the only work going (the Alex lamp, 1 Jan, #13440: the work went on). Its words may come behind
+/// the verdict. "Stop it." is a stop alone, and so is either over the lamp's own words, those they wanted no more of, or with no work.
 #[tokio::test]
-async fn stop_that_stands_as_a_stop_and_the_talk_stops_the_only_work() {
-    use pai_msgs::{CallVerdict, HearingLine};
+async fn stop_that_over_a_move_reaches_the_work_and_over_its_words_it_is_a_stop_alone() {
+    use pai_msgs::{CallKind, HearingLine, StopOver, TasksProgress, TurnState, Voice};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let model = Scripted::new(vec![
@@ -24516,73 +24519,86 @@ async fn stop_that_stands_as_a_stop_and_the_talk_stops_the_only_work() {
     );
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let serving = {
-        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let (mind, stop) = (Arc::clone(&mind), Arc::clone(&stop));
         let handle = tokio::runtime::Handle::current();
-        std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+        std::thread::spawn(move || aloud::serve(mind, handle, &stop))
     };
+    let mut world = crate::from_world::InTheWorld::on(&bus);
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
-    let mut call = bus
-        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+    let mut tasks = bus
+        .publisher_declared(TasksProgress::TOPIC, &TasksProgress::declaration(), "tasks")
         .unwrap();
-    // As the judge tells it, over a move, a stop heard in its sound.
-    let judged = |line: &str, start_us: u64, words: &str| {
+    let work = json!([{"id": 7, "ask": "d-0-a1", "line_us": 1, "status": "started"}]);
+    for (n, (id, words, speaks, work)) in [
+        ("h-2", "Hey Lamp, stop it.", false, &work),
+        ("h-3", "Hey Lamp, stop that.", true, &work),
+        ("h-4", "Hey Lamp, stop that.", false, &work),
+        ("h-5", "Hey Lamp, stop that.", false, &json!([])),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let going = json!({"store_id": "a".repeat(32), "since_us": 1, "tasks": work});
+        let going: TasksProgress = serde_json::from_value(going).unwrap();
+        going.check().unwrap();
+        tasks.publish_json(crate::clock::now_us(), &going).unwrap();
+        tasks.alive().unwrap();
+        world.tells();
+        // As the judge itself tells a stop that was heard in the sound, and written.
+        let end_us = crate::clock::now_us();
+        let start_us = end_us - 1_000_000;
         let mut judge = crate::call::Call::new();
         judge.acting(start_us);
-        judge.turn(line, pai_msgs::TurnState::Speaking, start_us);
-        let over = pai_msgs::StopOver {
-            words: false,
+        if speaks {
+            judge.voice(Voice::Speaking, start_us - 1_000_000);
+        }
+        judge.turn(id, TurnState::Speaking, start_us);
+        let over = StopOver {
+            words: speaks,
             r#move: true,
         };
-        let stop = Some(pai_msgs::CallKind::Stop);
-        judge.stop_heard(stop, over, start_us + 400_000, start_us + 400_000);
-        judge.turn(line, pai_msgs::TurnState::Ended, start_us + 1_000_000);
-        let heard = json!({"line": line, "final": true, "called": {"open": false},
+        let heard_us = start_us + 400_000;
+        judge.stop_heard(Some(CallKind::Stop), over, heard_us, heard_us);
+        judge.turn(id, TurnState::Ended, end_us);
+        let line = json!({"line": id, "final": true, "called": {"open": false},
             "start_us": start_us, "words": words});
-        judge.words(
-            &serde_json::from_value(heard.clone()).unwrap(),
-            start_us + 1_000_000,
-        );
-        assert_eq!(judge.stop_stands(line), Some(true), "{words}");
-        let settled = judge
-            .take(start_us + 1_000_000)
-            .into_iter()
-            .find(|told| told.settled);
+        judge.words(&serde_json::from_value(line.clone()).unwrap(), end_us);
+        let settled = judge.take(end_us).into_iter().find(|told| told.settled);
         let settled = settled.expect("settled");
-        assert!(!settled.called.open && settled.kind == stop, "{words}");
-        (heard, json!(settled))
-    };
-    let lines = [
-        judged("h-2", 2_000_000, "Hey Lamp, stop it."),
-        judged("h-3", 5_000_000, "Hey Lamp, stop that."),
-    ];
-    let by = std::time::Instant::now() + Duration::from_secs(5);
-    while handed.asks().is_empty() || kept.all().len() < 2 {
-        assert!(std::time::Instant::now() < by, "{:?}", kept.all());
-        for (heard, settled) in &lines {
-            voice.publish_json(crate::clock::now_us(), heard).unwrap();
-            call.publish_json(crate::clock::now_us(), settled).unwrap();
+        assert!(!settled.called.open && settled.kind == Some(CallKind::Stop));
+        mind.has_judged(&settled);
+        // The world with its words comes behind it.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        voice.publish_json(end_us, &line).unwrap();
+        world.tells();
+        let by = std::time::Instant::now() + Duration::from_secs(5);
+        while kept.all().len() <= n {
+            mind.senses.take_in();
+            assert!(std::time::Instant::now() < by, "{id}: {:?}", kept.all());
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     stop.store(true, Ordering::SeqCst);
-    serving.join().unwrap().unwrap();
-    let asks = handed.asks();
-    assert_eq!(
-        (asks.len(), asks[0].0, asks[0].2.as_str()),
-        (1, "stop", "7")
-    );
-    let asked: Vec<String> = model.asked().into_iter().map(|ask| ask.words).collect();
-    assert_eq!(
-        asked.first().map(String::as_str),
-        Some("Hey Lamp, stop that.")
-    );
-    let quiet: Vec<_> = (kept.all().into_iter())
-        .filter(|one| one.quiet.is_some())
-        .map(|one| (one.cause_id, one.quiet.unwrap()))
+    serving.join().unwrap();
+    let told: Vec<_> = (kept.all().into_iter())
+        .map(|one| (one.cause_id, one.quiet))
         .collect();
-    assert_eq!(quiet, [("h-2".to_owned(), "stop".to_owned())]);
+    let quiet = |line: &str| (line.to_owned(), Some("stop".to_owned()));
+    assert_eq!(told[..2], [quiet("h-2"), quiet("h-3")]);
+    assert_eq!(told[2..], [("h-4".to_owned(), None), quiet("h-5")]);
+    let asks = handed.asks();
+    assert_eq!(asks.len(), 1);
+    assert_eq!((asks[0].0, asks[0].2.as_str()), ("stop", "7"));
+    let asked = model.asked();
+    assert_eq!(asked[0].words, "Hey Lamp, stop that.");
+    assert!(
+        (asked[0].system).contains("It was a stop, and what you were doing has ended by it."),
+        "{}",
+        asked[0].system
+    );
+    assert!(!asked[0].system.contains("that stops nothing by itself"));
 }
 
 /// On the bus: the settled verdict alone starts it, with the words `hearing/line` had, however the
@@ -32220,6 +32236,7 @@ async fn a_stop_the_talker_finds_in_the_words_is_asked_of_the_gate() {
         was: Some(LineWas {
             over: vec![pai_msgs::OverWhat::Words],
             stop_sound: true,
+            stopped: false,
             ended_us: Some(77),
         }),
         ..line("l-180", "Be quiet.")
@@ -32263,6 +32280,7 @@ async fn a_stop_in_the_sound_is_told_with_what_lay_over_the_words() {
             was: Some(LineWas {
                 over,
                 stop_sound,
+                stopped: false,
                 ended_us: Some(77),
             }),
             ..line("l-181", "Top of the hill.")
@@ -32274,6 +32292,37 @@ async fn a_stop_in_the_sound_is_told_with_what_lay_over_the_words() {
         // Its words were cut by the sound, and a move only waits for them.
         let waits = system.contains("that stops nothing by itself");
         assert_eq!(waits, told == Some("The noise of your moving lay over it"));
+    }
+}
+
+/// A stop that stood is told as one, over a move and to a still lamp alike, and nothing about its words being written wrong.
+#[tokio::test]
+async fn a_stop_that_stood_is_told_as_one() {
+    use pai_msgs::OverWhat::Move;
+    for (over, told) in [
+        (
+            vec![Move],
+            "It was a stop, and what you were doing has ended by it.",
+        ),
+        (
+            vec![],
+            "It was a stop: nothing of your own was left to end.",
+        ),
+    ] {
+        let (mind, model, _, _) = acting(vec![Turn::says(&["Okay."])], Stage::default());
+        let said = Line {
+            was: Some(LineWas {
+                over,
+                stop_sound: true,
+                stopped: true,
+                ended_us: Some(77),
+            }),
+            ..line("l-181", "Stop that.")
+        };
+        hear(&mind, said).await;
+        let system = &model.asked()[0].system;
+        assert!(system.contains(told), "{system}");
+        assert!(!system.contains("may be written wrong"), "{system}");
     }
 }
 
@@ -32707,6 +32756,7 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
         Some(LineWas {
             over: over.to_vec(),
             stop_sound,
+            stopped: false,
             ended_us,
         })
     };

@@ -69,7 +69,8 @@ not decide who should answer or whether to stop the speaker.
    more is cut in the middle (8211307798). Without Silero's file the first one decides alone.
    **While the lamp may be heard** (until 300 ms after its last sound) or the voice has an answer in hand (`voice/now`), a line begun by softer
    speech alone is told `faint` on `hearing/turn`, until six blocks in a row in it are surely speech ([0.616](contract/0.616.md), #13224):
-   `pai-speak` plays on through it until a word is heard. The line itself is as any.
+   `pai-speak` no longer reads it: it plays on through any line begun over its voice until a word is heard, faint or not.
+   The line itself is as any.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
@@ -249,6 +250,12 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 | Somebody speaks over it, 90 sentences: how many have a line at them | 63 | 59 |
 | "Yes", "no", "stop" and "okay" by six voices, begun with its last word: how many of 24 have a line. From 0.1 s after it all have one | 24 | 24 |
 | It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
+
+**Who speaks up over it keeps their first words.** At first they count as the lamp's own, so their line opens late: of 320 words over its voice 137 had
+lost their beginning, and "For potato." was read for "How long for a potato?", which the mind rightly took for half a sentence and waited 3 to 5 s (1 January).
+When a line begins stays as above. But one that begins where the lamp has just sounded is read from where speech began in `mic2/over_voice`, where
+a person over its voice is kept: as far back as nobody paused for 0.2 s, and as that sound is held, 3 s. It is dated as any line, by its first speech in
+`mic2/audio`. In a quiet room nothing changes.
 
 **A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in
 `mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and by the room's own reader at
