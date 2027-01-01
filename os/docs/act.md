@@ -116,7 +116,8 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
     asked while it holds before it, the colour a move's glow shows where it is drawn in the resting `warm`: those pixels
     keep their brightness in that colour, every other hue stays as drawn, so an acknowledge no longer covers a colour
     somebody asked for with the lamp's amber and a light show keeps its fireworks (#13320). A move's own drawn colour is
-    never kept for either: once the next move or a `dim` comes, both go from the person's;
+    never kept for either: once the next move or a `dim` comes, both go from the person's. A light the person sets
+    after the mind's is the light there now, though the mind's still holds: a thought's act then glows in theirs;
   - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`;
   - `act/holds/<part>`, what each part has: when a call got no answer, and while a talk is open
     ([0.336](contract/0.336.md)). Held, its part tells the end. Ended already, that is its end. On no list, with no end told since, it ends here.

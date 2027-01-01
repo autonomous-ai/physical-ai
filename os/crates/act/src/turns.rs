@@ -655,9 +655,15 @@ impl Turns {
         Self::default()
     }
 
-    /// The person's own light, as `light/state` says it.
+    /// The person's own light, as `light/state` says it. One they set since the light we last asked is the light there
+    /// now: ours is no longer what a `dim`, a `lift` or a move's warm glow goes from (Finn 1 Jan, #13320: a thought's
+    /// act drew the yellow of the lamp's words over the blue the person had set since).
     pub fn person_light(&mut self, light: pai_msgs::Light) {
-        self.person = light.check().is_ok().then_some(light);
+        let light = light.check().is_ok().then_some(light);
+        if self.person.is_some() && light != self.person {
+            self.shown = None;
+        }
+        self.person = light;
     }
 
     /// One request at `now_us`, under `gate`. `verdict` is `pai-call`'s on a
@@ -7873,6 +7879,40 @@ mod tests {
             assert_eq!(dimmed["colour"], json!("green"), "after {first}");
             assert_eq!(dimmed["level"], json!(4 - DIM_BY), "after {first}");
         }
+    }
+
+    /// A light the person sets after one the mind asked is the light there now, while the mind's still holds: a thought
+    /// act's warm glow and a `dim` go from their blue, not from the yellow the lamp's words asked before (Finn 1 Jan,
+    /// #13320). The same light said again changes nothing.
+    #[test]
+    fn the_persons_newer_light_wins_over_one_the_mind_asked_before() {
+        let glow = |id: &str| {
+            let mut request = req(id, "m1", "thought", "light", "warm");
+            request.drawn = Some(Drawn::Light(DrawnLight {
+                step_ms: 100,
+                frames: vec![vec![[255, 140, 0]]; 20],
+            }));
+            request
+        };
+        let asked = |turns: &mut Turns, request: &ActRequest, at_us| match turns.request(
+            request,
+            &open(),
+            &unjudged,
+            at_us,
+        ) {
+            Taken::Given(Ask::Light { light, .. }) => light,
+            other => panic!("{other:?}"),
+        };
+        let mut turns = Turns::new();
+        turns.person_light(pai_msgs::Light::new(true, "yellow", 5).unwrap());
+        asked(&mut turns, &req("y1", "l", "talk", "light", "yellow"), 0);
+        // Said again, the same light leaves the mind's in place.
+        turns.person_light(pai_msgs::Light::new(true, "yellow", 5).unwrap());
+        assert_eq!(asked(&mut turns, &glow("g0"), 1)["colour"], json!("yellow"));
+        turns.person_light(pai_msgs::Light::new(true, "blue", 5).unwrap());
+        assert_eq!(asked(&mut turns, &glow("g1"), 2)["colour"], json!("blue"));
+        let dimmed = asked(&mut turns, &req("d1", "m2", "thought", "light", "dim"), 3);
+        assert_eq!(dimmed["colour"], json!("blue"));
     }
 
     /// The mood's light is no light of the mind's to go down or up from.
