@@ -15,10 +15,7 @@
 //! - **Of the wish, while it is being worded.** A talk has 3 s, its words take 1.3 of them, and after those two
 //!   rounds came too late two times of three. Only what the words alone can tell waits for them, in one round: do
 //!   they tell of a change, and are they about one of its lines too? Asked of the wish, "You watered the plant!"
-//!   told of no change; and without the second look at the words it took an orange for a bag. The change is asked
-//!   with what was said and happened since, as for the very same words: of the old line alone, "Hello again, Walter."
-//!   told of no change to him back at the lamp, and 4 of his 9 returns had no greeting (Jade M2, 2 Jan). A return is a
-//!   change only for words that greet them.
+//!   told of no change; and without the second look at the words it took an orange for a bag.
 //! - **What it is held against:** its last lines, and every remark of its own while whoever is there now was there.
 //!   In the last lines alone, answers among them, the bag was gone after five minutes: of 77 remarks 52 would have
 //!   been said, even by a judge that is never wrong, 14 of them on the bag. With the remarks of the visit 26, and 4.
@@ -628,7 +625,7 @@ impl Mind {
                 ready = &mut judged => ready,
                 Ok(words) = draft => {
                     if check.exact.as_ref() != Some(&words) {
-                        check.early = Some(self.compare(before, line, &its, &words));
+                        check.early = Some(self.compare(line, &its, &words));
                     }
                     judged.await
                 }
@@ -685,29 +682,11 @@ impl Mind {
         Ok(check)
     }
 
-    /// What was said and what happened since `line`, oldest first, as the small questions have it: who left and came back too.
-    fn since_then(&self, before: &Before, line: &Own) -> String {
-        let since = self.lately_since(
-            &before.own,
-            &before.now,
-            before.world.as_ref(),
-            line.ago,
-            &[],
-        );
-        let next = before.right_after(line, &since);
-        match format!("{next}{}", since.trim()) {
-            none if none.is_empty() => "- nothing".to_owned(),
-            since => since,
-        }
-    }
-
-    /// Whether the words are about one of `its` and tell of a change since `line`: with what was said and happened since.
-    fn compare(&self, before: &Before, line: &Own, its: &str, words: &str) -> Comparison {
+    fn compare(&self, line: &Own, its: &str, words: &str) -> Comparison {
         let changed = format!(
-            "The lamp said, {}: {}\nSince then:\n{}\nIt is about to say: {}",
+            "The lamp said, {}: {}\nIt is about to say: {}",
             ago(line.ago),
             quoted(&line.text),
-            self.since_then(before, line),
             quoted(words)
         );
         Comparison {
@@ -737,7 +716,7 @@ impl Mind {
         let comparison = open
             .early
             .take()
-            .unwrap_or_else(|| self.compare(&open.before, line, its, words));
+            .unwrap_or_else(|| self.compare(line, its, words));
         let subject = async {
             let same = Self::small_reply(comparison.same, by).await;
             let answer = same.as_deref().and_then(|s| s.rsplit_once(':'));
@@ -777,7 +756,19 @@ impl Mind {
 
     /// The very same words as `line`: said only for a reason since. Without an answer they wait, and a warning goes out.
     async fn once_more(&self, open: &Open, line: &Own, words: &str, by: Instant) -> Words {
-        let since = self.since_then(&open.before, line);
+        let before = &open.before;
+        let since = self.lately_since(
+            &before.own,
+            &before.now,
+            before.world.as_ref(),
+            line.ago,
+            &[],
+        );
+        let next = before.right_after(line, &since);
+        let since = match format!("{next}{}", since.trim()) {
+            none if none.is_empty() => "- nothing".to_owned(),
+            since => since,
+        };
         let (when, words) = (ago(line.ago), quoted(words));
         let cut = match line.cut {
             true => format!(" They heard only {} of it.", quoted(&line.text)),

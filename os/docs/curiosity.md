@@ -16,7 +16,7 @@ an hour and a half were about that one bag, and since then the voice has had to 
 | whether anybody took it up | the same (`taken_up`) | **thrown away** |
 | what they said to it | a line in what happened | not tied to the question |
 | what it found out | the step's `learning`, or a look-up | not tied to it either |
-| whether the thing has changed | asked of the words, with what was said and happened since (`has_changed`) | **thrown away** |
+| whether the thing has changed | asked of the words alone (`has_changed`) | **thrown away** |
 
 So the thinking wishes, the voice's judge holds it back, and all that comes back is "you have brought this up before". It isn't told what, or what came of it.
 
