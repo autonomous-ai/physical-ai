@@ -183,9 +183,53 @@ fn nothing_is_no_action_as_none_is() {
         "actions: Nothing.",
         "actions:\nnothing",
         "actions: none",
+        "actions:\n- none",
+        "actions:\n- None.",
+        "actions:\n- act: none",
     ] {
         let record = record::parse(&format!("thought: rest\n{rest}")).unwrap();
         assert!(record.actions.is_empty(), "{rest}");
+    }
+    // Only the word alone: what it says beside it is still no action on the list.
+    assert!(record::parse("thought: rest\nactions:\n- none of it").is_err());
+}
+
+/// What happened before the last whole thought was asked and came behind it is told again where the answer that had it was no record, and once only.
+#[tokio::test]
+async fn an_event_of_an_answer_that_is_no_record_is_told_again() {
+    const S: u64 = 1_000_000;
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&["Sure, here you go."]),
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(20 * S, &awake(), Fresh::default());
+    // It comes in as the first thought runs: one of the two is from before that.
+    stream.events.push((15 * S, "somebody knocked".into()));
+    let faced = Fresh {
+        events: vec!["faced_line (line-3)".into()],
+        once: vec!["faced_line (line-3)".into()],
+        ..Default::default()
+    };
+    stream.poll(20 * S + 1, &awake(), faced);
+    let mut ended = Vec::new();
+    for at_s in [21, 40, 60, 80] {
+        stream.poll(at_s * S, &awake(), Fresh::default());
+        ended.extend(until_said(&mut stream, at_s * S + 1, &awake()).await);
+    }
+    assert!(
+        matches!(
+            ended[..],
+            [Out::Step(..), Out::Refused(..), Out::Step(..), ..]
+        ),
+        "{ended:?}"
+    );
+    let asked = model.asked();
+    for what in ["somebody knocked", "faced_line (line-3)"] {
+        let told = |n: usize| asked[n].words.contains(what);
+        assert!(!told(0) && told(1) && told(2), "{what}: {}", asked[2].words);
     }
 }
 

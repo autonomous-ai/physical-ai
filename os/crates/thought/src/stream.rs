@@ -2600,7 +2600,7 @@ pub struct Stream {
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
     /// Since the last whole step, each with when it came.
-    events: Vec<(u64, String)>,
+    pub(crate) events: Vec<(u64, String)>,
     lines: Vec<(u64, String)>,
     line_ids: Vec<String>,
     /// The lines of theirs after which they left there what the lamp asked, as memory says it ([`Self::they_left`]).
@@ -7988,9 +7988,10 @@ impl Stream {
                         self.waited.0.clear();
                     }
                     self.again.retain(|again| !running.again.contains(again));
-                    self.taken(running.took);
+                    let record = record::parse(&text);
+                    self.taken(running.took, record.is_err());
                     self.fit_owed = true;
-                    let record = record::parse(&text).and_then(|record| {
+                    let record = record.and_then(|record| {
                         // Its better words are a line's too. Only by itself, so that the numbers of the
                         // new lines stay as they were told ([`ForMe`]).
                         let better = (running.again.iter())
@@ -8429,7 +8430,7 @@ impl Stream {
                     // a 5xx) keeps its moment for the next. Neither touches the history.
                     if refused(&why) {
                         self.again.retain(|again| !running.again.contains(again));
-                        self.taken(running.took);
+                        self.taken(running.took, false);
                     }
                     // A step that carried a picture tells its failure without the service's own
                     // words: they may speak of the picture (blue's privacy read on #12668).
@@ -9002,16 +9003,24 @@ impl Stream {
     }
 
     /// Lets go of what a moment took (`took`: its events, lines and frames), once it was
-    /// answered or refused.
-    fn taken(&mut self, took: (usize, usize)) {
+    /// answered or refused. Of an answer that was no record (`unread`) nothing was kept, so all that happened is told to the next thought, as the lines are: also what a line says itself and is
+    /// told once, and what is from before the last whole thought and came behind it. A `faced_line` was told to nobody so (tests-9674 on #13392, 1 January).
+    fn taken(&mut self, took: (usize, usize), unread: bool) {
         let (events, lines) = took;
+        let untold_us = match unread {
+            false => 0,
+            true => self.conversation.until_us().map_or(0, |until| until + 1),
+        };
         let told: Vec<_> = (self.events)
             .drain(..events.min(self.events.len()))
             .collect();
         for (at_us, what) in told {
             match self.once.iter().position(|once| *once == what) {
-                Some(n) => drop(self.once.remove(n)),
-                None => self.happens(at_us, at_us, What::World(what)),
+                Some(n) if !unread => drop(self.once.remove(n)),
+                once => {
+                    once.map(|n| self.once.remove(n));
+                    self.happens(at_us.max(untold_us), at_us, What::World(what));
+                }
             }
         }
         self.lines.drain(..lines.min(self.lines.len()));
