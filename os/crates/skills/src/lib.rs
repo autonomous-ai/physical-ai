@@ -7138,13 +7138,21 @@ pub struct Parts {
 }
 
 impl Parts {
-    /// Service and management commands use the same last known health.
-    /// Unavailable bus or unreadable health leaves marker checks intact.
+    /// Service and management commands go by the same: the world, and where it doesn't know, the last
+    /// known health. Unavailable bus or unreadable health leaves marker checks intact.
     pub fn on_bus(dir: &Path, bus: Option<&pai_bus::Bus>) -> Self {
-        let health = bus
-            .and_then(|bus| bus.latest(pai_msgs::Health::TOPIC).ok().flatten())
-            .and_then(|message| message.parse::<pai_msgs::Health>().ok());
-        Self::read(dir, health.as_ref())
+        let by_world = bus
+            .and_then(facts::world)
+            .and_then(|now| facts::parts_lacked(&now.view));
+        let by_health = || {
+            bus.and_then(|bus| bus.latest(pai_msgs::Health::TOPIC).ok().flatten())
+                .and_then(|message| message.parse::<pai_msgs::Health>().ok())
+                .map(|health| parts_lacked(&health))
+        };
+        Self {
+            not_fitted: by_world.or_else(by_health),
+            ..Self::read(dir, None)
+        }
     }
 
     fn installed() -> Self {
