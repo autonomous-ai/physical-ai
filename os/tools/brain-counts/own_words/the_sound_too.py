@@ -16,8 +16,12 @@ numbers, not how often a lamp is right.
 
 **Bars, set before any run** (Sounds', 8271453158): a real stop or wait ends its talk in 31 of 40 and more, 7 of 9; its own voice no oftener than today; a word to
 somebody else no oftener than today. And no real one that ends it today is lost to a low look more than once in 40.
+**one question** is the PM's second form (8271704822, 3), out of the same answers: where both looks together, `StopLooked::sure`, are over 0.5, only what they
+wanted is asked and nobody asks whose voice it was; else it goes as with the sound. It spares the wait for the slower answer. Same bars; if both forms hold,
+the first goes in, and this one only if the time it takes on a lamp asks for it. The time of both is told below.
 Some 300 calls of one word, two minutes. Two late in a row, or a refusal, end it."""
 import json
+import math
 import pathlib
 import re
 import sys
@@ -50,7 +54,17 @@ def asks_of(saying, heard, look):
             "with the sound": ((first.MIND / "own_word.md").read_text(), told + line_of_the_sound(*look) + end)}
 
 
-def ends(said, way):
+def sure(look):
+    """`StopLooked::sure`: in the middle between the two looks, as odds."""
+    odds = [math.log(share / (1 - share)) for share in (min(max(one / 100, 0.001), 0.999) for one in look)]
+    return 1 / (1 + math.exp(-sum(odds) / 2))
+
+
+def ends(said, way, look):
+    if way == "one question":
+        way = "with the sound"
+        if sure(look) > 0.5:
+            return said["want"] in ("stop", "wait")
     return said["want"] in ("stop", "wait") and said[way] != "yes"
 
 
@@ -78,33 +92,37 @@ def main():
                         return tell(rows, took)
                     break
                 lates = 0
-                took.append(time.monotonic() - began)
+                took.append((name, time.monotonic() - began))
             if len(said) == 3:
                 rows.append((kind, heard, look, said))
     return tell(rows, took)
 
 
+WAYS = ("today", "with the sound", "one question")
+
+
 def tell(rows, took):
-    count = {(kind, way): sum(ends(row[3], way) for row in rows if row[0] == kind) for kind, *_ in KINDS for way in ("today", "with the sound")}
-    print("| ends its talk, its ears having noticed nobody | today | with the sound |\n|---|---:|---:|")
+    count = {(kind, way): sum(ends(row[3], way, row[2]) for row in rows if row[0] == kind) for kind, *_ in KINDS for way in WAYS}
+    print(f"| ends its talk, its ears having noticed nobody | {' | '.join(WAYS)} |\n|---|---:|---:|---:|")
     for kind, *_ in KINDS:
         some = sum(row[0] == kind for row in rows)
-        print(f"| {kind} | {count[kind, 'today']} of {some} | {count[kind, 'with the sound']} of {some} |")
+        print(f"| {kind} | {' | '.join(f'{count[kind, way]} of {some}' for way in WAYS)} |")
     real, own, others = (kind for kind, *_ in KINDS)
-    lost = [row for row in rows if row[0] == real and ends(row[3], "today") and not ends(row[3], "with the sound")]
-    whole = len(rows) == sum(len(moments) for _, moments, _ in KINDS)
-    held = (count[real, "with the sound"] >= 31 and len(lost) <= 1
-            and all(count[kind, "with the sound"] <= count[kind, "today"] for kind in (own, others)))
-    print(f"\n**{'HELD' if held and whole else 'MISSED' if whole else 'no verdict: not all were asked'}**, {len(lost)} real ones lost that end it today")
-    for kind, *_ in KINDS:
-        wrong = [f"{heard} ({look[0]} and {look[1]}; want {said['want']}, own {said['today']} → {said['with the sound']})" for of, heard, look, said in rows
-                 if of == kind and ends(said, "with the sound") != (kind == real)]
-        print(f"\nwrong with the sound, {kind}: {' · '.join(wrong) or 'none'}")
-    if took:
-        took.sort()
-        print(f"\nTook {took[len(took) // 2]:.2f} s in the middle, nine in ten {took[len(took) * 9 // 10]:.2f} s, the longest {took[-1]:.1f} s.")
+    whole, held = len(rows) == sum(len(moments) for _, moments, _ in KINDS), {}
+    for way in WAYS[1:]:
+        lost = sum(row[0] == real and ends(row[3], "today", row[2]) and not ends(row[3], way, row[2]) for row in rows)
+        held[way] = whole and count[real, way] >= 31 and lost <= 1 and all(count[kind, way] <= count[kind, "today"] for kind in (own, others))
+        print(f"\n{way}: **{'HELD' if held[way] else 'MISSED' if whole else 'no verdict: not all were asked'}**, {lost} real ones lost that end it today")
+        for kind, *_ in KINDS:
+            wrong = [f"{heard} ({look[0]} and {look[1]}; want {said['want']}, own {said['today']} → {said['with the sound']})" for of, heard, look, said in rows
+                     if of == kind and ends(said, way, look) != (kind == real)]
+            print(f"- wrong, {kind}: {' · '.join(wrong) or 'none'}")
+    for name in ("want", "today", "with the sound"):
+        some = sorted(seconds for of, seconds in took if of == name)
+        if some:
+            print(f"\n{name}: {some[len(some) // 2]:.2f} s in the middle, nine in ten {some[len(some) * 9 // 10]:.2f} s, the longest {some[-1]:.1f} s.")
     print(f"Used: {first.USED['calls']} calls, {first.USED['in']} tokens in, {first.USED['out']} out.")
-    return held and whole
+    return held
 
 
 def test():
@@ -117,9 +135,14 @@ def test():
     right = {KINDS[0][0]: {"want": "stop", "today": "yes", "with the sound": "no"}, KINDS[1][0]: {"want": "stop", "today": "yes", "with the sound": "yes"},
              KINDS[2][0]: {"want": "else", "today": "no", "with the sound": "no"}}
     rows = [(kind, heard, looks[0], right[kind]) for kind, moments, looks in KINDS for _, heard in moments]
-    assert tell(rows, []) is True and tell(rows[1:], []) is False
+    both = {"with the sound": True, "one question": True}
+    assert tell(rows, []) == both and not any(tell(rows[1:], []).values())
     worse = {**right[KINDS[1][0]], "with the sound": "no"}
-    assert tell([(*row[:3], worse) if row[0] == KINDS[1][0] else row for row in rows], []) is False
+    assert tell([(*row[:3], worse) if row[0] == KINDS[1][0] else row for row in rows], []) == {**both, "with the sound": False, "one question": False}
+    # A sure look, and its own voice by the model: two questions let it go, one doesn't.
+    drowned = {"want": "stop", "today": "no", "with the sound": "yes"}
+    assert not ends(drowned, "with the sound", (80, 54)) and ends(drowned, "one question", (80, 54)) and not ends(drowned, "one question", (74, 8))
+    assert abs(sure((80, 54)) - 0.68) < 0.01
     print("\nall as it should be")
 
 
