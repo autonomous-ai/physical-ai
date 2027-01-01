@@ -1093,7 +1093,8 @@ publishes the permissions on `gate/senses`, the mute state on `gate/muted` and
 speech permission on `gate/may_say`. See [the current privacy path](privacy-switch.md).
 
 **A person's mute** is kept by `pai-gate` alone, in its own state folder, and written to disk before the one who asked is told that it
-is kept. It asks nobody's leave to stay: it holds through a restart of the program and through a power cut. A record that can't be read is a mute.
+is kept. It asks nobody's leave to stay: it holds through a restart of the program, an update and a reboot.
+**Where the power went, a sleep has ended and a mute stays** (`mute::power_went`): the plug is the first thing anybody tries with a lamp that doesn't answer, and a mute is somebody's wish. A record that can't be read is a mute.
 What ends it at the lamp: a short press of the button; for a sleep also its name or a hand kept on the head for a second; for a plain mute
 also a tap on the head. The app and a paired computer ask on the same `gate/mute`. How the old voice kept it, with a guard against crashes that Software V3
 has no need of, is in [controls-software-v2.md](controls-software-v2.md).

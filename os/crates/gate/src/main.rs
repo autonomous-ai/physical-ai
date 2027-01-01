@@ -26,6 +26,7 @@ const NAME: &str = "gate";
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "gate";
 const USAGE: &str = "usage: pai-gate [--bus-root ABSOLUTE_DIR] [--state-dir ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+       pai-gate --turned-off STATE_DIR   ends a sleep kept there, as the lamp is turned off\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --state-dir   where a person's mute is kept (contract 0.19); without it the mute is\n\
                 the voice's alone, and the gate reads none\n\
@@ -271,6 +272,17 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 Ok(false) => {}
                 // Read from the voice's record itself, then: never open.
                 Err(error) => eprintln!("pai-gate: the carry-over failed: {error}"),
+            }
+            let boot = (clock.as_ref().map(|clock| clock.boot.as_str())).or(hosts.this_boot());
+            if let Some(boot) = boot {
+                // Ended on the disk before the new mark takes the old one's place: cut off in between, it ends at the next start.
+                if pai_gate::mute::power_went(dir, boot) {
+                    let ended = pai_gate::mute::ends_with_the_power(dir, wall_ms());
+                    eprintln!("pai-gate: the power went, and a sleep with it: {ended:?}");
+                }
+                if let Err(error) = pai_gate::mute::runs(dir, boot) {
+                    eprintln!("pai-gate: no mark that it runs: {error}");
+                }
             }
             let mute = pai_gate::mute::load(dir, &voice);
             eprintln!("pai-gate: a person's mute, as kept: {mute:?}");
@@ -659,6 +671,9 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         let _ = senses_out.publish_json(clock_now(), &shut);
         thread::sleep(REST);
     }
+    if let Some(Err(error)) = state.as_deref().map(pai_gate::mute::stops) {
+        eprintln!("pai-gate: its mark stays, as if the power had gone: {error}");
+    }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.
     let _ = diagnostics.publish_json(clock_now(), &Diagnostic::stopping(HEALTH_NAME));
@@ -687,6 +702,23 @@ fn main() -> ExitCode {
             ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
             ("--boot-id", Some(value)) => boot = Some(value),
             ("--state-dir", Some(value)) => state = Some(PathBuf::from(value)),
+            // Asked by the shutdown (`pai-setup shutdown-now`), with the gate stopped: only the plug turns it on again.
+            ("--turned-off", Some(dir)) if Path::new(&dir).is_absolute() => {
+                return match pai_gate::mute::ends_with_the_power(Path::new(&dir), wall_ms()) {
+                    Ok(true) => {
+                        println!("its sleep ends here");
+                        ExitCode::SUCCESS
+                    }
+                    Ok(false) => {
+                        println!("no sleep to end");
+                        ExitCode::SUCCESS
+                    }
+                    Err(error) => {
+                        eprintln!("pai-gate: the sleep stays: {error}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);

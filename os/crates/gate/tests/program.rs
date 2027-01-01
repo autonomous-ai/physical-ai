@@ -926,3 +926,89 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
     says(over_us + 2, None, (true, None));
     assert!(!kept().contains("\"sleep\":true"), "{}", kept());
 }
+
+/// Put to sleep, then the lamp ends in one way and begins anew in another boot: what the gate says of its mute then.
+fn after(ended_by: &str, turned_off: bool, sleep: bool) -> pai_msgs::VoiceMute {
+    use pai_msgs::{GateMuteBy, GateMuteRequest, MuteReason, VoiceMute};
+    let root = root("gp");
+    let state = root.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    std::fs::write(root.path().join("clock"), "5000000 1767200000000").unwrap();
+    // `/run` is empty after a boot, so each has a bus of its own.
+    let begins = |boot: &str| {
+        let folder = root.path().join(boot);
+        let bus = Bus::new(&folder).unwrap();
+        let gate = Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+                .env_clear()
+                .env("LAMPOS_CONTAINER", "1")
+                .arg("--bus-root")
+                .arg(&folder)
+                .arg("--state-dir")
+                .arg(&state)
+                .arg("--clock-file")
+                .arg(root.path().join("clock"))
+                .args(["--boot-id", boot])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        (bus, gate)
+    };
+    // The controls, whose slide is open: till then the gate calls no lamp awake.
+    let said = |bus: &Bus| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let (topic, declared) = (ControlsState::TOPIC, ControlsState::declaration());
+        let mut controls = bus.publisher_declared(topic, &declared, "test").unwrap();
+        loop {
+            let _ = controls.publish_json(5_000_000, &slide(false, 5_000_000));
+            let latest = bus.latest(VoiceMute::GATE_TOPIC).ok().flatten();
+            if let Some(mute) = latest.and_then(|one| one.parse::<VoiceMute>().ok()) {
+                return mute;
+            }
+            assert!(Instant::now() < deadline, "the gate never said its mute");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let (bus, mut gate) = begins("one");
+    said(&bus);
+    let ask = serde_json::to_value(GateMuteRequest {
+        muted: true,
+        reason: sleep.then_some(MuteReason::Sleep),
+        muted_by: None,
+        by: GateMuteBy::Button,
+    })
+    .unwrap();
+    let (name, stem) = (GateMuteRequest::SERVICE, GateMuteRequest::STEM);
+    let mut client = pai_bus::service::Client::new_private(&bus, name, stem, "test").unwrap();
+    let answer = client.call("ask-1", &ask, Duration::from_secs(20)).unwrap();
+    assert_eq!(answer["kept"], true, "{answer}");
+    let pid = gate.0.id().to_string();
+    let sent = Command::new("kill").args([ended_by, &pid]).status();
+    assert!(sent.unwrap().success());
+    gate.0.wait().unwrap();
+    if turned_off {
+        let asked = Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+            .arg("--turned-off")
+            .arg(&state)
+            .status();
+        assert!(asked.unwrap().success());
+    }
+    let (bus, _gate) = begins("two");
+    said(&bus)
+}
+
+/// Pulled from the wall, or turned off, a lamp that was put to sleep wakes as it has power again, and one that was muted stays muted. A
+/// reboot and an update stop the gate first and ask nothing: in the night nobody finds it awake for that.
+#[test]
+fn a_sleep_ends_with_the_power_and_with_no_reboot_and_a_mute_with_neither() {
+    assert!(!after("-KILL", false, true).muted, "the plug ends a sleep");
+    assert!(!after("-TERM", true, true).muted, "so does turning it off");
+    assert!(after("-TERM", false, true).asleep(), "a reboot doesn't");
+    for (ended_by, turned_off) in [("-KILL", false), ("-TERM", false), ("-TERM", true)] {
+        let mute = after(ended_by, turned_off, false);
+        assert!(mute.muted && !mute.asleep(), "{ended_by}: {mute:?}");
+    }
+}
