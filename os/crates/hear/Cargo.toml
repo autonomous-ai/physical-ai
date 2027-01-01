@@ -37,6 +37,8 @@ signal-hook = "0.4"
 log = { version = "0.4", features = ["max_level_info", "release_max_level_info"] }
 
 [dev-dependencies]
+# The count examples/line_ear.rs alone.
+pai-audio = { path = "../audio" }
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }

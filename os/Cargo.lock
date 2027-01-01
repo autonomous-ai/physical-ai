@@ -3306,6 +3306,7 @@ dependencies = [
  "futures-util",
  "hound",
  "log",
+ "pai-audio",
  "pai-bus",
  "pai-care",
  "pai-env",
