@@ -13,7 +13,6 @@
 #   hn                            # Harness in this terminal: starts locally, no login required
 #   harness login
 #   harness start
-#   harness remote-password set   # so your other machines (and `harness remote`) can reach this one
 #
 # Downloads the self-contained CLI bundle from the public GCS manifest and installs a `harness` command.
 # Login and start are deliberately separate: login saves a native SSO session, while start launches the
@@ -73,7 +72,7 @@ RUNTIME_METADATA_URL="${HARNESS_RUNTIME_METADATA_URL:-https://storage.googleapis
 # Published by release-tmux-runtime.yml (`make upload-tmux-runtime`): macOS tmux built against static
 # libevent/ncurses, its own manifest because the Node one already has a "darwin-arm64" key.
 TMUX_METADATA_URL="${HARNESS_TMUX_METADATA_URL:-https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/runtime/tmux/metadata.json}"
-# Published by release-grid-runtime.yml: the grid CLI at the version this harness release PINS, in its
+# The grid CLI, at the version its manifest PINS: no longer released, what was published stays. Its
 # own manifest for the reason tmux has one. This installer lays the first one down (step 3b); the
 # daemon follows the pin on every start after that (ensureManagedGrid, cli/src/lib/runtimeInstall.ts).
 GRID_METADATA_URL="${HARNESS_GRID_METADATA_URL:-https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/runtime/grid/metadata.json}"
@@ -1006,17 +1005,16 @@ else
   esac
   printf '      %-31s# start locally; no login required\n' "$hn_command"
   echo ""
-  echo "  Or set this computer up step by step — three commands, in this order:"
+  echo "  Or set this computer up step by step — two commands, in this order:"
   echo ""
   echo "      harness login                  # 1. sign in with your Autonomous account (opens a browser)"
   echo "      harness start                  # 2. connect this computer as a machine (runs in the background)"
-  echo "      harness remote-password set    # 3. let your OTHER machines reach this one (asked once, kept)"
   echo ""
   if [ "$(uname -s)" = Linux ] && login_entry_on; then
     echo "  Harness starts when you log in to the desktop."
     echo ""
   fi
-  echo "  Then, from a Harness terminal tile on any of your machines:"
+  echo "  Then, from a Tim terminal tile on any of your machines:"
   echo ""
   echo "      harness remote                 # pick a machine — the tile becomes a terminal on it"
   echo ""
