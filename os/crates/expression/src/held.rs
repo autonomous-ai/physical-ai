@@ -16,6 +16,9 @@ pub const NOT_YET_US: u64 = (1 << 53) - 1;
 /// The least a feeling stays before another takes its place or `calm` ends it: time for its own move, whose longest
 /// is a wiggle of about four seconds. No longer, or joy waits behind a curious look.
 pub const FELT_STAYS_US: u64 = 5_000_000;
+/// The longest a line said to the lamp keeps the thinking's own feeling back, while it is said and the talk thinks of
+/// its answer: a long line and a slow answer. Its feeling is named before its first word, and ends the wait sooner.
+pub const ANSWER_OWED_US: u64 = 20_000_000;
 /// `energy` and `warmth` at rest, and as each feeling holds: happy's are what a smile moved them
 /// by, and excited's gives the quickest breath. They leave the lamp and `felt` doesn't, so sad,
 /// scared, shy, sleepy and confused have calm's: no number may tell a program that someone
@@ -65,6 +68,9 @@ pub struct Held {
     with_an_act: bool,
     /// When somebody began a line over the lamp's own words: it listens once they are over.
     begun_us: Option<u64>,
+    /// Since when the newest line said to the lamp waits for the talk's answer. Until that names its feeling, the
+    /// thinking's own waits: a step's mood was made before the line, and the lamp was sad at a joke (E17, 1 Jan).
+    owed_us: Option<u64>,
     /// The last line somebody said to the lamp, and whether somebody was there.
     line: Option<String>,
     someone: Option<bool>,
@@ -81,6 +87,7 @@ impl Held {
             calm_words: None,
             with_an_act: false,
             begun_us: None,
+            owed_us: None,
             line: None,
             someone: None,
             breath: MoodBreath {
@@ -141,6 +148,10 @@ impl Held {
             }
             Some(kind) => Some(self.named(kind, ask, talk, now_us)?),
         };
+        // The talk has answered the line: what the thinking feels next is its own again.
+        if talk {
+            self.owed_us = None;
+        }
         self.pace(now_us);
         Ok(taken)
     }
@@ -160,7 +171,9 @@ impl Held {
             .clone()
             .unwrap_or_else(|| format!("{}{now_us}", FeelAsk::STEP));
         let own = !talk && ask.id.is_some();
-        if own && self.calm_words.is_some() {
+        let owed =
+            (self.owed_us).is_some_and(|since| now_us.saturating_sub(since) < ANSWER_OWED_US);
+        if own && (self.calm_words.is_some() || owed) {
             return Err(TOO_SOON);
         }
         self.calm_words = None;
@@ -216,7 +229,7 @@ impl Held {
             self.line = Some(line.to_owned());
             // The world may tell a line once what it made the lamp feel is felt already.
             if !self.about(line, began_us) {
-                self.begun_us = Some(now_us);
+                (self.begun_us, self.owed_us) = (Some(now_us), Some(now_us));
             }
         }
         if !around.says
@@ -660,7 +673,8 @@ mod tests {
             }
             assert_eq!(kind(&held), None);
             news(&mut held);
-            let _ = held.asked(&ask(json!({"id": "t-9", "kind": "sad"})), 40 * S);
+            // After a line, once the time for its answer is over.
+            let _ = held.asked(&ask(json!({"id": "t-9", "kind": "sad"})), 60 * S);
             kind(&held) == Some(FeltKind::Sad)
         };
         assert!(!begins(&|_| ()));
@@ -697,6 +711,64 @@ mod tests {
         let again = ask(json!({"id": "t-2", "kind": "sad"}));
         assert_eq!(held.asked(&again, 21 * S), Err(FELT_ALREADY));
         assert!(mind(&mut held, "sad", "medium", "t-3", 22 * S));
+    }
+
+    /// A line said to the lamp, and the thinking names the mood it had before it: that waits for the talk's answer, whose
+    /// feeling comes at once (E17: sad at each joke, happy at each scolding, 1 Jan). After the answer, or once nothing
+    /// answered for long, the thinking's own is taken as before.
+    #[test]
+    fn a_thoughts_old_mood_waits_for_the_answer_to_a_new_line() {
+        let heard = |id| Around {
+            line: Some((id, Some(20 * S))),
+            ..Around::default()
+        };
+        let thinks = |id| Around {
+            talks: true,
+            ..heard(id)
+        };
+        let sad_before = || {
+            let mut held = Held::new(S);
+            assert!(mind(&mut held, "sad", "small", "t-1", S));
+            held.tick(15 * S);
+            assert_eq!(kind(&held), None);
+            goes_on(&mut held, (20 * S, 21 * S), heard("l-2"));
+            held
+        };
+        let mut held = sad_before();
+        assert!(!mind(&mut held, "sad", "small", "t-2", 21 * S));
+        assert!(!mind(&mut held, "happy", "big", "t-3", 22 * S));
+        goes_on(&mut held, (22 * S, 24 * S), thinks("l-2"));
+        assert_eq!(kind(&held), None, "nothing before the answer");
+        held.asked(&said_to("l-2", "amused"), 24 * S).unwrap();
+        assert_eq!(kind(&held), Some(FeltKind::Amused));
+        assert!(held.felt().unwrap().by_talk);
+        // The answer's words go on and end; then the thinking's is its own again.
+        goes_on(&mut held, (24 * S, 30 * S), TALKS);
+        goes_on(&mut held, (30 * S, 45 * S), heard("l-2"));
+        assert_eq!(kind(&held), None);
+        assert!(mind(&mut held, "sad", "small", "t-4", 45 * S));
+        // A line nothing answers keeps it back no longer than an answer's time.
+        let mut held = sad_before();
+        goes_on(&mut held, (21 * S, 20 * S + ANSWER_OWED_US), heard("l-2"));
+        assert!(!mind(
+            &mut held,
+            "sad",
+            "small",
+            "t-2",
+            20 * S + ANSWER_OWED_US - 1
+        ));
+        assert!(mind(
+            &mut held,
+            "sad",
+            "small",
+            "t-3",
+            20 * S + ANSWER_OWED_US
+        ));
+        // A line's calm answers it too.
+        let mut held = sad_before();
+        assert_eq!(held.asked(&said_to("l-2", "calm"), 22 * S), Ok(None));
+        goes_on(&mut held, (22 * S, 30 * S), Around::default());
+        assert!(mind(&mut held, "sad", "small", "t-2", 30 * S));
     }
 
     /// A line that says what a thought felt already goes on with it: the same feeling, since the same time, and the line's.
