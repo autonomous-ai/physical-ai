@@ -565,10 +565,11 @@ def test_clearing_one_dance_returns_only_that_dance(tmp_path):
 
 
 @pytest.mark.parametrize("speed", [0.5, 0.8, 1])
-def test_a_sigh_asked_slowly_is_one_move_that_leaves_time_to_stand_up(speed):
+@pytest.mark.parametrize("name", ["sigh", "music_hiphop"])
+def test_asked_slowly_it_is_one_move_that_leaves_time_to_stand_up(name, speed):
     """The body is held for 20 s, and a folded lamp takes up to 6 of them to stand up."""
     lasted = []
-    with Script(LAMP, act="sigh", args={"speed": speed}) as script:
+    with Script(LAMP, act=name, args={"speed": speed}) as script:
         while "done" not in (line := script.hear()):
             assert "failed" not in line
             if line["action"]["kind"] == "body":
