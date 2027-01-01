@@ -6,9 +6,8 @@ import random
 from pai_act.flow import COLOURS, Flow
 
 
+# The ring's lit part. `keys`: (beat, degrees tipped clockwise, each half's way from the middle, its half length, level).
 def face(keys, blinks):
-    """The ring's lit part. ``keys``: (beat, degrees tipped clockwise, each half's way from the middle, its half length, level)."""
-
     def paint(beat, i):
         before = after = keys[0]
         for one, two in zip(keys, keys[1:]):
