@@ -30,6 +30,18 @@
       "first": "You are a small robot lamp on someone's desk, and this picture is what you see now. Whether somebody is",
       "first_ms": 300,
       "every_ms": 10,
+      "say": "them: looks at you (the one in front)"
+    },
+    {
+      "first": "You are a small robot lamp on someone's desk, and this picture is what you see now. Whether somebody is",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "them: looks at you (the one in front)"
+    },
+    {
+      "first": "You are a small robot lamp on someone's desk, and this picture is what you see now. Whether somebody is",
+      "first_ms": 300,
+      "every_ms": 10,
       "say": "them: smiles at you (the one in front)"
     },
     {
@@ -63,7 +75,7 @@
       "again": true,
       "first_ms": 700,
       "every_ms": 10,
-      "say": "seeing: somebody at the desk\nlistening: not for me\nthe people: them\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: stay with it\nlearning: nothing\nactions: nothing"
+      "say": "seeing: somebody at the desk\nlistening: not for me\nthe people: them\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: stay with it\nlearning: nothing\nwaits for: nothing; again in 10\nactions: nothing"
     }
   ]
 }
