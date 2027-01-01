@@ -23,6 +23,13 @@ const WITH_IT: &[&str] = &[
 /// it").
 const ASKS: &[&str] = &["is", "that's"];
 
+/// "That" right behind a stop word points at a thing ("Stop that."): the talk
+/// is asked which, and may stop the only work going (contract 0.185, #13440).
+/// "Stop it." and "Okay, that is enough." stop what the lamp does.
+fn points_at(words: &[String], at: usize) -> bool {
+    words[at] == "that" && at > 0 && STOPS.contains(&words[at - 1].as_str())
+}
+
 /// The name as speech-to-text writes it.
 const NAMES: &[&str] = &["lamp", "lamb", "lam"];
 
@@ -52,7 +59,10 @@ pub fn stop_or_pause(text: &str) -> Option<CallKind> {
         } else if pair || PAUSES.contains(&word) {
             kind.get_or_insert(CallKind::Pause);
             at += usize::from(pair);
-        } else if !WITH_IT.contains(&word) || (kind.is_some() && ASKS.contains(&word)) {
+        } else if !WITH_IT.contains(&word)
+            || (kind.is_some() && ASKS.contains(&word))
+            || points_at(&words, at)
+        {
             return None;
         }
         at += 1;
@@ -95,14 +105,16 @@ pub fn ends_in_one(text: &str) -> Option<CallKind> {
 /// Whether more was said behind the lamp's name than a stop, a pause or the words that go with them: what they ask has begun.
 pub fn asks_behind_its_name(text: &str) -> bool {
     let words = plain(text);
-    let known = |word: &&String| {
+    let known = |at: usize| {
         [STOPS, PAUSES, WITH_IT]
             .iter()
-            .any(|list| list.contains(&word.as_str()))
+            .any(|list| list.contains(&words[at].as_str()))
+            && !points_at(&words, at)
     };
     let at = words.iter().position(|word| word == "lamp");
     let behind = at.map_or(&[][..], |at| &words[at + 1..]);
-    match behind.iter().position(|word| !known(&word)) {
+    let from = at.map_or(0, |at| at + 1);
+    match (0..behind.len()).position(|more| !known(from + more)) {
         // The first half of "hold on" and "hang on" says nothing yet.
         Some(more) => {
             behind[more..] != ["hold"]
@@ -361,6 +373,8 @@ mod tests {
         }
         for text in [
             "Stop the timer.",
+            "Hey Lamp, stop that.",
+            "Stop that, please.",
             "Don't stop.",
             "Wait, what about tomorrow?",
             "Wait, is that it",

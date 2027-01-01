@@ -521,7 +521,8 @@ through. A stop takes no turn (`act/src/tasks.rs`).
   known to have stopped anything.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id.
 - A person's stop ends the lamp's own acts, a skill on the robot, and the work whose act it cut. Other work with an
-  agent goes on, until somebody asks for that work to stop.
+  agent goes on, until somebody asks for that work to stop. "Stop that" asks it: it is no bare stop
+  ([call.md](call.md), "By the words"), so the talk hears it and its `stop_agent_task` stops the only work going.
 
 ## What holds
 

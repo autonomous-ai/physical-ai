@@ -1277,6 +1277,26 @@ fn a_line_that_says_more_than_the_stop_heard_in_it_is_asked_about() {
     assert_eq!(call.to_ask(), ["l-1"]);
 }
 
+/// "Stop that." points at a thing, as the only job going: the stop the sound heard is taken back and the line goes on to the
+/// talk, which may stop that job (contract 0.185). "Stop it." stays a stop (the Alex lamp, 1 Jan, #13440: task 382 went on).
+#[test]
+fn stop_that_over_a_move_is_asked_about_and_stop_it_stands() {
+    for (text, stands) in [
+        ("Hey Lamp, stop that.", false),
+        ("Hey Lamp, stop it.", true),
+        ("Hey Lamp, stop.", true),
+    ] {
+        let mut call = over_a_move();
+        stop_heard(&mut call, Some(CallKind::Stop), 100 * S + 400 * MS);
+        take(&mut call, 101 * S);
+        words(&mut call, "l-1", text, 103 * S);
+        assert_eq!(call.stop_stands("l-1"), Some(stands), "{text}");
+        let told = settled_of(&mut call, 103 * S);
+        let stop = told.kind == Some(CallKind::Stop);
+        assert_eq!((stop, told.called.open), (stands, !stands), "{text}");
+    }
+}
+
 #[test]
 fn a_stop_heard_before_its_line_has_begun_waits_for_no_line() {
     let mut call = Call::new();
