@@ -2465,7 +2465,12 @@ impl Turns {
                     pixels: (action.args.get("pixels"))
                         .filter(|_| whose.is_some())
                         .cloned(),
-                    drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).cloned(),
+                    drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).map(
+                        |drawn| match self.theirs_under(request, now_us) {
+                            Some(theirs) => warm_in(drawn, &theirs),
+                            None => drawn.clone(),
+                        },
+                    ),
                     // What is marked in the lamp's words is the talk's, and no idea of the thinking's takes its place.
                     source: whose.or_else(|| {
                         let said = request.phrase().is_some();
@@ -2631,6 +2636,26 @@ impl Turns {
         }
     }
 
+    /// The colour of the light there now, when a move's glow is drawn partly in the lamp's resting `warm` over it:
+    /// those pixels take it and keep how bright they are, so that a colour somebody asked for isn't covered by the
+    /// lamp's amber for as long as the move lasts (#13320: acknowledge, lean, tilt, curious each drew
+    /// `glow("warm")`, and world told the lamp's warm in place of the green they had asked for). The light there
+    /// now is as [`Turns::light_of`] has it: one the mind asked while it holds, else the person's own. A move
+    /// drawn in other colours (a light show, a dance) keeps them; a light asked by name carries no drawing; with
+    /// no colour there, one off, or a warm one, the move is as drawn.
+    fn theirs_under(&self, request: &ActRequest, now_us: u64) -> Option<String> {
+        let drawn = (request.drawn.as_ref()).and_then(Drawn::a_light)?;
+        let named_warm = request.action.what.trim().eq_ignore_ascii_case("warm");
+        let some_warm = drawn.frames.iter().flatten().any(is_warm);
+        let ours = self.shown.as_ref().filter(|shown| shown.until_us > now_us);
+        let there = match (ours, self.person.as_ref()) {
+            (Some(ours), _) => (ours.on, ours.colour.as_str()),
+            (None, Some(own)) => (own.on, own.colour.as_str()),
+            (None, None) => return None,
+        };
+        (named_warm && some_warm && there.0 && there.1 != "warm").then(|| there.1.to_owned())
+    }
+
     /// A light request as `light/request`'s `light`, and whether it is
     /// given back: `warm` (the lamp's resting amber at [`LEVEL`], or at the
     /// person's own level when that is higher), `dim` ([`DIM_BY`] levels down) and
@@ -2673,6 +2698,8 @@ impl Turns {
             "dim" => (true, colour, level.saturating_sub(DIM_BY).max(1), false),
             "lift" => (true, colour, (level + 1).min(brightest), false),
             named if pai_msgs::Light::COLOURS.contains(&named) => {
+                let theirs = self.theirs_under(request, now_us);
+                let named = theirs.as_deref().unwrap_or(named);
                 let level = match action.args.get("level") {
                     None | Some(Value::Null) => person
                         .filter(|own| own.on)
@@ -2701,6 +2728,39 @@ impl Turns {
         light.insert("colour".into(), Value::String(colour));
         light.insert("level".into(), Value::from(level));
         Some((light, back))
+    }
+}
+
+/// How far a pixel's channel shares may be from `warm`'s tint and still be the lamp's resting amber.
+const WARM_WITHIN: f32 = 0.12;
+
+/// Whether a pixel is lit in `warm`'s tint ([`pai_msgs::Light::TINTS`]), at any brightness.
+fn is_warm(pixel: &[u8; 3]) -> bool {
+    let Some((_, tint)) = (pai_msgs::Light::TINTS.iter()).find(|(name, _)| *name == "warm") else {
+        return false;
+    };
+    let bright = f32::from(*pixel.iter().max().unwrap_or(&0));
+    bright > 0.0 && (0..3).all(|c| (f32::from(pixel[c]) / bright - tint[c]).abs() <= WARM_WITHIN)
+}
+
+/// A drawn light with its `warm` pixels in another of [`pai_msgs::Light::COLOURS`]: each keeps how bright it
+/// is, its brightest channel, in that colour's tint. Every other pixel, and an unknown colour, stays as drawn.
+fn warm_in(drawn: &DrawnLight, colour: &str) -> DrawnLight {
+    let Some((_, tint)) = (pai_msgs::Light::TINTS.iter()).find(|(name, _)| *name == colour) else {
+        return drawn.clone();
+    };
+    let lit = |pixel: &[u8; 3]| {
+        if !is_warm(pixel) {
+            return *pixel;
+        }
+        let bright = f32::from(*pixel.iter().max().unwrap_or(&0));
+        tint.map(|share| (share * bright).round().clamp(0.0, 255.0) as u8)
+    };
+    DrawnLight {
+        step_ms: drawn.step_ms,
+        frames: (drawn.frames.iter())
+            .map(|frame| frame.iter().map(lit).collect())
+            .collect(),
     }
 }
 
@@ -7677,6 +7737,107 @@ mod tests {
         assert!(!ask(&mut turns, "a1", "off", 0).0);
         let taken = turns.request(&dim, &open(), &unjudged, 1);
         assert_eq!(taken, Taken::Passed("empty"));
+    }
+
+    /// A move's glow drawn in the lamp's resting warm takes the colour the person asked for, and keeps how bright
+    /// each picture is: green asked, then an acknowledge, stays green (Finn 1 Jan, #13320). With no colour of
+    /// theirs, theirs off or warm, or a glow drawn in another colour, it is as drawn.
+    #[test]
+    fn a_moves_warm_glow_takes_the_persons_colour() {
+        let drawn = DrawnLight {
+            step_ms: 100,
+            frames: vec![vec![[255, 140, 0]], vec![[128, 70, 0]], vec![[0, 0, 0]]],
+        };
+        let glow = |what: &str, drawn: Option<&DrawnLight>| {
+            let mut request = req("g1", "m1", "talk", "light", what);
+            request.drawn = drawn.map(|drawn| Drawn::Light(drawn.clone()));
+            request
+        };
+        let asked = |turns: &mut Turns, request: &ActRequest| match turns.request(
+            request,
+            &open(),
+            &unjudged,
+            0,
+        ) {
+            Taken::Given(Ask::Light { light, drawn, .. }) => (light["colour"].clone(), drawn),
+            other => panic!("{other:?}"),
+        };
+        let green = pai_msgs::Light::new(true, "green", 3).unwrap();
+        let mut turns = Turns::new();
+        turns.person_light(green.clone());
+        let (colour, shown) = asked(&mut turns, &glow("warm", Some(&drawn)));
+        assert_eq!(colour, json!("green"));
+        let frames = shown.unwrap().frames;
+        assert_eq!(
+            frames,
+            vec![vec![[0, 255, 31]], vec![[0, 128, 15]], vec![[0, 0, 0]]]
+        );
+        // As drawn: nobody's colour, theirs off, theirs warm, a glow drawn in red.
+        for (own, what) in [
+            (None, "warm"),
+            (
+                Some(pai_msgs::Light::new(false, "green", 3).unwrap()),
+                "warm",
+            ),
+            (Some(pai_msgs::Light::new(true, "warm", 3).unwrap()), "warm"),
+            (Some(green.clone()), "red"),
+        ] {
+            let mut turns = Turns::new();
+            if let Some(own) = own.clone() {
+                turns.person_light(own);
+            }
+            let (colour, shown) = asked(&mut turns, &glow(what, Some(&drawn)));
+            assert_eq!(colour, json!(what), "{own:?} {what}");
+            assert_eq!(shown.as_ref(), Some(&drawn), "{own:?} {what}");
+        }
+        // A warm asked by name, with no drawing (the mind's "warmer"), is warm over their green as before.
+        let mut turns = Turns::new();
+        turns.person_light(green.clone());
+        assert_eq!(
+            asked(&mut turns, &glow("warm", None)),
+            (json!("warm"), None)
+        );
+        // Only its warm pixels take their colour: a blue one beside it stays blue (RL c8272539127).
+        let mixed = DrawnLight {
+            step_ms: 100,
+            frames: vec![
+                vec![[255, 140, 0], [0, 56, 255]],
+                vec![[128, 70, 0], [0, 28, 128]],
+            ],
+        };
+        let mut turns = Turns::new();
+        turns.person_light(green.clone());
+        let (colour, shown) = asked(&mut turns, &glow("warm", Some(&mixed)));
+        assert_eq!(colour, json!("green"));
+        let want = vec![
+            vec![[0, 255, 31], [0, 56, 255]],
+            vec![[0, 128, 15], [0, 28, 128]],
+        ];
+        assert_eq!(shown.unwrap().frames, want);
+        // A light show or a dance that names no colour draws no warm: its fireworks stay, and so does its name.
+        let show = DrawnLight {
+            step_ms: 100,
+            frames: vec![
+                vec![[255, 204, 0], [0, 56, 255]],
+                vec![[255, 0, 180], [0, 230, 255]],
+            ],
+        };
+        let mut turns = Turns::new();
+        turns.person_light(green.clone());
+        let (colour, shown) = asked(&mut turns, &glow("warm", Some(&show)));
+        assert_eq!((colour, shown), (json!("warm"), Some(show)));
+        // The light there now is one the mind asked while it holds, before theirs: the move's warm takes its blue.
+        let mut turns = Turns::new();
+        turns.person_light(green);
+        let blue = req("b1", "l", "talk", "light", "blue");
+        let taken = turns.request(&blue, &open(), &unjudged, 0);
+        assert!(
+            matches!(taken, Taken::Given(Ask::Light { .. })),
+            "{taken:?}"
+        );
+        let (colour, shown) = asked(&mut turns, &glow("warm", Some(&drawn)));
+        assert_eq!(colour, json!("blue"));
+        assert_eq!(shown.unwrap().frames[0], vec![[0, 56, 255]]);
     }
 
     /// The mood's light is no light of the mind's to go down or up from.
