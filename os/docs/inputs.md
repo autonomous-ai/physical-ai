@@ -8,14 +8,13 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Only as the way back | Taken twice on purpose |
 |---|---|---|---|---|---|
-| `pai-cloud` | 24 | yes | 6 | 0 | 10 |
-| `pai-thought` | 17 | yes | 3 | 0 | 9 |
-| `pai-act` | 33 | yes | 2 | 0 | 18 |
-| `pai-seen` | 11 | yes | 2 | 0 | 6 |
-| `pai-skills` | 37 | yes | 1 | 3 | 18 |
+| `pai-thought` | 17 | yes | 2 | 0 | 10 |
 | `pai-light` | 25 | yes | 1 | 0 | 12 |
 | `pai-mind` | 52 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
+| `pai-skills` | 37 | yes | 0 | 4 | 18 |
+| `pai-act` | 33 | yes | 0 | 0 | 20 |
+| `pai-cloud` | 21 | yes | 0 | 2 | 11 |
 | `pai-selftest` | 15 | – | 0 | 0 | 11 |
 | `pai-body` | 19 | yes | 0 | 0 | 10 |
 | `pai-gate` | 14 | – | 0 | 0 | 10 |
@@ -25,6 +24,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-expression` | 18 | yes | 0 | 0 | 7 |
 | `pai-hear` | 13 | yes | 0 | 1 | 6 |
 | `pai-eyes` | 11 | yes | 0 | 0 | 6 |
+| `pai-seen` | 9 | yes | 0 | 0 | 6 |
 | `pai-tasks` | 7 | yes | 0 | 0 | 5 |
 | `pai-ears` | 5 | – | 0 | 0 | 4 |
 | `pai-setup` | 7 | yes | 0 | 0 | 4 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 2 | yes | 0 | 0 | 0 |
-| **all** |  |  | **15** | **21** | **217** |
+| **all** |  |  | **3** | **24** | **221** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -49,24 +49,16 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 
 | What becomes of it | Program | Topics |
 |---|---|---|
-| a line of the day's record, and decides nothing: the world lacks the light's `cause` and how much its claim weighs (Peter-actor) | `pai-act` | `light/show` |
-| a line of the day's record, and decides nothing: the world lacks its `request` and `scope` (Peter-actor) | `pai-act` | `voice/line` |
-| a fact, out of `signals.now`: held beside it (Builder 3) | `pai-cloud` | `act/now` |
-| a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
-| a fact the app shows: by the world as soon as somebody with the app has opened that page on a lamp where the two are held beside each other (Welcome) | `pai-cloud` | `air/state` `setup/meeting` |
-| a fact: to be taken from `world/state` | `pai-cloud` | `call/verdict` |
-|  | `pai-seen` | `room/activity` `room/stood_up` |
-| a fact, out of `signals.steps`: held beside it (Builder 3) | `pai-cloud` | `voice/state` |
 | whether the lamp sleeps, out of `signals.now.asleep`: held beside it, its own topic decides until the journal has it asleep and awake (Echo, Light) | `pai-light` | `expression/state` |
-| a fact, held beside the world, its source decides (Mood 2) | `pai-skills` | `robot/health` |
 | a fact, out of `signals.now`: it goes as soon as it has been held on a lamp whose `pai-tasks` is on (Brain Loop) | `pai-thought` | `act/holds/tasks` |
-| when what it learned is new: it goes with the page itself, of which the world has 2 KB (Brain Loop) | `pai-thought` | `memory/pages` |
 | what it has learned of somebody: the world has 2 KB of the page (Brain Loop) | `pai-thought` | `memory/people/<person>` |
 
 ## The way back: the world comes first, and this only while it is silent or late
 
 | What comes first | Program | Topics |
 |---|---|---|
+| by `signals.now`, and by this only while the world has no word of it: `by_the_world.rs` (Welcome) | `pai-cloud` | `air/state` |
+| by `signals.now`, and by this only while the world has no word of it, never "never set up" by its silence: `by_the_world.rs` (Welcome) | `pai-cloud` | `setup/meeting` |
 | by the part `me`, and by this only until the world has said it: `language.rs`, `tools.rs` (Welcome) | `pai-control` | `setup/language` |
 | by the part `me`, and by this only until the world has said it: `tools.rs` (Welcome) | `pai-control` | `setup/voice` |
 | by the part `me`, and by this only until the world has said it: `ear.rs` (Hearing) | `pai-hear` | `setup/language` |
@@ -78,6 +70,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | the talk goes by `signals.now`, and by this only while the world has none (Builder 4, the PM) | `pai-mind` | `speaker/volume` `tasks/status` |
 | the talk goes by `signals.voice`, and by this only while the world has none, else a long answer would be broken off (Builder 4, the PM) | `pai-mind` | `voice/now` |
 | when they asked for the most light: by `signals.now`, and by this only while the world is silent: `limits.rs` (Mood 2) | `pai-skills` | `light/show` |
+| what the lamp can't move or hasn't got: by the world, and by this only where it's silent or doesn't know: `main.rs`, `lib.rs` (Mood 2) | `pai-skills` | `robot/health` |
 | whether a wake-up call is due: by the world, and by this only while it is silent: `limits.rs` (Mood 2) | `pai-skills` | `schedule/due` |
 | by the part `me`, and by this only until the world has said it: `main.rs` (Mood 2) | `pai-skills` | `setup/language` |
 
@@ -125,7 +118,8 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-mind` | `gate/may_say` |
 |  | `pai-speak` | `gate/may_say` |
 | it serves the lamp when its mind is gone, and needs more than `world/state` says (Peter-actor) | `pai-act` | `hearing/line` `schedule/due` `tasks/progress` |
-| a change is built on it: whoever dims twice has to be dimmed twice (Peter-actor) | `pai-act` | `light/state` |
+| written into the day's record alone, and nothing is decided by it: the record has to go on while `pai-world` is away (Peter-actor, the PM) | `pai-act` | `light/show` `voice/line` |
+| a permission: before it dims it asks the ring itself whether the light is on; right behind somebody's "off" an older word would put it back on (Peter-actor) | `pai-act` | `light/state` |
 | the order of a talk, in tenths of a second; and what is told to the world can't come from it (Stage, Peter-actor) | `pai-act` | `mind/decision` |
 | a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew | `pai-act` | `name/heard` |
 |  | `pai-control` | `controls/touch` `name/heard` |
@@ -134,6 +128,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
 | the answer to its own change, when its keeper doesn't answer (Peter-actor, the PM) | `pai-act` | `setup/language` |
 | the answer to its own change: whether it was kept after all, when its keeper doesn't answer (Peter-actor) | `pai-act` | `setup/voice` |
+| the times of its answers alone: it measures the way itself (Welcome) | `pai-cloud` | `act/progress` |
 | the app mutes and unmutes and looks right after, and the slide in the same answer is the gate's too (Welcome) | `pai-cloud` | `gate/muted` |
 | it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome) | `pai-cloud` | `hearing/line` `mind/decision` `speaker/played` |
 | the app builds its next change on it, and the "try" page asks whether it changed since it was opened: that needs the ring's own word, in its order (Welcome) | `pai-cloud` | `light/state` |
@@ -200,6 +195,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | the answer to its own ask (Moves, Brain Loop) | `pai-thought` | `act/progress` `mind/decision` |
 | a stop: a person's, from the gate itself (Moves, Brain Loop) | `pai-thought` | `act/request` |
 | where the head was sent: the world says the same target again once a second, and a wait would end up to a second later (Brain Loop, the PM) | `pai-thought` | `body/gaze_command` |
+| its mark tells of a forget that was missed, and its numbers when to ask memory anew for what only memory may give: a permission (Brain Loop, Stage) | `pai-thought` | `memory/pages` |
 | its own last word from before it began anew: the last number it was told (Moves, Brain Loop) | `pai-thought` | `mind/state` |
 | that `pai-skills` began anew: what it had under way gets no end then, and the world doesn't say so (Brain Loop) | `pai-thought` | `skills/changed` |
 
