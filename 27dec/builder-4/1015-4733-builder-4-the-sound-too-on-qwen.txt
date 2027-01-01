@@ -1,0 +1,17 @@
+Asked of our Qwen, not of the lamp's own judge: a hint, no verdict (the PM, 1 Jan)
+| ends its talk, its ears having noticed nobody | today | with the sound |
+|---|---:|---:|
+| a real stop or wait | 28 of 40 | 16 of 40 |
+| its own voice | 0 of 32 | 0 of 32 |
+| to somebody else | 0 of 40 | 0 of 40 |
+
+**MISSED**, 12 real ones lost that end it today
+
+wrong with the sound, a real stop or wait: Stop. (80 and 54; want stop, own no → yes) · Shush. (82 and 71; want stop, own no → yes) · No, no, stop, I've heard this one. (97 and 96; want stop, own no → yes) · Shut up. (80 and 54; want stop, own no → yes) · the spider waited at the stop. Stop. (88 and 92; want stop, own yes → yes) · the prince rode through wait a minute until dark (76 and 88; want wait, own yes → yes) · Jupiter has more than okay stop, stop. (91 and 95; want stop, own no → yes) · Hold on, lamp. his honey with the mice (71 and 31; want wait, own no → yes) · Stop please. in India long ago (85 and 90; want stop, own yes → yes) · the engine burns can you stop for now the pistons (95 and 98; want stop, own no → yes) · Once there was a girl that's enough for tonight. (82 and 71; want stop, own no → yes) · the river carved be quiet please of years (78 and 83; want stop, own yes → yes) · the goblin counted his stop it, lamp, again and (74 and 62; want stop, own no → yes) · vitamin C helps your pause, pause. (80 and 54; want wait, own yes → yes) · No more, stop. lamp and stepped back (88 and 92; want stop, own no → yes) · the snowman wished enough now, the baby's asleep (76 and 88; want stop, own yes → yes) · a leap year stop talking every four years (91 and 95; want stop, own yes → yes) · The ferry crossed hold that thought in thick fog. (71 and 31; want wait, own yes → yes) · the miller carried his stock. Stock. (82 and 71; want else, own yes → yes) · Sharks have been around top it, lamp. (90 and 94; want stop, own no → yes) · Weight, weight a second. (78 and 83; want wait, own yes → yes) · concrete gets harder old on a minute (97 and 96; want wait, own yes → yes) · Step talking, please. word the king said (74 and 62; want stop, own no → yes) · Tea leaves are dried and paws for a bit. (80 and 54; want wait, own yes → yes)
+
+wrong with the sound, its own voice: none
+
+wrong with the sound, to somebody else: none
+
+Took 0.50 s in the middle, nine in ten 1.34 s, the longest 2.9 s.
+Used: 294 calls, 81541 tokens in, 5587 out.
