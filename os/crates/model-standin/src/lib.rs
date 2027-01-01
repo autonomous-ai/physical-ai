@@ -34,6 +34,9 @@
 //! - `first`: and whose first message, what the model is told before anything, in one system message or
 //!   more, holds these words (any case), so a program that asks its model two kinds of question gets
 //!   each its own answer.
+//! - `from_s`, `until_s`: and that comes in this part of the scene, in seconds since the clock was followed: from
+//!   the one on, and before the other. So what the camera shows by a film is answered as it was answered at that
+//!   second of it. On no clock a turn with either fits nothing.
 //! - `role`: and whose last message is from this role (`user`, `tool`, ...).
 //! - `again`: the turn fits every time. Otherwise it is used once, so a
 //!   script reads as the conversation in order.
@@ -109,6 +112,11 @@ pub struct Turn {
     pub first: Option<String>,
     #[serde(default)]
     pub role: Option<String>,
+    /// The part of the scene it answers in, in seconds since its clock was followed.
+    #[serde(default)]
+    pub from_s: Option<f64>,
+    #[serde(default)]
+    pub until_s: Option<f64>,
     #[serde(default)]
     pub again: bool,
     #[serde(default)]
@@ -205,6 +213,15 @@ impl Turn {
 
     fn default_every_ms() -> u64 {
         30
+    }
+
+    /// Whether it answers `at_s` into the scene.
+    fn is_due(&self, at_s: Option<f64>) -> bool {
+        (self.from_s.is_none() && self.until_s.is_none())
+            || at_s.is_some_and(|at| {
+                self.from_s.is_none_or(|from| at >= from)
+                    && self.until_s.is_none_or(|until| at < until)
+            })
     }
 
     fn fits(&self, last: &Last) -> bool {
@@ -322,6 +339,8 @@ struct Shared {
     started: Instant,
     stop: AtomicBool,
     clock: Mutex<Option<PathBuf>>,
+    /// The scene's time as its clock was followed.
+    began_us: Mutex<Option<u64>>,
     chat_at: Mutex<Option<String>>,
 }
 
@@ -345,13 +364,13 @@ impl Shared {
 
     /// The turn that answers `last`, marked used unless it fits again, or until it is [`Turn::whole`].
     fn take(&self, last: &Last) -> Option<usize> {
+        let began = *(self.began_us.lock()).unwrap_or_else(PoisonError::into_inner);
+        let now = self.clock().and_then(|path| scene_us(&path));
+        let at_s = (began.zip(now)).map(|(began, now)| now.saturating_sub(began) as f64 / 1e6);
         let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
-        let at = self
-            .script
-            .turns
-            .iter()
-            .enumerate()
-            .position(|(i, turn)| (turn.again || !used[i]) && turn.fits(last))?;
+        let at = self.script.turns.iter().enumerate().position(|(i, turn)| {
+            (turn.again || !used[i]) && turn.is_due(at_s) && turn.fits(last)
+        })?;
         used[at] = !self.script.turns[at].again && !self.script.turns[at].whole;
         Some(at)
     }
@@ -501,6 +520,7 @@ impl Standin {
             started: Instant::now(),
             stop: AtomicBool::new(false),
             clock: Mutex::new(None),
+            began_us: Mutex::new(None),
             chat_at: Mutex::new(None),
         });
         let serving = shared.clone();
@@ -539,7 +559,7 @@ impl Standin {
     /// that much of the scene, never more than that much real time. Each
     /// request is kept with the scene's time it came at.
     pub fn follow_clock(&self, path: PathBuf) -> io::Result<()> {
-        scene_us(&path).ok_or_else(|| {
+        let began = scene_us(&path).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
                 format!(
@@ -548,6 +568,7 @@ impl Standin {
                 ),
             )
         })?;
+        *(self.shared.began_us.lock()).unwrap_or_else(PoisonError::into_inner) = Some(began);
         *self
             .shared
             .clock
