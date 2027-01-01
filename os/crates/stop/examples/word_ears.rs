@@ -157,6 +157,9 @@ fn main() -> Result<(), String> {
     // Of the lamp alone: samples, then how often: first look, hint, behind at 0.7, at 0.524, both looks at 0.524.
     let (mut samples_alone, mut said_alone, mut alone) = (0, 0, [0_usize; 1]);
     let mut hinted = [[0_usize; 3]; 3];
+    // Of the words: how many, by today's first look, by `behind` at a hint 0.3 s on, by either. And on the lamp alone, what
+    // the second adds to the first: a hint it takes for the word with none of the first's within 1.5 s.
+    let (mut had, mut added) = ([0_usize; 4], 0);
     let (mut cleaning, mut looking, mut timed) = (Duration::ZERO, Duration::ZERO, 0_u32);
     let columns = |what: &str, at: &[usize]| {
         at.iter()
@@ -269,6 +272,11 @@ fn main() -> Result<(), String> {
                     timed += 1;
                 }
             }
+            let second_look = at_hint.is_some_and(|at| at[1].0 >= 0.7);
+            had[0] += 1;
+            had[1] += usize::from(said);
+            had[2] += usize::from(second_look);
+            had[3] += usize::from(said || second_look);
             scores.extend(heard_over);
             scores.extend(heard_behind);
             scores.push(u8::from(said).to_string());
@@ -296,7 +304,9 @@ fn main() -> Result<(), String> {
                 .filter(|n| lamp_alone(n * 2 * CAPTURE_SAMPLES))
                 .count();
         said_alone += ears.said.iter().filter(|at| lamp_alone(**at)).count();
-        for (_, looks) in ears.hints.iter().filter(|(at, _)| lamp_alone(*at)) {
+        for (at, looks) in ears.hints.iter().filter(|(at, _)| lamp_alone(*at)) {
+            let said = (ears.said.iter()).any(|said| said.abs_diff(*at) <= 3 * RATE / 2);
+            added += usize::from(looks[1].alone >= 0.7 && !said);
             alone[0] += 1;
             for (wait, looked) in hinted.iter_mut().zip(looks) {
                 wait[0] += usize::from(looked.alone >= 0.7);
@@ -314,6 +324,7 @@ fn main() -> Result<(), String> {
         );
     };
     say("first_look", said_alone);
+    say("either_0.7_after_300", said_alone + added);
     say("hint", alone[0]);
     for (wait, counts) in WAITS.iter().zip(hinted) {
         for (what, count) in ["behind_0.7", "behind_0.524", "both_0.524"]
@@ -323,6 +334,10 @@ fn main() -> Result<(), String> {
             say(&format!("{what}_after_{wait}"), count);
         }
     }
+    let [words, first, second_look, either] = had;
+    println!(
+        "words\t{words}\tfirst_look\t{first}\tbehind_0.7_after_300\t{second_look}\teither\t{either}"
+    );
     let ms = |all: Duration| all.as_secs_f64() * 1_000.0 / f64::from(timed.max(1));
     println!(
         "ms_over_4_s\tcleaning\t{:.0}\tone_look\t{:.0}\tof\t{timed}",
