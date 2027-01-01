@@ -19,7 +19,8 @@ meetings of the AMI corpus (CC BY 4.0), TS3003d to TS3012d and one of ES2014d. T
 import argparse, json, pathlib, re, statistics, sys, zipfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
-HALVES = {"first": ("TS3003", "TS3004", "TS3005", "TS3006", "TS3007"), "second": ("TS3008", "TS3009", "TS3010", "TS3011", "TS3012", "ES2014")}
+# Of group 7 two cameras had not been read yet as the rule was fixed, so they stand with the second half.
+HALVES = {"first": ("TS3003", "TS3004", "TS3005", "TS3006", "TS3007d.Closeup1", "TS3007d.Closeup2"), "second": ("TS3007d.Closeup3", "TS3007d.Closeup4", "TS3008", "TS3009", "TS3010", "TS3011", "TS3012", "ES2014")}
 OPEN, DIP, WIDEST, LOOKS, WIDE, TURN, SHUT, MOST_S = 0.10, 0.08, 0.14, 5, 1.15, 0.8, 0.06, 10
 AT, GAP, WIDTH, TURNED = 0, 1, 2, 3
 
@@ -131,7 +132,7 @@ def main():
     if given.test:
         return test()
     wanted = HALVES[given.half] if given.half else sum(HALVES.values(), ())
-    films = {path.stem: looks(path.read_text()) for path in sorted(given.folder.glob("*.txt")) if path.stem[:6] in wanted}
+    films = {path.stem: looks(path.read_text()) for path in sorted(given.folder.glob("*.txt")) if path.stem.startswith(wanted)}
     if given.list:
         # The net for the eye: wider than the rule in every way, and without the voice, so that it finds what the rule passes over.
         return print("\n".join(f"{film} {seen[a][AT]}" for film, seen in films.items() for a, _ in tops(seen, least=4, widest=0.10, wide=1.3, turn=1.0)))

@@ -66,6 +66,66 @@
    "at": 683.0,
    "shows": "doubt",
    "by": "eye"
+  },
+  {
+   "film": "TS3008d.Closeup1",
+   "at": 1784.5,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 2354.5,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 2464.2,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 2697.5,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "TS3007d.Closeup4",
+   "at": 2591.0,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "ES2014d.Closeup1",
+   "at": 2846.8,
+   "shows": "yawn",
+   "by": "ear"
+  },
+  {
+   "film": "TS3008d.Closeup1",
+   "at": 2613.5,
+   "shows": "side",
+   "by": "ear"
+  },
+  {
+   "film": "TS3009d.Closeup1",
+   "at": 395.9,
+   "shows": "side",
+   "by": "ear"
+  },
+  {
+   "film": "TS3009d.Closeup3",
+   "at": 1520.4,
+   "shows": "hand",
+   "by": "ear"
+  },
+  {
+   "film": "TS3007d.Closeup4",
+   "at": 2422.5,
+   "shows": "doubt",
+   "by": "eye"
   }
  ]
 }
