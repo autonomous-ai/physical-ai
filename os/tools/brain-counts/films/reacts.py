@@ -8,7 +8,7 @@ import sys
 import gathered_whole as g
 
 # The word of the scene, how a thought is told of it, and whether it's to begin one.
-ACTS = (("does celebrate", r"celebrat|cheer", True), ("does yawn", r"yawn", True), ("does stretch", r"stretch", True), ("music", r'"music_playing_s"', True), ("does drink", r"last saw them[^.]*\bdrink|drank", False),
+ACTS = (("does celebrate", r"celebrat|cheer", True), ("does yawn", r"yawn", True), ("does stretch", r"stretch", True), ("music", r'"music_playing_s"|"music_stopped_ms_ago"|\bmusic (was|has|had|played|began|stopped)|: music\b', True), ("does drink", r"last saw them[^.]*\bdrink|drank", False),
         ("does eat", r"last saw them[^.]*\beat\b|\bate\b", False), ("laugh", r"laugh", True), ("leave", r"ago: left\b|somebody (who was here )?has left|\"someone\":false", True))
 
 
@@ -21,7 +21,15 @@ def read(played):
     out = []
     for act, words, at_once in ACTS:
         for at in (at for at, word in scene if word == act or word.startswith(act + " ")):
-            told = next((then - at for then, text in thoughts if then >= at - 0.3 and re.search(words, text)), None)
+            # A second song isn't told of by what stands there of the first.
+            again = next((then for then, word in scene if then > at and word.startswith(act + " ")), float("inf"))
+            told = next((then - at for then, text in thoughts if at - 0.3 <= then and (act != "music" or then < again) and re.search(words, text)), None)
+            if act == "music":
+                # Minutes are whole ones, and the world dates a song a second or two behind its first sound.
+                # Or later, at its own minute: "- 4 min ago: music played here for 50 s, and is over".
+                later = [then - at for then, text in thoughts for n, of in re.findall(r"- (\d+) (s|min) ago: music played", text) if then >= at and 0 <= then - at - int(n) * (60 if of == "min" else 1) < (65 if of == "min" else 15)]
+                told = told if told is not None else later[0] if later else None
+                at_once = f"told as over {len(later)} times"
             out.append((at, act, at_once, None if told is None else round(max(0.0, told), 1)))
     return len(thoughts), sorted(out)
 
@@ -31,4 +39,4 @@ if __name__ == "__main__":
         count, rows = read(played.rstrip("/"))
         print(f"{played.rstrip('/').split('/')[-2]}: {count} thoughts")
         for at, act, at_once, told in rows:
-            print(f"  {at:6.1f} s  {act:15} {'at once' if at_once else 'may wait':9} told {'NEVER' if told is None else f'after {told} s'}")
+            print(f"  {at:6.1f} s  {act:15} {at_once if isinstance(at_once, str) else 'at once' if at_once else 'may wait':9} told {'NEVER' if told is None else f'after {told} s'}")
