@@ -249,8 +249,9 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 
 **Who speaks up over it keeps their first words.** At first they count as the lamp's own, so their line opens late: of 320 words over its voice 137 had
 lost their beginning, and "For potato." was read for "How long for a potato?", which the mind rightly took for half a sentence and waited 3 to 5 s (1 January).
-When a line begins stays as above. But one that begins where the lamp has just sounded is read from where speech began in `mic2/over_voice`, where
-a person over its voice is kept: as far back as nobody paused for 0.2 s, and as that sound is held, 3 s. It is dated as any line, by its first speech in
+So speech in `mic2/over_voice`, where a person over its voice is kept, begins a line as well, of somebody who began before the lamp's last
+sound, and never where the block is the lamp's own or nobody knows whose it is: 171 of 280 "Stop" for 139, and 7 lines on its own voice for 5 in 18
+minutes. Such a line goes on by that sound, too; any other goes on by `mic2/audio` alone, or what is left of the lamp would hold it open. And one that begins where the lamp has just sounded is read from where speech began in `mic2/over_voice`: as far back as nobody paused for 0.2 s, and as that sound is held, 3 s. It is dated as any line, by its first speech in
 `mic2/audio`. In a quiet room nothing changes.
 
 **A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in

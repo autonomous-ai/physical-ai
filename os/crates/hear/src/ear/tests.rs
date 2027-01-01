@@ -1511,7 +1511,8 @@ fn lost_sound_ends_the_line_with_what_it_has() {
 }
 
 /// Over the lamp's voice `mic2/audio` says that somebody speaks and `mic2/over_voice` what they say, from the line's first
-/// sound on. Where a block of it is lost, the other stands in. It begins no line, and out of the quiet it is read there too.
+/// sound on. Where a block of it is lost, the other stands in. What is the lamp's own begins no line by either, and somebody whom that sound alone has
+/// begins one. Out of the quiet it is read there too.
 #[test]
 fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     let mut room = Room::new("over");
@@ -1538,13 +1539,18 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
         thread::sleep(Duration::from_millis(50));
     };
     sounds(&room);
-    room.hears(3_000, false);
+    room.hears_of(3_000, false, Some(true));
     let line = room.lines.recv(Duration::from_millis(200)).unwrap();
-    assert!(line.is_none(), "it is loud there, and nobody speaks");
+    assert!(line.is_none(), "it is loud there, and it is the lamp's own");
+
+    sounds(&room);
+    room.hears(1_000, false);
+    room.hears_of(1_000, false, Some(true));
+    assert_eq!(room.over().words.as_deref(), Some("words over its voice"));
 
     sounds(&room);
     room.hears(1_000, true);
-    room.hears(700, false);
+    room.hears_of(700, false, Some(true));
     assert_eq!(room.over().words.as_deref(), Some("words over its voice"));
 
     sounds(&room);
@@ -1552,12 +1558,12 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     let kept = room.over_voice.take();
     room.hears(500, true);
     room.over_voice = kept;
-    room.hears(700, false);
+    room.hears_of(700, false, Some(true));
     assert_eq!(room.over().words.as_deref(), Some("words"), "of both");
 
     room.hears(2_000, false);
     room.hears(1_000, true);
-    room.hears(700, false);
+    room.hears_of(700, false, Some(true));
     assert_eq!(room.over().words.as_deref(), Some("words over its voice"));
 }
 

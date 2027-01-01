@@ -709,6 +709,8 @@ impl Ear {
         self.speaks.hears(at_us, &read);
         self.turn
             .speaks_since(self.speaks.beside_the_lamp(self.lamp_us));
+        self.turn
+            .speaks_beside(self.speaks.now_beside_the_lamp(self.lamp_us));
         let step = self.turn.hear(at_us, block, own);
         self.says_how_late();
         if self.woke.hears(at_us, &step, self.name_woke_it()) {

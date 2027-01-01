@@ -15,6 +15,8 @@ const GOES_ON: f32 = 0.35;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Said {
     pub older: bool,
+    /// As `older`, of `mic2/audio` itself and not of the sound beside the lamp's voice.
+    pub in_audio: bool,
     /// For whoever speaks already, by both.
     pub goes_on: bool,
 }
@@ -23,6 +25,7 @@ impl Said {
     pub fn by_all(speaks: bool) -> Self {
         Self {
             older: speaks,
+            in_audio: speaks,
             goes_on: speaks,
         }
     }
@@ -83,6 +86,7 @@ impl Speech {
         }
         Said {
             older,
+            in_audio: older,
             goes_on: older && silero.score >= GOES_ON,
         }
     }
