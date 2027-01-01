@@ -37,7 +37,7 @@ HOLD_S = 20                  # the first picture stands so long, so that whateve
 FILM_S = HOLD_S              # so the film's own second 0 is this one of the scene. Its first picture is there before the slide opens: the virtual camera's colour bars are never seen
 BEHIND_S = 45                # how long the last picture stands: what the film's end brings is said by then
 EVERY_MS, WIDE, HIGH = 200, 320, 240
-EACH_SAME = "0 to 9999 s: same"  # a line for each of several pictures, whichever seconds they have: an answer without one is none
+EACH_SAME = "0 to 9999 s: same"  # a line for each of several pictures, whichever seconds they have: an answer without one is none. In front, as an answer to two is read from its end
 TOGETHER_S = 30              # how long pictures wait for each other at the most
 SOONER_S = 0.9               # two plays of a film of 139 s asked their 21 looks within 0.8 s of each other
 # How each question of the thinking's begins (`deploy/robots/lamp/thought`): its first look at a place, one beside an older picture, one at whoever is there.
@@ -126,9 +126,9 @@ def script(answers):
     news.sort(key=lambda turn: (0, -turn["from_s"], -len(turn["say"])) if "when" in turn else (1, -turn["from_s"], 0))
     others.sort(key=lambda turn: "when" not in turn)
     for turn in news:
-        turn["say"] += f"\n{EACH_SAME}"
+        turn["say"] = f"{EACH_SAME}\n{turn['say']}"
     return news + firsts + others + [
-        {"first": AGAIN, "again": True, "first_ms": 500, "every_ms": 1, "say": f"{NOTHING_NEW}\n{EACH_SAME}"},
+        {"first": AGAIN, "again": True, "first_ms": 500, "every_ms": 1, "say": f"{EACH_SAME}\n{NOTHING_NEW}"},
         {"first": FIRST, "again": True, "first_ms": 500, "every_ms": 1, "say": "seen: a room"},
         {"first": THEM, "again": True, "first_ms": 300, "every_ms": 1, "say": "them: no"},
         {"first": FITS, "again": True, "first_ms": 300, "say": "none"},
