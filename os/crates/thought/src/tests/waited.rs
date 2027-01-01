@@ -571,8 +571,7 @@ async fn each_ones_first_look_is_their_own() {
     }
 }
 
-/// Who looks at it still as it looks at them once more waits for something: that begins a thought, whoever had looked before, and it is told so. Once until something else has
-/// begun one, and not by a look that was answered already.
+/// Who looks at it still as it looks at them once more waits for something: that begins a thought, each time they turn to it and wait, and it is told so. Not by a look that was answered already.
 #[tokio::test]
 async fn who_looks_on_is_answered() {
     let (model, mut stream) = waits("the air; again in 600").await;
@@ -599,7 +598,8 @@ async fn who_looks_on_is_answered() {
         (40, false, ""),
         (51, true, "looks on"),
         (70, false, ""),
-        (81, true, ""),
+        // Away and back, and it goes on again: that is another question, with nothing else between the two.
+        (81, true, "looks on"),
     ] {
         let _ = thoughts_in(
             &mut stream,
@@ -619,6 +619,10 @@ async fn who_looks_on_is_answered() {
     }
     assert!(told.contains("somebody still looks at you"), "{told}");
     assert!(told.contains("looked at you once more"), "{told}");
+    assert!(
+        told.contains("They looked at you and waited like that 30 s ago as well"),
+        "{told}"
+    );
     assert_eq!(
         thoughts_in(&mut stream, &model, (100, 8), &one, false, a_bang()).await,
         1
@@ -690,6 +694,55 @@ async fn who_looks_on_behind_a_newcomers_look_is_answered() {
     );
 }
 
+/// Who waits once more is told of with what it chose then; of somebody else who waits it is no word.
+#[tokio::test]
+async fn who_waits_again_is_told_with_what_it_chose_then() {
+    let nods = "thought: they wait\nactions:\n- act: nod\n- note: today: they looked over\nwaits for: the air; again in 600";
+    let rests = "thought: nothing\nactions: none\nwaits for: the air; again in 600";
+    let model = Scripted::new(
+        [rests, rests, rests, nods, rests, rests, rests]
+            .map(|say| Turn::says(&[say]))
+            .to_vec(),
+    );
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let two = desk(
+        json!({"people": [{"track": "v-1", "visit": {"id": "v-1"}}, {"track": "v-2", "visit": {"id": "v-2"}}]}),
+    );
+    let _ = thoughts_in(&mut stream, &model, (10, 5), &two, false, Fresh::default()).await;
+    // Each one's first look, which is answered as that.
+    for (at_s, who) in [(15, "v-1"), (22, "v-2")] {
+        let fresh = a_face_of(at_s, "looks at you", true, &[who]);
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (at_s, 5), &two, false, fresh).await,
+            1
+        );
+    }
+    let mut told = Vec::new();
+    for (at_s, who) in [(30, "v-1"), (60, "v-2"), (150, "v-1")] {
+        let mut fresh = a_face_of(at_s, "looks at you", true, &[who]);
+        // Their turn to it comes first, as the eyes say it.
+        let turned = fresh.glances[0].clone();
+        fresh.glances[0].waits = true;
+        fresh.glances.insert(0, turned);
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (at_s, 5), &two, false, fresh).await,
+            1,
+            "{at_s}"
+        );
+        let words = model.asked().pop().unwrap().words;
+        told.push(words);
+    }
+    assert!(
+        !told[0].contains("waited like that") && !told[1].contains("waited like that"),
+        "{told:?}"
+    );
+    let again =
+        "They looked at you and waited like that 2 min ago as well, and then you chose: act nod";
+    assert!(told[2].contains(again), "{}", told[2]);
+}
+
 /// Each one's first look begins a thought, also amid a talk. Who looks on is answered only where nobody has talked meanwhile: else they listen, and it is told with the next.
 #[tokio::test]
 async fn who_looks_on_while_somebody_talks_only_listens() {
@@ -723,26 +776,29 @@ async fn a_newcomers_look_is_put_down_to_nobody_else() {
     const S: u64 = 1_000_000;
     // When somebody talks: never, before their look, and in the middle of it.
     for (talks_at, answered) in [(0, true), (20, true), (35, false)] {
-        let turns: Vec<_> = (0..9).map(|_| waiting("the air; again in 600")).collect();
+        let turns: Vec<_> = (0..12).map(|_| waiting("the air; again in 600")).collect();
         let model = Scripted::new(turns);
         let mut stream = Stream::new(model.clone(), "opening".into())
             .marked("run")
             .only_for_what_it_waits_for();
         let eyes = Scripted::new(
-            (0..9)
+            (0..20)
                 .map(|_| Turn::says(&["them: looks at you"]))
                 .collect(),
         );
         let mut faces = Faces::new(eyes);
         let mut by = Vec::new();
-        for at_s in 1..60_u64 {
-            let a = (10..12).contains(&at_s) || (24..50).contains(&at_s);
+        for at_s in 1..120_u64 {
+            let a = (10..12).contains(&at_s)
+                || (24..50).contains(&at_s)
+                || (60..75).contains(&at_s)
+                || (90..105).contains(&at_s);
             let b = (30..33).contains(&at_s);
             let one = |id: &str, to: bool| json!({"track": id, "visit": {"id": id}, "near": true, "facing": to, "turned": if to { "to" } else { "away" }});
             let view = desk(
                 json!({"someone_talking": at_s == talks_at, "people": [one("v-1", a), one("v-2", b)]}),
             );
-            faces.in_view(&view, [10, 24, 30].contains(&at_s), at_s * S);
+            faces.in_view(&view, [10, 24, 30, 60, 90].contains(&at_s), at_s * S);
             let mut fresh = Fresh::default();
             let picture = Frame {
                 at_us: at_s * S,
@@ -768,12 +824,16 @@ async fn a_newcomers_look_is_put_down_to_nobody_else() {
                     .map(|by| (at_s, by)),
             );
         }
-        let all = [(10, "a glance"), (30, "a glance"), (40, "looks on")];
-        assert_eq!(
-            by,
-            all[..if answered { 3 } else { 2 }],
-            "talk at {talks_at}"
-        );
+        // And twice more they look away, come back and wait: each is answered.
+        let mut all = vec![
+            (10, "a glance"),
+            (30, "a glance"),
+            (40, "looks on"),
+            (70, "looks on"),
+            (100, "looks on"),
+        ];
+        all.retain(|one| answered || one.0 != 40);
+        assert_eq!(by, all, "talk at {talks_at}");
     }
 }
 

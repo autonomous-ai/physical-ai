@@ -1015,6 +1015,24 @@ const A_GLANCE: &str = "a glance";
 /// Why one begins when somebody looks at it still as it looks at them once more ([`crate::face::New::waits`]).
 const LOOKS_ON: &str = "looks on";
 
+/// Somebody who looked at it and waited, when, the step that answered them, and what it chose then.
+#[derive(Clone, Debug, Default)]
+struct WaitedBefore {
+    who: Turned,
+    at_us: u64,
+    step: String,
+    did: Vec<String>,
+}
+
+impl WaitedBefore {
+    /// By their visit, or by name. Of a face lost and found that it doesn't know, nobody can say.
+    fn is_of(&self, who: &Turned) -> bool {
+        (self.who.iter()).any(|(had, knew)| {
+            (who.iter()).any(|(visit, person)| visit == had || person.is_some() && person == knew)
+        })
+    }
+}
+
 /// Why a thought begins behind a look that one had asked for ([`is_a_look`]).
 const A_LOOK: &str = "a look";
 
@@ -2678,9 +2696,8 @@ pub struct Stream {
     /// Somebody who works in silence and looks over after half an hour is answered again, as it has looked up by itself since (Quiet 2 there).
     glancing: Turned,
     glanced: Turned,
-    /// Of those, who was answered as they looked on; and by their visits, whose newest look at it began a thought, as then whoever looks on by that one has been answered. One who sits before its eyes
-    /// all day is turned to it for minutes: 45 of 99 such looks in half an hour went on for more than five seconds (tests-9674 on #13392, 1 January).
-    waiting_told: Turned,
+    /// Who was answered as they looked on, the newest last; and by their visits, whose newest look at it began a thought, as then whoever looks on by that one has been answered.
+    waited_before: Vec<WaitedBefore>,
     look_began: Vec<String>,
     /// How often somebody has looked at it since, when that began, and when the last was.
     glances: Option<(u32, u64, u64)>,
@@ -3081,7 +3098,7 @@ impl Stream {
             looks_on: false,
             glancing: Turned::new(),
             glanced: Turned::new(),
-            waiting_told: Turned::new(),
+            waited_before: Vec::new(),
             look_began: Vec::new(),
             glances: None,
             went_on: 0,
@@ -3503,7 +3520,7 @@ impl Stream {
         (self.glance_waits, self.looks_on, self.glances) = (false, false, None);
         self.went_on = 0;
         (self.glancing, self.glanced) = (Turned::new(), Turned::new());
-        (self.waiting_told, self.look_began) = (Turned::new(), Vec::new());
+        (self.waited_before, self.look_began) = (Vec::new(), Vec::new());
         self.most_together = (0, 0);
         self.faces = Faces::default();
         self.views.forget();
@@ -3958,26 +3975,47 @@ impl Stream {
         ask.is_empty() || self.run.is_empty() || ask.starts_with(&format!("{}-", self.run))
     }
 
+    /// That one of `who` has looked and waited before, and what it did then, in the words it asked for it by.
+    fn waited_as_well(&self, who: &Turned, now_us: u64) -> String {
+        let mut before = self.waited_before.iter().rev();
+        let Some(before) = before.find(|before| before.is_of(who)) else {
+            return String::new();
+        };
+        let when = ago(now_us.saturating_sub(before.at_us));
+        let did = match before.did.is_empty() {
+            true => String::new(),
+            false => format!(", and then you chose: {}", quoted(&before.did.join("; "))),
+        };
+        format!(". They looked at you and waited like that {when} as well{did}")
+    }
+
     /// Somebody looks at it. Each one's first begins a thought, and the next ones only once something else has begun one: till then they are counted. Whether one of them is new to weigh.
     fn takes_glances(&mut self, now_us: u64, glances: Vec<Glance>, world: &Value) -> bool {
         let mut answered = false;
         for glance in glances {
             if glance.waits {
-                // By the same look that had begun a thought they have been answered; and once is enough until something else has begun one. Else it is told with the next.
+                // By the same look that had begun a thought they have been answered. Each look that goes on is a question of its own: whoever looked away and comes back to wait means it more, and
+                // not less (Radio and the PM on #13392, 1 January).
                 let mut who = glance.who;
                 who.retain(|(visit, _)| !self.look_began.contains(visit));
-                let anew =
-                    self.waiting_told.is_empty() || are_anew(&who, world, &self.waiting_told);
                 // A radio on its own is nobody's talk.
                 let listens = glance.amid_talk && !self.radio_alone;
-                if who.is_empty() || !anew || listens {
+                if who.is_empty() || listens {
                     self.went_on += 1;
                 } else {
                     (self.looks_on, answered) = (true, true);
                     self.look_began
                         .extend(who.iter().map(|(visit, _)| visit.clone()));
+                    let told = format!("{}{}", glance.told, self.waited_as_well(&who, now_us));
+                    self.waited_before.retain(|before| !before.is_of(&who));
+                    self.waited_before.push(WaitedBefore {
+                        who: who.clone(),
+                        at_us: glance.at_us,
+                        ..WaitedBefore::default()
+                    });
+                    keep_newest(&mut self.waited_before, MOST_KEPT);
                     self.glancing.extend(who);
-                    self.happens(now_us, glance.at_us, What::Looked(glance.told));
+                    self.happens(now_us, glance.at_us, What::Looked(told));
                 }
                 continue;
             }
@@ -7065,6 +7103,9 @@ impl Stream {
         self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
         self.next_id += 1;
+        for before in (self.waited_before.iter_mut()).filter(|before| before.step.is_empty()) {
+            before.step = step_id(&self.run, id);
+        }
         if [A_LOOK, A_PLACE].contains(&new) {
             self.by_a_look.push(step_id(&self.run, id));
             keep_newest(&mut self.by_a_look, MOST_KEPT);
@@ -7114,13 +7155,9 @@ impl Stream {
         (self.glance_waits, self.looks_on) = (false, false);
         let glancing = std::mem::take(&mut self.glancing);
         if [A_GLANCE, LOOKS_ON].contains(&new) {
-            if new == LOOKS_ON {
-                are_told(&mut self.waiting_told, glancing.clone(), &view.world);
-            }
             are_told(&mut self.glanced, glancing, &view.world);
         } else {
             self.glanced.clear();
-            self.waiting_told.clear();
         }
         // That it looks up by itself is nothing that happened to a film: with "again in 2" it had begun ten thoughts in ten minutes (Quiet 2 there). Nor is a look at the lamp, or whoever
         // glances over while it runs would have each turn of it answered.
@@ -8286,6 +8323,11 @@ impl Stream {
                             for (n, action) in step.actions.iter().enumerate() {
                                 let words =
                                     format!("{} {}", record::name(action.kind), action.what);
+                                if action.kind != record::Kind::Note {
+                                    (self.waited_before.iter_mut())
+                                        .filter(|before| before.step == step.id)
+                                        .for_each(|before| before.did.push(words.clone()));
+                                }
                                 let ask = format!("{}-{n}", step.id);
                                 if let Some(skill) = skill_of(action)
                                     && step.check().is_ok()
