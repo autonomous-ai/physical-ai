@@ -217,6 +217,10 @@ fn by_the_look_alone(world: &Value, now_us: u64) -> Option<Newcomer> {
     })
 }
 
+/// How long others have rested before their talk is asked about again for what it held back: as long as `pai-thought` lets them rest
+/// before it asks for a remark (its `OTHERS_REST_US`).
+const REST_US: u64 = 10_000_000;
+
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
 /// `to` knows whom each was said to. None when there is nothing.
 fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Option<Talk> {
@@ -304,6 +308,21 @@ impl Mind {
     /// Even a first remark can break into a conversation.
     pub(crate) fn others_talked(&self, world: Option<&Value>) -> bool {
         world.is_some_and(|world| self.their_talk(world).is_some())
+    }
+
+    /// Whether others talked within [`REST_US`], or their talk was asked about since (`asked_us`). Somebody's word to the lamp ends it.
+    pub(crate) fn still_in_talk(&self, world: &Value, asked_us: u64) -> bool {
+        self.their_talk(world).is_some_and(|Talk(_, newest_us)| {
+            clock::now_us().saturating_sub(newest_us.max(asked_us)) < REST_US
+        })
+    }
+
+    /// Why what the lamp owes somebody waits while others talk, as [`Mind::guest_quiet`] has it of a remark. But a remark nobody could
+    /// judge is let go of, and this is still owed: once they have rested, no answer keeps nothing back.
+    pub(crate) async fn talk_holds(&self, words: &str, until: Instant) -> Option<&'static str> {
+        let why = self.guest_quiet(words, until, None).await?;
+        let world = self.world().await.unwrap_or_default();
+        (why != quiet::NO_VERDICT || self.still_in_talk(&world, 0)).then_some(why)
     }
 
     fn urgency(&self, said: &str, wish: &str) -> Answer {

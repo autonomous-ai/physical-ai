@@ -1,6 +1,7 @@
 {
   "model": "lamp-mind",
   "turns": [
+    {"first": "Is that talk still going on?", "again": true, "first_ms": 200, "say": "yes"},
     {"when": "Heard of the lamp's words: \"Your notes", "again": true, "first_ms": 200, "say": "yes"},
     {"when": "Heard of the lamp's words", "again": true, "first_ms": 200, "say": "no"},
     {"first": "who heard only those words know", "when": "words: \"Your notes", "again": true, "say": "yes"},
