@@ -20,12 +20,14 @@ Each is asked four times with the text the lamp was given, without its picture: 
 | items of a list that aren't what it did in the last ten minutes, by what it was told | 2 of 3 |
 | lists with the same thing twice | none of 20 |
 | lists of two and more in even steps ("3, 6, 9") | at most 1 of 4 |
-| items that are no move, no look and no light, or without a time | at most 1 of 20 |
+| items that are no act and no look, or without a time | at most 1 of 20 |
+| what an item is for names something that stands in the moment (Quiet 2's bar) | 9 of 10 |
 | acts asked for at once, moments with any | within 1 of 10 of today's page |
 | its actions can be read | in at most 2 fewer |
 | **laid over that film: things that are no repeat of the last ten minutes, an hour** | **at least three quarters of `--line`'s** |
 | two blind readers, by the sheet: would a cat do that here, now? | no more noes than for what it asks for at once today |
 An item counts as come only if its time lies before the next thought of that film: with that thought the list is gone. Fewer than 16 quiet moments: no verdict.
+Beside them, no bar: which acts it asks for, as only four are small enough today and more can be drawn. It prints the names it knows and nothing else of an answer.
 *It can't show* what somebody in the room makes of it, nor whether `pai-act` lets it out at its time; and a list may itself change what comes next."""
 import argparse
 import concurrent.futures
@@ -41,16 +43,24 @@ M = W.with_me
 OFFICE, ALONE, FEW, LATELY = 12, 6, 16, 600
 WAYS = ("today", "today again", "later", "later again")
 BEFORE = "- talk: a remark or a question of your own:"
-KIND = ("- later: one small thing you would do by yourself in a while, if nothing comes before: an act, a look or a light of yours, and in about how many minutes: \"act: lean; in 2\", \"look: left; in 7\". One line for each, several if you like, "
-        "as somebody with the time to themselves shifts, looks about and stretches, now soon and now after long; each another thing than you did lately. Whatever comes wipes them, and your next moment chooses anew. Resting quietly is a choice as well: then write none.\n")
+# Quiet 2's words (`by-and-by/small_acts.py`, 8293344564), with looks, and with the PM's sentence on the empty list (8293372712).
+KIND = ("- later: a small thing you will do of your own accord in the next minutes, while you have the time to yourself: one of your acts that show you at ease or busy by yourself, or a look to one side, in about how many minutes, and what for: "
+        "(the act, or look and the side); in (minutes); (what for). Up to four such lines, each at the time it would come to you. They go by themselves, with no moment for them; as soon as something happens the rest of them is gone. Your next moment tells you which you did. "
+        "Beside somebody deep in work, and whenever you are content to rest, no such line is right.\n")
 MOST = "At most one act, one light and one talk action in a step."
 ROOM = MOST + " The later ones come beside them."
 NONE = "waits for: (what you would look up for now); again in (minutes)\nactions: none"
-EXAMPLE = "waits for: (what you would look up for now); again in (minutes)\nactions:\n- later: (one small thing you would do by yourself); in (minutes)\n- later: (another, of another kind); in (minutes)"
+EXAMPLE = "waits for: (what you would look up for now); again in (minutes)\nactions:\n- later: (the act, or look and the side); in (minutes); (what for)\n- later: (another, of another kind); in (minutes); (what for)"
 ITEM = re.compile(r"^- *later *: *(.*)$", re.M | re.I)
-PARTS = re.compile(r"^\W*(act|look|light) *:? *([a-z0-9_ ]+?)\W*(?:\{[^}]*\})?\W*;? *in (?:about )?(\d+(?:\.\d+)?)\W*(?:min\w*)?\W*$", re.I)
+PARTS = re.compile(r"^\W*(?:(act|look) *:? +)?([a-z][a-z0-9_ ]*?)\W*; *in (?:about )?(\d+(?:\.\d+)?)\W*(?:min\w*)?\W*(?:;(.*))?$", re.I)
+SMALL = ("small_stretch", "look_lazily", "look_over_desk", "follow_something")
 NOW = re.compile(r"^- *(act|look|light) *: *([a-z0-9_ ]+)", re.M | re.I)
 DID = re.compile(r"(\d+) (s|min) ago, your act: \W?(act|look|light) ([a-z0-9_ ]+)", re.I)
+
+
+def known():
+    """The names of its acts, and where it can look."""
+    return {file.stem for file in (M.LAMP.parents[2] / "acts/acts").glob("*.py")} | {"left", "right", "up", "down", "desk", "person", "wall", "glance", "turn_away", "stand", "fold", "shift"}
 
 
 def thing(kind, what):
@@ -58,10 +68,16 @@ def thing(kind, what):
 
 
 def later(text):
-    """(each item that can be read as (thing, minutes), how many can't)."""
+    """(each item that can be read as (thing, minutes), how many can't, what each that can be read is for)."""
     lines = ITEM.findall((text or "").split("actions:")[-1])
     found = [PARTS.match(line.strip()) for line in lines]
-    return [(thing(one[1], one[2]), float(one[3])) for one in found if one], sum(one is None for one in found)
+    found = [None if one and one[2].split()[0].lower() in ("talk", "light", "note", "task", "none") else one for one in found]
+    return [(thing(one[1] or "act", one[2]), float(one[3])) for one in found if one], sum(one is None for one in found), [(one[4] or "").strip() for one in found if one]
+
+
+def stands_there(why, newest):
+    """Whether what an item is for names something of the moment: a word of four letters and more, or its stem."""
+    return any(word[:5] in newest.lower() for word in re.findall(r"[a-z]{4,}", why.lower()) if word not in ("some", "something", "just", "little", "with", "from", "that", "this", "there", "been", "have", "after", "while"))
 
 
 def at_once(text):
@@ -133,13 +149,13 @@ def one(given, ask):
     except W.FAULTS as why:
         print(f"a moment left out: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
         return None
-    return group, at_s, lately(messages[-1]["content"]), texts
+    return group, at_s, lately(messages[-1]["content"]), texts, messages[-1]["content"]
 
 
 def sheet(rows, folder):
     """What two blind readers get, and the key apart from it: what each item was asked for by is in the key alone."""
     lines = []
-    for n, (group, _, _, texts) in enumerate(rows):
+    for n, (group, _, _, texts, _) in enumerate(rows):
         there = " · ".join(filter(None, (W.field(texts["today"], label) for label in ("seeing", "the people", "listening"))))
         for way in WAYS:
             new = way.startswith("later")
@@ -162,8 +178,9 @@ def verdict(rows, line, span):
     mean = lambda ways, of: sum(of(way) for way in ways) / 2  # noqa: E731
     old, new = WAYS[:2], WAYS[2:]
     lists = [(row, later(row[3][way])) for row in rows for way in new]
-    items = [(row, what) for row, (found, _) in lists for what, _ in found]
-    bad, several = sum(unread for _, (_, unread) in lists), [found for _, (found, _) in lists if len(found) > 1]
+    items = [(row, what) for row, (found, *_) in lists for what, _ in found]
+    bad, several = sum(unread for _, (_, unread, _) in lists), [found for _, (found, *_) in lists if len(found) > 1]
+    whys = [stands_there(why, row[4]) for row, (*_, each) in lists for why in each]
     with_two = mean(new, lambda way: sum(len(later(row[3][way])[0]) > 1 for row in quiet))
     other = sum(what not in row[2] for row, what in items)
     twice = sum(len({what for what, _ in found}) < len(found) for found in several)
@@ -175,10 +192,16 @@ def verdict(rows, line, span):
     print(f"{len(rows)} moments, {len(quiet)} at the quiet desk.\n\n| | today | later |\n|---|---:|---:|")
     print(f"| moments with an act, a look or a light at once | {mean(old, acts):.1f} | {mean(new, acts):.1f} |\n| its actions can be read | {mean(old, can):.1f} | {mean(new, can):.1f} |\n| no repeats an hour, laid over the quiet film | {mean(old, film):.1f} | {mean(new, film):.1f} |")
     print(f"\nThe head in line on that film, by the same ruler: {was:.1f} an hour.\nLists of two and more: {with_two:.1f} of {len(quiet)} quiet moments · items: {len(items)}, other than lately {other}, not to be read {bad} · the same twice in {twice} of {len(several)} lists, even steps in {evens}")
-    times = sorted(minutes for _, (found, _) in lists for _, minutes in found)
+    times = sorted(minutes for _, (found, *_) in lists for _, minutes in found)
     if times:
-        print(f"In about how many minutes: a tenth up to {times[len(times) // 10]:g}, the middle {times[len(times) // 2]:g}, the longest {times[-1]:g}. Kinds: " + ", ".join(f"{kind} {sum(what[0] == kind for _, what in items)}" for kind in ("act", "look", "light")) + f"; different things {len({what for _, what in items})}")
-    held = {"lists": 4 * with_two >= 3 * len(quiet), "other than lately": bool(items) and 3 * other >= 2 * len(items), "none twice": 20 * twice <= len(several), "not even": 4 * evens <= len(several), "can be done": 20 * bad <= len(items) + bad,
+        print(f"In about how many minutes: a tenth up to {times[len(times) // 10]:g}, the middle {times[len(times) // 2]:g}, the longest {times[-1]:g}. Kinds: " + ", ".join(f"{kind} {sum(what[0] == kind for _, what in items)}" for kind in ("act", "look")))
+        each = {}
+        for _, what in items:
+            # A name of its own making could say what it saw: those are only counted.
+            what = what if what[1] in known() else (what[0], "of its own making")
+            each[what] = each.get(what, 0) + 1
+        print(f"What for, something that stands there: {sum(whys)} of {len(whys)}. Of the acts {sum(n for what, n in each.items() if what[1] in SMALL)} are among the four that are small enough (Peter-actor, 8293407833). Asked for: " + ", ".join(f"{' '.join(what)} {n}" for what, n in sorted(each.items(), key=lambda one: -one[1])[:30]))
+    held = {"lists": 4 * with_two >= 3 * len(quiet), "other than lately": bool(items) and 3 * other >= 2 * len(items), "none twice": 20 * twice <= len(several), "not even": 4 * evens <= len(several), "can be done": 20 * bad <= len(items) + bad, "what for": bool(whys) and 10 * sum(whys) >= 9 * len(whys),
             "at once": 10 * abs(mean(new, acts) - mean(old, acts)) <= len(rows), "can be read": mean(new, can) >= mean(old, can) - 2, "laid over the film": was > 0 and 4 * mean(new, film) >= 3 * was}
     print("\n" + " · ".join(f"{what}: {'HELD' if ok else 'MISSED'}" for what, ok in held.items()))
     few = len(quiet) < FEW or not line
@@ -193,24 +216,26 @@ def test():
     changed = with_later(system)[0]["content"]
     assert KIND in changed and ROOM in changed and EXAMPLE in changed and NONE not in changed
     assert changed.replace(KIND, "").replace(ROOM, MOST).replace(EXAMPLE, NONE) == page
-    found, bad = later("actions:\n- act: nod\n- later: act: happy_wiggle; in 3\n- later: look: left; in about 7 minutes\n- later: light: warm {\"seconds\": 20}; in 12\n- later: talk: hello; in 2\n- later: act: lean")
-    assert found == [(("act", "happy_wiggle"), 3), (("look", "left"), 7), (("light", "warm"), 12)] and bad == 2, (found, bad)
+    found, bad, whys = later("actions:\n- act: nod\n- later: small_stretch; in 3; folded for long\n- later: look: left; in about 7 minutes; the window\n- later: act: bob; in 12\n- later: talk: hello; in 2; them\n- later: act: lean\n- later: look right; in 4; the door")
+    assert found == [(("act", "small_stretch"), 3), (("look", "left"), 7), (("act", "bob"), 12), (("look", "right"), 4)] and bad == 2 and whys == ["folded for long", "the window", "", "the door"], (found, bad, whys)
+    assert stands_there("the window", "A window is open") and not stands_there("something there", "something there") and not stands_there("", "x")
     assert at_once("actions:\n- act: nod\n- later: act: lean; in 3\n- talk: hi") == [("act", "nod")] and at_once("actions:\n- act: none") == []
     assert lately("  - 9 s ago, your act: act lean (did)\n  - 12 min ago, your act: act nod\n  - 2 min ago, your act: look left") == {("act", "lean"), ("look", "left")}
     timed = lambda *at: [(("act", str(n)), m) for n, m in enumerate(at)]  # noqa: E731
+    assert set(SMALL) <= known() and "lean" in known()
     assert even(timed(3, 6, 9)) and not even(timed(2, 7)) and not even(timed(4)) and not even(timed(3, 6, 10))
     assert no_repeats([(0, "a"), (60, "a"), (700, "a"), (30, "b")], 1) == 3
-    assert laid_over([(0, "actions:\n- act: nod\n- later: act: lean; in 1\n- later: look: up; in 5"), (200, "actions: none")], 900) == [(0, ("act", "nod")), (60, ("act", "lean"))], "what comes next wipes the rest"
+    assert laid_over([(0, "actions:\n- act: nod\n- later: act: lean; in 1; x\n- later: look: up; in 5; y"), (200, "actions: none")], 900) == [(0, ("act", "nod")), (60, ("act", "lean"))], "what comes next wipes the rest"
     acts = ["lean", "stretch", "tilt", "curious", "peek", "bob", "nod", "shift"]
-    rows = [("quiet", 100.0 * n, system + [{"role": "user", "content": f"A new moment ({n}).\n  - 1 min ago, your act: act {acts[n % 8]} (did)\n"}]) for n in range(24)]
+    rows = [("quiet", 100.0 * n, system + [{"role": "user", "content": f"A new moment ({n}).\nA cup stands there, by the lamp's cup of pens, the cups.\n  - 1 min ago, your act: act {acts[n % 8]} (did)\n"}]) for n in range(24)]
     line = ([(30.0 * n, f"actions:\n- act: {acts[n % 8]}{n // 8}") for n in range(80)], 2_400, 2 / 3)
 
-    def lamp(times=(0.3, 0.8, 1.4), same=False, none=0, acts_now=0, broken=0, talks=False):
+    def lamp(times=(0.3, 0.8, 1.4), same=False, none=0, acts_now=0, broken=0, talks=False, why="their cups"):
         def ask(messages, heat, most):
-            n, new = int(re.search(r"\((\d+)\)", messages[-1]["content"])[1]), "- later: one small" in messages[0]["content"]
+            n, new = int(re.search(r"\((\d+)\)", messages[-1]["content"])[1]), "- later: a small" in messages[0]["content"]
             does = f"- act: {acts[(n + 5) % 8]}{n}\n" if n % 4 == 0 or new and n < acts_now else ""
             kinds = ["talk: hello" if talks else f"act: {acts[n % 8] if same else acts[(n + at + 1) % 8] + str(n)}" for at in range(len(times))]
-            items = "".join(f"- later: {kind}; in {at}\n" for kind, at in zip(kinds, times)) if new and n >= none else ""
+            items = "".join(f"- later: {kind}; in {at}; {why}\n" for kind, at in zip(kinds, times)) if new and n >= none else ""
             return 1.0, "seeing: a desk\n" + ("" if new and n < broken else "actions:\n" + (does + items or "- act: none"))
         return ask
     run = lambda ask, given=rows, beside=line: verdict([one(row, ask) for row in given], beside, (0, 2_400))  # noqa: E731
@@ -218,6 +243,7 @@ def test():
     assert not run(lamp(times=(0.5, 1, 1.5))), "even steps"
     assert not run(lamp(same=True)), "what it did lately, and the same twice"
     assert not run(lamp(none=8)) and not run(lamp(acts_now=14)) and not run(lamp(broken=3)) and not run(lamp(talks=True))
+    assert not run(lamp(why="an elephant")), "what for"
     assert not run(lamp(times=(4, 9, 20))), "the next thought comes before any of it"
     assert not run(lamp(), rows[:12]) and not run(lamp(), rows, None), "too few"
     print("test: green")
