@@ -8280,6 +8280,24 @@ used only to say it.
   back (`tasks/work_told`) once they heard it. Its harness is then
   [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
   Who is told, and what a cut does, is in [0.261](contract/0.261.md).
+  **A step reached.** Agent work (no skill) asked for aloud by somebody
+  known (its `person`: work of the room has none), still `started`, waiting for nobody (nor for its turn at its agent), with no
+  word of its own owed, whose lamp run has done step `k` of its plan since
+  whoever asked was last told one, has `untold` `TaskWork::step(k)`
+  (`u64::MAX - k`, no observation): how it goes, never its result
+  (`Engine::steps_reached`, after `waits_at_its_agent`, with
+  `direct::steps_done`). There is no timer: work that reached no step says
+  nothing of how it goes. Only the newest step is owed; `tasks/work_told`
+  with it keeps `dispatch.steps_told`, so neither it nor one before it is
+  owed again, and "tasks now" doesn't count it as told; its end is told as
+  before and goes first. None for a plan with no step done or with every
+  step done (its end is near, and told by itself), an engine that keeps no
+  plan (only OpenClaw's does), a step the tracker has no words of yet
+  (`Tracker::has_step`, so `tasks/read` can give it), a stop asked for, a forget, a silent
+  delivery, or `no_news`. The words of the step stay here: `pai-mind` reads
+  them by `tasks/read` with `step_for` (E15, #13102; tests
+  `a_step_reached_is_owed_once_the_newest_alone_and_never_over_the_end`,
+  `no_step_is_owed_unasked_unnamed_stopped_silent_or_without_news`).
 - **What an agent asks the person** (`ask_person`, contract [0.312](contract/0.312.md)).
   `person_asks.rs` keeps the question, in memory: `tasks/ask_person` and
   `tasks/asked` from `pai-control`, `tasks/answer_ask` from `pai-act`. On
@@ -10843,7 +10861,10 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   `{store_id, id, step_for}`, naming the job's audience ([0.514](contract/0.514.md)). This returns the working agent's
   last line (up to 160 characters) and when the tracker saw that line. A poll
   with no line cannot make it newer. The talk quotes it as untrusted data.
-  The ordinary read, shared topics and unsolicited announcements carry no step.
+  The ordinary read and shared topics carry no step. Told unasked only as
+  a step its plan reached (`untold` `TaskWork::step(k)`, above): the talk
+  reads it the same way, for the same audience, and tells it as the agent's
+  own words, as it tells a note.
 - **When it ended** is the first observation of the current answer on
   `tasks/progress`, in `ended_boot_ms` on that job. The task clock counts
   milliseconds since boot, including suspend on Linux. Repeated polls and

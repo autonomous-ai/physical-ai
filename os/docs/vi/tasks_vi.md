@@ -6388,7 +6388,15 @@ theo dõi và đóng, từ cả hai nhật ký.
 
 Việc nhờ bằng lời thì `pai-mind` kể, như một lời nhắc đến giờ: `tasks/progress` có số của lời cuối
 (`untold`) cho đến khi người nhờ đã nghe, rồi `tasks/work_told` trả số đó lại. Việc gõ trong app thì được trả
-lời ở đó. Xem [0.261](../contract/0.261.md).
+lời ở đó. Xem [0.261](../contract/0.261.md). **Một bước đã tới.** Việc của agent (không phải skill) do một người đã biết nhờ bằng lời (`person` của nó: việc của cả phòng thì không có), vẫn `started`, không chờ ai (kể cả chờ lượt ở agent),
+không có lời nào của chính nó đang nợ, mà lượt chạy trên lamp đã xong bước `k` trong kế hoạch của nó kể từ lần cuối người nhờ
+được kể một bước, có `untold` là `TaskWork::step(k)` (`u64::MAX - k`, không phải observation nào): việc đang tiến triển ra sao,
+không phải kết quả (`Engine::steps_reached`, sau `waits_at_its_agent`, cùng `direct::steps_done`). Không có đồng hồ: việc chưa tới
+bước nào thì không nói gì về tiến độ. Chỉ bước mới nhất được nợ; `tasks/work_told` với số đó ghi `dispatch.steps_told`, nên bước đó
+và các bước trước không được nợ lại, và "tasks now" không tính lời đó là đã kể kết quả (`runtime.rs`, chặn `!under_way`); kết quả vẫn
+kể khi xong và đi trước. Không áp dụng khi kế hoạch chưa xong bước nào hoặc đã xong hết (sắp kết thúc, kết quả tự kể), engine không
+giữ kế hoạch (chỉ OpenClaw có), bước mà tracker chưa có lời (`Tracker::has_step`, để `tasks/read` đưa được), việc đã được yêu cầu dừng, đã bị quên, giao kết quả im lặng (`silent`), hay `no_news`. Lời của bước ở
+lại đây: `pai-mind` đọc qua `tasks/read` với `step_for` (E15, #13102).
 
 **Điều một agent hỏi người dùng** (`ask_person`, hợp đồng [0.312](../contract/0.312.md)): `person_asks.rs` giữ câu hỏi
 trong bộ nhớ, nhận từ `pai-control` (`tasks/ask_person`, `tasks/asked`) và nhận câu trả lời từ `pai-act`
