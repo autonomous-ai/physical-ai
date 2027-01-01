@@ -81,7 +81,7 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 | | who decides |
 |---|---|
 | what the voice is at | its source alone: it ends an act |
-| how many faces are in view | the source, the world beside it |
+| how many faces are in view, before something private is read aloud | its source alone: a permission |
 | a wake-up call is due | the world; its source only while the world is silent |
 | the desk, in a rest | the source, the world beside it |
 | the light a person set | its source alone: a glow is built on it |
@@ -89,7 +89,7 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 | when somebody last asked for the most light | the world; its source only while the world is silent |
 | the owner's quiet hours | the source, the world beside it |
 | the language | the world (`me`); `setup/language` as long as it doesn't know it |
-| the voice, in a rest | the source, the world beside it |
+| the voice, in a rest | its source alone: a turn ends the night's rest |
 | how lively the lamp is | the world (`me`); not known just now, the last level goes on |
 
 The world keeps the eyes' last look for 5 s, a skill's faces count for 2 or 3, so their own time is held against that; eyes that say nothing are an unknown desk
@@ -99,7 +99,8 @@ desk is apart for a look or two now and then (some 1 look in 340, 31 December, 1
 
 **Never from the world:** a stop, and with it whether somebody is being listened to as a search or a show runs, and whether the lamp's own line is over or they spoke over it; a hand on the body; and what is muted or shut. They
 must hold also while `pai-world` hangs, and by the world a word that has just changed is a moment late. **Nor the light a glow is built on:** somebody says "off"
-and a skill begins in the same moment, so it goes by the ring's newest word.
+and a skill begins in the same moment, so it goes by the ring's newest word. **Nor how many faces there are where something private is to be read aloud:** the world
+leaves out a face the eyes aren't sure of, and that may be somebody else.
 
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
 whether turned to the lamp). For legacy messages, a skill can read

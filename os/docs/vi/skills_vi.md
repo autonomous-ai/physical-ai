@@ -29,7 +29,7 @@ rest: not the same, by a world/state 4 ms old`). *Thế giới*: chỉ nó quy�
 | | ai quyết định |
 |---|---|
 | giọng nói đang làm gì | chỉ nguồn của nó: nó kết thúc một việc |
-| có bao nhiêu khuôn mặt trong khung nhìn | nguồn cũ, thế giới bên cạnh |
+| có bao nhiêu khuôn mặt trong khung nhìn, trước khi đọc to điều riêng tư | chỉ nguồn của nó: đó là sự cho phép |
 | có lời gọi thức dậy đã đến giờ | thế giới; nguồn cũ chỉ khi thế giới im lặng |
 | bàn, khi đang nghỉ | nguồn cũ, thế giới bên cạnh |
 | ánh sáng do người đặt | chỉ nguồn của nó: ánh sáng của kỹ năng dựa trên đó |
@@ -37,7 +37,7 @@ rest: not the same, by a world/state 4 ms old`). *Thế giới*: chỉ nó quy�
 | lần cuối có người xin sáng nhất | thế giới; nguồn cũ chỉ khi thế giới im lặng |
 | giờ yên tĩnh của chủ | nguồn cũ, thế giới bên cạnh |
 | ngôn ngữ | thế giới (`me`); `setup/language` khi nó chưa biết |
-| giọng nói, khi đang nghỉ | nguồn cũ, thế giới bên cạnh |
+| giọng nói, khi đang nghỉ | chỉ nguồn của nó: một lượt nói kết thúc giấc nghỉ đêm |
 | mức sôi nổi của đèn | thế giới (`me`); khi chưa biết, mức cuối vẫn dùng tiếp |
 
 Thế giới giữ lần nhìn cuối của mắt trong 5 giây, còn với kỹ năng khuôn mặt chỉ có giá trị 2 hoặc 3 giây, nên thời điểm riêng của lần nhìn được so với mức đó; mắt
@@ -47,7 +47,8 @@ không còn rõ khi quay đi. Vì vậy đôi khi bàn khác nhau trong một ha
 
 **Không bao giờ lấy từ thế giới:** lệnh dừng, và cùng với nó là việc có ai đang được nghe khi một lần tìm hay một màn trình diễn đang chạy, và câu của chính đèn đã xong hay bị nói chen vào; bàn tay trên thân đèn; và
 những gì đang tắt tiếng hay đóng. Chúng phải giữ cả khi `pai-world` treo, và qua thế giới một lời vừa đổi đến chậm một chút. **Cả ánh sáng mà
-kỹ năng dựa vào cũng không:** có người nói "tắt" đúng lúc một kỹ năng bắt đầu, nên nó theo lời mới nhất của vòng đèn.
+kỹ năng dựa vào cũng không:** có người nói "tắt" đúng lúc một kỹ năng bắt đầu, nên nó theo lời mới nhất của vòng đèn. **Cả số khuôn mặt
+khi sắp đọc to điều riêng tư cũng không:** thế giới bỏ qua khuôn mặt mà mắt không chắc, và đó có thể là người khác.
 
 ## Nhật ký khi nạp
 
