@@ -29,14 +29,14 @@ struct Light {
     high: usize,
 }
 
-struct Picture {
-    points: Vec<u8>,
-    wide: usize,
-    high: usize,
+pub(crate) struct Picture {
+    pub points: Vec<u8>,
+    pub wide: usize,
+    pub high: usize,
 }
 
 impl Picture {
-    fn of(jpeg: &[u8]) -> Option<Self> {
+    pub fn of(jpeg: &[u8]) -> Option<Self> {
         let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB);
         let mut decoder = JpegDecoder::new_with_options(jpeg, options);
         let points = decoder.decode().ok()?;
@@ -71,13 +71,49 @@ impl Picture {
             .flat_map(|from| &self.points[from..from + wide * 3])
             .copied()
             .collect();
-        let size = (u16::try_from(wide).ok()?, u16::try_from(high).ok()?);
-        let mut jpeg = Vec::new();
-        Encoder::new(&mut jpeg, QUALITY)
-            .encode(&points, size.0, size.1, ColorType::Rgb)
-            .ok()?;
-        Some(jpeg)
+        written(&points, (wide, high))
     }
+
+    /// The part of it that begins `at`, from the left and from the top, and is `share` of its width and of its height, shown `shown` points wide: each the mean of those it covers.
+    pub fn enlarged(&self, at: [f32; 2], share: f32, shown: usize) -> Option<Vec<u8>> {
+        let covers = |at: f32, size: usize, shown: usize| -> Vec<std::ops::Range<usize>> {
+            let (from, step) = (at * size as f32, share * size as f32 / shown as f32);
+            let cover = |n: usize| {
+                let first = ((from + n as f32 * step) as usize).min(size - 1);
+                let last = (from + (n + 1) as f32 * step) as usize;
+                first..last.clamp(first + 1, size)
+            };
+            (0..shown).map(cover).collect()
+        };
+        let high = shown * self.high / self.wide;
+        let across = covers(at[0], self.wide, shown);
+        let mut points = Vec::with_capacity(shown * high * 3);
+        for lines in covers(at[1], self.high, high) {
+            for columns in &across {
+                for colour in 0..3 {
+                    let all = lines.clone().flat_map(|y| {
+                        let line = &self.points[y * self.wide * 3..];
+                        columns
+                            .clone()
+                            .map(move |x| usize::from(line[x * 3 + colour]))
+                    });
+                    let sum: usize = all.sum();
+                    let many = lines.len() * columns.len();
+                    points.push(((sum + many / 2) / many) as u8);
+                }
+            }
+        }
+        written(&points, (shown, high))
+    }
+}
+
+fn written(points: &[u8], (wide, high): (usize, usize)) -> Option<Vec<u8>> {
+    let size = (u16::try_from(wide).ok()?, u16::try_from(high).ok()?);
+    let mut jpeg = Vec::new();
+    Encoder::new(&mut jpeg, QUALITY)
+        .encode(points, size.0, size.1, ColorType::Rgb)
+        .ok()?;
+    Some(jpeg)
 }
 
 /// The two, each cut to what the other shows too. None where they lie on each other as they are, or can't be read or held against each other: then they go as they are.
