@@ -31,8 +31,8 @@ solve it")
 ## Phase 0: the rules
 
 The rules are as phase 0 has them on #6543, with the first builder's
-seventh line. The lead approved all seven, adding to the seventh that the
-lamp also says once when the opt-in is turned off.
+seventh line. The lead approved all seven. The seventh is the other way
+round since 30 Dec 2026: the lamp says no line of its own.
 
 1. **The opt-in is off by default.** It is a yes on that lamp, given in
    the app or spoken at the lamp by anyone: one spoken ask turns desk
@@ -153,7 +153,9 @@ lamp also says once when the opt-in is turned off.
    no stranger check needed"), so anyone at the desk is seen once the
    owner opted in ([No stranger check](#no-stranger-check)).
 4. **Nothing is kept.** A frame is sent, labelled and dropped, on both
-   ends.
+   ends. That is `pai-seen`'s own frames: `pai-thought`, under the same
+   yes, may keep the picture of a moment for good ([memory.md](memory.md),
+   "Moments kept for good").
 5. **Forget everything turns the opt-in off.**
 6. **Voice never leaves the lamp for this.**
 7. **The lamp says no line of its own about it**, neither when it's turned
@@ -410,17 +412,17 @@ frame reaches it only while the gate is clear. Any gate close aborts a burst und
   what clears 0.3).
 - **The sitting and its timers.** A sitting begins when someone is at the
   desk with a face in view (the gate's presence line, whatever the
-  opt-in, its said-back line, the privacy or sleep say), from `room/activity`'s `sitting_s`
+  opt-in, the privacy or sleep say), from the world's `signals.desk.sitting_since_us`
   when it said one lately, else from now, but never from before the
   chair last emptied (`keep::Seat`, `keep::chair_emptied`): nobody at the
   desk for 120 s (`Why::Expired`), or a held sitting ended on another face
-  (`hold::End::OtherFace`, below). `sitting_s` is the room's, forgives a
+  (`hold::End::OtherFace`, below). That time is the room's, forgives a
   gap under two minutes and knows no face, so the next person's timers
   counted the first one's time (lamp-06c1, run 8: `break_s_ago` 2191 a
   minute after the hold carried over; the first builder's rule on #6543).
   A stand-up, a forget, and the gate opening on a new passing id without
   the hold (most often the same person looking back up) begin from
-  `sitting_s` as before. It ends at once on
+  it as before. It ends at once on
   `room/stood_up` or a forget; a stranger, a second face or a misread ends
   nothing (no stranger check). When the gate's presence line says nobody,
   it is kept, unsaid, for up to 120 s and goes on if the face is back
@@ -506,6 +508,8 @@ frame reaches it only while the gate is clear. Any gate close aborts a burst und
   its bursts (`bursts`, `answered`, `busy`, `failed`, `aborted`),
   `frames_sent`, `frames_wiped`, `wrong_frame` and `last_failure`.
 
+**Since when they sit there and that somebody stood up come from `world/state`** (`signals.desk.sitting_since_us`, `signals.stood_up`), which has both from the eyes' `room/activity` and `room/stood_up`; `pai-seen` no longer reads those two. Where this page says `room/stood_up` it is that standing up, as the world tells it: taken once by the eyes' own time for it, and none from before `pai-seen` began. While the world says nothing a new sitting counts from now, and somebody who stands up while `pai-world` isn't running is missed: what is kept of the sitting then goes on for them within the 120 s, or lapses after them. What closes the gate it goes on reading at its source: the world holds a stay for a minute longer than `room/presence` does, and longer still while the head is turned away from their place, so as not to say goodbye too soon. A gate for pictures closes on the first word that nobody is there.
+
 The crates are the ones the other lampOS clients use, pinned as
 `pai-gemini` and `pai-voice` pin them: `tokio-tungstenite` 0.30.0,
 `rustls` 0.23 with the ring provider and the webpki roots, `reqwest` 0.13
@@ -534,7 +538,7 @@ break is a stand-up:
   that does not say `humans/doing` at once (`Sitting::takes`). Drinking and
   eating are unchanged.
 - **The break counts from their return.** `room/stood_up` already ends the
-  sitting, so its timers begin again when someone is back at the desk. That new sitting counts from `room/activity`'s `sitting_s`, and
+  sitting, so its timers begin again when someone is back at the desk. That new sitting counts from the world's `sitting_since_us`, and
   the eyes keep a sitting through a gap under two minutes, so after a short
   stand-up the arrival can still be the first one. With the switch on, a
   sitting begun after a `room/stood_up` that came at or after its arrival
@@ -724,7 +728,7 @@ alone in the seat, and a drink seen was lost.
 
 So `pai-seen` has no stranger rule anywhere, with or without a switch:
 
-- **The gate** (`gate.rs`) asks only the opt-in, its said-back line, the
+- **The gate** (`gate.rs`) asks only the opt-in, the
   privacy, someone at the desk with a face in view, and that the lamp is
   awake. A guest, a face nobody remembers, a misread of the owner and a
   second face beside them all leave it open. There is no `stranger` word
@@ -1161,8 +1165,9 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   `/var/lib/pai-eyes`, `/run/pai-eyes-kept`)
   and pai-control's state made inaccessible.
 - **Its own state**: `/var/lib/pai-seen` (0700, its
-  `StateDirectory=`, wiped by the reset plan), for the "said once" record,
-  `said-back.json`, passed as `--state-folder` (also its default). No
+  `StateDirectory=`, wiped by the reset plan), passed as `--state-folder`.
+  Nothing is written there since the lamp says no line of its own about the
+  opt-in; a build gone back to keeps its "said once" record in it. No
   runtime folder: `/run/pai-seen` held only the eyes' visits file, gone
   ([The opt-in on the bus](#the-opt-in-on-the-bus)). **The consent folder is neither read nor written**:
   the yes comes on `consent/state`, and the unit hides the folder

@@ -106,7 +106,7 @@ pub(crate) fn ask(waits: &[Once], moment: &str) -> Ask {
     let each = each.collect::<Vec<_>>().join("\n");
     Ask {
         messages: vec![json!({"role": "user",
-            "content": format!("{}\n\n{moment}", PROMPT.trim().replacen("WAITS", &each, 1))})],
+            "content": format!("{}\n\n{moment}", pai_mind::robot::asked(PROMPT.trim()).replacen("WAITS", &each, 1))})],
         ..Ask::default()
     }
     // It says first what it goes by, for each of them.

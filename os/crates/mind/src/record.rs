@@ -2,7 +2,7 @@
 //! the lamp's own words, everything it answered, and what came of it, a row at a time, to
 //! `pai-memory` ([`pai_ipc::day_record`]). It is written as it goes, and it decides nothing.
 use crate::model::{Ask, By, Call, Model, Piece};
-use crate::{Decision, OWN_KEEPS, Own, PERSONA, clock};
+use crate::{Decision, OWN_KEEPS, Own, clock, robot};
 use pai_ipc::day_record::{self, About, DayRecord, part};
 use pai_msgs::memory_record::{Part, Withheld};
 use serde_json::{Map, Value, json};
@@ -149,9 +149,9 @@ impl Telling {
                 // Who the lamp is, the same in each: once.
                 if let Some(rest) = message["content"]
                     .as_str()
-                    .and_then(|content| content.strip_prefix(PERSONA))
+                    .and_then(|content| content.strip_prefix(robot::persona()))
                 {
-                    let (persona, named) = part(PERSONA);
+                    let (persona, named) = part(robot::persona());
                     let rest = rest.to_owned();
                     parts.push(persona);
                     message["content"] = json!([named, rest]);
@@ -173,7 +173,7 @@ impl Telling {
         }
         self.row(
             "asked",
-            json!({"round": self.rounds, "model": model.name()}),
+            json!({"round": self.rounds, "model": model.name(), "from": crate::sources::of(ask)}),
             words,
             parts,
         );

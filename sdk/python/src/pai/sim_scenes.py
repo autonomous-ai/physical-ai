@@ -288,6 +288,8 @@ class Player:
         for i, p in enumerate(self.people.values()):
             p["away"] = not present or i != 0
         self.room.absent = self.seconds - 21
+        if not present:
+            self.room.nobody()
         self.room.readings(True)
         self.stage()
 

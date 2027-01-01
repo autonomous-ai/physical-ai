@@ -3860,6 +3860,7 @@ pub(crate) fn process_direct(
         max_runs: 2,
         grace: Duration::from_millis(300),
         gate: None,
+        kept: None,
     };
     let quiet: pai_agent_gateway::hermes::Logger = Arc::new(|_: &str| {});
     let session: Box<dyn DirectSession> = match engine {
@@ -4006,6 +4007,20 @@ fn the_lamps_codex_and_claude_sessions_are_gated_on_the_namespaced_wrapper() {
         set_test_root(None);
     }
     assert!(process_config(EngineKind::Hermes).is_none());
+}
+
+/// #13400: the lamp's Codex and Claude Code sessions keep as many kept
+/// turn folders as work records, the newest ([`process_config`]:
+/// `works::MOST_WORKS`), with no age limit (the Lead, 1 Jan).
+#[test]
+fn the_lamps_kept_turn_folders_go_as_its_work_records_do() {
+    for engine in [EngineKind::Codex, EngineKind::Claude] {
+        assert_eq!(
+            process_config(engine).and_then(|cfg| cfg.kept),
+            Some(crate::works::MOST_WORKS),
+            "{engine:?}"
+        );
+    }
 }
 
 /// #9646, #9647: Codex and Claude Code take a skill's run or a make only

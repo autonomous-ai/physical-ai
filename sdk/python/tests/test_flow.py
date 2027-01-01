@@ -121,6 +121,37 @@ def test_the_light_is_as_long_as_the_move_and_within_the_rings_ceiling():
     assert all(len(picture) == 32 and 0 <= min(map(min, picture)) <= max(map(max, picture)) <= 120 for picture in asked["frames"])
 
 
+def shown(face, *shapes):
+    """The ring's pictures of a move, as the lamp is asked for them."""
+    asked = {}
+
+    class Robot:
+        def draw(self, poses, step_ms):
+            return asyncio.get_running_loop().create_task(asyncio.sleep(0))
+
+        def light(self, colour, **light):
+            asked.update(light)
+
+    async def play():
+        await Flow([*shapes, (12, {})], [(0, flow.glow("white"))]).play(Robot(), face=face)
+
+    asyncio.run(play())
+    return asked["frames"]
+
+
+@pytest.mark.parametrize("face", flow.FACES)
+def test_a_face_shuts_part_of_the_ring_and_gives_it_back(face):
+    plain, eye = shown(None, (4, {}), (8, {})), shown(face, (4, {}), (8, {}))
+    assert len(eye) == len(plain) and eye[0] == plain[0] and eye[-1] == plain[-1]
+    assert all(0 <= colour <= flow.BRIGHTEST for picture in eye for pixel in picture for colour in pixel)
+    middle = [sum(pixel) for pixel in eye[len(eye) // 2]]
+    top, bottom = middle[0], middle[flow.PIXELS // 2]
+    if face == "smile":
+        assert bottom < top / 2  # the lower lid is pushed up
+    if face in ("shy", "heavy"):
+        assert top < bottom / 2  # the upper lid hangs
+
+
 @pytest.mark.parametrize("way", [1, -1])
 def test_a_run_goes_round_once_in_its_beats(way):
     paint = flow.run("red", 4, back=0, way=way)

@@ -316,6 +316,92 @@ fn the_voices_record_is_carried_over_once() {
     assert_eq!(mute::load(&none, &voice), Mute::Open);
 }
 
+/// The voice ran unmuted and was killed, or the power went: the disk says "muted" and the guard's mark says that it was only the guard. A lamp updated then
+/// listens, as nobody had muted it. Whatever isn't just that stays what it was: a person's mute beside a mark left over, a sleep, a mark cut in half or
+/// longer, one of another boot, none, and a record that can't be read.
+#[test]
+fn a_mute_that_is_only_the_restart_guards_is_nobodys() {
+    let record = |more: &str| {
+        format!(r#"{{"version":1,"clock_id":"boot-7","muted":true,"through_us":53{more}}}"#)
+    };
+    let (plain, sleep) = (record(""), record(r#","reason":"sleep""#));
+    let no_time = r#"{"version":1,"clock_id":"boot-7","muted":true}"#.to_owned();
+    for (name, said, mark, wanted) in [
+        ("the guard's own", &plain, Some("boot-7\n53\n"), Mute::Open),
+        ("no mark", &plain, None, Mute::Muted),
+        ("the unit's blank", &plain, Some("\n"), Mute::Muted),
+        (
+            "a person's mute, moved on",
+            &plain,
+            Some("boot-7\n52\n"),
+            Mute::Muted,
+        ),
+        ("another boot's", &plain, Some("boot-6\n53\n"), Mute::Muted),
+        ("cut in the number", &plain, Some("boot-7\n5"), Mute::Muted),
+        ("cut in the name", &plain, Some("boot-7"), Mute::Muted),
+        (
+            "a line too many",
+            &plain,
+            Some("boot-7\n53\nmore\n"),
+            Mute::Muted,
+        ),
+        ("a sleep", &sleep, Some("boot-7\n53\n"), Mute::PutToSleep),
+        (
+            "a reason not known here",
+            &record(r#","reason":"other""#),
+            Some("boot-7\n53\n"),
+            Mute::Muted,
+        ),
+        (
+            "neither says when",
+            &no_time,
+            Some("boot-7\nnever\n"),
+            Mute::Muted,
+        ),
+        (
+            "no record at all",
+            &"{".to_owned(),
+            Some("boot-7\n53\n"),
+            Mute::Muted,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let gate = dir.path().join("gate");
+        std::fs::create_dir(&gate).unwrap();
+        // As systemd hands both over, by their names in the unit.
+        let voice = dir.path().join(mute::VOICE_CREDENTIAL);
+        std::fs::write(&voice, said).unwrap();
+        if let Some(mark) = mark {
+            let beside = format!("{}{}", mute::VOICE_CREDENTIAL, mute::GUARD_MARK);
+            std::fs::write(dir.path().join(beside), mark).unwrap();
+        }
+        assert_eq!(mute::load(&gate, &voice), wanted, "{name}, before");
+        assert!(mute::carry_over(&gate, &voice).unwrap());
+        assert_eq!(mute::load(&gate, &voice), wanted, "{name}, carried over");
+    }
+    // The unit hands over just those two files, by names that stand beside each other.
+    let unit = include_str!("../../../deploy/product/pai-gate.service");
+    for (name, file) in [
+        (
+            mute::VOICE_CREDENTIAL.to_owned(),
+            mute::VOICE_RECORD.to_owned(),
+        ),
+        (
+            format!("{}{}", mute::VOICE_CREDENTIAL, mute::GUARD_MARK),
+            format!("{}{}", mute::VOICE_RECORD, mute::GUARD_MARK),
+        ),
+    ] {
+        assert!(
+            unit.contains(&format!("\nLoadCredential={name}:{file}\n")),
+            "{name}"
+        );
+        assert!(
+            unit.contains(&format!("\nSetCredential={name}:\\n\n")),
+            "{name}"
+        );
+    }
+}
+
 use pai_msgs::{
     CallKind, CallVerdict, Called, ControlGesture, ControlIntent, ControlSource, GateStop, Gesture,
     StopBy,

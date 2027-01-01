@@ -38,7 +38,9 @@ A check during a conversation leaves the round due.
   The learner uses `said_by` to find personal ids and `said_after` with that id to read just their lines.
   No speaker means no list entry. Today's events stay in the journal. The old room list stays on disk.
 - **What's new** starts after the last exchange processed for that speaker. The learner reads up to 6,400
-  lines per round in groups of 100, with local times. It compares the newest exchange id
+  lines per round in groups of 100, each with its local time as `at` ("18:30 on Sunday 27 December
+  2026"), and `now` the same way; the prompt asks for a day said in a line to be read from the day
+  it was said (the M10 kit on #13165, 30 Dec). It compares the newest exchange id
   (`said_by` with `back: 0`) with each speaker's saved progress. It skips the model when
   there is nothing new. A failure for one person leaves the others free to update.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
@@ -138,11 +140,11 @@ pai-learn list --second-config second.json [--model NAME] < new.json > list.json
 **In (stdin, JSON, at most 4 MiB):**
 
 ```json
-{"now": "Wed 23 Dec 2026 23:40",
+{"now": "23:40 on Wednesday 23 December 2026",
  "who": "Sam",
  "list": ["The person is called Sam."],
- "talk": [{"at": "Wed 23 Dec 21:10", "heard": "My dog is called Biscuit", "said": "What a lovely name!", "feeling": "happy"}],
- "notes": [{"at": "Wed 23 Dec 21:30", "text": "Sam leaned back and sighed", "feeling": "caring"}]}
+ "talk": [{"at": "21:10 on Wednesday 23 December 2026", "heard": "My dog is called Biscuit", "said": "What a lovely name!", "feeling": "happy"}],
+ "notes": [{"at": "21:30 on Wednesday 23 December 2026", "text": "Sam leaned back and sighed", "feeling": "caring"}]}
 ```
 
 Every field may be left out. Each request covers one speaker. `who` is their name from

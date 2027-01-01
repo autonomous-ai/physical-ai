@@ -46,6 +46,8 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         | Kind::PutRight
         | Kind::Turned
         | Kind::Anew
+        // Still told by the look itself (`Fresh::saw`).
+        | Kind::Found
         | Kind::TaskBegan
         | Kind::FaceCame
         | Kind::FaceGone
@@ -96,20 +98,92 @@ pub struct Deeds {
     music: bool,
     /// Music has played in this stay, by now.
     had_music: bool,
+    /// Whether what its eyes see is dark, as they last said. While they say nothing it stays.
+    dark: Option<bool>,
+    /// When they were last seen to do each of [`DONE`], as the world says now, and up to when each was given away by [`Self::passes`].
+    stands_us: [Option<u64>; DONE.len()],
+    given_us: [Option<u64>; DONE.len()],
+    /// The music that plays: when it began, and since when the world has told of it.
+    plays_us: Option<(u64, u64)>,
 }
 
+/// What of it begins a thought by itself: that somebody yawned, stretched or cheered, that music begins, and that it gets dark or light before its eyes. Somebody in the room would find it odd if the answer to these came minutes later (the
+/// PM on #13392, 1 January). A sip or a bite is told with the next.
+pub const ANSWERED: [&str; 3] = [A_FEELING, MUSIC, THE_LIGHT];
+const A_FEELING: &str = "a feeling";
+const MUSIC: &str = "music";
+pub const THE_LIGHT: &str = "the light";
+
+/// What a thought is told of it in place of "nothing happened": the fact itself stands above.
+pub fn told(did: &str) -> &'static str {
+    match did {
+        A_FEELING => "what somebody at the desk was just seen to do",
+        MUSIC => "the music",
+        THE_LIGHT => "how light it is before your eyes",
+        _ => "that somebody took a sip or a bite",
+    }
+}
+
+/// What the world tells of somebody at the desk by its newest time alone.
+const DONE: [&str; 5] = ["yawned", "stretched", "celebrated", "drank", "ate"];
+
 impl Deeds {
+    /// What the world has just ceased to tell, each with when it was: the yawn before this one, and the last of each as they get up. While each began a thought of
+    /// its own none of it was missed; gathered, of two yawns a thought was told of one.
+    pub fn passes(&mut self, now: &Now) -> Vec<(u64, &'static str)> {
+        let seen = now.desk.and_then(|desk| desk.last_seen).unwrap_or_default();
+        let more = now.desk.and_then(|desk| desk.seen_more).unwrap_or_default();
+        let is = [
+            more.yawned_us,
+            more.stretched_us,
+            more.celebrated_us,
+            seen.drank_us,
+            seen.ate_us,
+        ];
+        let mut passed = Vec::new();
+        for (n, is) in is.into_iter().enumerate() {
+            let was = std::mem::replace(&mut self.stands_us[n], is);
+            // A fact that is gone for a moment and there again is of the same time: it is given away once.
+            if was != is
+                && was > self.given_us[n]
+                && let Some(at_us) = was
+            {
+                self.given_us[n] = was;
+                passed.push((at_us, DONE[n]));
+            }
+        }
+        passed.sort_unstable();
+        passed
+    }
+
+    /// The music that has just stopped: since when the world had told of it, when it began and when it was last heard. While it plays it is told as a fact, and a while behind its end nobody says
+    /// any more that there was any: one of 50 s between two thoughts was told to none (Radio on #13392, 1 January). Where the room's sound isn't known, that is no end.
+    pub fn music_ends(&mut self, world: &Value, now_us: u64) -> Option<(u64, u64, u64)> {
+        let heard = &world["heard"];
+        if let Some(plays_s) = heard["music_playing_s"].as_u64() {
+            let (_, known_us) = self.plays_us.unwrap_or((0, now_us));
+            self.plays_us = Some((now_us.saturating_sub(plays_s * 1_000_000), known_us));
+            return None;
+        }
+        let stopped_ms = heard["music_stopped_ms_ago"].as_u64()?;
+        let (began_us, known_us) = self.plays_us.take()?;
+        let until_us = now_us.saturating_sub(stopped_ms * 1_000);
+        Some((known_us, began_us, until_us.max(began_us)))
+    }
+
     /// What anybody was seen to do since `before`, in one word, or none. Of a meal and of music the first of a stay alone (the PM there): the next sip is told with the next thought.
     /// It is told as a fact, with no event, so nothing else begins a thought by it (Reviewer 5 and Radio on #13196,
     /// 30 December; the product owner: "less, but don't lose anything"). A hand that let go has a word of its own (`touch`).
     pub fn done_since(&self, before: &Self) -> Option<&'static str> {
         let first = |(now, was): (&u32, &u32)| *now > 0 && *was == 0;
         if self.at_us[..3] != before.at_us[..3] {
-            Some("a feeling")
-        } else if self.times.iter().zip(&before.times).any(first) {
-            Some("a meal")
+            Some(A_FEELING)
+        } else if self.music && !before.music && !before.had_music {
+            Some(MUSIC)
+        } else if before.dark.is_some() && self.dark != before.dark {
+            Some(THE_LIGHT)
         } else {
-            (self.music && !before.music && !before.had_music).then_some("music")
+            (self.times.iter().zip(&before.times).any(first)).then_some("a meal")
         }
     }
 
@@ -130,6 +204,7 @@ impl Deeds {
         let unsure = self.music && !heard["music_stopped_ms_ago"].is_u64();
         self.had_music = world["here"]["someone"] != false && (self.had_music || self.music);
         self.music = heard["music_playing_s"].is_u64() || unsure;
+        self.dark = world["seen"]["light"]["dark"].as_bool().or(self.dark);
         let more = |(now, was): (&u32, &u32)| now > was;
         self.at_us != before.at_us
             || self.times.iter().zip(&before.times).any(more)

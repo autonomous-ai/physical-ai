@@ -44,7 +44,9 @@
 //!   `photo`. Nothing is kept on disk: the scene is one run of the eyes.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
+//! - `part NAME failed`, `part NAME works`: a part of the lamp stops working, or works again (`diagnostics`), as `robot/health` has it from then on.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
+//! - `leans in`, `leans back`: they lean in close to the desk (`room/activity` `leaning_in`), or sit up again.
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
 //! - `stop sound`: a stop or a wait heard in the sound, before or without any words (`stop/heard`, as the stop model will
@@ -142,11 +144,12 @@ use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, AirState, BodyLimits, CallKind,
-    DeskWork, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy,
-    GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits, JointState,
-    LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
-    SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
-    StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
+    DeskWork, Diagnostic, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged,
+    GateMuteBy, GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits,
+    JointState, Level, LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
+    RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState,
+    Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus,
+    Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -155,6 +158,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// Who says what a scene has of a part of the lamp ([`Act::Part`]), so that no program's own word is taken for it.
+pub const PARTS_BY: &str = "sim_part";
 
 /// How often the eyes look, as the stand-in in `people.rs` says it.
 pub const LOOK_EVERY: Duration = Duration::from_millis(200);
@@ -398,6 +404,7 @@ pub enum Act {
     /// The second one talks until this scene time.
     AnotherTalks(Duration),
     Sit,
+    LeansIn(bool),
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
     StopSound(Option<CallKind>),
@@ -427,6 +434,8 @@ pub enum Act {
     Knock,
     /// What the air sensor reads from now on, in the words of the scene ([`stimuli::air_of`]).
     Air(String),
+    /// A part of the lamp, by its name, and whether it works.
+    Part(String, bool),
     /// A hand laid on the lamp's head for a moment.
     Touch,
     /// The camera's permission: open (true) or shut.
@@ -469,9 +478,13 @@ pub enum Act {
     Update(Option<&'static str>),
     /// The base's button pressed for a moment, which is a stop.
     Press,
+    /// A hand takes the base and turns it, as `pai-sim push` does.
+    Push,
     /// One of the lamp's programs killed and started again, as after a fault of its own.
     /// A program killed, and started again after so many seconds.
     Restart(String, u8),
+    /// The program stands still for so many seconds and is there all the while, as one that hangs.
+    Hang(String, u8),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
@@ -593,6 +606,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("blur", "") => Act::Blur(true),
             ("blur", "over") => Act::Blur(false),
             ("sit", "") => Act::Sit,
+            ("leans", "in") => Act::LeansIn(true),
+            ("leans", "back") => Act::LeansIn(false),
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
             ("stop", "sound stop") => Act::StopSound(Some(CallKind::Stop)),
@@ -623,6 +638,15 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("air", reading) => match stimuli::air_of(reading) {
                 Some(_) => Act::Air(reading.to_owned()),
                 None => return Err(bad("air takes key=value words, as pm2_5=8 co2_ppm=700")),
+            },
+            ("part", rest) => match rest.split_once(' ') {
+                Some((name, "failed")) if !name.is_empty() => Act::Part(name.to_owned(), false),
+                Some((name, "works")) if !name.is_empty() => Act::Part(name.to_owned(), true),
+                _ => {
+                    return Err(bad(
+                        "part takes a part's name and failed or works, as camera failed",
+                    ));
+                }
             },
             ("touch", "") => Act::Touch,
             ("camera", "open") => Act::Camera(true),
@@ -702,6 +726,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
+            ("push", "") => Act::Push,
             ("restart", rest) => {
                 let (program, gone) = rest.split_once(' ').unwrap_or((rest, "0"));
                 match gone.parse::<u8>() {
@@ -713,6 +738,19 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                     }
                 }
             }
+            ("hang", rest) => match rest
+                .split_once(' ')
+                .map(|(name, stands)| (name, stands.parse()))
+            {
+                Some((program, Ok(stands @ 1..))) if a_program(program) => {
+                    Act::Hang(program.to_owned(), stands)
+                }
+                _ => {
+                    return Err(bad(
+                        "hang takes one of the lamp's programs and the seconds it stands still, as pai-world 5",
+                    ));
+                }
+            },
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -720,7 +758,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, camera film FOLDER, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, leans in, leans back, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, camera film FOLDER, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, push, hang PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -743,7 +781,7 @@ fn a_program(word: &str) -> bool {
 }
 
 /// The file in the lamp's folder `dir` that has `program` killed and started again by the shell it
-/// runs under (`main.rs` `watched`), which takes the file away. In it: how many seconds it is gone.
+/// runs under (`main.rs` `watched`), which takes the file away. In it: how many seconds it is gone, or `hang` and how many it stands still.
 pub fn again_path(dir: &Path, program: &str) -> PathBuf {
     dir.join(format!("again-{program}"))
 }
@@ -833,6 +871,7 @@ struct Person {
     /// Where across the picture the face came in, for the first [`COMES_IN_US`], or for good ([`ComesIn::stays`]).
     came_in_at: ComesIn,
     sat_us: Option<u64>,
+    leans_in: bool,
     /// When a face was last seen or a line last heard: what `room/presence` counts from.
     last_us: Option<u64>,
     /// Talking until then, by the scene's monotonic clock (us).
@@ -1806,6 +1845,15 @@ fn play_paced(
             "air",
         ))?);
     }
+    let mut parts = None;
+    if (events.iter()).any(|event| matches!(event.act, Act::Part(..))) {
+        let declared = Diagnostic::declaration();
+        parts = Some(stamped(bus.publisher_declared(
+            Diagnostic::TOPIC,
+            &declared,
+            PARTS_BY,
+        ))?);
+    }
     let pats = |event: &Event| matches!(event.act, Act::Pat(_));
     if events.iter().any(pats) {
         out.pet = Some(stamped(bus.publisher_declared(
@@ -1936,6 +1984,7 @@ fn play_paced(
                 Act::AnotherTalks(until) => {
                     person.another_talks_until_us = Some(start_us + until.as_micros() as u64);
                 }
+                Act::LeansIn(leans) => person.leans_in = *leans,
                 Act::Sit => {
                     person.sat_us = Some(now_us);
                     person.done = Done::default();
@@ -2041,12 +2090,12 @@ fn play_paced(
                         },
                     )?;
                     played.stood += 1;
-                    person.sat_us = None;
+                    (person.sat_us, person.leans_in) = (None, false);
                 }
                 Act::Leave => {
                     person.in_view = false;
                     person.arrived_us = None;
-                    person.sat_us = None;
+                    (person.sat_us, person.leans_in) = (None, false);
                     person.talking_until_us = None;
                     person.laughing_until_us = None;
                 }
@@ -2090,6 +2139,17 @@ fn play_paced(
                 Act::CameraFilm(folder) => {
                     if let Some(camera) = &mut out.camera {
                         camera.film = Some(Film::from(folder, now_us)?);
+                    }
+                }
+                Act::Part(name, works) => {
+                    if let Some(parts) = &mut parts {
+                        let said = Diagnostic {
+                            level: if *works { Level::Ok } else { Level::Error },
+                            name: name.clone(),
+                            message: if *works { "" } else { "it has failed" }.to_owned(),
+                            values: Vec::new(),
+                        };
+                        parts.publish_json(now_us, &said)?;
                     }
                 }
                 Act::Air(reading) => {
@@ -2145,10 +2205,21 @@ fn play_paced(
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
+                // The servo bus of `pai-sim run` in the same folder takes the file (`Bus::pushed_by`).
+                Act::Push => fs::write(
+                    clock.path.parent().unwrap_or(Path::new(".")).join("push"),
+                    "a hand",
+                )?,
                 Act::Restart(program, gone) => {
                     fs::write(
                         again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
                         gone.to_string(),
+                    )?;
+                }
+                Act::Hang(program, stands) => {
+                    fs::write(
+                        again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
+                        format!("hang {stands}"),
                     )?;
                 }
                 Act::Mute(on) => {
@@ -2498,7 +2569,9 @@ fn play_paced(
             said = Some((now_us, presence.someone));
         }
         // What they are doing, once a second and at once when it changes.
-        let state = if person.in_view || person.another || by_film {
+        let state = if person.in_view && person.leans_in {
+            Activity::LeaningIn
+        } else if person.in_view || person.another || by_film {
             Activity::AtDesk
         } else {
             Activity::Away
@@ -2518,7 +2591,8 @@ fn play_paced(
                 } else {
                     0
                 },
-                baseline: false,
+                // As the eyes have it: whoever sits closer than before has a before.
+                baseline: state == Activity::LeaningIn,
                 yawns: 0,
             };
             out.activity.publish_json(now_us, &value)?;
@@ -2938,17 +3012,24 @@ mod tests {
             "restart pai-",
             "restart pai-../x",
             "restart pai-mind soon",
+            "hang pai-world",
+            "hang pai-world 0",
+            "hang bash 5",
             "press hard",
         ] {
             assert!(parse(&format!("0 {bad}\n1 end\n")).is_err(), "{bad}");
         }
         let dir = folder("again");
         let events =
-            parse("0 arrive\n1 restart pai-mind 5\n1 restart pai-gate\n2 press\n3 end\n").unwrap();
+            parse("0 arrive\n1 restart pai-mind 5\n1 restart pai-gate\n1 hang pai-world 9\n2 press\n3 end\n").unwrap();
         let clock = Clock::create(&clock_path(&dir), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
         play(&events, &clock, &bus, |_| true).unwrap();
-        for (program, gone) in [("pai-mind", "5"), ("pai-gate", "0")] {
+        for (program, gone) in [
+            ("pai-mind", "5"),
+            ("pai-gate", "0"),
+            ("pai-world", "hang 9"),
+        ] {
             assert_eq!(fs::read_to_string(again_path(&dir, program)).unwrap(), gone);
         }
         assert_eq!(clock.pressed_us(), Some(3_000_000));
@@ -4343,6 +4424,39 @@ mod tests {
             [None, Some("pause".to_owned()), Some("stop".to_owned())]
         );
         assert_eq!(played.lines, 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// What it says of whoever sits there is a word that the contract takes: refused, `pai-world` never heard that somebody leaned in (Radio on #13392, 1 January).
+    #[test]
+    fn whoever_leans_in_is_told_as_the_eyes_would() {
+        let dir = folder("leans");
+        let events =
+            parse("0 arrive\n0:01 sit\n0:02 leans in\n0:04 leans back\n0:06 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let reader = Clock::attach(&dir.join("clock"))
+            .unwrap()
+            .bus(&dir.join("bus"))
+            .unwrap();
+        let mut said = reader
+            .subscribe_typed(RoomActivity::TOPIC, "scene_test", RoomActivity::TYPE)
+            .unwrap();
+        let mut states = Vec::new();
+        play(&events, &clock, &bus, |_| {
+            while let Some(message) = said.recv(Duration::ZERO).unwrap() {
+                let one = message.parse::<RoomActivity>().unwrap();
+                one.check().unwrap();
+                if states.last() != Some(&one.state) {
+                    states.push(one.state);
+                }
+            }
+            true
+        })
+        .unwrap();
+        states.retain(|state| *state != Activity::Away);
+        let (sits, leans) = (Activity::AtDesk, Activity::LeaningIn);
+        assert_eq!(states, [sits, leans, sits]);
         let _ = fs::remove_dir_all(&dir);
     }
 

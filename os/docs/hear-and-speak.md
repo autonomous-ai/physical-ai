@@ -72,10 +72,17 @@ Words that have that place keep it: people who talk into a story make its senten
 timer lets in no other, and news only what was set, never other news.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
-end names which. **What only silences them:** a noise, or a word to somebody else. After a noise it goes on from the sample where it stopped. After somebody's words (`hearing/turn`'s `words: true`) it begins the sentence that was broken off once more, as nobody has its first half in their ear any more ([0.476](contract/0.476.md)); between two sentences nothing is said twice. A remark of the lamp's own that words came into is over; a warning (`warns: true`) goes on. So it does through a line to the lamp, before it begins or into it, and through a "stop" they began to say, or a press they gave, before they had heard any of it: that was for the story. A "stop" in a line begun since, or a press then, ends it. While somebody has called in a line and it isn't settled whom it was for, it stays silent, also when that line was parted and a newer one has begun. It knows a noise at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
+end names which. **What only silences them:** a noise, or a word to somebody else. After a noise it goes on from the sample where it stopped. After somebody's words (`hearing/turn`'s `words: true`) it begins the sentence that was broken off once more, as nobody has its first half in their ear any more ([0.476](contract/0.476.md)); between two sentences nothing is said twice. A remark of the lamp's own that words came into is over; a warning (`warns: true`) goes on. So it does through a line to the lamp, before it begins or into it, and through a "stop" they began to say, or a press they gave, before they had heard any of it: that was for the story. A "stop" in a line begun since, or a press then, ends it. One that is typed doesn't, as no turn tells when it was begun: they hear it to its end. While somebody has called in a line and it isn't settled whom it was for, it stays silent, also when that line was parted and a newer one has begun. It knows a noise at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
 that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. **What already stands still for a line stays still for it**, where that line is read with no word while the gate holds for such a sound: offline, a "stop" is a line with no word read. It waits for the mind's verdict on that line; a stop or a wait ends those words there, so none of them is heard after it, and any other verdict, or the hold lifting without one, lets them go on as before (E25, Kai 29 Dec). An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. For the lines of a voice that isn't the caller's (`hearing/turn`'s `goes_on`, [0.331](contract/0.331.md)) it doesn't wait, also
 where that is known only in the middle of a line, and for none of them, however many it says before the first is judged. With no hearing or no mind there to say what a line was, it goes on.
+**On every lamp a line begun over its voice silences it only from its first word** (#13224, as #12941 does on the
+second route). What is left of the lamp's own voice, or a soft sound, opens lines that hear no word: on lamp-9e5f (Jerry, a ReSpeaker Lite,
+31 Dec 14:34) one answer stood still 10.2 s in such lines, each settled with no word after 0.9 to 3.6 s; on Finn (old mic, 1 Jan) 7 of 9
+stops mid-sentence were such lines, 4 of them `faint` (`hearing/turn`, [0.616](contract/0.616.md)) for one turn only. There such a line,
+open, over and not yet judged, or one that may have called the lamp, lets the answer play on until `hearing/turn` says `words: true`,
+faint or not; from that word it stands still, is spoken over and is ended or goes on as above. A sound that may be a stop (`maybe_stop`)
+stands it still as ever, and a stop ends it at once. `pai-speak` no longer reads `faint`, nor which microphone the lamp has.
 **What it can't write down doesn't silence it:** where `/run` is full, no list, state or report of its own can be kept. It takes each line and says it all the same, also when
 it begins anew then, tells its end to whoever listens, and writes its list as soon as there is room. A part that asks the list meanwhile finds an old one.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
@@ -135,17 +142,17 @@ owed and with the answer itself, and has no memory of its own: a newer line said
 behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
 that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
-**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time. A piece ends with its sentence. Only the
-first may end sooner, behind its fourth word, so that it is heard while the rest is written. The words behind it are held until
-their sentence ends, or until their writer says that they are whole for now (`whole_so_far`, [0.554](contract/0.554.md)): it stops to look
-something up, and "Let me check the weather" is said to its end meanwhile. Until 30 December "weather" waited for the find: 19 of 21
-silences in the middle of a sentence, in 460 answers of one night on a real lamp (#13196).
+**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time, and ends with its sentence, the first
+too (#13228). Until 30 December the first ended behind its fourth word, to be heard sooner, and what came late behind it broke the
+sentence. What isn't a whole sentence yet is held until it ends, or until its writer says that the words are whole for now
+(`whole_so_far`, [0.554](contract/0.554.md)): it stops to look something up, and "Let me check the weather" is said to its end meanwhile.
+Until 30 December "weather" waited for the find: 19 of 21 silences in the middle of a sentence, in 460 answers of one night on a real
+lamp (#13196).
 
 **A voice that breaks off within a sentence** ends the answer as failed. What had come of that sentence is still said, and what they
 heard of it is told (`heard`, `voice/line`), so `pai-mind` says that the rest is lost, and not that it has no answer. A sentence that
 broke off before its turn isn't said at all.
-
-**A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
+**A piece that comes late** leaves a pause, as the sentence before it has ended. A later sentence begins only once all its sound is here, or 2 s of it (`NEXT_LEAD`): its service sends it in bursts, and one begun on its first burst broke off inside a word while the rest came (#13224). The first words after a timer's or reminder's ring are such a later sentence too, so they may follow the ring after a breath. If the talk's writer is gone, its end
 is told as failed.
 
 **The relay's nearer server:** while `pai-cloud` names one, the lamp's own voice is asked there, in the same voice and
@@ -267,6 +274,12 @@ what is heard (the [list](programs/pai-sound.md)).
 | `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
+- **The amplifier is off while only silence is written** (#13268), on a board that can switch it, which is Hardware V2: it hisses
+  while it is on, and the card's clock never stops. After half a second of silence with no sound in hand (two seconds the first time after a start) it is off, so also while the lamp sleeps or the
+  slide is closed. The first sound switches it on and waits 80 ms, the amplifier's turn-on time as measured on a lamp; nothing of it is lost, and
+  `speaker/played` tells the time it really sounds. It begins switched on: after a power-on its first switch-on takes the USB sound
+  board away for a second, and so not at the first word. `lamp-amp-auto.service` holds the line until `pai-sound` starts and again
+  once it stops, and names it in `/run/pai-amp-mute-line` (`PAI_AMP_MUTE_LINE`). Without that file no line is touched
 - **Silence inside an ask is told in the journal too** (#13224), once it ends, in one line:
   `pai-sound: <ask> ended with silence in it: N ms never came, in K stretch(es), the first M ms in; N ms paused with
   nothing in hand, ...`. *Never came* is a stretch in the middle whose sound never arrived, a later one being there (the
@@ -293,7 +306,7 @@ what is heard (the [list](programs/pai-sound.md)).
 - **Its own sounds with no words**, "hm?", "mmm?" out of a sleep and the breath it falls asleep with, are acts of the library (0.304):
   `pai-expression` asks for one as a hand taps the head, is about to put the lamp to sleep or wakes it, and `pai-act` has `pai-speak`
   make its sound (`sound`). They are no speech, and any words end them.
-- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
+- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone. A clip that a person asked for or set for a time, or a warning's, is as loud as its file; one a skill or a computer plays by itself is turned down to a sound of the lamp's own (`OwnSound::DBFS`), if it is louder. The lamp's recorded words (`--notices`) stay as they are.
   A skill's, a computer's and set-up's are asked of `pai-act` as a talk with `args.file`, and take the voice's turn as words do.
 
 ## What else the old voice does
