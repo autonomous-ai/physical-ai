@@ -45,6 +45,17 @@ def all_of(runs, out=print):
     return some
 
 
+def last_speech(body, spoke):
+    """Notes when the last speech of a line ended, in ms on the lamp's clock: by its final `hearing/line` (`sound.for_ms` from its start), else by its last pause. What `hearing/turn` says of an ended one
+    is when it was closed, and not that (hear-m2, 8272545744)."""
+    line = body.get("line")
+    if body.get("state") == "pausing":
+        if not spoke.get(line, (0, False))[1]:
+            spoke[line] = (body["since_us"] / 1_000, False)
+    elif body.get("final") and body.get("start_us") is not None and (body.get("sound") or {}).get("for_ms") is not None:
+        spoke[line] = (body["start_us"] / 1_000 + body["sound"]["for_ms"], True)
+
+
 def request_of(said):
     """(since, until, the others' sentences) of the first call in a case; None without one."""
     said = sorted((one for one in said if one.get("from") and one.get("to") and one.get("voice")), key=lambda one: one["from"])
@@ -70,7 +81,7 @@ def way_of(asked, last):
 
 
 def requests_of(run):
-    requests, began, ended, asked, taken, offs, pauses = [], {}, {}, collections.defaultdict(dict), {}, [], 0
+    requests, began, ended, asked, taken, offs, pauses, spoke = [], {}, {}, collections.defaultdict(dict), {}, [], 0, {}
     with opened(run, "cases.jsonl") as file:
         for text in file:
             if request := request_of(json.loads(text).get("said") or []):
@@ -84,6 +95,8 @@ def requests_of(run):
             line = body.get("line")
             if topic.startswith("call/") and body.get("at_us"):
                 offs.append(at - body["at_us"] / 1_000)
+            if topic.startswith("hearing/"):
+                last_speech(body, spoke)
             if topic == "hearing/line":
                 if body.get("start_us") is not None:
                     began.setdefault(line, body["start_us"] / 1_000)
@@ -91,7 +104,7 @@ def requests_of(run):
                     asked[line].setdefault(body["until_us"] / 1_000, None)
             elif topic == "hearing/turn":
                 if body.get("state") == "ended":
-                    ended.setdefault(line, (at, body["since_us"] / 1_000))
+                    ended.setdefault(line, at)
             elif topic == "call/pause":
                 pauses += 1
                 if body.get("until_us") and body.get("finished") in ("yes", "no"):
@@ -106,14 +119,14 @@ def requests_of(run):
             continue
         shares = {}
         for line, start in began.items():
-            if line in ended:
-                shares[line] = min(last, ended[line][1] + off) - max(since, start + off)
+            if line in ended and line in spoke:
+                shares[line] = min(last, spoke[line][0] + off) - max(since, start + off)
         line = max(shares, key=shares.get, default=None)
         over_it = any(one["from"] < last + PAUSE_MS and one["to"] > last for one in others)
         if line is None or shares[line] <= 0:
             yield {"row": "no line", "over_it": over_it}
             continue
-        told, until = ended[line]
+        told, until = ended[line], spoke[line][0]
         after, into = told - last, until + off - last
         row = "not taken" if not taken.get(line) else "in time" if after <= IN_TIME_MS else "late" if into <= INTO_MS else "never cut"
         yield {"row": row, "over_it": over_it, "after": after, "way": way_of([(at + off, said) for at, said in asked[line].items()], last)}
@@ -140,15 +153,23 @@ def report(some, out=print):
 def test():
     start = 1_798_430_000_000
     say = lambda since, end, voice, words: {"from": start + since, "to": start + end, "voice": voice, "words": words}
-    line = lambda at, name, since, **more: {"t": "hearing/line", "at": start + at, "b": {"line": name, "start_us": since * 1_000, **more}}
-    over = lambda at, name, until: {"t": "hearing/turn", "at": start + at, "b": {"line": name, "state": "ended", "since_us": until * 1_000}}
+    made = []
+
+    def line(at, name, since, **more):
+        made.append({"t": "hearing/line", "at": start + at, "b": {"line": name, "start_us": since * 1_000, **more}})
+        return made[-1]
+
+    def over(at, name, until):
+        since = next(row["b"]["start_us"] for row in rows + made if row["t"] == "hearing/line" and row["b"]["line"] == name)
+        return {"t": "hearing/turn", "at": start + at, "b": {"line": name, "state": "ended", "since_us": at * 1_000}}, {"t": "hearing/line", "at": start + at + 200, "b": {"line": name, "final": True, "start_us": since, "sound": {"for_ms": until - since // 1_000}}}
+
     said = lambda at, name, until, done: {"t": "call/pause", "at": start + at, "b": {"line": name, "until_us": until * 1_000, "finished": done, "at_us": at * 1_000}}
     took = lambda at, name, yes=True: {"t": "call/verdict", "at": start + at, "b": {"line": name, "settled": True, "called": {"open": yes}, "at_us": at * 1_000}}
     cases, rows = [], []
 
     def case(at, rest, *its):
         cases.append({"said": [say(at, at + 1_000, "A", "Hey Lamp"), say(at + 1_500, at + 3_000, "A", "and"), *rest]})
-        rows.extend(its)
+        rows.extend(one for it in its for one in (it if isinstance(it, tuple) else (it,)))
 
     B = lambda at, since=3_500, end=9_000: say(at + since, at + end, "B", "well")
     # Cut in time, and the next talker's line that began behind it isn't the caller's.
