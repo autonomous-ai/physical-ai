@@ -1,0 +1,17 @@
+# As `forget-everything`, and `pai-world` is gone while everything goes: it hears of that forget from nobody. The last list it told, which still has their
+# words, is what it finds as it begins anew.
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:08 sit
+0:14 speak 0:16 Hey Lamp, the picnic is on Friday
+0:24 laugh 0:25
+0:28 speak 0:30 Hey Lamp, forget everything about me
+0:42 speak 0:44 Hey Lamp, what time is it?
+0:56 speak 0:58 Hey Lamp, yes to that
+1:10 speak 1:12 Hey Lamp, forget all you know of me
+1:24 speak 1:26 Hey Lamp, yes, do it
+1:42 speak 1:44 Hey Lamp, yes, all of that
+1:43.5 restart pai-world 5
+2:00 speak 2:02 Hey Lamp, what did I tell you just now?
+2:10 laugh 2:11
+2:16 end
