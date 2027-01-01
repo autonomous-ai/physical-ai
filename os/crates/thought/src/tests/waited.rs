@@ -783,6 +783,51 @@ async fn a_film_in_the_dark_begins_one_thought() {
     }
 }
 
+/// That it looks up by itself amid the film is nothing that happened: the light's next turn begins no second thought right behind it.
+#[tokio::test]
+async fn a_film_begins_no_thought_behind_each_of_its_own_looks() {
+    let (model, mut stream) = waits("the air; again in 2").await;
+    for turn in 0..30_u64 {
+        let view = desk(json!({"seen": {"light": {"dark": turn % 2 == 1}}}));
+        let _ = thoughts_in(
+            &mut stream,
+            &model,
+            (20 + turn * 10, 9),
+            &view,
+            false,
+            Fresh::default(),
+        )
+        .await;
+    }
+    let news = stream.take_news();
+    assert_eq!(news.get("the light"), Some(&1), "{news:?}");
+    assert!(
+        news.get("looks up").is_some_and(|looks| *looks >= 2),
+        "{news:?}"
+    );
+}
+
+/// Nor behind each look of those who watch it: the light and a glance don't set each other free.
+#[tokio::test]
+async fn who_looks_over_from_a_film_begins_no_thought_by_its_light() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    for turn in 0..30_u64 {
+        let at_s = 20 + turn * 10;
+        let view = desk(json!({"seen": {"light": {"dark": turn % 2 == 1}}}));
+        let fresh = match turn % 3 {
+            1 => a_face(at_s, "looks at you", true),
+            _ => Fresh::default(),
+        };
+        let _ = thoughts_in(&mut stream, &model, (at_s, 9), &view, false, fresh).await;
+    }
+    let news = stream.take_news();
+    assert_eq!(news.get("the light"), Some(&1), "{news:?}");
+    assert!(
+        news.get("a glance").is_some_and(|glances| *glances <= 2),
+        "{news:?}"
+    );
+}
+
 /// What began it is told, and never that nothing happened.
 #[tokio::test]
 async fn what_came_with_no_event_is_not_told_as_nothing() {
