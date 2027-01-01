@@ -8443,7 +8443,8 @@ impl Stream {
         self.summarise(changed, &mut out);
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
-            let cause = if changed || self.pending || self.stirred && due {
+            // Asleep nothing that comes begins one by itself, also not what came while one ran: with an answer slower than what happens it had thought twice each time.
+            let cause = if !view.asleep && (changed || self.pending || self.stirred && due) {
                 Some((Cause::Change, "event"))
             } else {
                 let clock = due && !self.awaits_a_start(view) && !self.rests(view, now_us);
