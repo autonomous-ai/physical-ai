@@ -38,17 +38,17 @@ Pairing does not make the control process the owner of a motor or camera. The de
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `apps/called` | – | `pai-mind` |
-| `apps/context` | – | – |
-| `apps/help` | – | `pai-mind` |
-| `apps/installed` | – | – |
-| `apps/took` | – | `pai-mind` |
-| `apps/tools` | – | `pai-control`, `pai-mind` |
-| `apps/triggers` | – | `pai-mind` |
-| `control/skills_waiting` | kept | `pai-control`, `pai-mind` |
-| `humans/hands/wanted` | – | `pai-eyes` |
-| `skills/push_kept` | – | `pai-skills` |
-| `speaker/audio` | – | – |
+| `apps/called` | – | `pai-mind`, `pai-world` |
+| `apps/context` | – | `pai-world` |
+| `apps/help` | – | `pai-mind`, `pai-world` |
+| `apps/installed` | – | `pai-world` |
+| `apps/took` | – | `pai-mind`, `pai-world` |
+| `apps/tools` | – | `pai-control`, `pai-mind`, `pai-world` |
+| `apps/triggers` | – | `pai-mind`, `pai-world` |
+| `control/skills_waiting` | kept | `pai-control`, `pai-mind`, `pai-world` |
+| `humans/hands/wanted` | – | `pai-eyes`, `pai-world` |
+| `skills/push_kept` | – | `pai-skills`, `pai-world` |
+| `speaker/audio` | – | `pai-world` |
 
 ## Services and actions
 

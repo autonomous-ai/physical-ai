@@ -22,6 +22,7 @@ mod profile;
 
 use crate::{
     fetch::{Channel, Fetch},
+    left_behind,
     manifest::{self, Manifest},
     records::{Build, Records, State, replace_link, sync_parent, write_whole},
     round::{Hashing, file_sha256, filling},
@@ -1427,7 +1428,8 @@ pub trait Host {
     /// `systemctl restart` of one unit.
     fn restart(&mut self, unit: &str) -> Result<(), String>;
     /// `systemctl disable --now` of a unit the product no longer carries
-    /// ([`RETIRED`]), before its file goes.
+    /// ([`RETIRED`], [`left_behind`]), before its file goes; of a template,
+    /// its instances stopped.
     fn retire(&mut self, unit: &str) -> Result<(), String>;
     /// `argv` run to its end: what install asks after changing a system
     /// file that is not the product's (`resolvconf -u`, #6256).
@@ -1515,6 +1517,10 @@ impl Host for System {
     }
 
     fn retire(&mut self, unit: &str) -> Result<(), String> {
+        if unit.contains("@.") {
+            // A template is never enabled, and runs only as its instances.
+            return run(Command::new("systemctl").args(["stop", &left_behind::to_stop(unit)]));
+        }
         run(Command::new("systemctl").args(["disable", "--now", unit]))
     }
 
@@ -2040,6 +2046,7 @@ pub fn install_with_robot(
         mut changed,
         made,
         own,
+        goes_back,
         profile,
         store_key,
     } = before_units(config, source, channel, host, say)
@@ -2064,7 +2071,31 @@ pub fn install_with_robot(
                     "handing over to build {}'s own lamp-update, {own}, to write its units",
                     manifest.sequence
                 ));
+                // An older build's lamp-update can't know the parts this
+                // newer one added, and writes only its own units: what the
+                // build doesn't carry goes here, before it takes over.
+                if left_behind::whole(&manifest) {
+                    take_off_left_behind(
+                        config,
+                        &records,
+                        &mut state,
+                        host,
+                        say,
+                        &mut changed,
+                        |name| manifest.units.iter().any(|unit| unit.on_lamp() == name),
+                        |_, binary| manifest.files.iter().any(|file| file.name == binary),
+                    )?;
+                }
                 let why = host.hand_over(&config.on(own));
+                if goes_back {
+                    // Its programs aren't all here, so neither are its units
+                    // this program's to write.
+                    return Err(format!(
+                        "{UNITS_NOT_WRITTEN}: could not hand over: {why}; run install again: build {}'s own \
+                         lamp-update is in place and writes the rest",
+                        manifest.sequence
+                    ));
+                }
                 say(&format!("could not hand over: {why}"));
             }
         }
@@ -2141,6 +2172,20 @@ pub fn install_with_robot(
             folders.join(" and ")
         ));
     }
+    take_off_left_behind(
+        config,
+        &records,
+        &mut state,
+        host,
+        say,
+        &mut changed,
+        |name| PRODUCT.iter().any(|(product, _)| *product == name),
+        |builds, _| {
+            PRODUCT
+                .iter()
+                .any(|(_, text)| unit::linked(text).is_some_and(|(ours, _)| ours == builds))
+        },
+    )?;
 
     // The units, their exit-note drop-ins and the tmpfiles. systemd must be
     // told of any of them written, so that is recorded before the first is:
@@ -2508,6 +2553,59 @@ struct Early {
     made: Vec<String>,
     /// The build's own lamp-update, placed: `/opt/lampOS/update/<build>/lamp-update`.
     own: Option<String>,
+    /// The build has no program for a part of this one, so it goes back:
+    /// only its lamp-update is placed, which places and writes the rest.
+    goes_back: bool,
+}
+
+/// The parts another build left here that this one doesn't carry
+/// (crate::left_behind, #13392), each taken off as a unit of [`RETIRED`] is,
+/// its file last. What it kept in `/var/lib`, and a drop-in somebody laid,
+/// stay: both are there when it comes back. `used` says whether the build
+/// wants a program's folder all the same.
+#[allow(clippy::too_many_arguments)]
+fn take_off_left_behind(
+    config: &Install,
+    records: &Records,
+    state: &mut State,
+    host: &mut dyn Host,
+    say: &mut dyn FnMut(&str),
+    changed: &mut Vec<String>,
+    carried: impl Fn(&str) -> bool,
+    used: impl Fn(&str, &str) -> bool,
+) -> Result<(), String> {
+    let units = config.on(UNITS);
+    // A blank lamp has no folder of units yet.
+    for left in left_behind::units(&units, carried).unwrap_or_default() {
+        let name = &left.name;
+        if !state.systemd_owed {
+            state.systemd_owed = true;
+            save(records, state).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
+        }
+        if let Err(why) = host.retire(name) {
+            say(&format!(
+                "{name}: not stopped and disabled ({why}); its files go anyway"
+            ));
+        }
+        left_behind::remove_note(&units, name)
+            .and_then(|()| fs::remove_file(units.join(name)))
+            .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {name}: {why}"))?;
+        changed.push(format!("{UNITS}{name}"));
+        let folder = left_behind::program_folder(&units, &left.text, &used);
+        if let Some(folder) = &folder {
+            fs::remove_dir_all(config.on(folder))
+                .or_else(|why| match why.kind() {
+                    io::ErrorKind::NotFound => Ok(()),
+                    _ => Err(why),
+                })
+                .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {folder}: {why}"))?;
+        }
+        say(&format!(
+            "{name} taken off, which this build doesn't carry: stopped, disabled, and removed with {}",
+            folder.as_deref().unwrap_or("no folder")
+        ));
+    }
+    Ok(())
 }
 
 /// Install up to its units: the build, the lock, the head reader's
@@ -2580,9 +2678,25 @@ fn before_units(
         }
     }
 
+    // A whole product build without one of this program's parts is one this
+    // program goes back to (#13392): it has parts this one can't name either,
+    // so its own lamp-update is placed alone and installs the rest.
+    let goes_back = left_behind::whole(&manifest)
+        && !host.handed_over()
+        && matches!(
+            (host.running_sha256(), manifest.files.iter().find(|file| file.name == crate::own::BINARY)),
+            (Ok(running), Some(own)) if running != own.sha256
+        )
+        && parts()
+            .iter()
+            .any(|part| !manifest.files.iter().any(|file| file.name == part.binary));
+
     // Every part's build beside nothing, then its link.
     let mut wanted = Vec::new();
-    for part in parts() {
+    for part in parts()
+        .into_iter()
+        .filter(|part| !goes_back || part.binary == crate::own::BINARY)
+    {
         let mut names = vec![part.binary.clone()];
         if let Some((_, beside)) = BESIDE.iter().find(|(binary, _)| *binary == part.binary) {
             names.extend(beside.iter().map(|name| (*name).to_owned()));
@@ -2673,6 +2787,7 @@ fn before_units(
         changed,
         made,
         own,
+        goes_back,
     })
 }
 

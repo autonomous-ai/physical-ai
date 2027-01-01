@@ -10,13 +10,13 @@
 //! key, the stand-in's lines are said by [`hear_lines`], in a process of its own that the parts' table names as `pai-hear`: so
 //! `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-mind` settles as called is answered by the mind, spoken on
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
-use pai_bus::Bus;
+use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
-    Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine, HearingTurn, Level,
-    LineBy, LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
-    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
-    VoiceState, WordMark, WorldView,
+    ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, Diagnostic, FACED_BEFORE_US,
+    FacedLooks, Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine,
+    HearingTurn, Level, LineBy, LineSource, MicrophonePrivacy, Missed, OpenLine, OpenedBy,
+    PersonSlot, PhrasesEnd, SaidLine, SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState,
+    Untaken, Voice, VoicePhrase, VoiceSaying, VoiceState, WordMark, WorldState, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -477,7 +477,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 29] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 30] = [
     (
         include_str!("../../mind/src/goes_on.md"),
         "Read in one go, is it one sentence that one person would say",
@@ -506,6 +506,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 29] = [
     (
         include_str!("../../mind/src/guest-wait.md"),
         "or when they are about to miss what they said they must not",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/guest-hello.md"),
+        "Would it be strange not to say this to the one who came, now",
         "no",
     ),
     (
@@ -784,20 +789,63 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// `robot/health` of a lamp whose ear for its name is at work. No other part is told of here.
-fn its_name_is_heard() -> Health {
+/// `robot/health` of a lamp whose ear for its name is at work, with the parts that a scene says have `failed`, the worst first as `pai-health` has them. No other
+/// part is told of here.
+fn its_health(failed: &[Diagnostic]) -> Health {
     let name = HealthItem {
         name: "name".to_owned(),
         level: Level::Ok,
         message: String::new(),
         age_ms: 0,
     };
+    let down = failed.iter().map(|part| HealthItem {
+        name: part.name.clone(),
+        level: part.level,
+        message: part.message.clone(),
+        age_ms: 0,
+    });
+    let worst = failed.first();
     Health {
-        level: Level::Ok,
-        message: String::new(),
-        items: vec![name],
+        level: worst.map_or(Level::Ok, |part| part.level),
+        message: worst.map_or(String::new(), |part| {
+            format!("{}: {}", part.name, part.message)
+        }),
+        items: down.chain([name]).collect(),
         missing: Vec::new(),
         quiet_ms: 0,
+    }
+}
+
+/// The lines of the stand-in's hearing. One that is over is held until `pai-world` has read it, as `pai-hear` holds its own (`world/missed`, contract 0.606):
+/// else no scene could show what becomes of a line said while the world is gone.
+struct Lines {
+    hearing: Publisher,
+    missed: Publisher,
+    untaken: Untaken,
+}
+
+impl Lines {
+    fn new(bus: &Bus) -> io::Result<Self> {
+        let says = |topic, declaration| -> io::Result<Publisher> {
+            let mut says = bus.publisher_declared(topic, &declaration, "voice")?;
+            says.stamp_monotonic_clock();
+            Ok(says)
+        };
+        Ok(Self {
+            hearing: says(HearingLine::TOPIC, HearingLine::declaration())?,
+            missed: says(Missed::TOPIC, Missed::declaration())?,
+            untaken: Untaken::default(),
+        })
+    }
+
+    /// One that is over.
+    fn says(&mut self, now_us: u64, line: &HearingLine) -> io::Result<()> {
+        self.hearing.publish_json(now_us, line)?;
+        // The world that is there hears it itself, on its own topic.
+        let missed = (self.untaken).said(HearingLine::TOPIC, now_us, json!(line));
+        missed.map_or(Ok(()), |line| {
+            self.missed.publish_json(now_us, &line).map(drop)
+        })
     }
 }
 
@@ -806,9 +854,8 @@ fn its_name_is_heard() -> Health {
 /// voice says it, for `pai-mind` to judge and `pai-mind` to answer. A stop or a pause judged over the lamp's words cuts them. Runs until the bus goes.
 pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut heard = bus.subscribe_typed(Speech::TOPICS[0], "sim_hear_lines", Speech::TYPE)?;
-    let mut hearing =
-        bus.publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")?;
-    hearing.stamp_monotonic_clock();
+    let mut over = Lines::new(bus)?;
+    let mut worlds = bus.subscribe_typed(WorldState::TOPIC, "sim_hear_lines", WorldState::TYPE)?;
     let mut turns =
         bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")?;
     turns.stamp_monotonic_clock();
@@ -819,6 +866,8 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut health = bus.publisher_declared(Health::TOPIC, &Health::declaration(), "health")?;
     health.stamp_monotonic_clock();
     let mut health_said: Option<Instant> = None;
+    let mut parts = bus.subscribe_typed(Diagnostic::TOPIC, "sim_hear_lines", Diagnostic::TYPE)?;
+    let mut failed: Vec<Diagnostic> = Vec::new();
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
     let mut controls =
         bus.subscribe_typed(ControlsState::TOPIC, "sim_hear_lines", ControlsState::TYPE)?;
@@ -882,10 +931,24 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
             }
         }
+        // Has `pai-world` begun anew, it is told the lines it can't have heard.
+        while let Some(world) = worlds.recv(Duration::ZERO)? {
+            let forgot_us = || {
+                let world = world.parse::<serde_json::Value>().ok()?;
+                world["happened"]["forgot_us"].as_u64()
+            };
+            let boot = &world.header.boot;
+            for line in over.untaken.world(boot, world.header.at_us, forgot_us) {
+                over.missed.publish_json(now_us, &line)?;
+            }
+        }
+        if shut {
+            over.untaken.shut();
+        }
         // As `pai-hear`: the slide closed on a line ends it there, with none of its words, and the rest of it is nobody's.
         if shut && let Some(turn) = begun.take() {
             let (sound, ended) = over_without_words(turn, now_us, &faced);
-            hearing.publish_json(now_us, &sound)?;
+            over.says(now_us, &sound)?;
             turns.publish_json(now_us, &ended)?;
         }
         // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
@@ -902,9 +965,20 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             }),
         };
         listened.publish_json(now_us, &decided)?;
+        while let Some(part) = parts.recv(Duration::ZERO)? {
+            if part.header.source == crate::scene::PARTS_BY
+                && let Ok(part) = part.parse::<Diagnostic>()
+            {
+                failed.retain(|one| one.name != part.name);
+                if part.level != Level::Ok {
+                    failed.push(part);
+                }
+                health_said = None;
+            }
+        }
         if health_said.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
             health_said = Some(Instant::now());
-            health.publish_json(now_us, &its_name_is_heard())?;
+            health.publish_json(now_us, &its_health(&failed))?;
         }
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
@@ -990,7 +1064,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 eprintln!("pai-sim: a pause in a line is passed over ({why})");
                 continue;
             }
-            hearing.publish_json(now_us, &so_far)?;
+            over.hearing.publish_json(now_us, &so_far)?;
             continue;
         }
         // The sound is over and no word came of it (a scene's `sound`).
@@ -999,7 +1073,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             && let Some(turn) = begun.take()
         {
             let (sound, ended) = over_without_words(turn, now_us, &faced);
-            hearing.publish_json(now_us, &sound)?;
+            over.says(now_us, &sound)?;
             turns.publish_json(now_us, &ended)?;
             continue;
         }
@@ -1046,7 +1120,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         };
         turns.publish_json(now_us, &turn)?;
         open_turn = Some((turn, Instant::now()));
-        hearing.publish_json(now_us, &line)?;
+        over.says(now_us, &line)?;
     }
 }
 
@@ -1410,6 +1484,7 @@ pub(crate) fn say_answer(
     // Of its own time alone: a call that came in between isn't counted.
     let said_us = gives_way.its_time(now_us).saturating_sub(begun_us);
     let line = SaidLine {
+        withheld: None,
         ask: ask.map(str::to_owned),
         answers: (!remark).then(|| of.to_owned()),
         ..reply_line(of, words, request, !spoken)
@@ -1625,6 +1700,7 @@ fn tell_sound(
 /// request, the line `of` it answers, and `cut` when it was not spoken to its end.
 pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     SaidLine {
+        withheld: None,
         private_read: false,
         text: words.to_owned(),
         by: LineBy::Lamp,
@@ -2216,6 +2292,71 @@ mod tests {
                 "{name} no longer takes --clock-file and --boot-id"
             );
         }
+    }
+
+    /// `pai-world` is gone as a line is said: the next one is told it, once and with the time it was said. What the one before had read is told to nobody again.
+    #[test]
+    fn a_world_begun_anew_is_told_the_line_said_while_it_was_gone() {
+        let dir = crate::test_root().join(format!("lmw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let clock = crate::scene::make_clock(&dir).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut missed = bus.subscribe(Missed::TOPIC, "test_missed").unwrap();
+        let mut hearing = bus.subscribe(HearingLine::TOPIC, "test_lines").unwrap();
+        {
+            let (bus, say) = (bus.clone(), dir.join("say.sock"));
+            std::thread::spawn(move || hear_lines(&bus, &say));
+        }
+        let mut heard = bus
+            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+            .unwrap();
+        let begins = || {
+            let declaration = WorldState::declaration();
+            (bus.publisher_declared(WorldState::TOPIC, &declaration, "lamp_world")).unwrap()
+        };
+        let mut at_us = bus.now().monotonic_us;
+        let up_by = Instant::now() + Duration::from_secs(5);
+        while bus.subscribers(Speech::TOPICS[0]).unwrap().is_empty()
+            || bus.subscribers(WorldState::TOPIC).unwrap().is_empty()
+        {
+            assert!(Instant::now() < up_by, "the hearing never came up");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let mut says = |text: &str| {
+            let line = Speech {
+                text: text.into(),
+                finished: true,
+                locale: None,
+                request: None,
+            };
+            heard.publish_json(bus.now().monotonic_us, &line).unwrap();
+            let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+            line.parse::<HearingLine>().unwrap().line
+        };
+        // The scene's time stands, so each state says itself that it is newer.
+        let mut state = |world: &mut Publisher| {
+            at_us += 1_000;
+            let said = json!({"happened": {"forgot_us": 5, "entries": []}});
+            world.publish_json(at_us, &said).unwrap();
+            std::thread::sleep(Duration::from_millis(250));
+        };
+        let mut world = begins();
+        state(&mut world);
+        says("The kettle is on.");
+        (0..2).for_each(|_| state(&mut world));
+        drop(world);
+        let meanwhile = says("The post is here.");
+        let mut world = begins();
+        (0..3).for_each(|_| state(&mut world));
+        let told = missed.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let told: Missed = told.parse().unwrap();
+        assert!(told.check().is_ok() && told.topic == HearingLine::TOPIC);
+        assert_eq!(told.body["line"], json!(meanwhile));
+        assert!(
+            missed.recv(Duration::from_millis(400)).unwrap().is_none(),
+            "once, and that alone"
+        );
     }
 
     /// On a scene's clock (`pai-sim scene-clock`), what the stand-in hears is said as the real voice says it, stamped on that clock.

@@ -80,10 +80,10 @@ of the lamp's current state or of an action applied.
 | Observation | While awake | Contact began asleep |
 |---|---|---|
 | Qualified head touch (20 ms) | Stop if speaking, or in the middle of an act somebody or a program told it to do (`act/now`: a dance, not its own answer to a hand); Notice (nothing asked) else | No request |
-| Head tap: qualified, let go from 120 ms to 1 s after its first acquisition | Attend | Wake |
+| Head tap: qualified, let go from 120 ms to 1 s after its first acquisition, and not told apart as a pet | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
-| Head hand kept 3 s | Sleep, except while onboarding is under way, and never for a contact told apart as a pet, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
-| Head pads taking turns alone, 3 swaps within 1.2 s | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
+| Head hand kept 3 s, from when it last went a pad's way | Sleep, except while onboarding is under way, and never for a contact that has gone to and fro over the pads, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
+| A hand that goes over the head pads, once or to and fro | A pet on `controls/pet`, never a `controls/touch` gesture; gone to and fro, that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
 | Qualified three-pad base touch | Stop if speaking or in such an act, Attend else | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
@@ -119,29 +119,38 @@ second. Before, a drift held 3 s would have put an awake one to sleep.
 
 ### A pet (#3997)
 
-A pet is a hand sliding left and right across the head, so the head pads are
-touched by turns. A tap and a still hand never do that: on lamp-06c1 (28 Oct,
-read-only) a still hand held both pads together all through, and a tap was
-one pad, or both, for 120 to 150 ms. With the switch on, Controls counts the
-pads taking turns alone within one contact (`touch::Head::count_turns`):
+A pet is a hand that strokes the head, once over it or to and fro. With the switch on, Controls follows the hand over the
+pads within one contact (`touch::Head::follow_hand`):
 
-- a pad counts once it has been touched alone `PET_ALONE_MIN_US` (40 ms), so
-  the 10-20 ms single-pad slivers of a still hand shifting never do (the
-  pet's alone turns on lamp-06c1 were 90 ms and longer);
-- a swap is the other pad counted alone next; both pads at once, or a short
-  release under the gap, between them do not break it (A, both, B is one);
-- a pet is `HEAD_PET_SWAPS` (3) swaps within `HEAD_PET_WITHIN_US` (1.2 s),
-  from the first counted swap to the third, in a contact whose touch counted.
+- **where the hand is, is the middle of the pads it covers.** A hand covers its neighbours: on 31 December 2026 a person petted and stroked
+  a lamp thirty times, and in all of the petting the far pad was never touched alone. Until then only pads *alone* by turns
+  counted, as a finger touches them, and 27 of the 30 were told as taps: the lamp waited for a word;
+- a place counts once the pads have been so for `PET_PLACE_MIN_US` (40 ms). A hand that is laid down or lifted passes
+  through others for 10 to 30 ms, a stroking one stays longer on each;
+- **the hand has gone once that middle is a whole pad from where it was and a pad behind it was let go** (`swaps`). A hand laid down
+  slowly only comes to more pads, so it has not. Once is a stroke, to and fro is petting, and either is a pet;
+- a contact that has asked sleep is none any more, however the hand is lifted then.
 
-On lamp-06c1's measured pet the swaps came at +0.16, +1.13 and +1.23 s, so
-the pet is told apart at about 1.2 s, after the Stroke at 1 s. So a pet never
-skips the Stroke: the lean, and a sleeping lamp's wake by a kept hand, stay.
-From the pet on, that contact asks no Hold, and its `held_us` reads none, as
+| 73 hands of one person, 31 December 2026 | contacts | a pet | a tap | asks sleep |
+|---|---:|---:|---:|---:|
+| a short tap | 11 | 0 | 9 | 0 |
+| petting, to and fro | 19 | 18 | 0 | 0 |
+| one slow stroke | 11 | 10 | 1 | 0 |
+| a hand that stays, 4.2 s and 2 s | 22 | 0 | 1 | 11 |
+| a hand over its words | 10 | 0 | 6 | 0 |
+
+They are a test (`tests/fixtures/hands/visit-1231.tsv`). *One hand and one lamp; others are still to be counted.*
+
+It is told apart as the hand has gone, some half a second into a stroke. A pet that lasts a second is a Stroke as well: the lean, and a
+sleeping lamp's wake by a kept hand, stay. An awake lamp leans into the hand from when it's known to stroke, a short one too. A short one asks nothing on `controls/touch` but the touch it began with. So a sleeping lamp
+that is stroked for a moment sleeps on.
+**A hand that has gone to and fro is petting:** from then on that contact asks no Hold, however long it rests, and its `held_us` reads none, as
 a pushed head's does, so neither the ring's countdown nor the voice's sleep
 breath plays toward a sleep that will not come. The hand is there all the
 same: Expression leans into it (`world/state`'s `signals.pat`) and the ring
 glows (`controls/pet`) until the pet ends. A pet let go under a second is
-never a Tap.
+never a Tap. **A hand that has gone one way only, and lies still there,** asks for sleep like any other, three seconds from when it came to
+lie: somebody may just have found its place. `held_us` begins anew as it goes, and its pet ends with the Hold.
 
 `pai_msgs/HeadPet` v1 on `controls/pet` (Event, 500 ms lifespan) is its own
 type on its own topic, so a reader of `controls/touch` or `controls/touch_state`
@@ -154,16 +163,16 @@ most every `PET_EVERY_US` (100 ms) while the contact lasts, and once more,
 | Field | Meaning |
 |---|---|
 | `contact_id`, `began_us` | The head contact, as `controls/touch` names it |
-| `petted_us` | When the pet was told apart (its third swap); equal to `observed_us` in its first message |
+| `petted_us` | When the pet was told apart (its first swap); equal to `observed_us` in its first message |
 | `observed_us` | The acquisition this message says |
-| `swaps` | Swaps counted in the contact so far, 3 or more |
+| `swaps` | How often the hand has gone a pad's way in the contact so far: 1 for one stroke |
 | `swaps_per_second` | Swaps over the contact's length so far, 0 to 25: how lively the pet is, for a light or a purr to follow |
 | `resting` | No swap for `PET_RESTING_US` (400 ms), or let go: the hand is still between strokes |
 | `ended` | The contact was let go: the last message of this pet (always `resting`) |
 
 `touch::HEAD_PET_HOLD` is the one line that decides a kept hand's sleep with
-the switch on: `HoldSleeps::PetOnly` (a pet's contact asks no Hold, any other
-still does, as today) or `HoldSleeps::Never` (no head contact asks sleep,
+the switch on: `HoldSleeps::PetOnly` (a contact that has gone to and fro asks no Hold, any other
+still does) or `HoldSleeps::Never` (no head contact asks sleep,
 #4133's design; a still hand keeps its `held_us` and its lean). It is
 `PetOnly` until the design owner and the growth lead say yes on a lamp.
 `Never` is not ready by itself: a still hand's `held_us` keeps counting, so
@@ -491,9 +500,12 @@ one gap after the hand leaves; Stop comes at qualification, not at
 the release. After a Stroke the letting go asks nothing: it was affection.
 
 `TouchEngine::set_head_pushed` takes the body's "the head is being pushed by
-hand now". A contact that overlaps a push asks nothing more from then on and
-reports no `held_us`; a push felt before the touch qualifies stops even the
-Stop. A Stop already sent stands: waiting to feel a push would break the
+hand now". While the head is pushed a contact asks nothing and reports no
+`held_us`. One that stays on the head once the push is over counts anew from
+there: Stroke 1 s and Hold 3 s behind it, `held_us` from nought, and let go it
+is no tap. The arm takes a move of its own for a push now and then, and a hand
+of 3.9 s was lost to 0.1 s of one (30 Dec 2026, #13196). A push felt before the
+touch qualifies stops even the Stop, and that contact asks nothing to its end. A Stop already sent stands: waiting to feel a push would break the
 150 ms stop. In `--touch` serve, the runtime reads the body's `body/hand`
 (#848) every 20 ms, before each step's head samples, so a touch that begins
 during a push asks nothing from its first sample. Only a fresh message from

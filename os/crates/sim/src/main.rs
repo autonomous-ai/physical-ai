@@ -2206,7 +2206,8 @@ static LAMP: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// A part of the lamp (`pai-body`, `pai-control`) under a shell that stops it
 /// when pai-sim ends, even killed: the parts never outlive their lamp. A scene's `restart PROGRAM`
 /// leaves a file ([`pai_sim::scene::again_path`]): the shell takes it away, kills the part and
-/// starts it again, after the seconds in it, as its unit has systemd do on a lamp (`RestartSec`).
+/// starts it again, after the seconds in it, as its unit has systemd do on a lamp (`RestartSec`). A scene's `hang PROGRAM`
+/// leaves the same file with `hang` in it: the part is stopped for the seconds behind that and goes on.
 fn watched(program: PathBuf) -> Command {
     let name = program.file_name().unwrap_or_default().to_string_lossy();
     let again = LAMP.get().map(|dir| pai_sim::scene::again_path(dir, &name));
@@ -2216,7 +2217,9 @@ fn watched(program: PathBuf) -> Command {
             "-c",
             "\"$@\" & F=$!; \
              while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do \
-             if [ -n \"$AGAIN\" ] && [ -s \"$AGAIN\" ]; then GONE=$(cat \"$AGAIN\"); rm -f \"$AGAIN\"; kill -9 $F; wait $F 2>/dev/null; \
+             if [ -n \"$AGAIN\" ] && [ -s \"$AGAIN\" ]; then GONE=$(cat \"$AGAIN\"); rm -f \"$AGAIN\"; \
+             if [ \"${GONE#hang }\" != \"$GONE\" ]; then kill -STOP $F; sleep \"${GONE#hang }\"; kill -CONT $F; \
+             echo \"pai-sim: ${1##*/} hung, and goes on\" >&2; continue; fi; kill -9 $F; wait $F 2>/dev/null; \
              sleep \"$GONE\"; \"$@\" & F=$!; echo \"pai-sim: ${1##*/} was killed, and is started again\" >&2; fi; \
              sleep 1; done; \
              kill $F 2>/dev/null; wait $F 2>/dev/null",
@@ -2413,6 +2416,25 @@ mod tests {
             looked.unwrap().status.success()
         };
         assert!(!alive(pids[0]) && alive(pids[1]));
+        // One that hangs is there all the while, stopped, and goes on as the same.
+        let stopped = || {
+            let looked = std::process::Command::new("ps")
+                .args(["-o", "stat=", "-p", pids[1]])
+                .output();
+            looked.unwrap().stdout.contains(&b'T')
+        };
+        let comes = |what: &dyn Fn() -> bool, name: &str| {
+            let by = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while !what() {
+                assert!(std::time::Instant::now() < by, "{name}");
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        };
+        std::fs::write(&again, "hang 2").unwrap();
+        comes(&stopped, "it never stood still");
+        comes(&|| !stopped(), "it never went on");
+        assert!(alive(pids[1]) && !again.exists());
+        assert_eq!(std::fs::read_to_string(&starts).unwrap().lines().count(), 2);
         std::process::Command::new("kill")
             .arg(pids[1])
             .status()

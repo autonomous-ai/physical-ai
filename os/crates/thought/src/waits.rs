@@ -21,11 +21,12 @@ pub enum On {
     Air,
     Light,
     Music,
+    Thing,
     Room,
 }
 
 /// `os/deploy/robots/lamp/thought/record.md` lists them in this order.
-pub const NAMES: [(&str, On); 10] = [
+pub const NAMES: [(&str, On); 11] = [
     ("another person", On::Another),
     ("their call", On::Call),
     ("their talk", On::Talk),
@@ -35,6 +36,8 @@ pub const NAMES: [(&str, On); 10] = [
     ("the air", On::Air),
     ("the light", On::Light),
     ("music", On::Music),
+    // One that is moved, gone, lit or open now, by a look. One that wasn't there before is new here, and comes whether it is waited for or not.
+    ("a thing that moves", On::Thing),
     ("the room", On::Room),
 ];
 
@@ -76,7 +79,8 @@ impl On {
         };
         let (heard, light) = (&world["heard"], &world["self"]["light"]);
         match self {
-            Self::Eats => vec![more["drank_times"].clone(), more["ate_times"].clone()],
+            // The world leaves a count of none out. Without it here the first sip of a stay, which was waited for, came to nobody.
+            Self::Eats => vec![last(&more["drank_times"]), last(&more["ate_times"])],
             Self::Stretch => vec![last(&more["yawned_us"]), last(&more["stretched_us"])],
             Self::Air => vec![known(&world["air"]["feel"]), known(&world["air"]["dust"])],
             Self::Light => vec![
@@ -91,7 +95,7 @@ impl On {
             Self::Music if heard["music_stopped_ms_ago"].is_u64() => vec![json!(false)],
             Self::Music => vec![Value::Null],
             Self::Room => vec![known(&world["room"])],
-            Self::Another | Self::Call | Self::Talk | Self::Laughter => vec![],
+            Self::Another | Self::Call | Self::Talk | Self::Laughter | Self::Thing => vec![],
         }
     }
 
@@ -327,7 +331,7 @@ impl Waits {
     /// What has come: of what the world holds by itself, of the rest where `came` says so.
     pub fn come(&self, world: &Value, came: impl Fn(On) -> bool) -> Vec<On> {
         let comes = |wait: &&Wait| match wait.on {
-            On::Another | On::Call | On::Talk | On::Laughter => came(wait.on),
+            On::Another | On::Call | On::Talk | On::Laughter | On::Thing => came(wait.on),
             on => {
                 let is = on.stands(world);
                 let mut parts = wait.stood.iter().zip(&is);
@@ -416,7 +420,11 @@ impl Waits {
         // silent for good (Builder 3 on #13196, 30 December).
         // Where none ever said one it is an hour, the most that a time of its own was meant to be: an empty room is never silent for good (Radio and the PM there).
         self.minutes = said.again.or(self.minutes).or(Some(60));
-        self.again_us = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
+        let next = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
+        // A time that it named stands until a thought has begun behind it, as its hours do: "again in 2" was put off by each thought about something else, a laugh or a hand, which knew nothing of it
+        // (the PM on #13392, 1 January: whoever looks again in two minutes and does it after six isn't alive).
+        let stands = self.again_us.filter(|at| *at > came.now_us);
+        self.again_us = stands.into_iter().chain(next).min();
     }
 
     /// As it lies on disk over a new start of the program, its times by the wall's clock: none with nothing waited for.
@@ -654,9 +662,34 @@ mod tests {
             waits.on(On::Room) && !waits.an_hour_is_due(9 * MIN) && waits.an_hour_is_due(10 * MIN)
         );
         assert!(!waits.looks_up(6 * MIN) && waits.looks_up(7 * MIN));
+        // Nor is that put off by a longer one, or by one that names none: it looks up when it had said it would, and only then as long after as it says by then.
+        for (line, next) in [("nothing; again in 20", 27), ("nothing", 12)] {
+            let mut later = waits.clone();
+            later.told(&none, read(line), &world, None, 6 * MIN);
+            assert!(
+                !later.looks_up(6 * MIN) && later.looks_up(7 * MIN),
+                "{line}"
+            );
+            let began = later.begins(vec![], 7 * MIN);
+            later.told(&began, read(line), &world, None, 7 * MIN);
+            let (before, then) = (next * MIN - 1, next * MIN);
+            assert!(!later.looks_up(before) && later.looks_up(then), "{line}");
+        }
+        // One that comes while a thought about something else runs has come, and that one wasn't begun for it: it looks up right behind it.
+        let mut runs = waits.clone();
+        let began = runs.begins(vec![], 7 * MIN - 1);
+        runs.told(&began, read("nothing"), &world, None, 7 * MIN + 1);
+        assert!(
+            runs.looks_up(7 * MIN + 1),
+            "swallowed by the thought that ran"
+        );
+        let began = runs.begins(vec![], 7 * MIN + 1);
+        runs.told(&began, read("nothing"), &world, None, 7 * MIN + 2);
+        assert!(!runs.looks_up(7 * MIN + 2), "once");
         // One that names no time looks up again after as long as the one before.
         let mut silent = waits.clone();
-        silent.told(&none, read("again in a while"), &world, None, 7 * MIN);
+        let began = silent.begins(vec![], 7 * MIN);
+        silent.told(&began, read("again in a while"), &world, None, 7 * MIN);
         assert!(!silent.looks_up(11 * MIN) && silent.looks_up(12 * MIN));
         let told = waits.words(&[], 10 * MIN);
         assert!(
@@ -740,6 +773,20 @@ mod tests {
         let ate = |n: u32| desk(json!({"drank_times": n, "ate_times": 0}));
         only_the_last_comes("food or drink", &[ate(2), no(), ate(2), ate(0), ate(1)]);
         only_the_last_comes("food or drink", &[no(), ate(0), no(), ate(1)]);
+        // As the world sends it: a count of none is left out, and it tells nothing at all before the eyes have seen anybody.
+        let (sip, both) = (
+            json!({"drank_times": 1}),
+            json!({"drank_times": 1, "ate_times": 1}),
+        );
+        only_the_last_comes(
+            "food or drink",
+            &[no(), desk(json!({})), no(), desk(sip.clone())],
+        );
+        only_the_last_comes(
+            "food or drink",
+            &[desk(sip.clone()), no(), desk(json!({})), desk(sip.clone())],
+        );
+        only_the_last_comes("food or drink", &[desk(sip), desk(both)]);
         let at = |at: Option<u64>| desk(json!({"yawned_us": at}));
         let (none, first, later) = (at(None), at(Some(5)), at(Some(9)));
         let seen = [first.clone(), no(), none.clone(), first.clone(), later];

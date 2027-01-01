@@ -11,7 +11,10 @@ use std::{
     net::SocketAddr,
     os::unix::net::{UnixDatagram, UnixListener},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU32, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -1245,6 +1248,130 @@ fn every_field_a_program_is_told_has_been_looked_at() {
     assert!(gone.is_empty(), "no longer told, take them out: {gone:?}");
 }
 
+/// Every struct of `pai-msgs` with its fields: the name on the wire, the type, and whether it is laid flat.
+fn structs() -> std::collections::BTreeMap<String, Vec<(String, String, bool)>> {
+    let mut all = std::collections::BTreeMap::new();
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../os/crates/msgs/src");
+    for file in std::fs::read_dir(folder).unwrap() {
+        let Ok(text) = std::fs::read_to_string(file.unwrap().path()) else {
+            continue;
+        };
+        for part in text.split("\npub struct ").skip(1) {
+            let Some((name, body)) = part.split_once(" {\n") else {
+                continue;
+            };
+            let (mut fields, mut marks) = (Vec::new(), String::new());
+            for line in body.split("\n}").next().unwrap().lines().map(str::trim) {
+                if let Some((field, of)) =
+                    (line.strip_prefix("pub ")).and_then(|line| line.split_once(": "))
+                {
+                    let renamed = marks.split("rename = \"").nth(1);
+                    let renamed = renamed.and_then(|name| name.split('"').next());
+                    let field = renamed.unwrap_or(field.trim_start_matches("r#"));
+                    let of = of.trim_end_matches(',').to_owned();
+                    fields.push((field.to_owned(), of, marks.contains("flatten")));
+                    marks.clear();
+                } else if !line.starts_with("//") {
+                    marks += line;
+                }
+            }
+            all.insert(name.to_owned(), fields);
+        }
+    }
+    all
+}
+
+/// `of` with everything in it, each value 1.
+fn filled(
+    structs: &std::collections::BTreeMap<String, Vec<(String, String, bool)>>,
+    of: &str,
+) -> Value {
+    for (list, many) in [("Option<", false), ("Vec<", true)] {
+        if let Some(inner) = of.strip_prefix(list).and_then(|of| of.strip_suffix('>')) {
+            let inner = filled(structs, inner);
+            return if many { json!([inner]) } else { inner };
+        }
+    }
+    let Some(fields) = structs.get(of.rsplit("::").next().unwrap()) else {
+        return json!(1);
+    };
+    let mut body = json!({});
+    for (field, of, flat) in fields {
+        match (filled(structs, of), flat) {
+            (Value::Object(inner), true) => body.as_object_mut().unwrap().extend(inner),
+            (value, _) => body[field] = value,
+        }
+    }
+    body
+}
+
+/// `world-fields.md` says of each field whether a program gets it: one `world/state` with all of them, as it
+/// reaches a program.
+#[tokio::test]
+async fn the_page_of_the_worlds_fields_says_what_a_program_gets() {
+    use pai_msgs::WorldState;
+    let page = include_str!("../../../os/docs/world-fields.md");
+    let (mut column, mut rows) = (None, Vec::new());
+    for line in page.lines().filter(|line| line.starts_with('|')) {
+        let cells: Vec<_> = line.split('|').map(str::trim).collect();
+        if let Some(at) = cells.iter().position(|cell| *cell == "Programs") {
+            column = Some(at);
+        } else if let Some(at) = column
+            && let Some(field) = cells[1].strip_prefix('`')
+        {
+            rows.push((field.trim_end_matches('`'), cells[at]));
+        }
+    }
+    assert!(rows.len() > 100, "{} rows", rows.len());
+    let mut body = filled(&structs(), "WorldView");
+    // As they are while nobody talks.
+    body["someone_talking"] = json!(false);
+    body["voices_recent"] = json!(0);
+
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut world = lamp
+        .bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            pai_world::PUBLISHER,
+        )
+        .unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, WorldState::TOPIC).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    world.publish_json(pai_bus::monotonic_us(), &body).unwrap();
+    let told = client.data(1).await;
+
+    let wrong: Vec<_> = (rows.iter())
+        .filter_map(|(field, says)| {
+            let gets = match field.split_once('/') {
+                // A part is a message of its own.
+                Some((part, _)) if pai_msgs::stays_on_the_lamp(&format!("world/part/{part}")) => {
+                    "no"
+                }
+                Some(_) => "yes",
+                None => {
+                    let path = format!("/{}", field.replace('.', "/"));
+                    let whole = body.pointer(&path);
+                    assert!(
+                        whole.is_some(),
+                        "{field} is on the page and not in the types"
+                    );
+                    match told.pointer(&path) {
+                        None => "no",
+                        same if same == whole => "yes",
+                        Some(_) => "in part",
+                    }
+                }
+            };
+            (gets != *says)
+                .then(|| format!("{field}: the page says {says}, a program gets it: {gets}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Lines heard before a program subscribed: a note's answer still reaches it,
 /// the answer to a line of care never does, nor its `mind/decision`.
 #[tokio::test]
@@ -2393,6 +2520,131 @@ async fn a_programs_lasting_light_is_asked_and_a_no_is_told() {
         ]
     );
     assert!(lamp.bus.latest(Light::TOPICS[0]).unwrap().is_none());
+}
+
+/// A bridge that stops while a program's own move plays ends at once: nothing of it waits for the
+/// move's end.
+#[test]
+fn a_bridge_stops_in_the_middle_of_a_programs_own_move() {
+    use pai_msgs::{ActAskReply, BodyGesture};
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let playing = runtime.block_on(async {
+        let mut gesture = None;
+        let lamp = Lamp::start(|bus, _| {
+            let told = BodyGesture::declaration();
+            gesture = bus
+                .publisher_declared(BodyGesture::TOPIC, &told, "body")
+                .ok();
+        })
+        .await;
+        let asks = pai_ipc::private_call::fake_server(
+            &lamp.root.join("bus"),
+            (ActAskReply::SERVICE, ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            |_| Some(json!({"turn": "given", "result": {}})),
+        );
+        let mut client = Client::connect(&lamp).await;
+        client.subscribe(1, BodyGesture::TOPIC).await;
+        let frames = json!([[0, 0, 0, 0, 0], [60, 0, 0, 0, 0], [0, 0, 0, 0, 0]]);
+        let own = json!({"move": {"name": "mine", "step_ms": 800, "frames": frames}});
+        client.call("body/mood", own).await.unwrap();
+        asks.join().unwrap();
+        let mut gesture = gesture.unwrap();
+        let began = json!({"name": "mine", "state": "began"});
+        gesture
+            .publish_json(pai_bus::monotonic_us(), &began)
+            .unwrap();
+        assert_eq!(client.data(1).await, began);
+        (lamp, gesture)
+    });
+    let (tell, stopped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(runtime);
+        let _ = tell.send(());
+    });
+    let stopped = stopped.recv_timeout(WAIT);
+    drop(playing);
+    stopped.expect("the bridge stands still in the middle of a move");
+}
+
+/// A bridge that stops while an act plays for a program's gesture ends at once, though `pai-act` still
+/// has the act.
+#[test]
+fn a_bridge_stops_in_the_middle_of_a_programs_gesture() {
+    use pai_msgs::{ActAskReply, ActNow, ActProgress, BodyGesture};
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let playing = Arc::new(AtomicBool::new(true));
+    let (lamp, act) = runtime.block_on(async {
+        let mut says = None;
+        let lamp = Lamp::start(|bus, _| {
+            let says_of = |topic: &str, told: &Declaration, by: &str| {
+                bus.publisher_declared(topic, told, by).unwrap()
+            };
+            says = Some((
+                says_of(BodyGesture::TOPIC, &BodyGesture::declaration(), "body"),
+                says_of(ActProgress::TOPIC, &ActProgress::declaration(), "act"),
+                says_of(ActNow::TOPIC, &ActNow::declaration(), "act"),
+            ));
+        })
+        .await;
+        let (_body, mut progress, mut now) = says.unwrap();
+        let (tell, asked) = std::sync::mpsc::channel();
+        let asks = pai_ipc::private_call::fake_server(
+            &lamp.root.join("bus"),
+            (ActAskReply::SERVICE, ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            move |ask| {
+                tell.send(ask["id"].as_str().unwrap().to_owned()).unwrap();
+                Some(json!({"turn": "given", "result": {}}))
+            },
+        );
+        let mut client = Client::connect(&lamp).await;
+        client.subscribe(1, BodyGesture::TOPIC).await;
+        let nod = json!({"gesture": "nod"});
+        client.call("body/mood", nod).await.unwrap();
+        asks.join().unwrap();
+        let id = asked.recv().unwrap();
+        // The act is held for as long as the test looks.
+        let act = std::thread::spawn({
+            let (playing, id) = (playing.clone(), id.clone());
+            move || {
+                let none = json!({"now": null, "waiting": []});
+                let held = json!({"id": id, "from": "computer", "what": "nod", "since_us": 1});
+                let word = json!({"head": {"now": held, "waiting": []}, "voice": none,
+                    "skills": none, "posture": null});
+                while playing.load(Ordering::Acquire) {
+                    now.publish_json(pai_bus::monotonic_us(), &word).unwrap();
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+        });
+        let began = json!({"id": "act-1-0", "cause": id, "kind": "move", "status": "started",
+            "what": "act.nod", "at_us": 1, "took_ms": 1});
+        progress
+            .publish_json(pai_bus::monotonic_us(), &began)
+            .unwrap();
+        let told = json!({"name": "nod", "state": "began"});
+        assert_eq!(client.data(1).await, told);
+        (lamp, act)
+    });
+    let (tell, stopped) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(runtime);
+        let _ = tell.send(());
+    });
+    let stopped = stopped.recv_timeout(WAIT);
+    playing.store(false, Ordering::Release);
+    act.join().unwrap();
+    drop(lamp);
+    stopped.expect("the bridge stands still in the middle of a gesture");
 }
 
 /// A move of a program's own whose end the body can't tell, as it went away with it or never had it, is
