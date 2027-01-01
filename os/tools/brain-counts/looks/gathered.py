@@ -18,7 +18,7 @@ down. Every way gets the very same pictures, in the same order, each held agains
 - `rest`, once: what has gathered goes as soon as nothing has moved for three seconds, by the lamp's own measure, and with four at the latest (Brain Loop, 8274027504). *So a cup that stands there is asked of once the hand has gone. In these films somebody nearly always moves, 11 of 210 pictures are at rest: it can hardly differ from `four` here, and the lamp's own hour has to say what it costs*
 - `eight`, twice, in a run of its own (`--eight`): twice as many pictures over the same seconds. Over 38 minutes of a quiet desk a picture each 5 s in place of 10 has 42 of 46 moments in it, where today's looks have 32 (`quiet_desk.py`): does our Qwen still tell
   what it sees in so many? *By the same bars, against the single looks of the first print, over the moments that those could see; what only these pictures show has a column of its own*
-- `lines`, twice, in a run of its own (`--lines`): those pictures, seven new ones at the most as on the lamp, by the PM's page with a short line for each of them (`a_line_each.md`, 8277379638). It saw 33 of 44 moments of a meeting, where today's looks saw 24; hardly a
+- `lines`, twice, in a run of its own (`--lines`): those pictures, seven new ones at the most as on the lamp, by the PM's page with a short line for each of them (`a_line_each.md`, 8277379638; its examples are of things that no sheet of ours has, as hear-m2 found the first ones in it). It saw 33 of 44 moments of a meeting, where today's looks saw 24; hardly a
   thing is put down there, and that is what these films have
 A picture that shows no cell of another light than the one before it is asked of in no way, as on the lamp.
 **What is found,** by the sheets of Moves and Mirror PM (`../films/moves`): a thing (new, gone, moved, changed), who came or left, what somebody does, by any of the sheet's words, of a picture from a second before it begins until it's over. Each
@@ -132,6 +132,7 @@ def pictures_of(path, often=1):
 
 
 LINE = re.compile(r"^\W*(\d+)\s*s\b\W*?:[ *]*(.*)$", re.I | re.M)
+SAME = re.compile(r"\W*(same|nobody)\W*$", re.I)  # and nothing else: "same, but smiles now" says something (Reviewer 4)
 AT = re.compile(r"^\W*\d+\s*s\b\W*?:[ *]*", re.I)
 
 
@@ -199,7 +200,7 @@ def parts(text):
                 out.append((how[1].lower(), part))
             elif how and out and out[-1][0] in forms:
                 out[-1] = (out[-1][0], out[-1][1] + ";" + part)
-    does = "; ".join(what for _, what in lines if not re.match(r"\W*(same|nobody)\b", what, re.I)) if lines else said.get("doing")
+    does = "; ".join(what for _, what in lines if not SAME.match(what)) if lines else said.get("doing")
     return out + ([("does", does)] if does else [])
 
 
@@ -253,6 +254,10 @@ def verdict(lines, sheets, seconds=None):
     print(f"\n{len(films)} films, moments that a picture of the single looks can show: " + ", ".join(f"{name} {n}" for name, n in many.items()) + "\n\n| new pictures a question | questions | things | who | does | and more, that no single look could see | things and who within 20 s | made up | things and who, by luck | letters in all | a question | unread |\n|---|" + "---:|" * 11)
     for key, one in runs.items():
         print(f"| {key[0]}, run {key[1]} | {one['asked']} | " + " | ".join(str(of(key, name)) for name in KINDS) + f" | {one['more']} | {sum(late <= 20 and could[hit]['kind'] != 'does' for hit, late in one['hits'].items())} | {len(one['made up'])} | {one['luck']} | {one['letters']} | {one['letters'] / max(one['asked'], 1):.0f} | {one['unread']} |")
+    each = [what for one in lines if one["way"] == "lines" for _, what in LINE.findall(one["text"])]
+    if each:
+        begins = [what for what in each if re.match(r"\W*(same|nobody)\b", what, re.I)]
+        print(f"\nOf {len(each)} lines {len(begins)} begin with \"same\" or \"nobody\", and {sum(not SAME.match(what) for what in begins)} of these go on.")
     both = lambda way: [runs[way, n + 1] for n in range(WAYS[way][1])]  # noqa: E731
     always = lambda way: {hit for hit in could if all(hit in one["hits"] for one in both(way))}  # noqa: E731
     never = lambda way: {hit for hit in could if not any(hit in one["hits"] for one in both(way))}  # noqa: E731
@@ -364,7 +369,8 @@ def test():
         assert set(ends) == {"lines"} and (not [why for why in ends["lines"] if not why.startswith("letters")]) == held, (fault, ends)
     line = "5 s: talks\n10 s: same\n15 s: nobody\nthing: 5 s: new, a cup; 10 s: gone, the cup\nwho: **15 s:** left, somebody\nseen: a desk"
     assert parts(line) == [("new", "new, a cup"), ("gone", "gone, the cup"), ("left", "left, somebody"), ("does", "talks")] and is_read(line) and not is_read("5 s: talks")
-    assert not says_yes("5 s: same\nthing: no\nwho: no\nseen: no") and by_second([1, 4.5, 8]) == "3 pictures of the same place, in the order they were taken: 0 s, the one you last wrote down; 4 s; and 7 s, the one you see now."
+    assert ("does", "same, but smiles now") in parts("5 s: same, but smiles now\nthing: no\nwho: no\nseen: no") and says_yes("5 s: nobody new, they write\nthing: no\nwho: no\nseen: no")
+    assert not says_yes("5 s: same\n10 s: Nobody.\nthing: no\nwho: no\nseen: no") and by_second([1, 4.5, 8]) == "3 pictures of the same place, in the order they were taken: 0 s, the one you last wrote down; 4 s; and 7 s, the one you see now."
     first = look_through("f00", films["f00"][0], 1, lamp())
     assert [one["times"] for one in first] == [[8], [15], [22], [29]] and [len(one["times"]) for one in look_through("f00", films["f00"][0], 3, lamp())] == [3, 1]
     assert [one["times"] for one in look_through("f00", films["f00"][0], 4, lamp(), {15})] == [[8, 15], [22, 29]], "it goes once it's still"
