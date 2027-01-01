@@ -3709,11 +3709,6 @@ impl Stream {
         }
     }
 
-    /// Whether something was said that no whole thought has been told yet: then everything that happens counts as it does in a talk.
-    pub fn was_said_untold(&self) -> bool {
-        !self.lines.is_empty()
-    }
-
     /// What has happened that no whole thought was told.
     fn untold(&self) -> impl Iterator<Item = &Happening> {
         let since = self.conversation.until_us();

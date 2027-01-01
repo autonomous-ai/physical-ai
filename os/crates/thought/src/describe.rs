@@ -1216,6 +1216,13 @@ impl Describer {
         let (ask, beside, waited) = match last {
             Some(last) => {
                 let mut waited = std::mem::take(&mut last.waits);
+                // Between two looks that go by themselves nobody sees what comes and goes: where no such look was missed, the newest alone is asked of, by the page that tells more of it.
+                let missed = waited.first().is_some_and(|first| {
+                    frame.at_us.saturating_sub(first.frame.at_us) >= EVERY.as_micros() as u64
+                });
+                if !self.gathers && !missed {
+                    waited.clear();
+                }
                 // One that shows what this one does says nothing more.
                 waited.pop_if(|one| same_view(one.grey.as_ref(), grey.as_ref()));
                 let ask = match waited.is_empty() {
@@ -4444,28 +4451,29 @@ mod tests {
         );
     }
 
-    /// Something is said while pictures wait: they go with the next look that may, and from then on each goes by itself with the newest alone. Once a thought has been told of it, they gather again.
+    /// Something is said while pictures wait: they go with the next look that may, and from then on each goes by itself with the newest alone. Is the first of them younger than a look by itself would have been, that one
+    /// has the newest alone too: a thought takes what was said several times a minute in a talk. Once it is told they gather again.
     #[tokio::test]
     async fn while_something_is_said_each_look_goes_by_itself() {
-        let (model, mut describer) =
-            gatherer(&["seen: A desk.", CUPS, "changed: no", "changed: no", NO]);
-        let who = |_: u64| here(1);
-        assert_eq!(
-            sits_by(&mut describer, 0..20, |_| 0, 12..90, who).await,
-            [0]
-        );
-        describer.gathers(false);
-        let asked = sits_by(&mut describer, 20..45, |_| 0, 12..90, who).await;
-        assert_eq!(asked, [20, 30, 40]);
-        describer.gathers(true);
-        let asked = sits_by(&mut describer, 45..85, |_| 0, 12..90, who).await;
-        assert_eq!(asked.len(), 1, "{asked:?}");
-        let all = model.asked.lock().unwrap();
-        let pictures: Vec<_> = all.iter().map(|one| shown(one).0).collect();
-        assert!(
-            pictures[1] > 2 && pictures[2..4] == [2, 2] && pictures[4] > 2,
-            "{pictures:?}"
-        );
+        for (said_s, several) in [(20, false), (28, true)] {
+            let second = if several { CUPS } else { "changed: no" };
+            let answers = ["seen: A desk.", second, "changed: no", "changed: no"];
+            let (model, mut describer) = gatherer(&answers);
+            let who = |_: u64| here(1);
+            let asked = sits_by(&mut describer, 0..said_s, |_| 0, 12..90, who).await;
+            assert_eq!(asked, [0]);
+            describer.gathers(false);
+            let end_s = said_s + 25;
+            let asked = sits_by(&mut describer, said_s..end_s, |_| 0, 12..90, who).await;
+            assert_eq!(asked, [said_s, said_s + 10, said_s + 20]);
+            describer.gathers(true);
+            let asked = sits_by(&mut describer, end_s..end_s + 20, |_| 0, 12..90, who).await;
+            assert_eq!(asked, [0; 0], "they wait again");
+            let all = model.asked.lock().unwrap();
+            let pictures: Vec<_> = all.iter().map(|one| shown(one).0).collect();
+            assert_eq!(pictures[1] > 2, several, "{pictures:?}");
+            assert_eq!(pictures[2..], [2, 2]);
+        }
     }
 
     /// While it gathers no look is asked for a head that turns; a look that was wished for before is let go.
