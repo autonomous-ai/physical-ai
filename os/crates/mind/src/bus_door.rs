@@ -223,8 +223,10 @@ fn keep<T: Send + Sync + 'static>(
 /// its own ([`keep_reading`]), and the lamp's lines of the last [`crate::OWN_KEEPS`]: when each was
 /// told, its words, and whether it was cut.
 struct SaidLately {
-    /// Every line a person said, handed to the mind or not, and every line of the lamp's: by `world/state`, each once.
-    world: Option<pai_bus::Subscriber>,
+    /// Every line a person said, handed to the mind or not, and every line of the lamp's: by `world/state`, each once. Its
+    /// newest picture is read where it is kept: each has all that the ones before it had, and a queue that is full keeps the older
+    /// ones and drops the newest (889 in four hours on the test lamp, 1 Jan).
+    world: Option<Bus>,
     taken: Taken,
     /// How each talk ended (`act/progress`), and of the newest [`crate::LINES_KEPT`] cut short, the
     /// ask and how much of it was heard, none when the voice doesn't say (`pai-voice`, of a line in
@@ -292,8 +294,7 @@ impl SaidLately {
         let forgets = subscribe_forgets(bus).ok();
         let forgets_one = subscribe_forgets_one(bus).ok();
         Self {
-            world: (forgets.as_ref().zip(forgets_one.as_ref()))
-                .and_then(|_| bus.subscribe(WORLD_TOPIC, "mind_said").ok()),
+            world: (forgets.as_ref().zip(forgets_one.as_ref())).map(|_| bus.clone()),
             taken: Taken::default(),
             ends: crate::outcomes::subscribe(bus)
                 .map_err(|error| eprintln!("pai-mind: how much was heard is not known: {error}"))
@@ -319,11 +320,8 @@ impl SaidLately {
 
     /// What is new in the world's list since this began: the lines heard are kept, and those of the lamp's given back.
     fn news(&mut self) -> Vec<(u64, Spoken)> {
-        // Only the newest picture is read: it has all that the ones before it had, and more.
-        let mut newest = None;
-        while let Some(Ok(Some(message))) = self.world.as_mut().map(|on| on.recv(Duration::ZERO)) {
-            newest = Some(message);
-        }
+        let world = self.world.as_ref();
+        let newest = world.and_then(|bus| bus.latest(WORLD_TOPIC).ok().flatten());
         let part = newest.and_then(|message| message.parse::<WhatHappened>().ok());
         let news = (part.and_then(|part| part.happened)).map(|list| self.taken.news(&list));
         let mut said = Vec::new();

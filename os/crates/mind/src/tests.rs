@@ -25716,6 +25716,14 @@ fn a_line_beside_the_world_is_there_once() {
     world.tells();
     senses.heard_beside_the_world(now + 2, &plain);
     assert_eq!(words(), ["Can it fly?", "How high?"]);
+    // More pictures of the world than any queue holds, before anybody looks: what the newest one has is there all the same.
+    for _ in 0..600 {
+        world.tells();
+    }
+    let last = line("l-3", "And how far?", None);
+    hears.publish_json(now + 3, &last).unwrap();
+    world.tells();
+    assert_eq!(words(), ["Can it fly?", "How high?", "And how far?"]);
 }
 
 /// "Forget about the party" lets go of every line heard in the room and all the lamp said, its answer
