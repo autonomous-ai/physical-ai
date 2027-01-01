@@ -154,13 +154,15 @@ def summed(some):
 
 
 def lists(value, path=""):
-    """{path of each list of entries: [(its entry's name, its time, its kind)], in the list's order}"""
+    """{path of each list of entries: [(its entry's name, its time, its kind)], in the list's order}. Two entries of one line have its `ref` both, so
+    the name here has the kind and the time as well. Time None: what a look found, which has places of its own in front and doesn't give way with its age."""
     out = {}
     if isinstance(value, dict):
         for key, one in value.items():
             out.update(lists(one, f"{path}.{key}".lstrip(".")))
     elif isinstance(value, list) and value and all(isinstance(one, dict) for one in value):
-        out[path + "[]"] = [(name_of(one), one.get("at_us") or one.get("since_us") or 0, str(one.get("kind") or "-")) for one in value]
+        when = lambda one: one.get("at_us") or one.get("since_us") or 0
+        out[path + "[]"] = [(f"{name_of(one)}|{one.get('kind')}|{one.get('at_us')}", None if one.get("found") else when(one), str(one.get("kind") or "-") + " found" * bool(one.get("found")), one.get("n")) for one in value]
     return out
 
 
@@ -171,18 +173,19 @@ def where(some):
         was, now = lists(json.loads(one["before"])), lists(json.loads(one["after"][-1]))
         for path, entries in was.items():
             there, names = {name for name, *_ in now.get(path, [])}, {name for name, *_ in entries}
+            back = set(json.loads(one["after"][-1]).get("happened", {}).get("taken_back") or []) if path == "happened.entries[]" else set()
             row = out.setdefault(path, [0, 0, 0, 0, collections.Counter()])
-            row[0], row[1], row[2] = row[0] + len(entries), row[1] + len(there), row[2] + len(there - names)
-            left = [at for name, at, _ in entries if name in there]
-            newer = [at for name, at, _ in now.get(path, []) if name not in names]
+            row[0], row[1], row[2] = row[0] + len(entries), row[1] + len(now.get(path, [])), row[2] + len(there - names)
+            left = [at for name, at, *_ in entries if name in there and at is not None]
+            newer = [at for name, at, *_ in now.get(path, []) if name not in names and at is not None]
             stays = [nth for nth, (name, *_) in enumerate(entries) if name in there]
-            for nth, (name, at, kind) in enumerate(entries):
+            for nth, (name, at, kind, n) in enumerate(entries):
                 if name not in there:
                     # Where none stayed, the newer ones took the place of all.
-                    oldest = at < min(left or newer or [0]) if at else (not stays and bool(newer)) or (bool(stays) and not stays[0] < nth < stays[-1])
+                    oldest = at is not None and at < min(left or newer or [0]) if at else (not stays and bool(newer)) or (bool(stays) and not stays[0] < nth < stays[-1])
                     row[3] += oldest
                     if not oldest:
-                        row[4][kind] += 1
+                        row[4][kind + (" taken back" if n in back else "")] += 1
     return out
 
 
@@ -292,6 +295,11 @@ def test():
     # A part that is unwell for another reason by now is the same part.
     unwell = beside(json.dumps({"self": {"unwell": [{"part": "ears", "why": "x"}]}}), json.dumps({"self": {"unwell": [{"part": "ears", "why": "y"}]}}))
     assert unwell["self.unwell[]"] == [1, 0, 0, 1] and unwell["self.unwell[].why"] == [0, 1, 0, 0], unwell
+    # What a look found stays in front with its own places; two entries of one line are two; one that was let go of on purpose says so.
+    entry = lambda n, kind, **more: {"n": n, "ref": "h-1", "kind": kind, "at_us": n, **more}
+    gone = where([{"before": json.dumps({"happened": {"entries": [entry(1, "found", found={"x": 1}), entry(2, "heard"), entry(3, "judged"), entry(4, "said"), entry(5, "heard")]}}),
+                   "after": [json.dumps({"happened": {"entries": [entry(1, "found", found={"x": 1}), entry(3, "judged"), entry(5, "heard"), entry(6, "anew")], "taken_back": [4]}})]}])
+    assert gone == {"happened.entries[]": [5, 4, 1, 1, {"said taken back": 1}]}, gone
     # Without a time by its place.
     acts = lambda asks: json.dumps({"self": {"last": [{"ask": ask} for ask in asks]}})
     gone = where([{"before": acts("abcd"), "after": [acts("bde")]}, {"before": acts("ab"), "after": [acts("cd")]}])
