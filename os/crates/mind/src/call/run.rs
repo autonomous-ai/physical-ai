@@ -333,10 +333,10 @@ pub(super) fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
 /// How many looks of the stop's ear are remembered: as many as there may be words waiting for their reading.
 const LOOKS_KEPT: usize = 16;
 
-/// What the stop's ear made of `word`'s own sound: the newest look at a hint in it, up to the word itself. None where it hasn't looked, or
-/// hasn't yet.
+/// What the stop's ear made of `word`'s own sound: the look with that very `word_us`, never an earlier sound's. None where it hasn't
+/// looked, or hasn't yet.
 fn look_at(looked: &VecDeque<StopLooked>, word: &HearingWord) -> Option<StopLooked> {
-    let of = |look: &&StopLooked| (word.from_us..=word.word_us).contains(&look.word_us);
+    let of = |look: &&StopLooked| look.word_us == word.word_us;
     looked.iter().rev().find(of).copied()
 }
 
@@ -833,6 +833,11 @@ impl Asking {
         let heard = Heard { sounds, ..heard };
         let (model, told) = (Arc::clone(&self.model), questions.told.clone());
         let (word_us, first) = (word.word_us, word.first);
+        let had_look = match (&saying, &looked) {
+            (None, _) => "",
+            (_, Some(_)) => ", told both looks",
+            (_, None) => ", no look yet",
+        };
         self.runtime.spawn(async move {
             let began = Instant::now();
             let said = match &saying {
@@ -849,7 +854,7 @@ impl Asking {
                     Answer::NobodyKnows
                 }
             };
-            eprintln!("pai-call: a stop word was {answer:?} (asked, {took} ms)");
+            eprintln!("pai-call: a stop word was {answer:?} (asked, {took} ms{had_look})");
             let _ = told.send(Told::Word {
                 word_us,
                 answer,

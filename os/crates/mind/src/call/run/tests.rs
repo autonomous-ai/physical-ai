@@ -1044,13 +1044,15 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         hearing.publish_json(monotonic_us(), &listened).unwrap();
         let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
         stops.publish_json(monotonic_us(), &heard).unwrap();
-        // The first word's sound was looked at again, its hint a moment before the word; a look at another sound says nothing of it.
+        // The first word's sound was looked at again; a look at another sound says nothing of it, an earlier one in the same
+        // stretch neither, though it came last.
         if asked_before == 0 {
-            for (hint_us, heard, alone) in [
-                (word_us - 20_000, 0.8, 0.54),
+            for (looked_us, heard, alone) in [
+                (word_us, 0.8, 0.54),
+                (word_us - 20_000, 0.9, 0.01),
                 (word_us + 10_000_000, 0.9, 0.01),
             ] {
-                let look = json!({"word_us": hint_us, "heard": heard, "alone": alone});
+                let look = json!({"word_us": looked_us, "heard": heard, "alone": alone});
                 looks.publish_json(monotonic_us(), &look).unwrap();
             }
         }

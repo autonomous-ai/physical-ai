@@ -1716,10 +1716,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/StopLooked` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the stop model makes of a word it told over the lamp's own voice, looked at twice (0.551, 0.620), by `pai-stop` alone (`WRITERS`), once for each such `stop/heard`: `word_us`, that `stop/heard`'s; `heard`, how sure the model is of a word in the second before the block it was told in, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. It comes a part of a second after its `stop/heard`. What the sound tells, no verdict: "stopped" sounds nearly the same. In the record alone for now, read by nobody
+What the stop model makes of a word it told over the lamp's own voice, looked at twice (0.551, 0.620), by `pai-stop` alone (`WRITERS`), once for each such `stop/heard`: `word_us`, that `stop/heard`'s; `heard`, how sure the model is of a word in the second before the block it was told in, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. It comes a part of a second after its `stop/heard`. What the sound tells, no verdict: "stopped" sounds nearly the same. `pai-mind` is told both where it asks whether a stop word was the lamp's own voice
 
 - **Published by:** `pai-stop`: each stop word told over the lamp's own voice, looked at again without that voice (0.551, 0.620, stop-word.md)
-- **Listened to by:** nobody yet: it is for the record
+- **Listened to by:** `pai-mind`: whether a stop word in no line was the lamp's own voice
 
 Fields of `StopLooked` (`crates/msgs/src/sound_pair.rs`):
 
