@@ -63,7 +63,8 @@ not decide who should answer or whether to stop the speaker.
 1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along. While the lamp may be
    heard (until 300 ms after its last sound) or the voice has an answer in hand (`voice/now`), a line begun by softer
    speech alone is told `faint` on `hearing/turn`, until six blocks in a row in it are surely speech
-   ([0.616](contract/0.616.md), #13224): `pai-speak` plays on through it until a word is heard. The line itself is as any.
+   ([0.616](contract/0.616.md), #13224). `pai-speak` no longer reads it: it plays on through any line begun over its voice
+   until a word is heard, faint or not. The line itself is as any.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).

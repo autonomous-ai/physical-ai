@@ -76,14 +76,13 @@ end names which. **What only silences them:** a noise, or a word to somebody els
 that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. **What already stands still for a line stays still for it**, where that line is read with no word while the gate holds for such a sound: offline, a "stop" is a line with no word read. It waits for the mind's verdict on that line; a stop or a wait ends those words there, so none of them is heard after it, and any other verdict, or the hold lifting without one, lets them go on as before (E25, Kai 29 Dec). An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. For the lines of a voice that isn't the caller's (`hearing/turn`'s `goes_on`, [0.331](contract/0.331.md)) it doesn't wait, also
 where that is known only in the middle of a line, and for none of them, however many it says before the first is judged. With no hearing or no mind there to say what a line was, it goes on.
-**On the ReSpeaker Lite a line begun over its voice silences it only from its first word** (#13224, as #12941 does on the
-second route). The Lite takes the lamp's own voice out on its chip, so what is left of that voice opens lines that hear no word: on lamp-9e5f
-(Jerry, 31 Dec 14:34) one answer stood still 10.2 s in such lines, each settled with no word after 0.9 to 3.6 s. There such a line, open, over
-and not yet judged, or one that may have called the lamp, lets the answer play on until `hearing/turn` says `words: true`; from that word
-it stands still, is spoken over and is ended or goes on as above. A sound that may be a stop (`maybe_stop`) stands it still as ever, and a
-stop ends it at once. `pai-speak` knows the Lite as `pai-sound` does, by its USB ids (2886:0019) at its start.
-**On every other lamp the same holds of a line that is `faint`** (`hearing/turn`, [0.616](contract/0.616.md)): begun over the lamp's voice, and so far no
-surer to be a person than what is left of that voice. Whoever speaks up in it, or says a word, is given way to at once.
+**On every lamp a line begun over its voice silences it only from its first word** (#13224, as #12941 does on the
+second route). What is left of the lamp's own voice, or a soft sound, opens lines that hear no word: on lamp-9e5f (Jerry, a ReSpeaker Lite,
+31 Dec 14:34) one answer stood still 10.2 s in such lines, each settled with no word after 0.9 to 3.6 s; on Finn (old mic, 1 Jan) 7 of 9
+stops mid-sentence were such lines, 4 of them `faint` (`hearing/turn`, [0.616](contract/0.616.md)) for one turn only. There such a line,
+open, over and not yet judged, or one that may have called the lamp, lets the answer play on until `hearing/turn` says `words: true`,
+faint or not; from that word it stands still, is spoken over and is ended or goes on as above. A sound that may be a stop (`maybe_stop`)
+stands it still as ever, and a stop ends it at once. `pai-speak` no longer reads `faint`, nor which microphone the lamp has.
 **What it can't write down doesn't silence it:** where `/run` is full, no list, state or report of its own can be kept. It takes each line and says it all the same, also when
 it begins anew then, tells its end to whoever listens, and writes its list as soon as there is room. A part that asks the list meanwhile finds an old one.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
