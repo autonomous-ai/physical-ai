@@ -29,8 +29,11 @@ pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/descri
 pub const EVERY: Duration = Duration::from_secs(10);
 /// What it is asked of the picture last written down and several taken since (`os/tools/brain-counts/looks/gathered.py`).
 pub const SEVERAL: &str = include_str!("../../../deploy/robots/lamp/thought/describe-several.md");
-/// The longest a picture waits for a reason: until three more could have come, so that four new ones are in a question at the most.
+/// The longest a picture waits for a reason.
 pub const WAITS: Duration = Duration::from_secs(3 * EVERY.as_secs());
+/// The least time between two that wait, so seven new ones are in a question at the most. At a quiet desk 42 of 46 moments are in a picture then, where a look each [`EVERY`] had 32: paper held up for two seconds
+/// lay between two of them (`os/tools/brain-counts/looks/room/more_pictures.py`, Look-up on #13392, 1 January).
+pub const APART: Duration = Duration::from_secs(EVERY.as_secs() / 2);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -1075,17 +1078,21 @@ impl Describer {
         now_us: u64,
         at_ms: u64,
     ) -> bool {
-        let wait = EVERY.as_micros() as u64;
-        let next = (self.waits_us).is_none_or(|last| now_us.saturating_sub(last) >= wait);
+        let here = (self.senses.as_ref()).is_some_and(|senses| senses.now.here > 0);
+        let apart = |last_us: Option<u64>| {
+            last_us.is_none_or(|last| now_us.saturating_sub(last) >= APART.as_micros() as u64)
+        };
+        let next = apart(self.waits_us);
+        // One may begin to wait before the next look may go.
+        let may = due || here && apart(self.began_us);
         let last = self.place_of(frame.pose);
         let waits = last.is_some_and(|place| !place.waits.is_empty());
-        if !waits && (!due || self.is_known(frame, seen, now_us, at_ms)) {
+        if !waits && (!may || self.is_known(frame, seen, now_us, at_ms)) {
             return false;
         }
         let Some(place) = self.place_of(frame.pose) else {
-            return true;
+            return due;
         };
-        let here = (self.senses.as_ref()).is_some_and(|senses| senses.now.here > 0);
         let came = (place.since.as_ref()).is_none_or(|since| since.more || since.another);
         let waited = (place.waits.first()).is_some_and(|first| {
             now_us.saturating_sub(first.frame.at_us) >= WAITS.as_micros() as u64
@@ -3964,21 +3971,21 @@ mod tests {
             "the first look, and 30 s after the first that waits"
         );
         let questions = model.asked.lock().unwrap().clone();
-        assert_eq!(shown(&questions[1]), (5, true));
+        assert_eq!(shown(&questions[1]), (8, true));
         assert!(
             questions[1].contains(
-                "taken 42 s ago, those since 30 s ago, 20 s ago, 10 s ago, the one you see now"
+                "taken 42 s ago, those since 30 s ago, 25 s ago, 20 s ago, 15 s ago, 10 s ago, 5 s ago, the one you see now"
             ),
             "{}",
             &questions[1][..400]
         );
-        assert_eq!(describer.take_cost().along, 3);
+        assert_eq!(describer.take_cost().along, 6);
     }
 
     /// The cup stands: it looks, though a hand goes on moving behind it, and what waited goes along. So it does where nothing moves.
     #[tokio::test]
     async fn once_a_thing_stands_what_has_waited_goes() {
-        for (moves, asked_at, pictures) in [(12..60, 23, (4, true)), (0..0, 23, (2, false))] {
+        for (moves, asked_at, pictures) in [(12..60, 23, (5, true)), (0..0, 23, (2, false))] {
             let (model, mut describer) = describer(&["seen: A desk.", CUP, NO]);
             let cups = |at_s: u64| usize::from(at_s >= 20);
             let asked = sits_by(&mut describer, 0..33, cups, moves, |_| here(1)).await;
@@ -4030,7 +4037,7 @@ mod tests {
         let who = |at_s: u64| here(if at_s < 24 { 1 } else { 2 });
         let asked = sits_by(&mut describer, 0..34, |_| 0, 12..50, who).await;
         assert_eq!(asked, [0, 24]);
-        assert_eq!(shown(&model.asked.lock().unwrap()[1]), (4, true));
+        assert_eq!(shown(&model.asked.lock().unwrap()[1]), (5, true));
     }
 
     /// Somebody who moves and then holds still has nothing looked at where they are, nor where they just were; a cup beside them has as it stands. Of whom the eyes have no place all counts.
@@ -4167,8 +4174,8 @@ mod tests {
         );
         assert_eq!(
             shown(&model.asked.lock().unwrap()[1]).0,
-            3,
-            "asked once, and not once more"
+            4,
+            "the cup beside the hand and the hand alone, and the desk as it is now only once"
         );
     }
 
@@ -4189,8 +4196,8 @@ mod tests {
         let questions = model.asked.lock().unwrap();
         assert_eq!(
             shown(&questions[1]),
-            (3, true),
-            "the older and the two that had waited"
+            (4, true),
+            "the older and the three that had waited"
         );
         assert_eq!(
             shown(&questions[2]),
@@ -4236,8 +4243,8 @@ mod tests {
         let asked = sits_by(&mut describer, 0..60, |_| 0, 12..60, |_| here(1)).await;
         assert_eq!(asked, [0, 42, 52]);
         let questions = model.asked.lock().unwrap();
-        assert_eq!(shown(&questions[1]), (5, true));
-        assert_eq!(shown(&questions[2]), (5, true));
+        assert_eq!(shown(&questions[1]), (8, true));
+        assert_eq!(shown(&questions[2]), (8, true));
     }
 
     /// With the camera shut none of them is left.
