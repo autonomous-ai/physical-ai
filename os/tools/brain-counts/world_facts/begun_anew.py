@@ -31,7 +31,7 @@ AFTER = [1, 10, 60]
 EVERY_S, AWAY_S = [600], 180
 SEQ = re.compile(rb'"seq":(\d+)')
 # What names an entry of a list, the first of these that it has.
-NAMED = (("face", "n"), ("ref",), ("ask",), ("id",), ("track",), ("person",), ("name",), ("app",), ("skill",), ("line",), ("what",), ("kind",))
+NAMED = (("face", "n"), ("ref",), ("ask",), ("id",), ("track",), ("person",), ("name",), ("app",), ("skill",), ("part",), ("line",), ("what",), ("kind",))
 AGES = re.compile(r"((^|_)(ago|age|left)(_s|_ms)?|^at_ms|^seq|^stamp|^here_s|^away_s|^for_s|^watching_s|^n_since)$")
 UNSET = (None, "", [], {})
 
@@ -289,6 +289,9 @@ def test():
         return json.dumps({"happened": {"entries": [{"ref": f"h-{n}", "kind": "act" if n == 3 else "heard", "at_us": n} for n in refs]}})
     gone = where([{"before": full([1, 2, 3, 4]), "after": [full([2, 4, 5, 6])]}])
     assert gone == {"happened.entries[]": [4, 4, 2, 1, {"act": 1}]}, gone
+    # A part that is unwell for another reason by now is the same part.
+    unwell = beside(json.dumps({"self": {"unwell": [{"part": "ears", "why": "x"}]}}), json.dumps({"self": {"unwell": [{"part": "ears", "why": "y"}]}}))
+    assert unwell["self.unwell[]"] == [1, 0, 0, 1] and unwell["self.unwell[].why"] == [0, 1, 0, 0], unwell
     # Without a time by its place.
     acts = lambda asks: json.dumps({"self": {"last": [{"ask": ask} for ask in asks]}})
     gone = where([{"before": acts("abcd"), "after": [acts("bde")]}, {"before": acts("ab"), "after": [acts("cd")]}])
