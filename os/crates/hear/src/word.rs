@@ -23,6 +23,8 @@ pub struct Speaks {
     speech: Speech,
     since_us: Option<u64>,
     quiet: u16,
+    /// Whether the newest block is speech.
+    now: bool,
 }
 
 impl Default for Speaks {
@@ -31,6 +33,7 @@ impl Default for Speaks {
             speech: Speech::older(),
             since_us: None,
             quiet: 0,
+            now: false,
         }
     }
 }
@@ -38,7 +41,8 @@ impl Default for Speaks {
 impl Speaks {
     /// The next block, heard at `at_us`.
     pub fn hears(&mut self, at_us: u64, block: &[i16; BLOCK]) {
-        if self.speech.of(block).older {
+        self.now = self.speech.of(block).older;
+        if self.now {
             self.since_us.get_or_insert(at_us);
             self.quiet = 0;
         } else {
@@ -52,6 +56,11 @@ impl Speaks {
     /// Since when, where the lamp itself has sounded until `lamp_us`, after they had begun. Else `mic2/audio` has all of it.
     pub fn beside_the_lamp(&self, lamp_us: u64) -> Option<u64> {
         self.since_us.filter(|since_us| *since_us < lamp_us)
+    }
+
+    /// Whether the newest block is speech of somebody who began so.
+    pub fn now_beside_the_lamp(&self, lamp_us: u64) -> bool {
+        self.now && self.beside_the_lamp(lamp_us).is_some()
     }
 }
 

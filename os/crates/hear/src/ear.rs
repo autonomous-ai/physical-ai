@@ -713,6 +713,8 @@ impl Ear {
             .speaks_since(self.speaks.beside_the_lamp(self.lamp_us));
         let audible = self.answering || at_us < self.lamp_us.saturating_add(AUDIBLE_US);
         self.turn.lamp_audible(audible);
+        self.turn
+            .speaks_beside(self.speaks.now_beside_the_lamp(self.lamp_us));
         let step = self.turn.hear(at_us, block, own);
         self.says_how_late();
         // Said at once: the voice may be standing still for it, or playing on through it.

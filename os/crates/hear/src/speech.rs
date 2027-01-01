@@ -19,6 +19,8 @@ pub struct Said {
     pub older: bool,
     /// By the older one, and it's sure.
     pub sure: bool,
+    /// As `older`, of `mic2/audio` itself and not of the sound beside the lamp's voice.
+    pub in_audio: bool,
     /// For whoever speaks already, by both.
     pub goes_on: bool,
 }
@@ -28,6 +30,7 @@ impl Said {
         Self {
             older: speaks,
             sure: speaks,
+            in_audio: speaks,
             goes_on: speaks,
         }
     }
@@ -93,6 +96,7 @@ impl Speech {
         Said {
             older,
             sure,
+            in_audio: older,
             goes_on: older && silero.score >= GOES_ON,
         }
     }
