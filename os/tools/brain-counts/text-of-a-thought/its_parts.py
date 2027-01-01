@@ -6,6 +6,7 @@
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 08:00 --to 14:30 --said        what the lamp said by itself in that time: how many remarks, how many letters
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --entries     what the entries of the time so far are made of, line by line
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --again       every line of the entries by its opening words, and what the same text told already
+    python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --finds       what its looks found, sentence by sentence: which the same text has told in an earlier find, word for word or nearly
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --pages       how many letters come an hour, and how often the page would be written
     python3 -B its_parts.py --test
 
@@ -225,6 +226,47 @@ def show_again(found, out=sys.stdout):
     print("{:44} {:8.0f} {:7.1f} {:13.0f} {:27.0f}".format("all the others together", *(one / len(found) for one in small)), file=out)
 
 
+# A word that makes a sentence tell of a change: what it says may be new though all its other words stood there.
+TURNS = frozenset("now gone new no not longer back moved different instead again empty full open closed on off left right more less away first another other none nobody up down".split())
+SMALL = frozenset("the and with are was were has have had been its their they them that this there here from into onto over under near behind beside where which who still also very same it is a an in of to at by as or be he she his her for".split())
+FINDS = ("told already, word for word", "nearly, 8 of 10 words in one earlier sentence, and no word of a change", "nearly, but with a word of a change that wasn't in it", "half to 8 of 10 of its words", "new")
+
+
+def of_finds(words):
+    """Counter of the letters of what looks found, sentence by sentence, each held against the one earlier sentence of the same text that is most like it; `frame` is what the program writes around a find."""
+    out, before = collections.Counter(), []
+    for line in words.split("\n"):
+        bare = BARE.sub("", line)
+        if not line.startswith("  - ") or not bare.startswith("you looked"):
+            continue
+        found = bare.partition('"')[2].rpartition('"')[0]
+        out["frame"] += len(line) + 1 - len(found)
+        own = []
+        for one in re.findall(r"[^.;]+[.;]*", found):
+            its = frozenset(re.findall(r"[a-z]+", one.lower())) - SMALL
+            if not its:
+                out["frame"] += len(one)
+                continue
+            share, like = max(((len(its & other) / len(its), other) for other, _ in before), default=(0, frozenset()), key=lambda pair: pair[0])
+            bare_one = one.strip(" .;").lower()
+            kind = (FINDS[0] if any(bare_one == text for _, text in before) else FINDS[4] if share < .5 else FINDS[3] if share < .8 else FINDS[2] if (its & TURNS) - like else FINDS[1])
+            out[kind] += len(one)
+            own.append((its, bare_one))
+        # A find isn't held against itself.
+        before += own
+    return out
+
+
+def show_finds(found, out=sys.stdout):
+    all_ = collections.Counter()
+    for _, messages, _ in found:
+        all_ += of_finds("\n".join(words for _, words in messages[1:-1]))
+    whole = sum(all_.values())
+    print(f"{len(found)} thoughts; a thought's mean: {whole / len(found):.0f} letters of finds\n", file=out)
+    for kind in ("frame", *FINDS):
+        print(f"{kind:76} {all_[kind] / len(found):7.0f} {100 * all_[kind] / max(1, whole):5.0f} of 100", file=out)
+
+
 def grown(found):
     """(the letters of entries that the stretch brought, each line once as it came; of these the acts whose words stood in the same text already; the middle of the newest four entries' letters)."""
     before, came, acts, newest = None, 0, 0, []
@@ -376,6 +418,15 @@ def test():
     out = io.StringIO()
     show_again([(base, [("system", ""), ("user", twice), ("user", "x")], 0)], out)
     assert "you looked where you had" in out.getvalue() and "secret" not in out.getvalue() and "nod" not in out.getvalue(), out.getvalue()
+    look = lambda words: f'  - you looked where you had looked 2 min before, and this is different there now: "{words}"'
+    told = "\n".join(("At 09:10:", look("A secret cup stands beside the brown notebook; the lid is silver."), "  - a secret cup stands there", look("The secret cup stands beside the brown notebook. The lid is silver; a parrot sings loudly."), look("The secret cup beside the brown notebook is gone; the silver lid shines there")))
+    letters = of_finds(told)
+    assert letters[FINDS[0]] == len(" The lid is silver;") and letters[FINDS[1]] == len("The secret cup stands beside the brown notebook."), letters
+    assert letters[FINDS[2]] == len("The secret cup beside the brown notebook is gone;") and letters[FINDS[3]] == len(" the silver lid shines there"), letters
+    assert sum(letters.values()) == sum(len(line) + 1 for line in told.split("\n") if "you looked" in line), letters
+    out = io.StringIO()
+    show_finds([(base, [("system", ""), ("user", told), ("user", "x")], 0)], out)
+    assert "1 thoughts" in out.getvalue() and "secret" not in out.getvalue() and "parrot" not in out.getvalue(), out.getvalue()
     one = "At 09:10 on Monday 28 December 2026:\n  - your act: move nod (did)"
     more = one + "\nAt 09:12 on Monday 28 December 2026:\n  - your act: move nod (did)\n  - secret"
     rows = [(base + n * 1_800_000, [("system", ""), ("user", "Your time so far, oldest first:\n" + words + "\nYour notes from your last step: \"x\""), ("user", "x")], 0) for n, words in enumerate((one, more, more[len(one) + 1:]))]
@@ -408,6 +459,7 @@ def main():
     args.add_argument("--said", action="store_true")
     args.add_argument("--entries", action="store_true")
     args.add_argument("--again", action="store_true")
+    args.add_argument("--finds", action="store_true")
     args.add_argument("--pages", action="store_true")
     args.add_argument("--test", action="store_true")
     args = args.parse_args()
@@ -423,6 +475,8 @@ def main():
         return show_pages(found)
     if args.again:
         return show_again(found)
+    if args.finds:
+        return show_finds(found)
     if args.said:
         own = said(found)
         return print(f"{len(own)} remarks of its own in {len(found)} thoughts' texts, {sum(own)} letters, {at(own, .5)} in the middle, {at(own, .9)} nine in ten")
