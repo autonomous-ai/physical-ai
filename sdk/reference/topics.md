@@ -2466,7 +2466,7 @@ Example values (made up from the type, not from a lamp):
 
 Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true` when it has, absent when nothing tracks it. The voice's reply scope needs it present and `false`
 
-- **Published by:** the voice's provider worker, on each change and once a second
+- **Published by:** nobody on the lamp since the old voice went
 - **Listened to by:** `pai-bridge`
 
 Fields of `RoomState` (`crates/msgs/src/lib.rs`):
@@ -2828,7 +2828,7 @@ Example values (made up from the type, not from a lamp):
 
 **Said by nobody in Brain v3:** `pai-mind` says that line itself, from its own copy (`crates/care`). It was the old voice's line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, it is said by itself right after the next answer; `said`, it said it a moment ago; `still`, the lamp keeps still for somebody (0.277); and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
 
-- **Published by:** the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
+- **Published by:** nobody since the old voice went: the line with a place to turn is `pai-mind`'s own (`pai-care`), and that the lamp keeps still goes by `world/state`'s `signals.in_need_us`. It was the voice's own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
 - **Listened to by:** `pai-body`, `pai-mind`, `pai-world`
 
 Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
@@ -5566,7 +5566,7 @@ Example values (made up from the type, not from a lamp):
 How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where that zone's board slows itself down (its second passive trip point, or 90). Said by pai-health from each reading of the board, always, as data; no part reads it yet. A reader with none, one run out or one that fails `check()` takes the board for ok. `heat_topics()` lists it, apart from the first topics
 
 - **Published by:** `pai-health`
-- **Listened to by:** `lamp-update`, `pai-npu`, `pai-seen`
+- **Listened to by:** `lamp-update`, `pai-name`, `pai-npu`, `pai-seen`
 
 Fields of `BoardHeat` (`crates/msgs/src/heat.rs`):
 
@@ -7133,7 +7133,7 @@ Example values (made up from the type, not from a lamp):
 Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `request`, the voice's own number for the line, when known. Lapses when not renewed, so a stopped voice leaves no line open
 
 - **Published by:** `pai-hear`
-- **Listened to by:** `pai-bridge`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world`
+- **Listened to by:** `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world`
 
 Fields of `HearingTurn` (`crates/msgs/src/brain_v3.rs`):
 
