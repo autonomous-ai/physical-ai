@@ -2399,7 +2399,7 @@ Example values (made up from the type, not from a lamp):
 What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `PAI_EYES_YAWN` was deleted). `left_by` (`left`, `right`; contract 0.372), while `away`: the side they left by, when the eyes saw them stand up and go and no face has sat there since. Said by the eyes with `PAI_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
 
 - **Published by:** `pai-eyes`
-- **Listened to by:** `pai-seen`, `pai-skills`, `pai-world`
+- **Listened to by:** `pai-skills`, `pai-world`
 
 Fields of `RoomActivity` (`crates/msgs/src/activity.rs`):
 
@@ -2494,7 +2494,7 @@ Example values (made up from the type, not from a lamp):
 Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left out near the middle). It lasts 5 s (`StoodUp::LASTS`, `expires_ms`), so a reader that keeps the newest value lets it go and the next departure starts anew. Said once by the eyes with `PAI_ACTIVITY=on`. For a reader that watches them go (#1669). `activity_topics()` lists it
 
 - **Published by:** `pai-eyes`
-- **Listened to by:** `pai-control`, `pai-seen`, `pai-skills`, `pai-world`
+- **Listened to by:** `pai-control`, `pai-skills`, `pai-world`
 
 Fields of `StoodUp` (`crates/msgs/src/activity.rs`):
 
@@ -3178,7 +3178,7 @@ Example values (made up from the type, not from a lamp):
 Resting, listening, thinking or speaking
 
 - **Published by:** `pai-speak`
-- **Listened to by:** `lamp-update`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-name`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world`
+- **Listened to by:** `lamp-update`, `pai-body`, `pai-bridge`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-name`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world`
 
 Fields of `VoiceState` (`crates/msgs/src/lib.rs`):
 
@@ -4253,7 +4253,7 @@ Example values (made up from the type, not from a lamp):
 What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. `person` is always `everyone`. In `quiet`, `quiet_mornings`, `hello`, `news` (`Unprompted`) and `keep_light_on`, which stay for released programs, `false`, null or absent means "not known", not that nobody asked: what was asked is told to the talk and the stream in its words, and to no program. `no_start` (contract 0.502): somebody's wish that it doesn't start at noises holds, whoever's it is; the start's head and ring and the thinking go by it. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
 
 - **Published by:** `pai-memory`
-- **Listened to by:** `pai-expression`, `pai-memory`, `pai-thought`
+- **Listened to by:** `pai-expression`, `pai-thought`
 
 Fields of `Rules` (`crates/msgs/src/lib.rs`):
 
@@ -6158,7 +6158,7 @@ Example values (made up from the type, not from a lamp):
 What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next first). An act is `id`, `from`, `kind` (0.336; absent for the answer to a line, which is no ask), `asked_by` (absent: the lamp's own idea), `cause`, `what` (a move's or a skill's name, absent for a talk, whose `what` is words) and `since_us` (its turn's start, or when it was asked while it waits). `posture` (contract 0.119) is the last `stand` or `fold` that was done, as an act, `since_us` when it was done; dropped once the lamp is the other way, and absent while none is known. Ids and names only
 
 - **Published by:** `pai-act`
-- **Listened to by:** `pai-act`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-stop`, `pai-world`
+- **Listened to by:** `pai-act`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-stop`, `pai-world`
 
 Fields of `ActNow` (`crates/msgs/src/brain_act.rs`):
 
@@ -6630,7 +6630,7 @@ Example values (made up from the type, not from a lamp):
 Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `ended_us` (when the line ended, if that was said). `stop_sound` on any (0.308): the stop model heard what may be a stop in it, or just before it began, and this verdict says what it was A settled no can carry `said_to` (0.425).
 
 - **Published by:** `pai-mind`
-- **Listened to by:** `pai-act`, `pai-body`, `pai-cloud`, `pai-control`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world`
+- **Listened to by:** `pai-act`, `pai-body`, `pai-control`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world`
 
 Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
