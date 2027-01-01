@@ -1288,7 +1288,9 @@ def moments(draw):
     names, events, cases = list(MOMENTS), [(4, "arrive"), (7, "sit"), (9, "look away")], []
     draw.shuffle(names)
     said = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: {}\nthought: nothing\n"
-            "habits: nothing\naction selection: nothing\nlearning: nothing\nactions:{}")
+            "habits: nothing\naction selection: nothing\nlearning: nothing\n"
+            # A yawn, a stretch, a cheer and music begin a thought by themselves; a sip and a bite where the last one waits for them.
+            "waits for: food or drink; again in 30\nactions:{}")
     thoughts, now = [{"when": ": arrived", "first_ms": 300, "every_ms": 5, "say": said.format("someone came", " nothing")}], 24.0
     for name in names + ["leaves", "back"]:
         if name == "leaves":

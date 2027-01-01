@@ -7173,7 +7173,9 @@ impl Stream {
             let told = format!("somebody at the desk {what}");
             self.events.insert(place, (at_us, told));
         }
-        self.deed_waits = (self.deed_waits).or_else(|| self.deeds.done_since(&before));
+        let did = self.deeds.done_since(&before);
+        let at_once = did.filter(|did| crate::weigh::ANSWERED.contains(did));
+        self.deed_waits = at_once.or(self.deed_waits).or(did);
         // The room as it finds it once its eyes are open again. That they open is told while it still gets up, and what it sees then passes by.
         let stands = (view.now.posture.as_ref()).is_some_and(|posture| posture.stand == "standing");
         self.unseen |= view.now.eyes_shut.is_some();
@@ -8504,6 +8506,12 @@ impl Stream {
         if self.talk_waits {
             return Some("a talk");
         }
+        // A yawn back three minutes later is none, and nobody cheers by themselves: for some hours of 1 January these were only told with the next, and the lamp sat there as if nothing had
+        // happened (`made-moments`, #13392). A sip or a bite is told with the next, or begins one that waits for it by its name.
+        let answered = (self.deed_waits).filter(|did| crate::weigh::ANSWERED.contains(did));
+        if answered.is_some() && !gathers {
+            return answered;
+        }
         if self.opens_its_eyes(view) {
             return Some("first sight");
         }
@@ -8514,7 +8522,7 @@ impl Stream {
         }
         // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them; or, with somebody there, a thing that wasn't here before. So does one
         // gone or moved, once the room's memory saw something there too: whoever moves the cup before its eyes sees it noticed (core-loop-m2 and the PM on #13392, 1 January). One by the
-        // look's word alone, one that was changed, a place its head came by and what somebody is seen to do begin none by themselves: whichever of them it wants to know of it waits for by its
+        // look's word alone, one that was changed, a place its head came by and a sip that somebody takes begin none by themselves: whichever of them it wants to know of it waits for by its
         // name. Of 57 thoughts that a find or a place had begun and that two readers found needless, 26 did again what one or two thoughts before had done, and of 21 that
         // fitted 1 (Quiet 2 on #13331, 31 December). Nor does somebody of whom the eyes know as well while others are there: whoever comes to the lamp had an event for it
         // already, and who passes, passes. In an hour at a desk 24 of the 53 that were left began by such a look, and the senses knew of 8 who came or went (#13392, 1 January).
