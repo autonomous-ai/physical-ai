@@ -115,6 +115,23 @@ def by_helpers(code, helpers):
                          if (crate, module, name) in used or name[0].isupper() and (crate, name) in short))
 
 
+def by_a_name(msgs, files):
+    """{(crate, module, function): the topic, with {} for its last part}: whoever outside `msgs` is given a part's name and reads what that
+    part says, `bus.latest(&ActHolds::topic(part))`. The scan sees no name there, only who calls it has one."""
+    made = {kind: topic for kind, body in re.findall(r"^impl (\w+) \{\n(.*?)^\}", msgs, re.S | re.M)
+            for name, topic, last in re.findall(r'pub fn topic\((\w+): &str\) -> String \{\s*format!\("([a-z_/]+/)\{(\w+)\}"\)\s*\}', body) if name == last}
+    return {(crate, module, function): made[kind] + "{}" for (crate, module), code in files.items()
+            for function, takes, body in re.findall(r"^pub fn (\w+)\(([^)]*)\)[^{;]*\{\n(.*?)^\}", code, re.S | re.M)
+            for kind, given in re.findall(r"\.(?:latest|subscribe)\w*\(\s*&?(?:\w+::)*(\w+)::topic\((\w+)\)", body)
+            if kind in made and re.search(rf"\b{given}: &str", takes)}
+
+
+def named_to(code, helpers):
+    """The topics a program reads by giving such a function a part's name: `act_ends::held(bus, "tasks")`."""
+    return {topic.format(part) for (_, module, function), topic in helpers.items()
+            for part in re.findall(rf'\b{module}::{function}\([^;"]*"(\w+)"', code)}
+
+
 def readers_of(code):
     """The functions and closures of a file that listen to the topic they are given, by themselves or by handing it to another of them."""
     word = r"\b(\w+): &(?:'static )?str\b"
@@ -196,13 +213,15 @@ def ends(repo, saved):
             found = re.match(r"(crates/([\w-]+)/src/(\w+)\.rs):(\d+)", place)
             for name in helpers_at((repo / "os" / found[1]).read_text(), int(found[4])) if found and found[1] != COMPARES else ():
                 helpers.setdefault((found[2].replace("-", "_"), found[3], name), set()).add(topic)
+    shared = {(path.parts[-3], path.stem): path.read_text() for path in sorted((repo / "os/crates").glob("*/src/*.rs")) if "::topic(" in path.read_text()}
+    by_part = by_a_name(whole(repo / "os/crates/msgs/src"), shared)
     read, at = {}, {}
     for program in programs:
         by_file = files(homes[program] / "src")
         parts, at[program] = list(by_file.values()), places(by_file, topic_of)
         code = "\n".join(parts)
         others = {key: found for key, found in helpers.items() if key[0] != homes[program].name.replace("-", "_")}
-        read[program] = listens(program) | (by_lists(code, topic_of) | by_own_functions(parts, topic_of)) & set(topics) | by_helpers(code, others)
+        read[program] = listens(program) | (by_lists(code, topic_of) | by_own_functions(parts, topic_of)) & set(topics) | by_helpers(code, others) | named_to(code, by_part) & set(topics)
     alone = alone_says({program: says(program) for program in programs})
     own = {program: read[program] & alone[program] for program in programs}
     return read, own, [name for name in names if name not in homes], at

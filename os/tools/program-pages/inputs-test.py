@@ -118,6 +118,16 @@ impl Other { fn x(self) { self.said() } }
         helpers = {("body", "energy_in", "Energy"): {"a/energy"}, ("body", "energy_in", "Other"): {"a/other"}}
         self.assertEqual(inputs.by_helpers("let e = pai_body::energy_in::Energy::on(bus); pai_body::energy_in::MOST", helpers), {"a/energy"})
 
+    def test_a_part_named_to_a_function_that_reads_what_it_says_is_read(self):
+        msgs = 'impl Holds {\n    pub fn topic(part: &str) -> String {\n        format!("a/holds/{part}")\n    }\n}\n'
+        shared = ("pub fn held(bus: &Bus, part: &str) -> Option<Holds> {\n    let kept = bus.latest(&Holds::topic(part))?;\n    kept.parse()\n}\n"
+                  "pub fn says(bus: &Bus, part: &str) {\n    bus.publisher(&Holds::topic(part))\n}\n")
+        helpers = inputs.by_a_name(msgs, {("ipc", "ends"): shared})
+        self.assertEqual(helpers, {("ipc", "ends", "held"): "a/holds/{}"})
+        self.assertEqual(inputs.named_to('let list = pai_ipc::ends::held(bus, "tasks").ok();', helpers), {"a/holds/tasks"})
+        for code in ('pai_ipc::ends::held(bus, part); say("tasks")', 'pai_ipc::ends::says(bus, "tasks")'):
+            self.assertEqual(inputs.named_to(code, helpers), set(), code)
+
     def test_a_helper_named_without_its_module_counts_too(self):
         helpers = {("msgs", "consent_state", "Follow"): {"a/yes"}, ("msgs", "consent_state", "follow"): {"a/no"}}
         for code in ("pai_msgs::Follow::start(bus)", "use pai_msgs::{\n    Air, Follow,\n};", "pai_msgs::consent_state::Follow::start(bus)"):
