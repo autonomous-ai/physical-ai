@@ -73,7 +73,9 @@
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
 //!   for a laugh in the room (`world/events` `laughed`, `world/state`
 //!   `heard`; the Dec 22 build, piece 16).
-//! - `music UNTIL`: music plays until then. The ears keep reporting through the quiet after it (`ears/classes`).
+//! - `music UNTIL`: music plays until then.
+//! - With no word at all the ears score the room with each look, a quiet one as quiet (`ears/classes`), as a lamp's do; muted
+//!   or with the slide closed they say that they have no sound. So `pai-world` knows that nobody talks.
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
 //! - `air KEY=VALUE…`: what the air sensor reads from now on, said every 5 s as `pai-air` says it (`air/state`): `pm2_5`,
@@ -142,9 +144,9 @@ use pai_msgs::{
     DeskWork, Diagnostic, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged,
     GateMuteBy, GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits,
     JointState, Level, LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
-    RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState,
-    Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus,
-    Voice, VoiceState,
+    RoomPresence, SoundClasses, SoundScores, SoundUnavailable, SoundWindow, Speaking, SpeakingFrom,
+    SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound,
+    UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -2394,10 +2396,15 @@ fn play_paced(
         // they laugh, laughter.
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
         let music = now_us < music_until_us;
-        // Once the music starts, keep scoring the room through its rests and after the end.
-        // Without fresh scores the lamp can only say that it has lost the sound.
+        // The ears score the room all the time, a quiet one too, as on a lamp: without fresh scores it can't know that
+        // nobody talks. Muted or with the slide closed they have no sound, and say so.
         let speech = talking || another_talks;
-        if speech || laughing || music_until_us != 0 {
+        if muted == Some(true) || clock.slide() == Slide::Closed {
+            let heard = SoundClasses::Unavailable {
+                reason: SoundUnavailable::Privacy,
+            };
+            out.ears.publish_json(now_us, &heard)?;
+        } else {
             let window = SoundWindow {
                 start_us: now_us.saturating_sub(960_000),
                 end_us: now_us,
@@ -3757,6 +3764,54 @@ mod tests {
             [(0.9, false), (0.0, true), (0.9, false), (0.0, true)]
         );
         assert!(samples[3].2 - samples[2].2 >= 6_000_000);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Nobody says a word: the ears score the room as quiet from the first look on, and have no sound while the lamp is muted
+    /// or its slide is closed.
+    #[test]
+    fn a_quiet_room_is_said_as_the_ears_say_it() {
+        let dir = folder("quiet-room");
+        let events = parse(
+            "0 arrive\n0:04 mute\n0:06 unmute\n0:08 slide closed\n0:10 slide open\n0:12 end\n",
+        )
+        .unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut said = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if at.subsec_millis() == 0 && at.as_secs() % 2 == 1 {
+                let heard = bus.latest(SoundClasses::TOPIC).unwrap().unwrap();
+                let heard = heard.parse::<SoundClasses>().unwrap();
+                assert!(heard.check().is_ok());
+                said.push(match heard {
+                    SoundClasses::Scored { scores, .. } => {
+                        assert_eq!(
+                            (scores.speech, scores.laughter, scores.music),
+                            (0.0, 0.0, 0.0)
+                        );
+                        (at.as_secs(), true)
+                    }
+                    SoundClasses::Unavailable { reason } => {
+                        assert_eq!(reason, SoundUnavailable::Privacy);
+                        (at.as_secs(), false)
+                    }
+                });
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            said,
+            [
+                (1, true),
+                (3, true),
+                (5, false),
+                (7, true),
+                (9, false),
+                (11, true)
+            ]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
