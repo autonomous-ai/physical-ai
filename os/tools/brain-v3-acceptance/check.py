@@ -4626,7 +4626,7 @@ def scene_thought_waited(messages, report, args, requests):
     # One asked before he had his answer can't be told of it.
     late = [one for one in requests or [] if one.get("scene_us") is None or one["scene_us"] >= answers[0].at_us]
     about = [(one, words) for one in late for words in ["\n".join(texts(one, newest=True))] if WAITED in words
-             # Whether it says its own words again is held against its own words alone (`asked_before.rs`).
+             # Whether it says its own words again (`asked_before.rs`) is told what was said since too, and is no ask about it.
              and "it is about to say: " not in words]
     if not report.check(bool(about), "asked-about-it", f"{len(about)} ask(s) of the talk's model are about it"
                         if about else "the talk's model was never asked about it"):

@@ -28823,139 +28823,291 @@ async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
     }
 }
 
-/// Walter was greeted, left and is back (Jade M2, 2 Jan, returns 3, 5, 8 and 9 kept quiet as `asked_before`). Whether a greeting
-/// in other words tells of a change is asked with what happened since, as for the very same words: his leaving and coming back
-/// are there, and it is said. To whoever stayed it is a repeat as before, and the very same words still ask only for a reason.
+/// Answers the small questions of [`crate::asked_before`] by what it is told: which line, "the thing: 1"; that line was about it;
+/// and, of a change or of a reason to say the very same words once more, `says` of what it is told. Whether the line was about it
+/// comes `slow` later, so that the finished words can be there first.
+struct AgainJudge {
+    says: fn(&str) -> bool,
+    slow: Duration,
+    asked: std::sync::Mutex<Vec<(String, String)>>,
+}
+
+impl model::Model for AgainJudge {
+    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+        let told = |n: usize| {
+            ask.messages[n]["content"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let (question, asked) = (told(0), told(1));
+        let is = |one: &str| question == one.trim_end();
+        let thing = is(include_str!("same_thing.md"));
+        let judged = is(include_str!("has_changed.md")) || is(include_str!("same_words.md"));
+        let answer = if is(include_str!("same_again.md")) {
+            "the thing: 1"
+        } else if thing || judged && (self.says)(&asked) {
+            "yes"
+        } else {
+            "no"
+        };
+        self.asked.lock().unwrap().push((question, asked));
+        let (tx, rx) = mpsc::channel(2);
+        let wait = if thing { self.slow } else { Duration::ZERO };
+        tokio::spawn(async move {
+            tokio::time::sleep(wait).await;
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.send(piece).await;
+            }
+        });
+        rx
+    }
+}
+
+/// What `words` are, ten minutes after the lamp said `said`, with the one it said it to gone and back since or there all along;
+/// with the finished words there `early`, before the line is judged. And what each question was told, and how many of them
+/// were asked before the words were judged.
+async fn judged_again(
+    said: &str,
+    words: &str,
+    came_back: bool,
+    early: bool,
+    says: fn(&str) -> bool,
+) -> (crate::asked_before::Words, Vec<(String, String)>, usize) {
+    let now = crate::clock::now_us();
+    let event = |n, kind: &str, ago_s: u64| {
+        let at = now.saturating_sub(ago_s * 1_000_000);
+        json!({"n": n, "kind": kind, "at_us": at, "since_us": at})
+    };
+    let entries = match came_back {
+        true => vec![event(1, "left", 300), event(2, "arrived", 6)],
+        false => Vec::new(),
+    };
+    let world = json!({"happened": {"n": entries.len(), "entries": entries}});
+    let line = Own {
+        ago: Duration::from_secs(600),
+        theirs: false,
+        by: Sayer::default(),
+        text: said.into(),
+        cut: false,
+        as_is: false,
+        of: vec!["s-1".into()],
+        unheard: String::new(),
+    };
+    let sayer = Sayer::default();
+    let before =
+        crate::asked_before::before(&[line], &[], &sayer, "", Some(&world), Duration::MAX).unwrap();
+    let slow = Duration::from_millis(if early { 50 } else { 0 });
+    let judge = Arc::new(AgainJudge {
+        says,
+        slow,
+        asked: std::sync::Mutex::default(),
+    });
+    let mind = Mind::new(
+        judge.clone(),
+        Arc::new(Remembers::default()),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let by = std::time::Instant::now() + Duration::from_secs(1);
+    let (draft, finished) = tokio::sync::oneshot::channel();
+    if early {
+        draft.send(words.to_owned()).unwrap();
+    }
+    let mut open = mind.left_open(before, finished, "say it", by).await;
+    let first = judge.asked.lock().unwrap().len();
+    let are = mind.words_are(&mut open, words, by).await;
+    let asked = judge.asked.lock().unwrap().clone();
+    (are, asked, first)
+}
+
+/// As a model would answer `has_changed.md` and `same_words.md` of the words in these tests: somebody left and is here again, and
+/// the words do nothing but greet them.
+fn greets_one_back(told: &str) -> bool {
+    let since = told.split("Since then:\n").nth(1).unwrap_or_default();
+    let back = since.contains("- until ") && since.contains("is here");
+    let greet = [
+        "\"Hello again, Walter.\"",
+        "\"Hello Walter, nice to see you!\"",
+    ];
+    back && greet.iter().any(|words| told.ends_with(words))
+}
+
+/// `words`, ten minutes after `said`, are `are`, judged by `question` alone, as the whole question is told: what was said and
+/// happened since, the return with it. Words other than the line's are judged the same when they are there before the line is.
+async fn again_of(
+    said: &str,
+    words: &str,
+    came_back: bool,
+    are: crate::asked_before::Words,
+    question: Option<&str>,
+) {
+    let changed = include_str!("has_changed.md").trim_end();
+    let same = include_str!("same_words.md").trim_end();
+    for early in [false, true] {
+        if early && question != Some(changed) {
+            continue;
+        }
+        let case = format!("{words} came back: {came_back}, early: {early}");
+        let (judged, asked, first) =
+            judged_again(said, words, came_back, early, greets_one_back).await;
+        assert_eq!(judged, are, "{case}");
+        let of = |one: &str| {
+            asked
+                .iter()
+                .filter(|(q, _)| q == one)
+                .map(|(_, told)| told.clone())
+                .collect::<Vec<_>>()
+        };
+        let (changed_told, same_told) = (of(changed), of(same));
+        let Some(question) = question else {
+            assert!(
+                changed_told.is_empty() && same_told.is_empty(),
+                "{case}: {asked:?}"
+            );
+            continue;
+        };
+        // The very same words are never asked whether they tell of a change, nor other words whether to say them once more.
+        let (told, other) = match question == changed {
+            true => (&changed_told, &same_told),
+            false => (&same_told, &changed_told),
+        };
+        assert!(other.is_empty(), "{case}: {asked:?}");
+        assert_eq!(told.len(), 1, "{case}: {asked:?}");
+        let head = format!("The lamp said, 10 min ago: \"{said}\"\nSince then:\n");
+        assert!(told[0].starts_with(&head), "{case}: {}", told[0]);
+        assert_eq!(
+            told[0].contains("- nothing\n"),
+            !came_back,
+            "{case}: {}",
+            told[0]
+        );
+        // Asked with the finished words at hand, before whether the line was about the thing is known.
+        let early_asked = asked[..first].iter().any(|(q, _)| q == changed);
+        assert_eq!(early_asked, early, "{case}: {asked:?}");
+    }
+}
+
+/// Walter was greeted, left and is back. On Jade (M2, 2 Jan) a remark to him, judged about the same thing as an earlier hello of
+/// the lamp's, was held back as asked before at the start of return 3 and on return 5 (follow.journal:2151-2153, :3808-3810):
+/// whether other words told of a change was asked of the old line alone. Now with what happened since, as for the very same
+/// words: his leaving and coming back are there, and a greeting is said. To whoever stayed it is a repeat as before, and the
+/// very same words still ask only for a reason.
 #[tokio::test]
 async fn a_greeting_in_other_words_is_said_to_somebody_who_came_back() {
     use crate::asked_before::Words;
-    /// Judges by what it is told: whether somebody left and is here again since the line.
-    struct Judge(std::sync::Mutex<Vec<(String, String)>>);
-    impl model::Model for Judge {
-        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
-            let told = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
-            let (question, asked) = (told(0).to_owned(), told(1).to_owned());
-            let is = |one: &str| question == one.trim_end();
-            let since = asked.split("Since then:\n").nth(1).unwrap_or_default();
-            // Somebody was here until some time ago, and somebody is here again.
-            let back = since.contains("- until ") && since.contains("is here");
-            let answer = if is(include_str!("same_again.md")) {
-                "the greeting: 1"
-            } else if is(include_str!("same_thing.md"))
-                || (is(include_str!("has_changed.md")) || is(include_str!("same_words.md"))) && back
-            {
-                "yes"
-            } else {
-                "no"
-            };
-            self.0.lock().unwrap().push((question, asked));
-            let (tx, rx) = mpsc::channel(2);
-            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
-                let _ = tx.try_send(piece);
-            }
-            rx
-        }
-    }
-    let greeted = "Hello Walter, nice to see you!";
-    // The words now, whether he left and came back since; what they are, and which question decided.
-    for (words, came_back, are, asked) in [
-        (
-            "Hello again, Walter.",
-            true,
-            Words::New,
-            Some("has_changed.md"),
-        ),
-        (
-            "Hello again, Walter.",
-            false,
-            Words::Again,
-            Some("has_changed.md"),
-        ),
-        (greeted, true, Words::New, Some("same_words.md")),
-        (greeted, false, Words::Again, None),
+    let (greeted, changed) = (
+        "Hello Walter, nice to see you!",
+        include_str!("has_changed.md").trim_end(),
+    );
+    let same = include_str!("same_words.md").trim_end();
+    again_of(
+        greeted,
+        "Hello again, Walter.",
+        true,
+        Words::New,
+        Some(changed),
+    )
+    .await;
+    again_of(
+        greeted,
+        "Hello again, Walter.",
+        false,
+        Words::Again,
+        Some(changed),
+    )
+    .await;
+    again_of(greeted, greeted, true, Words::New, Some(same)).await;
+    again_of(greeted, greeted, false, Words::Again, None).await;
+}
+
+/// He left the screen question open and comes back: the same question in other words tells of no change, whatever happened since.
+#[tokio::test]
+async fn a_reworded_question_to_somebody_back_stays_quiet() {
+    let changed = include_str!("has_changed.md").trim_end();
+    let (asked, again) = (
+        "Who's that on your screen?",
+        "Who is the man on the screen?",
+    );
+    again_of(
+        asked,
+        again,
+        true,
+        crate::asked_before::Words::Again,
+        Some(changed),
+    )
+    .await;
+}
+
+/// A greeting before the question he left open makes no greeting of it: the judge has one word for all of it, and it is no.
+#[tokio::test]
+async fn a_greeting_with_a_repeated_question_to_somebody_back_stays_quiet() {
+    let changed = include_str!("has_changed.md").trim_end();
+    let asked = "Who's that on your screen?";
+    for again in [
+        "Hello Walter! Who is the man on the screen?",
+        "Walter, who is the man on the screen?",
     ] {
-        let now = crate::clock::now_us();
-        let event = |n, kind: &str, ago_s: u64| {
-            let at = now.saturating_sub(ago_s * 1_000_000);
-            json!({"n": n, "kind": kind, "at_us": at, "since_us": at})
-        };
-        let entries = match came_back {
-            true => vec![event(1, "left", 300), event(2, "arrived", 6)],
-            false => Vec::new(),
-        };
-        let world = json!({"happened": {"n": entries.len(), "entries": entries}});
-        let line = Own {
-            ago: Duration::from_secs(600),
-            theirs: false,
-            by: Sayer::default(),
-            text: greeted.into(),
-            cut: false,
-            as_is: false,
-            of: vec!["s-1".into()],
-            unheard: String::new(),
-        };
-        let before = crate::asked_before::before(
-            &[line],
-            &[],
-            &Sayer::default(),
-            "",
-            Some(&world),
-            Duration::MAX,
-        );
-        let judge = Arc::new(Judge(std::sync::Mutex::default()));
-        let mind = Mind::new(
-            judge.clone(),
-            Arc::new(Remembers::default()),
-            Arc::new(Kept::default()),
-            Arc::new(Stage::default()),
-        );
-        let by = std::time::Instant::now() + Duration::from_secs(1);
-        let draft = tokio::sync::oneshot::channel().1;
-        let mut open = mind
-            .left_open(before.unwrap(), draft, "greet Walter", by)
-            .await;
-        let case = format!("{words} came back: {came_back}");
-        assert_eq!(mind.words_are(&mut open, words, by).await, are, "{case}");
-        let asks = judge.0.lock().unwrap();
-        let of = |file: &str| {
-            let question = match file {
-                "has_changed.md" => include_str!("has_changed.md"),
-                _ => include_str!("same_words.md"),
-            };
-            asks.iter()
-                .filter(|(one, _)| one == question.trim_end())
-                .map(|(_, asked)| asked.clone())
-                .collect::<Vec<_>>()
-        };
-        let (changed, same) = (of("has_changed.md"), of("same_words.md"));
-        let decided = match asked {
-            Some("has_changed.md") => &changed,
-            Some(_) => &same,
-            None => {
-                assert!(changed.is_empty() && same.is_empty(), "{case}: {asks:?}");
-                continue;
-            }
-        };
-        assert_eq!(decided.len(), 1, "{case}: {asks:?}");
-        assert!(
-            decided[0].contains(
-                "The lamp said, 10 min ago: \"Hello Walter, nice to see you!\"\nSince then:\n"
-            ),
-            "{case}"
-        );
-        assert_eq!(
-            decided[0].contains("- nothing\n"),
-            !came_back,
-            "{case}: {}",
-            decided[0]
-        );
-        // The very same words are never asked whether they tell of a change, nor other words whether to say them once more.
-        let other = if asked == Some("has_changed.md") {
-            &same
-        } else {
-            &changed
-        };
-        assert!(other.is_empty(), "{case}: {asks:?}");
+        again_of(
+            asked,
+            again,
+            true,
+            crate::asked_before::Words::Again,
+            Some(changed),
+        )
+        .await;
+    }
+}
+
+/// The questions of `tools/brain-counts/has-changed/count.py`, as the program asks them: whether the words tell of a change.
+#[tokio::test]
+async fn has_changed_count() {
+    let greeted = "Hello Walter, nice to see you!";
+    let screen = "Who's that on your screen?";
+    let nags = [
+        "Who is the man on the screen?",
+        "Walter, who is the man on the screen?",
+        "Hello Walter! Who is the man on the screen?",
+    ];
+    // Of each kind: what it said, what it is about to say, and whether the one it said it to left and came back since.
+    let cases = [
+        (
+            "greeting",
+            vec![
+                (greeted, "Hello again, Walter.", true),
+                ("Hi Walter!", "Welcome back, Walter!", true),
+                (greeted, "Good to see you again, Walter.", true),
+            ],
+        ),
+        (
+            "nag-back",
+            nags.iter()
+                .map(|nag| (screen, *nag, true))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "nag-stayed",
+            nags.iter()
+                .map(|nag| (screen, *nag, false))
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "change",
+            vec![("Is that your bag?", "Your bag is gone!", false)],
+        ),
+    ];
+    let changed = include_str!("has_changed.md").trim_end();
+    for (kind, cases) in cases {
+        for (n, (said, words, came_back)) in cases.into_iter().enumerate() {
+            let (_, asked, _) = judged_again(said, words, came_back, false, |_| false).await;
+            let (system, told) = asked.iter().find(|(q, _)| q == changed).unwrap();
+            let messages =
+                json!([{"role": "system", "content": system}, {"role": "user", "content": told}]);
+            println!(
+                "CHANGED {}",
+                json!({"kind": kind, "n": n + 1, "system": system, "messages": messages})
+            );
+        }
     }
 }
 

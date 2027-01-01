@@ -16,9 +16,10 @@
 //!   rounds came too late two times of three. Only what the words alone can tell waits for them, in one round: do
 //!   they tell of a change, and are they about one of its lines too? Asked of the wish, "You watered the plant!"
 //!   told of no change; and without the second look at the words it took an orange for a bag. The change is asked
-//!   with what was said and happened since, as for the very same words: of the old line alone, "Hello again, Walter."
-//!   told of no change to him back at the lamp, and 4 of his 9 returns had no greeting (Jade M2, 2 Jan). A return is a
-//!   change only for words that greet them.
+//!   with what was said and happened since, as for the very same words. Of the old line alone, twice a remark to Walter
+//!   back at the lamp, judged about the same thing as an earlier hello of its own, was held back as asked before: at the
+//!   start of return 3 and on return 5 (Jade M2, 2 Jan). A return is a change only for words that do nothing but greet:
+//!   "Hi Walter! Who's the man on your screen?" asks once more what he left open, and stays unsaid.
 //! - **What it is held against:** its last lines, and every remark of its own while whoever is there now was there.
 //!   In the last lines alone, answers among them, the bag was gone after five minutes: of 77 remarks 52 would have
 //!   been said, even by a judge that is never wrong, 14 of them on the bag. With the remarks of the visit 26, and 4.
