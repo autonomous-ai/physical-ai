@@ -4003,6 +4003,65 @@ async fn a_fact_a_skill_waits_for_asks_by_itself_and_without_one_nothing_is_aske
     }
 }
 
+/// A "none" about how the lamp itself is stands behind thought after thought, until another part has failed or somebody else is there. About the air, or about its light
+/// with nobody there, it doesn't: the moment may yet come.
+#[tokio::test]
+async fn a_none_about_itself_stands_until_that_changes() {
+    const S: u64 = 1_000_000;
+    let is = |failed_s: u64, came_s: u64| {
+        let world = json!({"self": {"condition": "failed", "failed_since_us": failed_s * S, "light_for": "nobody"},
+            "air": {"feel": "stuffy", "since_us": S}, "here": {"someone": true, "since_us": came_s * S}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    for (name, kind, path, asked) in [
+        (
+            "not-feeling-well",
+            "failed",
+            "self.condition",
+            [1, 1, 1, 2, 2, 3, 3],
+        ),
+        ("stuffy-air", "stuffy", "air.feel", [1, 2, 3, 4, 5, 6, 7]),
+        (
+            "light-out",
+            "nobody",
+            "self.light_for",
+            [1, 2, 3, 4, 5, 6, 7],
+        ),
+    ] {
+        let (picks, may, mut stream) = Slow::stream(&[]);
+        let mut one = skill(name, "Does it.", &[kind], false);
+        one.seen = vec![(kind.into(), path.into())];
+        stream.may_pick(&[one], None);
+        // A line of theirs is new each time. The fourth time another part has failed, the sixth somebody else has come.
+        let times = [
+            (10, 20),
+            (10, 20),
+            (10, 20),
+            (900, 20),
+            (900, 20),
+            (900, 1_200),
+            (900, 1_200),
+        ];
+        for (n, ((failed_s, came_s), asked)) in (0_u64..).zip(times.into_iter().zip(asked)) {
+            may.add_permits(1);
+            let at_s = 3_600 + 60 * n;
+            let view = is(failed_s, came_s);
+            for more in 0..8 {
+                let fresh = match more {
+                    0 => judged((at_s - 1) * S, "I'm so thirsty."),
+                    _ => Fresh::default(),
+                };
+                let _ = picked(&mut stream, (at_s + more) * S, &view, fresh).await;
+            }
+            assert_eq!(picks.asked().len(), asked, "{name}, {n}");
+        }
+    }
+}
+
 /// Whether a skill fits is asked when what it is told has changed, and never again while it hasn't: no
 /// clock is behind it. It hears each skill's own sentence and the person's page.
 #[tokio::test]
