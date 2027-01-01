@@ -24,7 +24,9 @@
 //! A line per word: folder, name, the lamp before it and the microphone during it (dB), the person against the lamp (dB; from
 //! `clean.raw` where given, else from those two, "-" where the word adds nothing), `clean.raw`'s score where given, the
 //! scores of `over_voice` and of `behind` at the five ends, then of the first look: whether it said the word and whether
-//! there was a hint, and `behind` and both looks together at the hint and 0.3 and 0.6 s later.
+//! there was a hint, and `behind` and both looks together at the hint and 0.3 and 0.6 s later; last, the person against the
+//! lamp's own part in the raw microphone ([`against`]) and that part's level. At the end the words by bands of the former,
+//! with a hint and without.
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES, Reference};
 use pai_msgs::StopLooked;
 use pai_name::{
@@ -42,6 +44,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// The edges of the bands of the person against the lamp, in dB.
+const BANDS: [f64; 5] = [-18.0, -12.0, -6.0, 0.0, 6.0];
 /// Behind a word's end, and behind a hint, in ms.
 const ENDS: [usize; 5] = [0, 100, 200, 300, 600];
 const WAITS: [usize; 3] = [0, 300, 600];
@@ -69,6 +73,41 @@ fn power(sound: &[i16]) -> f64 {
 
 fn db(power: f64) -> f64 {
     10.0 * power.max(1.0).log10()
+}
+
+/// How far the person lies over or under the lamp's own voice while they say the word, and that voice's level, both in dB.
+/// `behind`'s cleaning parts the microphone in two: what it takes out is the lamp, what is left is the person and what it
+/// could not take. The word is the loudest 0.4 s of what is left, from 0.2 s before its `from` to 0.8 s after its `to`;
+/// what is left by itself is the middle 0.4 s of the 2 s before. No first: the word is nowhere twice over that, so how far
+/// under the lamp it lies is not known, only that it is under what the cleaning leaves.
+fn against(mic: &[i16], played: &[i16], from: usize, to: usize) -> (Option<f64>, f64) {
+    const WORD: usize = 4 * RATE / 10;
+    const ON: usize = RATE / 50;
+    let end = to + 8 * RATE / 10;
+    let heard = cut(mic, end, behind::SAMPLES);
+    let left = behind::clean(&heard, &cut(played, end / 2 * 3, behind::SAMPLES / 2 * 3));
+    let lamp: Vec<i16> = heard
+        .iter()
+        .zip(&left)
+        .map(|(mic, left)| mic.saturating_sub(*left))
+        .collect();
+    // Where the word's `from` lies in the piece.
+    let from = (behind::SAMPLES + from).saturating_sub(end);
+    let first = from.saturating_sub(RATE / 5);
+    let at = |start: &usize| power(&left[*start..*start + WORD]);
+    let word = (first..=behind::SAMPLES - WORD)
+        .step_by(ON)
+        .max_by(|a, b| at(a).total_cmp(&at(b)))
+        .unwrap_or(behind::SAMPLES - WORD);
+    let mut before: Vec<f64> = (first.saturating_sub(2 * RATE)..first.saturating_sub(WORD))
+        .step_by(ON)
+        .map(|start| at(&start))
+        .collect();
+    before.sort_by(f64::total_cmp);
+    let floor = before.get(before.len() / 2).copied().unwrap_or(0.0);
+    let own = db(power(&lamp[word..word + WORD]));
+    let person = (at(&word) > 2.0 * floor).then(|| db(at(&word) - floor) - own);
+    (person, own)
 }
 
 fn model(models: &str) -> Result<again::Model, String> {
@@ -160,6 +199,8 @@ fn main() -> Result<(), String> {
     // Of the words: how many, by today's first look, by `behind` at a hint 0.3 s on, by either. And on the lamp alone, what
     // the second adds to the first: a hint it takes for the word with none of the first's within 1.5 s.
     let (mut had, mut added) = ([0_usize; 4], 0);
+    // By how loud the person is against the lamp: with a hint, without, said by today's first look, by either.
+    let mut bands = [[0_usize; 4]; BANDS.len() + 2];
     let (mut cleaning, mut looking, mut timed) = (Duration::ZERO, Duration::ZERO, 0_u32);
     let columns = |what: &str, at: &[usize]| {
         at.iter()
@@ -171,7 +212,7 @@ fn main() -> Result<(), String> {
         columns("over_voice", &ENDS),
         columns("behind", &ENDS),
         columns("at_hint_behind", &WAITS),
-        columns("at_hint_both", &WAITS),
+        columns("at_hint_both", &WAITS) + "\tperson_vs_lamp_db\tlamp_own_db",
     );
     for folder in args {
         let path = Path::new(&folder);
@@ -283,6 +324,17 @@ fn main() -> Result<(), String> {
             scores.push(u8::from(at_hint.is_some()).to_string());
             scores.extend((0..WAITS.len()).map(|n| score(at_hint.map(|at| at[n].0))));
             scores.extend((0..WAITS.len()).map(|n| score(at_hint.map(|at| at[n].1))));
+            let (against_lamp, own_db) = against(&mic, &played, from, to);
+            let band = match against_lamp {
+                None => 0,
+                Some(db) => 1 + BANDS.iter().filter(|edge| db >= **edge).count(),
+            };
+            let row = &mut bands[band];
+            row[usize::from(at_hint.is_none())] += 1;
+            row[2] += usize::from(said);
+            row[3] += usize::from(said || second_look);
+            scores.push(against_lamp.map_or("-".to_owned(), |db| format!("{db:.0}")));
+            scores.push(format!("{own_db:.0}"));
             let person = person.map_or("-".to_owned(), |db| format!("{db:.0}"));
             println!(
                 "{folder}\t{name}\t{:.0}\t{:.0}\t{person}\t{}",
@@ -338,6 +390,20 @@ fn main() -> Result<(), String> {
     println!(
         "words\t{words}\tfirst_look\t{first}\tbehind_0.7_after_300\t{second_look}\teither\t{either}"
     );
+    let named = [
+        "not_found",
+        "under_-18",
+        "-18_to_-12",
+        "-12_to_-6",
+        "-6_to_0",
+        "0_to_6",
+        "over_6",
+    ];
+    for (name, [hint, none, said, either]) in named.iter().zip(bands) {
+        println!(
+            "band\t{name}\twith_hint\t{hint}\twithout\t{none}\ttoday\t{said}\teither\t{either}"
+        );
+    }
     let ms = |all: Duration| all.as_secs_f64() * 1_000.0 / f64::from(timed.max(1));
     println!(
         "ms_over_4_s\tcleaning\t{:.0}\tone_look\t{:.0}\tof\t{timed}",
