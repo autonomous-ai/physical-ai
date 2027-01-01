@@ -1,153 +1,153 @@
-# Would a friend who sat there still know it an hour later? Two blind readers, 2 January 2027. Numbers are those of the three sheets.
-film	nr	a	b	both
-meeting	1	yes	yes	yes
-meeting	2	no	no	no
-meeting	3	no	no	no
-meeting	4	no	no	no
-meeting	5	no	no	no
-meeting	6	no	no	no
-meeting	7	yes	yes	yes
-meeting	8	no	no	no
-meeting	9	no	no	no
-meeting	10	no	no	no
-meeting	11	no	no	no
-meeting	12	no	no	no
-meeting	13	no	yes	no
-meeting	14	no	no	no
-meeting	15	no	yes	no
-meeting	16	no	no	no
-meeting	17	no	yes	no
-meeting	18	no	yes	no
-meeting	19	no	yes	no
-meeting	20	yes	yes	yes
-meeting	21	no	no	no
-meeting	22	no	yes	no
-meeting	23	no	no	no
-meeting	24	yes	yes	yes
-meeting	25	yes	yes	yes
-meeting	26	no	no	no
-meeting	27	no	no	no
-meeting	28	no	no	no
-meeting	29	no	no	no
-meeting	30	no	yes	no
-meeting	31	yes	yes	yes
-meeting	32	no	no	no
-meeting	33	no	no	no
-meeting	34	no	no	no
-meeting	35	yes	yes	yes
-meeting	36	no	no	no
-meeting	37	no	no	no
-meeting	38	no	no	no
-meeting	39	no	no	no
-meeting	40	no	no	no
-meeting	41	no	yes	no
-meeting	42	no	no	no
-meeting	43	yes	yes	yes
-meeting	44	no	yes	no
-meeting	45	yes	yes	yes
-meeting	46	no	yes	no
-meeting	47	no	no	no
-meeting	48	yes	yes	yes
-meeting	49	no	no	no
-meeting	50	yes	yes	yes
-hand	1	no	no	no
-hand	2	yes	yes	yes
-hand	3	yes	yes	yes
-hand	4	yes	yes	yes
-hand	5	yes	yes	yes
-hand	6	yes	yes	yes
-hand	7	yes	yes	yes
-hand	8	no	no	no
-hand	9	no	no	no
-hand	10	no	no	no
-hand	11	yes	yes	yes
-hand	12	no	no	no
-hand	13	yes	yes	yes
-hand	14	yes	yes	yes
-hand	15	yes	yes	yes
-hand	16	no	no	no
-hand	17	yes	yes	yes
-hand	18	no	no	no
-hand	19	no	no	no
-hand	20	no	no	no
-hand	21	no	no	no
-hand	22	yes	yes	yes
-hand	23	no	no	no
-hand	24	yes	yes	yes
-hand	25	yes	yes	yes
-hand	26	no	no	no
-hand	27	no	no	no
-hand	28	no	yes	no
-hand	29	yes	yes	yes
-hand	30	no	no	no
-hand	31	yes	yes	yes
-hand	32	yes	yes	yes
-hand	33	no	no	no
-hand	34	no	no	no
-hand	35	no	no	no
-hand	36	no	no	no
-hand	37	no	no	no
-hand	38	yes	yes	yes
-hand	39	no	no	no
-hand	40	no	no	no
-hand	41	no	no	no
-hand	42	yes	yes	yes
-hand	43	no	no	no
-hand	44	yes	yes	yes
-hand	45	yes	yes	yes
-hand	46	no	no	no
-hand	47	no	no	no
-hand	48	no	no	no
-hand	49	yes	yes	yes
-hand	50	yes	yes	yes
-hand	51	no	yes	no
-hand	52	no	no	no
-hand	53	yes	yes	yes
-hand	54	no	no	no
-hand	55	no	no	no
-desk	1	no	no	no
-desk	2	no	no	no
-desk	3	no	no	no
-desk	4	no	no	no
-desk	5	no	no	no
-desk	6	no	no	no
-desk	7	no	no	no
-desk	8	no	no	no
-desk	9	no	no	no
-desk	10	no	no	no
-desk	11	no	no	no
-desk	12	no	no	no
-desk	13	no	no	no
-desk	14	no	no	no
-desk	15	no	no	no
-desk	16	no	no	no
-desk	17	no	no	no
-desk	18	no	no	no
-desk	19	no	no	no
-desk	20	no	no	no
-desk	21	no	no	no
-desk	22	no	no	no
-desk	23	no	no	no
-desk	24	no	no	no
-desk	25	no	no	no
-desk	26	no	no	no
-desk	27	no	no	no
-desk	28	no	no	no
-desk	29	no	no	no
-desk	30	no	no	no
-desk	31	no	no	no
-desk	32	no	no	no
-desk	33	no	no	no
-desk	34	no	no	no
-desk	35	no	no	no
-desk	36	no	no	no
-desk	37	no	no	no
-desk	38	no	no	no
-desk	39	no	no	no
-desk	40	no	no	no
-desk	41	yes	yes	yes
-desk	42	no	no	no
-desk	43	no	yes	no
-desk	44	no	no	no
-desk	45	no	no	no
-desk	46	no	no	no
+# Would a friend who sat there still know it an hour later? Two blind readers, 2 January 2027. Numbers are those of the three sheets. What counts is "either" (PM, 8293372712).
+film	nr	a	b	both	either
+meeting	1	yes	yes	yes	yes
+meeting	2	no	no	no	no
+meeting	3	no	no	no	no
+meeting	4	no	no	no	no
+meeting	5	no	no	no	no
+meeting	6	no	no	no	no
+meeting	7	yes	yes	yes	yes
+meeting	8	no	no	no	no
+meeting	9	no	no	no	no
+meeting	10	no	no	no	no
+meeting	11	no	no	no	no
+meeting	12	no	no	no	no
+meeting	13	no	yes	no	yes
+meeting	14	no	no	no	no
+meeting	15	no	yes	no	yes
+meeting	16	no	no	no	no
+meeting	17	no	yes	no	yes
+meeting	18	no	yes	no	yes
+meeting	19	no	yes	no	yes
+meeting	20	yes	yes	yes	yes
+meeting	21	no	no	no	no
+meeting	22	no	yes	no	yes
+meeting	23	no	no	no	no
+meeting	24	yes	yes	yes	yes
+meeting	25	yes	yes	yes	yes
+meeting	26	no	no	no	no
+meeting	27	no	no	no	no
+meeting	28	no	no	no	no
+meeting	29	no	no	no	no
+meeting	30	no	yes	no	yes
+meeting	31	yes	yes	yes	yes
+meeting	32	no	no	no	no
+meeting	33	no	no	no	no
+meeting	34	no	no	no	no
+meeting	35	yes	yes	yes	yes
+meeting	36	no	no	no	no
+meeting	37	no	no	no	no
+meeting	38	no	no	no	no
+meeting	39	no	no	no	no
+meeting	40	no	no	no	no
+meeting	41	no	yes	no	yes
+meeting	42	no	no	no	no
+meeting	43	yes	yes	yes	yes
+meeting	44	no	yes	no	yes
+meeting	45	yes	yes	yes	yes
+meeting	46	no	yes	no	yes
+meeting	47	no	no	no	no
+meeting	48	yes	yes	yes	yes
+meeting	49	no	no	no	no
+meeting	50	yes	yes	yes	yes
+hand	1	no	no	no	no
+hand	2	yes	yes	yes	yes
+hand	3	yes	yes	yes	yes
+hand	4	yes	yes	yes	yes
+hand	5	yes	yes	yes	yes
+hand	6	yes	yes	yes	yes
+hand	7	yes	yes	yes	yes
+hand	8	no	no	no	no
+hand	9	no	no	no	no
+hand	10	no	no	no	no
+hand	11	yes	yes	yes	yes
+hand	12	no	no	no	no
+hand	13	yes	yes	yes	yes
+hand	14	yes	yes	yes	yes
+hand	15	yes	yes	yes	yes
+hand	16	no	no	no	no
+hand	17	yes	yes	yes	yes
+hand	18	no	no	no	no
+hand	19	no	no	no	no
+hand	20	no	no	no	no
+hand	21	no	no	no	no
+hand	22	yes	yes	yes	yes
+hand	23	no	no	no	no
+hand	24	yes	yes	yes	yes
+hand	25	yes	yes	yes	yes
+hand	26	no	no	no	no
+hand	27	no	no	no	no
+hand	28	no	yes	no	yes
+hand	29	yes	yes	yes	yes
+hand	30	no	no	no	no
+hand	31	yes	yes	yes	yes
+hand	32	yes	yes	yes	yes
+hand	33	no	no	no	no
+hand	34	no	no	no	no
+hand	35	no	no	no	no
+hand	36	no	no	no	no
+hand	37	no	no	no	no
+hand	38	yes	yes	yes	yes
+hand	39	no	no	no	no
+hand	40	no	no	no	no
+hand	41	no	no	no	no
+hand	42	yes	yes	yes	yes
+hand	43	no	no	no	no
+hand	44	yes	yes	yes	yes
+hand	45	yes	yes	yes	yes
+hand	46	no	no	no	no
+hand	47	no	no	no	no
+hand	48	no	no	no	no
+hand	49	yes	yes	yes	yes
+hand	50	yes	yes	yes	yes
+hand	51	no	yes	no	yes
+hand	52	no	no	no	no
+hand	53	yes	yes	yes	yes
+hand	54	no	no	no	no
+hand	55	no	no	no	no
+desk	1	no	no	no	no
+desk	2	no	no	no	no
+desk	3	no	no	no	no
+desk	4	no	no	no	no
+desk	5	no	no	no	no
+desk	6	no	no	no	no
+desk	7	no	no	no	no
+desk	8	no	no	no	no
+desk	9	no	no	no	no
+desk	10	no	no	no	no
+desk	11	no	no	no	no
+desk	12	no	no	no	no
+desk	13	no	no	no	no
+desk	14	no	no	no	no
+desk	15	no	no	no	no
+desk	16	no	no	no	no
+desk	17	no	no	no	no
+desk	18	no	no	no	no
+desk	19	no	no	no	no
+desk	20	no	no	no	no
+desk	21	no	no	no	no
+desk	22	no	no	no	no
+desk	23	no	no	no	no
+desk	24	no	no	no	no
+desk	25	no	no	no	no
+desk	26	no	no	no	no
+desk	27	no	no	no	no
+desk	28	no	no	no	no
+desk	29	no	no	no	no
+desk	30	no	no	no	no
+desk	31	no	no	no	no
+desk	32	no	no	no	no
+desk	33	no	no	no	no
+desk	34	no	no	no	no
+desk	35	no	no	no	no
+desk	36	no	no	no	no
+desk	37	no	no	no	no
+desk	38	no	no	no	no
+desk	39	no	no	no	no
+desk	40	no	no	no	no
+desk	41	yes	yes	yes	yes
+desk	42	no	no	no	no
+desk	43	no	yes	no	yes
+desk	44	no	no	no	no
+desk	45	no	no	no	no
+desk	46	no	no	no	no
