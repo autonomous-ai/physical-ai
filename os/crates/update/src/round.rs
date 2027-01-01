@@ -6474,6 +6474,20 @@ fn add_units(
             .filter(|name| crate::install::enabled_when_added(name))
             .cloned(),
     );
+    // And a timer the product had before, which a lamp that goes back to
+    // that build needs enabled again: no list of `install` names it now
+    // (#13392).
+    enabled.extend(
+        adding
+            .keys()
+            .filter(|name| {
+                name.ends_with(".timer")
+                    && crate::install::RETIRED
+                        .iter()
+                        .any(|(retired, _)| *retired == name.as_str())
+            })
+            .cloned(),
+    );
     // Only the links not there yet are the switch's to make and to take
     // away: one already there (an old enable) is left as it is, both ways.
     let wants = |name: &str, text: &str| -> Result<Vec<String>, String> {

@@ -172,6 +172,12 @@ fn up(lamp: &mut Lamp, sequence: u64) {
 fn a_lamp_that_goes_to_a_newer_build_and_back_has_the_builds_own_parts_each_time() {
     let mut lamp = on_the_old_build();
     let (had, links) = (lamp.lamp_files(), enabled(&lamp));
+    for link in [
+        "timers.target.wants/pai-records.timer",
+        "pai.target.wants/pai-actions.service",
+    ] {
+        assert!(links.iter().any(|made| made == link), "{link}: {links:?}");
+    }
     nothing_runs_without_its_program(&lamp);
     assert!(lamp.systemd.units.contains_key("pai-records.timer"));
 
