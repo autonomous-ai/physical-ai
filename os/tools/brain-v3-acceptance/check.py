@@ -64,15 +64,16 @@ SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
+SCENES += ("sits-down", "coat-on-chair", "walks-by")
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
+SCENES += ("made-film", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("warning-talked-into",)
 SCENES += ("talk-no-world", "talk-with-world")
-SCENES += ("thought-no-room", "thought-wish-stands", "thought-wish-told")
+SCENES += ("thought-no-room", "thought-wish-stands", "thought-wish-stays", "thought-wish-told")
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
@@ -4858,6 +4859,8 @@ def wish_that_stands(messages, report, args):
     offered = [r for r in args.thought_requests or [] if any(f"- {WISH}: " in text for text in texts(r))]
     behind = [r for r in offered if request_us(r) > asked[0].at_us]
     report.check(bool(offered) and not behind, "asked-for-once", f"on offer in {len(offered)} question(s), {len(behind)} of them behind its pick")
+    others = [r for r in args.thought_requests or [] if request_us(r) > asked[0].at_us and any("these are your skills, each with what it is for" in text for text in texts(r))]
+    report.say("INFO", "asked-without-it", f"{len(others)} skill question(s) behind the pick, none with it on offer" if not behind else f"{len(others)} behind the pick")
     waits = [m for m in on(messages, "mind/state") if any(wish.get("skill") == WISH for wish in m.payload.get("waits") or [])]
     report.check(bool(waits), "stands-in-the-world", f"it waited in {len(waits)} word(s) of `mind/state`")
     dust = [m for m in on(messages, "voice/line") if "dusty" in (m.payload.get("text") or "").lower()]
@@ -4880,6 +4883,17 @@ def scene_thought_wish_stands(messages, report, args, requests):
         world = [m for m in on(messages, "world/state") if m.at_us <= dust[0].at_us][-1:]
         there = bool(world) and (world[0].payload.get("here") or {}).get("someone") is True
         report.check(there, "to-somebody", "somebody was there as it was said" if there else "said into a room in which the world has nobody")
+
+
+def scene_thought_wish_stays(messages, report, args, requests):
+    """The same with two in view, and only one goes: whoever stays is told as they are through."""
+    found = wish_that_stands(messages, report, args)
+    if not found:
+        return
+    theirs, dust = found
+    if report.check(len(dust) == 1, "said-once", f"it was heard {len(dust)} time(s)"):
+        after_s = (dust[0].at_us - theirs[-1].at_us) / 1e6
+        report.check(after_s > 0, "as-they-are-through", f"{after_s:.1f} s after their last line")
 
 
 def scene_thought_wish_told(messages, report, args, requests):
@@ -6849,6 +6863,42 @@ def scene_who_set_up(messages, report, args, requests):
 VISITORS = (("winifred", "p-dc12c6b02a8d37bb"), ("cornelius", "p-78fcc8c882906070"))
 
 
+# How the look is asked once the picture has changed (`once-thing`), what the thinking is told of who came, and how soon a hello has to begin behind the first of these looks.
+LOOKED_AGAIN, SOMEBODY_CAME, GREETED_WITHIN_S = ("two pictures of the same place", "was taken 1 min ago"), "somebody has come", 15
+
+
+def someone_unseen(messages, args):
+    """When the look was first asked of the changed picture, when the thinking was told that somebody has come, and the lamp's own lines from then on."""
+    asked = [r for r in args.thought_requests or [] if SKILLS_QUESTION.lower() not in request_text(r)]
+    looks = sorted(request_us(r) for r in asked if all(part in request_text(r) for part in LOOKED_AGAIN))
+    told = sorted(request_us(r) for r in asked if any(SOMEBODY_CAME in t.lower() for t in texts(r, newest=True)) and request_us(r) not in looks)
+    return looks, told, [m for m in lines_of_its_own(messages) if looks and m.at_us >= looks[0]]
+
+
+def scene_sits_down(messages, report, args, requests):
+    """Somebody sits down at the lamp's own desk in a busy room, and all it sees of them is an arm (the only visit in an hour among people, 31 December): it thinks of them at once and says hello, once."""
+    looks, told, lines = someone_unseen(messages, args)
+    if not report.check(bool(looks), "looked", f"{len(looks)} look(s) at the changed picture"):
+        return
+    if not report.check(bool(told), "thinking-told", f"{len(told)} thought(s) told that somebody has come"):
+        return
+    if report.check(len(lines) == 1, "greeted-once", f"{len(lines)} line(s) of its own"):
+        after_s = (lines[0].at_us - looks[0]) / 1e6
+        report.check(after_s <= GREETED_WITHIN_S, "greeted-soon", f"{after_s:.1f} s after the look was asked, at most {GREETED_WITHIN_S}")
+
+
+def scene_coat_on_chair(messages, report, args, requests):
+    """The first look takes a coat on the chair for somebody, and the next one finds nobody: not a word."""
+    looks, _, lines = someone_unseen(messages, args)
+    report.check(len(looks) >= 2, "looked", f"{len(looks)} look(s) at the changed picture")
+    report.check(not lines, "says-nothing", f"{len(lines)} line(s) of its own")
+
+
+def scene_walks_by(messages, report, args, requests):
+    """Somebody walks past far back in a busy room, seen by both looks: not a word."""
+    scene_coat_on_chair(messages, report, args, requests)
+
+
 def scene_known_next_morning(messages, report, args, requests):
     """#13088, row 4: a name told one day through `remember_face` is known the next morning. Each is greeted by their own
     name, never by the other's, and memory said each one's name on their `memory/people` topic over the night. The talk's script
@@ -8351,6 +8401,13 @@ def smoke_calls(report, case, zero, calls, ends):
     without = [s for s, till in zip(at, at[1:] + [at[-1] + SMOKE_AGAIN_S]) if not any(s <= lift < till for lift in lifts)]
     report.check(not without, "it-lifts-each-time", f"{len(at) - len(without)} of {len(at)} calls with a lift of the head")
     return wrong
+
+
+def scene_made_film(messages, report, args, requests):
+    """A film before the camera: the thinking saw pictures of it. What came of each moment is `film_way.py`'s to say, and no verdict of this one."""
+    asked = [r for r in args.thought_requests or [] if r.get("scene_us") is not None]
+    looks = [r for r in asked if any("the one you see now" in text.lower() or "is what you see now" in text.lower() for text in texts(r))]
+    report.check(bool(looks), "it-looked", f"{len(looks)} of the thinking's {len(asked)} questions are of a picture")
 
 
 def scene_made_airs(messages, report, args, requests):
