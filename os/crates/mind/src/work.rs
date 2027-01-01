@@ -176,32 +176,6 @@ pub(crate) fn words_of(
     serde_json::from_value(words).map_err(|_| "no_answer".to_owned())
 }
 
-/// The step work `id` of store `store` is at, for `audience` (`tasks/read` with `step_for`), when
-/// `pai-tasks` has one of that very work. Blocking.
-fn step_read(
-    actors: &dyn Actors,
-    store: &str,
-    id: u64,
-    audience: &str,
-) -> Option<pai_msgs::TaskStep> {
-    let ask = format!("work-read-{id}-{}", clock::now_us());
-    let body = json!({"store_id":store,"id":id,"step_for":audience});
-    let step: pai_msgs::TaskStep =
-        serde_json::from_value(actors.ask(WORK_READ, &ask, &body).ok()?).ok()?;
-    (step.id == id
-        && step.store_id == store
-        && step.read_unix_ms != 0
-        && !step.about.trim().is_empty())
-    .then_some(step)
-}
-
-/// The words of the step `work` reached, for whoever it is theirs to hear ([`TaskWork::step_for`]):
-/// told of the work it owes them ([`TaskWork::step`]). Blocking.
-pub(crate) fn step_of(actors: &dyn Actors, store: &str, work: &TaskWork) -> Option<String> {
-    let step = step_read(actors, store, work.id, work.step_for()?)?;
-    Some(step.about.trim().to_owned())
-}
-
 impl Mind {
     /// Either progress reader may be ahead. Only a report matching the
     /// work shown in the question can supply its store and numbers.
@@ -223,15 +197,26 @@ impl Mind {
         }
     }
 
-    /// A live step is never part of the shared work list.
+    /// A live step is never part of an unsolicited read or the shared work list.
     async fn read_step(&self, store: &str, id: u64, audience: &str) -> Value {
         let actors = self.actors.clone();
-        let (of, to) = (store.to_owned(), audience.to_owned());
-        let read =
-            tokio::task::spawn_blocking(move || step_read(actors.as_ref(), &of, id, &to)).await;
+        let body = json!({"store_id":store,"id":id,"step_for":audience});
+        let read = tokio::task::spawn_blocking(move || {
+            let ask = format!("work-read-{id}-{}", clock::now_us());
+            let value = actors.ask(WORK_READ, &ask, &body).ok()?;
+            serde_json::from_value::<pai_msgs::TaskStep>(value).ok()
+        })
+        .await;
         let Ok(Some(step)) = read else {
             return not_taken("no_step");
         };
+        if step.id != id
+            || step.store_id != store
+            || step.read_unix_ms == 0
+            || step.about.trim().is_empty()
+        {
+            return not_taken("no_step");
+        }
         let Some(age) = clock::wall_ms().and_then(|now| now.checked_sub(step.read_unix_ms)) else {
             return not_taken("no_step");
         };
