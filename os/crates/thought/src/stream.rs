@@ -4962,7 +4962,14 @@ impl Stream {
         let unheard: Vec<On> = (unheard.into_iter())
             .filter_map(|(on, heard)| (!heard).then_some(on))
             .collect();
-        text.push_str(&self.waits_for.words(&self.come(view), &unheard, now_us));
+        // In an office the room is never silent for a minute, so a call there is over for the wait long after they have turned to somebody else.
+        let turned_from_it = self.on_the_phone
+            && matches!(self.newest_to, Some(to) if to != pai_msgs::SaidTo::Phone);
+        text.push_str(
+            &self
+                .waits_for
+                .words(&self.come(view), &unheard, turned_from_it, now_us),
+        );
         if !self.events.is_empty() {
             text.now_from("world/event")
                 .push_str("Events since the last moment:\n");
