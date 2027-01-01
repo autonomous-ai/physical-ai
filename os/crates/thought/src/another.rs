@@ -18,6 +18,8 @@ use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 pub(crate) const WIDE: usize = 160;
 pub(crate) const HIGH: usize = 120;
 pub(crate) const CELL: usize = 10;
+/// How many of them lie beside each other.
+const ACROSS: usize = WIDE.div_ceil(CELL);
 /// How far a cell's mean brightness (0 to 255) moves to count as changed: `pai-eyes`' own measure, above the camera's noise.
 const STEP: i64 = 8;
 
@@ -357,8 +359,9 @@ pub struct Pictures {
     before: Option<(u64, Grey)>,
     /// And the one before that: which cells of the newest lie still ([`Self::lie_still`]).
     earlier: Option<Grey>,
-    /// When something last moved.
+    /// When something last moved, and the same of each cell, a row after the other.
     moved_us: u64,
+    cells_us: Vec<u64>,
 }
 
 impl Pictures {
@@ -378,9 +381,17 @@ impl Pictures {
             && (self.before.as_ref())
                 .is_none_or(|(was_us, _)| at_us.saturating_sub(*was_us) >= SECOND_US)
         {
-            let still = (self.before.as_ref()).is_some_and(|(_, was)| now.differs(was) == STILL);
-            if !still {
+            let moves = (self.before.as_ref()).map(|(_, was)| now.others(was));
+            if moves.as_ref().is_none_or(|moves| moves.len() > STILL) {
                 self.moved_us = at_us;
+            }
+            match moves {
+                Some(moves) => {
+                    for (row, column) in moves {
+                        self.cells_us[row * ACROSS + column] = at_us;
+                    }
+                }
+                None => self.cells_us = vec![at_us; HIGH.div_ceil(CELL) * ACROSS],
             }
             self.earlier = (self.before.replace((at_us, now.clone()))).map(|(_, was)| was);
         }
@@ -408,6 +419,13 @@ impl Pictures {
     pub fn is_still(&self) -> bool {
         (self.newest.as_ref())
             .is_some_and(|(at_us, _)| at_us.saturating_sub(self.moved_us) >= STILL_FOR_US)
+    }
+
+    /// Whether nothing has moved in that cell for as long, whatever moves elsewhere.
+    pub(crate) fn has_lain(&self, (row, column): (usize, usize)) -> bool {
+        (self.newest.as_ref())
+            .zip(self.cells_us.get(row * ACROSS + column))
+            .is_some_and(|((at_us, _), moved_us)| at_us.saturating_sub(*moved_us) >= STILL_FOR_US)
     }
 
     /// Whether the newest shows something else than the one a second before, if only in one cell.
