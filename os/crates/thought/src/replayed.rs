@@ -1453,6 +1453,8 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         others: true,
         known: true,
         twice: false,
+        // No memory of the room stands beside a hour given back, and that alone goes by it: a moved thing begins no thought by itself here.
+        stood: false,
         near,
         forgot_us: 0,
     }
