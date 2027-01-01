@@ -5,6 +5,7 @@ with three or four new pictures find as much as so many questions with one?
     python3 -B ../films/moves/films.py FILMS      once, and only where they aren't yet: the free films, some GB to fetch
     URL=… KEY=… uv run --no-project --with opencv-python-headless python -B gathered.py FILMS > PRINT     some 730 calls, four at once, about ten minutes
     python3 -B gathered.py --from PRINT           the tables once more, asks nobody
+    URL=… KEY=… uv run --no-project --with opencv-python-headless python -B gathered.py --eight --with PRINT FILMS > PRINT2     behind it: some 170 calls, and held against that print's single looks
     python3 -B gathered.py --page                 the page that is asked with several
     python3 -B gathered.py --test
 
@@ -14,6 +15,8 @@ down. Every way gets the very same pictures, in the same order, each held agains
 - `one`: today's page, one new picture a question; asked twice, all of it
 - `three`, once, and `four`, twice: so many new ones in a question. What is left at a film's end goes along in a smaller one
 - `rest`, once: what has gathered goes as soon as nothing has moved for three seconds, by the lamp's own measure, and with four at the latest (Brain Loop, 8274027504). *So a cup that stands there is asked of once the hand has gone. In these films somebody nearly always moves, 11 of 210 pictures are at rest: it can hardly differ from `four` here, and the lamp's own hour has to say what it costs*
+- `eight`, twice, in a run of its own (`--eight`): twice as many pictures over the same seconds. Over 38 minutes of a quiet desk a picture each 5 s in place of 10 has 42 of 46 moments in it, where today's looks have 32 (`quiet_desk.py`): does our Qwen still tell
+  what it sees in so many? *By the same bars, against the single looks of the first print; the moments only these pictures can show count as well, as the lamp would have them*
 A picture that shows no cell of another light than the one before it is asked of in no way, as on the lamp.
 **What is found,** by the sheets of Moves and Mirror PM (`../films/moves`): a thing (new, gone, moved, changed), who came or left, what somebody does, by any of the sheet's words, of a picture from a second before it begins until it's over. Each
 part behind a ";" counts by itself, in both pages, and ticks one moment of the sheet, one that began since the older picture before all others, and none twice in one answer (core-loop-m2 on #13392); only what somebody does ticks all that it has a word of. Only moments that at least one of the pictures can show are counted. **Made up** is a thing, or somebody who came or left, that fits no moment of the sheet then, whatever its kind.
@@ -40,7 +43,8 @@ import told_by_a_film as told  # noqa: E402
 
 SHEETS = HERE.parent / "films/moves"
 EVERY_S, FIRST_S, WIDE, AT_ONCE = {"desk": 7, "thing": 4}, 1, 320, 4
-WAYS = {"one": (1, 2), "three": (3, 1), "four": (4, 2), "rest": (4, 1)}  # how many new pictures in a question at the most, how often it is all asked
+WAYS = {"one": (1, 2), "three": (3, 1), "four": (4, 2), "rest": (4, 1), "eight": (8, 2)}  # how many new pictures in a question at the most, how often it is all asked
+APART = {"eight": 2}  # only with `--eight`: so many times as many pictures, over the same seconds as four
 STEP, STILL_S = 8, 3  # as `another.rs` has them: how far a cell's light moves, and for how long none has
 KINDS = {"things": told.THINGS, "who": told.WHO, "does": ("does",)}
 EDITS = (
@@ -68,7 +72,7 @@ def pages():
 
 def words(times):
     """What stands before the pictures: with one new one as the program has it."""
-    ago = lambda at: "just now" if at == times[-1] else f"{times[-1] - at} s ago"  # noqa: E731
+    ago = lambda at: "just now" if at == times[-1] else f"{times[-1] - at:.0f} s ago"  # noqa: E731
     if len(times) == 2:
         return f"Two pictures of the same place, the older one first. The one you last wrote down was taken {ago(times[0])}, the one you see now {ago(times[1])}."
     between = ", ".join(ago(at) for at in times[1:-1])
@@ -85,12 +89,14 @@ def asked(page, text, pictures):
         return json.load(answer)["choices"][0]["message"].get("content") or ""
 
 
-def pictures_of(path):
+def pictures_of(path, often=1):
     """({second: a small picture as the lamp has it, as base64}, the seconds at which nothing has moved for a while)"""
     import cv2
     import numpy as np
     film, out, rests, had = cv2.VideoCapture(str(path)), {}, set(), None
     rate, count = film.get(cv2.CAP_PROP_FPS), int(film.get(cv2.CAP_PROP_FRAME_COUNT))
+
+    whole = lambda at: int(at) if at == int(at) else at  # noqa: E731
 
     def light(at):
         film.set(cv2.CAP_PROP_POS_FRAMES, round(at * rate))
@@ -98,7 +104,8 @@ def pictures_of(path):
         # The cameras stand still, so nothing has to be laid on each other first.
         return cv2.resize(cv2.resize(cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY), (160, 120), interpolation=cv2.INTER_AREA).astype(np.float32), (16, 12), interpolation=cv2.INTER_AREA) if there else None
     other = lambda a, b: a is None or b is None or bool((np.abs(a - b) >= STEP).any())  # noqa: E731
-    for at in range(FIRST_S, int(count / rate), EVERY_S[path.stem.split("-")[0]]):
+    step, until = EVERY_S[path.stem.split("-")[0]] / often, int(count / rate)
+    for at in (whole(FIRST_S + n * step) for n in range(until) if FIRST_S + n * step < until):
         now = light(at)
         if had is not None and not other(now, had):
             continue
@@ -145,9 +152,9 @@ def look_through(name, pictures, way, ask, rests=()):
     return out
 
 
-def run(films, ask):
+def run(films, ask, ways=tuple(way for way in WAYS if way not in APART)):
     """Every film in every way; the calls of one film and way go one behind the other, as each goes by the one before."""
-    jobs = [(name, pictures, way, n) for n in (1, 2) for name, (pictures, _) in films.items() for way, (_, times) in WAYS.items() if n <= times]
+    jobs = [(name, pictures, way, n) for n in (1, 2) for name, (pictures, _) in films.items() for way in ways if n <= WAYS[way][1]]
     lines = []
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
         for (_, _, way, n), answers in zip(jobs, many.map(lambda job: look_through(job[0], job[1], WAYS[job[2]][0], ask, films[job[0]][1] if job[2] == "rest" else ()), jobs)):
@@ -203,8 +210,9 @@ def verdict(lines, sheets, seconds=None):
     films = sorted({one["film"] for one in lines})
     times = {film: sorted({at for one in lines if one["film"] == film for at in one["times"]}) for film in films}
     could = {(film, n): moment for film in films for n, moment in enumerate(sheets[film]) if any(moment["kind"] in kinds for kinds in KINDS.values()) and any(shows(moment, at) for at in times[film])}
+    had = [way for way in WAYS if any(one["way"] == way for one in lines)]
     runs = {}
-    for way, (_, often) in WAYS.items():
+    for way, often in ((way, WAYS[way][1]) for way in had):
         for run_ in range(1, often + 1):
             hits, made_up = {}, []
             for film in films:
@@ -222,7 +230,7 @@ def verdict(lines, sheets, seconds=None):
     both = lambda way: [runs[way, n + 1] for n in range(WAYS[way][1])]  # noqa: E731
     always = lambda way: {hit for hit in could if all(hit in one["hits"] for one in both(way))}  # noqa: E731
     never = lambda way: {hit for hit in could if not any(hit in one["hits"] for one in both(way))}  # noqa: E731
-    for way in ("four", "rest"):
+    for way in (way for way in ("four", "rest", "eight") if way in had):
         for word, which in ((f"found by single looks both times, not by `{way}`", always("one") & never(way)), (f"by `{way}` each time, by single looks neither time", always(way) & never("one"))):
             print(f"\n**{word}: {len(which)}**" + "".join(f"\n- {film}, {could[film, n]['from']:g} s, {could[film, n]['kind']}: {could[film, n]['what']}" for film, n in sorted(which)))
         print(f"\nMade up by `{way}`:" + "".join(f"\n- run {n}, {film}, {at} s: {said[:120]}" for n in range(1, WAYS[way][1] + 1) for film, at, said in runs[way, n]["made up"]))
@@ -241,7 +249,7 @@ def verdict(lines, sheets, seconds=None):
         if any(100 * sums(all_, "unread") > 3 * sums(all_, "asked") for all_ in (mine, both("one"))):
             out.append("too many unread")
         return out
-    ends = {way: misses(way) for way in ("four", "rest", "three")}
+    ends = {way: misses(way) for way in ("four", "rest", "three", "eight") if way in had}
     print()
     for way, why in ends.items():
         print(f"**{way}: {'HELD' if not why else 'MISSED: ' + '; '.join(why)}**" + (" *(one run; no verdict by itself)*" if WAYS[way][1] == 1 else ""))
@@ -280,7 +288,7 @@ def test():
     def lamp(fault=""):
         def ask(page, text, pictures):
             name, older = pictures[0].split()
-            seconds = [int(one.split()[1]) for one in pictures]
+            seconds = [float(one.split()[1]) for one in pictures]
             full, four = int(name[1:]) % 2, len(pictures) > 2
             new = any(was < 10 <= now for was, now in zip(seconds, seconds[1:]))
             if fault == "nothing":
@@ -292,7 +300,7 @@ def test():
             between = lambda at: any(was < at <= now for was, now in zip(seconds, seconds[1:]))  # noqa: E731
             things = ["new, a cup"] * (new and not (fault == "loses" and four and name == "f01")) + ["new, a book"] * between(16)
             who = ["came, somebody"] * between(16) + ["came, another"] * between(23)
-            if fault == "only the first":
+            if fault == "only the first" or fault == "many" and len(pictures) > 5:
                 things, who = things[:1], who[:1]
             return answer("; ".join(things) or "no", "; ".join(who) or "no", "they drink" if seconds[-1] >= 10 else "", seen="a desk " * (400 if fault == "long" and four else 20))
         return ask
@@ -302,6 +310,11 @@ def test():
         with contextlib.redirect_stdout(io.StringIO()):
             ends = verdict(run(films, lamp(fault)), sheets)
         assert (not ends["four"]) if word is None else any(word in why for why in ends["four"]), (fault, ends)
+    dense = {name: ({at: f"{name} {at}" for at in (1, 4.5, 8, 11.5, 15, 18.5, 22, 25.5, 29)}, ()) for name in sheets}
+    for fault, held in (("", True), ("many", False)):
+        with contextlib.redirect_stdout(io.StringIO()):
+            ends = verdict(run(films, lamp(), ("one",)) + run(dense, lamp(fault), ("eight",)), sheets)
+        assert set(ends) == {"eight"} and (not ends["eight"]) == held, (fault, ends)
     first = look_through("f00", films["f00"][0], 1, lamp())
     assert [one["times"] for one in first] == [[8], [15], [22], [29]] and [len(one["times"]) for one in look_through("f00", films["f00"][0], 3, lamp())] == [3, 1]
     assert [one["times"] for one in look_through("f00", films["f00"][0], 4, lamp(), {15})] == [[8, 15], [22, 29]], "it goes once it's still"
@@ -317,6 +330,8 @@ def main():
     given.add_argument("films", nargs="?", type=pathlib.Path)
     given.add_argument("--from", dest="printed", type=pathlib.Path)
     given.add_argument("--page", action="store_true")
+    given.add_argument("--eight", action="store_true")
+    given.add_argument("--with", dest="beside", type=pathlib.Path)
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -324,16 +339,20 @@ def main():
     if given.page:
         return print(pages()[1])
     sheets = sheets_of(SHEETS)
+    printed = lambda path: [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("{")]  # noqa: E731
+    beside = [one for one in printed(given.beside) if one["way"] == "one"] if given.beside else []
     if given.printed:
-        return verdict([json.loads(line) for line in given.printed.read_text(encoding="utf-8").splitlines() if line.startswith("{")], sheets)
+        return verdict(beside + printed(given.printed), sheets)
+    if given.eight and not beside:
+        sys.exit("ended before the first call: --eight is held against the single looks of a first print, --with PRINT")
     paths = {path.stem: path for path in sorted(given.films.glob("*.mp4")) if path.stem in sheets}
     if set(paths) != set(sheets):
         sys.exit(f"ended before the first call: {len(sheets) - len(paths)} films are missing")
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
     with concurrent.futures.ProcessPoolExecutor(4) as pool:
-        films = dict(zip(paths, pool.map(pictures_of, paths.values())))
-    verdict(run(films, asked), sheets)
+        films = dict(zip(paths, pool.map(pictures_of, paths.values(), [APART["eight"] if given.eight else 1] * len(paths))))
+    verdict(beside + run(films, asked, ("eight",)) if given.eight else run(films, asked), sheets)
 
 
 if __name__ == "__main__":
