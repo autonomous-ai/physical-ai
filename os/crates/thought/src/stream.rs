@@ -6956,7 +6956,9 @@ impl Stream {
         (self.event_waits, self.find_waits, self.pass_waits) = (false, false, false);
         (self.thing_waits, self.first_waits, self.perhaps_waits) = (false, false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
-        self.by_the_light = new == crate::weigh::THE_LIGHT;
+        // That it looks up by itself is nothing that happened: with "again in 2" a film had begun ten thoughts in ten minutes (Quiet 2 there).
+        self.by_the_light =
+            new == crate::weigh::THE_LIGHT || self.by_the_light && new == "looks up";
         self.was_ready |= is_ready(&view.world);
         // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
         // 30 December). Any other has had its turn, also in the dark: there would be no end to it.
