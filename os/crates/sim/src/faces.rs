@@ -288,6 +288,64 @@ impl Drop for Eyes {
     }
 }
 
+/// What the eyes saw in one picture of a film, a line of [`FILM_FACES`].
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+pub struct FilmLook {
+    /// The picture's own millisecond in the film.
+    pub ms: u64,
+    #[serde(flatten)]
+    pub faces: Faces,
+}
+
+/// Beside a film's pictures: who the eyes saw in each of them ([`of_a_film`]).
+pub const FILM_FACES: &str = "faces.jsonl";
+
+/// The pictures of a film, a folder of JPEGs each named by its millisecond (`0.jpg`, `200.jpg`), in their order.
+pub fn film_pictures(folder: &Path) -> std::io::Result<std::collections::BTreeMap<u64, PathBuf>> {
+    let no = |why: &str| std::io::Error::other(format!("the film {}: {why}", folder.display()));
+    let mut pictures = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(folder).map_err(|error| no(&error.to_string()))? {
+        let path = entry?.path();
+        if path.extension().is_none_or(|end| end != "jpg") {
+            continue;
+        }
+        let ms = path.file_stem().and_then(|name| name.to_str());
+        let ms = (ms.and_then(|name| name.parse().ok()))
+            .ok_or_else(|| no("each picture is named by its millisecond, 200.jpg"))?;
+        pictures.insert(ms, path);
+    }
+    match pictures.contains_key(&0) {
+        true => Ok(pictures),
+        false => Err(no("it has no first picture, 0.jpg")),
+    }
+}
+
+/// Every picture of the film in `folder` read by the eyes' own code, as a lamp's eyes would one after the other, and what they saw kept beside them
+/// ([`FILM_FACES`]), for a scene to play. How many pictures, and in how many somebody was.
+pub fn of_a_film(folder: &Path, models_folder: &Path) -> Result<(usize, usize), String> {
+    let told = |error: std::io::Error| error.to_string();
+    let pictures = film_pictures(folder).map_err(told)?;
+    let mouth = Switches::parse(None)?;
+    let mut worker = Worker::load(models_folder, mouth, None)?;
+    let (mut lines, mut with) = (String::new(), 0);
+    for (ms, path) in &pictures {
+        let jpeg = std::fs::read(path).map_err(told)?;
+        // By the film's own clock, so that a face keeps its number from one picture to the next as it would on a lamp.
+        let looked = worker.look(&jpeg, 1_000_000 + ms * 1_000)?;
+        with += usize::from(!looked.faces.faces.is_empty());
+        let look = FilmLook {
+            ms: *ms,
+            faces: looked.faces,
+        };
+        lines += &serde_json::to_string(&look).map_err(|error| error.to_string())?;
+        lines.push('\n');
+    }
+    let whole = folder.join(format!("{FILM_FACES}.new"));
+    std::fs::write(&whole, lines).map_err(told)?;
+    std::fs::rename(&whole, folder.join(FILM_FACES)).map_err(told)?;
+    Ok((pictures.len(), with))
+}
+
 /// What is said when `--faces` cannot be had: why, that the lamp runs on without it, and what to do.
 pub fn off_line(why: &str, models: &Path, who: bool) -> String {
     format!(
