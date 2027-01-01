@@ -216,8 +216,6 @@ pub struct Cost {
     pub unplaced: u32,
     /// Of those asked, pictures of a place it kept none of, so nothing was compared.
     pub new_place: u32,
-    /// Of those asked, looks at a face that had turned to it ([`Describer::turns`]).
-    pub turned: u32,
     /// Of those asked, a thing asked of again beside a still picture ([`Describer::once_more`]).
     pub once_more: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
@@ -562,14 +560,6 @@ struct Still {
     told: bool,
 }
 
-/// A picture that is asked of once the look under way has ended, and who was in it: by then somebody else may sit there.
-struct Held {
-    frame: Frame,
-    at_ms: u64,
-    who: Who,
-    somebody: bool,
-}
-
 /// Before what it saw, and beside its room: it took a fourth of that, just where nobody was there.
 const NOBODY_THERE: &str =
     "(nobody was there by your eyes and ears, so you may be wrong about a person) ";
@@ -682,15 +672,12 @@ pub struct Describer {
     somebody: bool,
     /// None before the world has said anything.
     senses: Option<Senses>,
-    /// Who is turned to it by their visit, since when, and whether a look was wished for them ([`Self::turns`]).
+    /// Who is turned to it by their visit, since when, and whether that was said already ([`Self::turns`]).
     turned: Vec<(String, u64, bool)>,
-    /// Since when a look at one of them is wished for, and a picture of it that came while another look was under way: that one is asked of behind it.
-    wished_us: Option<u64>,
-    held: Option<Held>,
     /// The newest picture that came while a look was under way.
     newest: Option<Frame>,
-    /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
-    asked: Option<(Ask, Vec<u64>, bool)>,
+    /// The look just asked, and when its pictures were taken, until it is written into the day's record ([`Self::newly_asked`]).
+    asked: Option<(Ask, Vec<u64>)>,
     /// The light of its own as the world last told it.
     shines: Shines,
     /// The newest forget the lamp's programs know of.
@@ -729,8 +716,6 @@ impl Describer {
             somebody: false,
             senses: None,
             turned: Vec::new(),
-            wished_us: None,
-            held: None,
             newest: None,
             asked: None,
             shines: Shines::default(),
@@ -777,11 +762,9 @@ impl Describer {
         (self.who, self.somebody) = (who, somebody);
     }
 
-    /// Who is turned to it at `now_us`. Somebody who looks at the lamp for [`TURNED`] is looked at, once for each time they turn: the eyes can't tell a smile, nor a glance at the
-    /// lamp from one at the screen behind it, and the picture is hardly another one by it. As a thought once in a stay it lost 8 of 11 who looked or smiled at it within 5 s (the
-    /// product owner on #13196, 30 December: "less, but don't lose anything").
-    ///
-    /// Whether a look is wished for by that just now.
+    /// Who is turned to it at `now_us`. Whether somebody has looked at the lamp for [`TURNED`] just now, once for each time they turn: then [`crate::face::Faces`] asks how they look.
+    /// The small look isn't asked by it. It was, until that question was there, and then both were: 118 of 217 looks in half an hour of four who talk were for a turned head, and the
+    /// picture is hardly another one by it (the PM on #13392, 1 January). What they hold out is another picture, and is looked at as that.
     pub fn turns(&mut self, view: &View, now_us: u64) -> bool {
         self.forgot_us = view.forgot_us();
         self.shines = Shines::of(&view.world);
@@ -808,22 +791,17 @@ impl Describer {
                 self.turned.push(((*visit).to_owned(), now_us, false));
             }
         }
-        let mut wishes = false;
-        for (_, since_us, wished) in &mut self.turned {
-            if !*wished && now_us.saturating_sub(*since_us) >= TURNED.as_micros() as u64 {
-                (*wished, self.wished_us) = (true, Some(now_us));
-                wishes = true;
+        let mut turns = false;
+        for (_, since_us, said) in &mut self.turned {
+            if !*said && now_us.saturating_sub(*since_us) >= TURNED.as_micros() as u64 {
+                (*said, turns) = (true, true);
             }
         }
-        // Turned away before a picture came: there is nothing to see any more.
-        if self.turned.is_empty() {
-            self.wished_us = None;
-        }
-        wishes
+        turns
     }
 
     /// A new picture at `now_us`, taken at `at_ms` on the wall clock: described if none is being
-    /// described, [`EVERY`] has passed, and it isn't known what it shows ([`Self::is_known`]); or at once where somebody has turned to it ([`Self::turns`]). Whether it is.
+    /// described, [`EVERY`] has passed, and it isn't known what it shows ([`Self::is_known`]). Whether it is.
     pub fn show(&mut self, frame: &Frame, now_us: u64, at_ms: u64) -> bool {
         // Seen while one is being described too, or whatever moved meanwhile would count as still.
         let seen = self.views.is_due(frame.at_us);
@@ -841,32 +819,14 @@ impl Describer {
         let due = self
             .began_us
             .is_none_or(|began| now_us.saturating_sub(began) >= EVERY.as_micros() as u64);
-        let mut turned = self
-            .wished_us
-            .is_some_and(|since_us| frame.at_us >= since_us);
-        // They may have turned away again by the time the look under way has ended: what it saw of them then is asked of all the same.
-        if turned && self.running.is_some() {
-            self.wished_us = None;
-            self.held = Some(Held {
-                frame: frame.clone(),
-                at_ms,
-                who: self.who.clone(),
-                somebody: self.somebody,
-            });
-        }
-        let held = self.held.take_if(|_| self.running.is_none());
-        turned |= held.is_some();
-        let (frame, at_ms, who, somebody) = match &held {
-            Some(held) => (&held.frame, held.at_ms, held.who.clone(), held.somebody),
-            None => (frame, at_ms, self.who.clone(), self.somebody),
-        };
+        let (who, somebody) = (self.who.clone(), self.somebody);
         if self.running.is_none() && seen {
             self.came_to_rest(frame);
         }
-        if self.running.is_some() || !due && !turned {
+        if self.running.is_some() || !due {
             return false;
         }
-        if !turned && self.is_known(frame, seen, now_us, at_ms) {
+        if self.is_known(frame, seen, now_us, at_ms) {
             return false;
         }
         // A picture between two places is of both: the one written last knows the most.
@@ -889,14 +849,8 @@ impl Describer {
         let pictures = (beside.iter().map(|beside| beside.of_us))
             .chain([frame.at_us])
             .collect();
-        self.asked = Some((ask.clone(), pictures, turned));
-        self.differed = match turned {
-            true => Vec::new(),
-            false => self.what_differs(frame),
-        };
-        if turned {
-            self.wished_us = None;
-        }
+        self.asked = Some((ask.clone(), pictures));
+        self.differed = self.what_differs(frame);
         self.running = Some(Running {
             about: None,
             call: Call::start(&self.model, ask, self.within),
@@ -909,8 +863,7 @@ impl Describer {
             sight: self.senses.as_ref().map(|senses| Sight::of(&senses.now)),
             lit: self.shines.clone(),
             beside,
-            // One that was kept for later isn't the newest: nobody knows it to be still.
-            moving: held.is_some() || !self.views.is_still(),
+            moving: !self.views.is_still(),
             asked_us: now_us,
             forgot_us: self.forgot_us,
             first: None,
@@ -918,7 +871,6 @@ impl Describer {
             coming: None,
         });
         self.cost.asked += 1;
-        self.cost.turned += u32::from(turned);
         self.cost.unplaced += u32::from(frame.pose.is_none());
         self.cost.new_place += u32::from(last.is_none());
         if last.is_none()
@@ -1038,7 +990,7 @@ impl Describer {
 
     /// The look it has just asked its model for, once, for the day's record: with a thought only when it is needed, the looks are what else says what
     /// really happened (the PM on #13196, 30 December).
-    pub fn newly_asked(&mut self) -> Option<(Ask, Vec<u64>, bool)> {
+    pub fn newly_asked(&mut self) -> Option<(Ask, Vec<u64>)> {
         self.asked.take()
     }
 
@@ -1076,7 +1028,7 @@ impl Describer {
         let ask = asks_beside("The older one", &still.frame, &running.frame, now_us);
         let told = still.told;
         let pictures = vec![still.frame.at_us, running.frame.at_us];
-        self.asked = Some((ask.clone(), pictures, false));
+        self.asked = Some((ask.clone(), pictures));
         running.call = Call::start(&self.model, ask, self.within);
         (running.about, running.first, running.again) = (None, Some((said, told)), true);
         self.cost.asked += 1;
@@ -1113,7 +1065,7 @@ impl Describer {
         let newer_us = newer.at_us;
         let pictures = vec![older.at_us, newer_us];
         let call = Call::start(&self.model, ask.clone(), self.within);
-        self.asked = Some((ask, pictures, false));
+        self.asked = Some((ask, pictures));
         let running = self.running.as_mut()?;
         (running.call, running.about, running.coming) = (call, None, Some((said, newer_us)));
         self.cost.asked += 1;
@@ -1490,8 +1442,6 @@ impl Describer {
         self.views.forget();
         self.unasked = None;
         self.turned.clear();
-        self.wished_us = None;
-        self.held = None;
         self.newest = None;
         (self.meets, self.met) = (None, None);
         self.near = None;
@@ -3411,19 +3361,13 @@ mod tests {
         }
     }
 
-    /// Nothing in the picture is another than at the last look, but somebody looks at the lamp now, for a second: it looks once, at once, and not again while they go on looking.
-    /// A glance across it asks nothing, nor does whoever has turned away before a picture came.
+    /// Nothing in the picture is another than at the last look, but somebody looks at the lamp now: that is said once a turn, after a second of it, for the question of how they look,
+    /// and no small look is asked by it. A glance across it is no turn.
     #[tokio::test]
-    async fn a_face_that_turns_to_it_is_looked_at_once() {
+    async fn a_face_that_turns_to_it_is_said_once_and_asks_no_look() {
         const S: u64 = 1_000_000;
-        let said = [
-            "seen: Somebody types.",
-            "changed: no",
-            "changed: no",
-            "changed: no",
-        ];
-        let (_, mut describer) = describer(&said);
-        let mut asks = Vec::new();
+        let (_, mut describer) = describer(&["seen: Somebody types."]);
+        let (mut asks, mut turns) = (Vec::new(), Vec::new());
         for tenth in 0..600_u64 {
             let now = S + tenth * S / 10;
             // They glance across it at 20 s, for half a second; look at it from 30 s to 40 s; and at 50 s once more, with another beside them for two seconds.
@@ -3435,65 +3379,17 @@ mod tests {
             if (560..565).contains(&tenth) {
                 view.world["people"][0]["turned"].take();
             }
-            describer.turns(&view, now);
+            if describer.turns(&view, now) {
+                turns.push(tenth);
+            }
             let picture = desk(now, 0, false, None);
             if tenth % 10 == 0 && describer.show(&picture, now, now / 1_000) {
-                asks.push((tenth / 10, describer.newly_asked().unwrap().2));
+                asks.push(tenth / 10);
                 ended(&mut describer).await;
             }
             describer.taken();
         }
-        assert_eq!(asks, [(0, false), (31, true), (51, true), (53, true)]);
-        assert_eq!(describer.take_cost().turned, 3);
-    }
-
-    /// They look at it for two seconds while another look is under way: the picture of that is asked of behind it, though they have turned away by then.
-    #[tokio::test]
-    async fn a_look_at_it_while_it_looks_elsewhere_is_kept() {
-        const S: u64 = 1_000_000;
-        let (_, mut describer) = describer(&["seen: Somebody types.", "changed: no"]);
-        assert!(describer.show(&desk(S, 0, false, None), S, 1_000));
-        describer.newly_asked();
-        for (at_s, facing) in [(2, true), (3, true), (4, true), (5, false)] {
-            describer.turns(&faces(&[("v-1", facing)]), at_s * S);
-            let picture = desk(at_s * S, 0, false, None);
-            assert!(!describer.show(&picture, at_s * S, at_s * 1_000), "{at_s}");
-        }
-        ended(&mut describer).await;
-        assert!(describer.show(&desk(6 * S, 0, false, None), 6 * S, 6_000));
-        let (_, pictures, turned) = describer.newly_asked().unwrap();
-        assert_eq!((pictures, turned), (vec![S, 3 * S], true));
-    }
-
-    /// Whoever looked at it has gone by the time their picture is asked of, and somebody else sits there: it is kept as theirs, and never goes out beside the other's.
-    #[tokio::test]
-    async fn a_picture_kept_for_later_stays_whose_it_was() {
-        const S: u64 = 1_000_000;
-        let (_, mut describer) = describer(&["seen: A desk."; 3]);
-        let of = |n: u64, name: &str, facing: bool| View {
-            people: 1,
-            world: json!({"people": [{"face": {"n": n}, "person": name, "visit": {"id": name}, "facing": facing, "turned": facing.then_some("to")}], "here": {"someone": true}}),
-            ..View::default()
-        };
-        assert!(describer.show(&desk(S, 0, false, None), S, 1_000));
-        for at_s in [2, 3] {
-            let ana = of(4, "ana", true);
-            describer.in_view(&ana);
-            describer.turns(&ana, at_s * S);
-            describer.show(&desk(at_s * S, 0, false, None), at_s * S, at_s * 1_000);
-        }
-        ended(&mut describer).await;
-        let ben = of(5, "ben", false);
-        describer.in_view(&ben);
-        assert!(describer.show(&desk(4 * S, 0, false, None), 4 * S, 4_000));
-        ended(&mut describer).await;
-        describer.in_view(&ben);
-        assert!(
-            describer
-                .places
-                .iter()
-                .all(|place| place.frame.at_us != 3 * S)
-        );
+        assert_eq!((asks, turns), (vec![0], vec![310, 510, 530]));
     }
 
     /// The first look at a place has nothing to be held against, and says so as it is asked, once, and what it saw once it is written down. One that fails doesn't meet it anew. The next has a
@@ -3529,13 +3425,13 @@ mod tests {
         for (n, at_us) in [(1, S), (2, 40 * S)] {
             // A cup is put down in between.
             describer.show(&desk(at_us, 0, n == 2, None), at_us, at_us / 1_000);
-            let (ask, pictures, turned) = describer.newly_asked().unwrap();
+            let (ask, pictures) = describer.newly_asked().unwrap();
             assert!(describer.newly_asked().is_none());
             let differed = describer.differed();
             describer.is_recorded(stream.look_asked(
                 n,
                 &ask,
-                (pictures, turned),
+                pictures,
                 &differed,
                 &View::default(),
                 at_us,

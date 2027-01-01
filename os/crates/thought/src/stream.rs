@@ -8326,7 +8326,7 @@ impl Stream {
         &self,
         n: u64,
         ask: &Ask,
-        (pictures, turned): (Vec<u64>, bool),
+        pictures: Vec<u64>,
         differed: &[String],
         view: &View,
         now_us: u64,
@@ -8338,9 +8338,8 @@ impl Stream {
             cause: "look",
             cause_id: None,
             events: differed,
-            new: match (turned, pictures.len()) {
-                (true, _) => "turned",
-                (_, 0 | 1) => "never seen",
+            new: match pictures.len() {
+                0 | 1 => "never seen",
                 _ => "another",
             },
             pictures,
