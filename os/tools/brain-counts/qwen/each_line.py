@@ -2,11 +2,11 @@
 """A thought that is told of several lines at once names about one of them, however many there are (tests-9674 on #13392, 1 January: one line 76 of 100, four and more 30 for any of them). Begun by a glance no more, thoughts are
 fewer and each has more lines. Does it name more of them if its page asks for a few words of each?
 
-    URL=... KEY=... python3 -B each_line.py RECORD --part "2026-12-31 13:30" "2026-12-31 14:30" [--part ...]      # up to forty moments, 160 calls, two at a time, some five minutes
+    URL=... KEY=... python3 -B each_line.py RECORD [RECORD ...] --part "2026-12-31 13:30" "2026-12-31 14:30" [--part ...]      # up to forty moments, 160 calls, two at a time, some five minutes
     python3 -B each_line.py RECORD --part ... --check     # which moments, asks nobody
     python3 -B each_line.py --test
 
-RECORD is that lamp's own day record; it goes to that lamp's own model and nowhere else. **It prints no word of a line and none of an answer.** Taken are whole thoughts told of two lines and more, evenly, each of which has a word of its own: five letters
+RECORD is that lamp's own day record, several where one has too few such moments (each part is looked for in each); it goes to that lamp's own model and nowhere else. **It prints no word of a line and none of an answer.** Taken are whole thoughts told of two lines and more, evenly, each of which has a word of its own: five letters
 or more, no everyday word, and in nothing else it was told. Asked four times with the text the lamp was given, without its picture:
 - `asked`, as it was · `again`, the same once more, its own noise
 - `each`, with one word more in the line `listening` of its page, and the twelve words that hold every line don't hold for that one: EACH and ROOM below
@@ -163,7 +163,7 @@ def test():
 
 def main():
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    given.add_argument("record", nargs="?")
+    given.add_argument("record", nargs="*")
     given.add_argument("--part", nargs=2, action="append", default=[])
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
@@ -171,7 +171,8 @@ def main():
     if given.test:
         return test()
     ms = lambda text: datetime.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=M.ZONE).timestamp() * 1_000  # noqa: E731
-    found = list(moments(given.record, [(ms(since), ms(until)) for since, until in given.part]))
+    parts = [(ms(since), ms(until)) for since, until in given.part]
+    found = [one for record in given.record for one in moments(record, parts)]
     some = evenly(found)
     print(f"{len(found)} whole thoughts told of two lines and more, each with a word of its own; taken: {len(some)}, with {sum(len(lines) for _, lines in some)} lines.\n")
     if not given.check and some:
