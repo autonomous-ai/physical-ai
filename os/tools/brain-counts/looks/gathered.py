@@ -14,7 +14,7 @@ down. Every way gets the very same pictures, in the same order, each held agains
 - `one`: today's page, one new picture a question; asked twice, all of it
 - `two`, `three`: so many new ones in a question, once · `four`: twice. What is left at a film's end goes along in a smaller one
 **What is found,** by the sheets of Moves and Mirror PM (`../films/moves`): a thing (new, gone, moved, changed), who came or left, what somebody does, by any of the sheet's words, of a picture from a second before it begins until it's over. Each
-part behind a ";" counts by itself, in both pages. Only moments that at least one of the pictures can show are counted. **Made up** is a thing, or somebody who came or left, that fits no moment of the sheet then, whatever its kind.
+part behind a ";" counts by itself, in both pages, and ticks one moment of the sheet, one that began since the older picture before all others, and none twice in one answer (core-loop-m2 on #13392); only what somebody does ticks all that it has a word of. Only moments that at least one of the pictures can show are counted. **Made up** is a thing, or somebody who came or left, that fits no moment of the sheet then, whatever its kind.
 
 **Bars, set before any run, 1 January, 12:45; `four` against `one`, both runs of each together:**
 | | |
@@ -24,6 +24,7 @@ part behind a ";" counts by itself, in both pages. Only moments that at least on
 | made up | no more |
 | letters written for all films | at most half |
 | unread or without an answer | at most 3 in 100 of each way |
+Beside it, no bar: how many moments the same answers would tell by luck, each film's held against the next film's sheet. A question with four has more seconds in reach, so more of what it makes up finds something to fit.
 If `four` misses and `three` or `two` holds by its one run, that one is asked once more by itself before anything is built.
 **What it can't show:** the lamp's own room and lens, a head that turns (the cameras stand still), pictures ten seconds apart (a cup that comes and goes between two is in none), and whether it matters that something is told half a minute later."""
 import argparse, base64, collections, concurrent.futures, json, os, pathlib, re, sys, time, urllib.error, urllib.request  # noqa: E401
@@ -117,7 +118,7 @@ def look_through(name, pictures, way, ask):
             if told.readable("look", text):
                 break
         good = told.readable("look", text)
-        out.append({"film": name, "times": these, "text": text if good else "", "s": round(time.time() - began, 1)})
+        out.append({"film": name, "older": older, "times": these, "text": text if good else "", "s": round(time.time() - began, 1)})
         if good and says_yes(text):
             older = these[-1]
     return out
@@ -158,11 +159,15 @@ def judged(moments, answers):
     """(the moments found, by number; [what was made up])"""
     found, made_up = set(), []
     for one in answers:
+        ticked = set()
         there = [n for n, moment in enumerate(moments) if any(shows(moment, at) for at in one["times"])]
         for kind, said in parts(one["text"]):
             meant = [n for n in there if not moments[n]["words"] or told.says(moments[n]["words"], said)]
             right = [n for n in meant if moments[n]["kind"] == kind]
-            found.update(right)
+            # One thing told is one moment: the first that fits and that nothing in this answer has told yet, before all others one that began since the older picture. Else a question with four that tells the first of three who came would have told all three (core-loop-m2).
+            new = right if kind == "does" else sorted((n for n in right if n not in ticked), key=lambda n: not one["older"] < moments[n]["from"] <= one["times"][-1] + told.EARLY_S)[:1]
+            ticked.update(new)
+            found.update(new)
             family = next(forms for forms in KINDS.values() if kind in forms)
             if kind != "does" and not any(moments[n]["kind"] in family for n in meant):
                 made_up.append((one["times"][-1], said.strip()))
@@ -185,12 +190,13 @@ def verdict(lines, sheets, seconds=None):
                 hits |= {(film, n) for n in found if (film, n) in could}
                 made_up += [(film, *one) for one in more]
             mine = [one for one in lines if one["way"] == way and one["run"] == run_]
-            runs[way, run_] = {"hits": hits, "made up": made_up, "letters": sum(len(one["text"]) for one in mine), "asked": len(mine), "unread": sum(not one["text"] for one in mine), "s": sum(one["s"] for one in mine)}
+            luck = sum(len({n for n in judged(sheets[other], by[way, run_, film])[0] if sheets[other][n]["kind"] != "does"}) for film, other in zip(films, films[1:] + films[:1]))
+            runs[way, run_] = {"luck": luck, "hits": hits, "made up": made_up, "letters": sum(len(one["text"]) for one in mine), "asked": len(mine), "unread": sum(not one["text"] for one in mine), "s": sum(one["s"] for one in mine)}
     many = {name: sum(moment["kind"] in kinds for moment in could.values()) for name, kinds in KINDS.items()}
     of = lambda key, name: sum(could[hit]["kind"] in KINDS[name] for hit in runs[key]["hits"])  # noqa: E731
-    print(f"\n{len(films)} films, moments that a picture can show: " + ", ".join(f"{name} {n}" for name, n in many.items()) + "\n\n| new pictures a question | questions | things | who | does | made up | letters in all | a question | unread |\n|---|" + "---:|" * 8)
+    print(f"\n{len(films)} films, moments that a picture can show: " + ", ".join(f"{name} {n}" for name, n in many.items()) + "\n\n| new pictures a question | questions | things | who | does | made up | things and who, by luck | letters in all | a question | unread |\n|---|" + "---:|" * 9)
     for key, one in runs.items():
-        print(f"| {key[0]}, run {key[1]} | {one['asked']} | " + " | ".join(str(of(key, name)) for name in KINDS) + f" | {len(one['made up'])} | {one['letters']} | {one['letters'] / max(one['asked'], 1):.0f} | {one['unread']} |")
+        print(f"| {key[0]}, run {key[1]} | {one['asked']} | " + " | ".join(str(of(key, name)) for name in KINDS) + f" | {len(one['made up'])} | {one['luck']} | {one['letters']} | {one['letters'] / max(one['asked'], 1):.0f} | {one['unread']} |")
     both = lambda way: [runs[way, n + 1] for n in range(WAYS[way][1])]  # noqa: E731
     lost = [hit for hit in could if all(hit in one["hits"] for one in both("one")) and not any(hit in one["hits"] for one in both("four"))]
     won = [hit for hit in could if all(hit in one["hits"] for one in both("four")) and not any(hit in one["hits"] for one in both("one"))]
@@ -235,13 +241,17 @@ def test():
     assert parts(answer("new, a cup; blue", changed="yes"))[0] == ("new", "new, a cup; blue") and not parts(answer("new, a cup", changed="no")) and not parts(answer())
     moment = lambda at, until, kind, *words_: {"from": at, "until": until, "kind": kind, "words": list(words_), "act": "no", "what": "x"}  # noqa: E731
     cup = [moment(9, 20, "new", "cup"), moment(20, 99, "gone", "cup"), moment(3, 30, "does", "drink")]
-    found, made_up = judged(cup, [{"times": [8, 15, 22], "text": answer("new, a cup; gone, the cup; new, a hat", doing="they drink")}])
+    found, made_up = judged(cup, [{"older": 1, "times": [8, 15, 22], "text": answer("new, a cup; gone, the cup; new, a hat", doing="they drink")}])
     assert found == {0, 1, 2} and [said for _, said in made_up] == ["new, a hat"]
-    assert judged(cup, [{"times": [15], "text": answer("moved, the cup")}]) == (set(), []), "under another kind it is neither found nor made up"
-    assert judged(cup, [{"times": [1], "text": answer("new, a cup")}])[1], "before it was there"
+    assert judged(cup, [{"older": 8, "times": [15], "text": answer("moved, the cup")}]) == (set(), []), "under another kind it is neither found nor made up"
+    assert judged(cup, [{"older": 0, "times": [1], "text": answer("new, a cup")}])[1], "before it was there"
+    two = [moment(2, 99, "came"), moment(9, 99, "came"), moment(3, 99, "new", "cup"), moment(9, 99, "new", "cup")]
+    assert judged(two, [{"older": 1, "times": [8, 15], "text": answer("new, a cup", "came, somebody")}])[0] == {0, 2}, "one told is one"
+    assert judged(two, [{"older": 8, "times": [15], "text": answer("new, a cup")}])[0] == {3}, "the one that came since"
+    assert judged(two, [{"older": 1, "times": [8, 15], "text": answer("new, a cup; new, a red cup", "came, somebody; came, another")}])[0] == {0, 1, 2, 3}
 
     # A lamp on made films: a cup comes at 10 and somebody drinks, every other film has nobody and nothing.
-    sheets = {f"f{n:02}": [moment(10, 99, "new", "cup"), moment(10, 99, "does", "drink"), moment(16, 99, "came", "somebody")] if n % 2 else [] for n in range(40)}
+    sheets = {f"f{n:02}": [moment(10, 99, "new", "cup"), moment(10, 99, "does", "drink"), moment(16, 99, "came"), moment(16, 99, "new", "book"), moment(23, 99, "came")] if n % 2 else [] for n in range(40)}
     films = {name: {at: f"{name} {at}" for at in range(1, 30, 7)} for name in sheets}
 
     def lamp(fault=""):
@@ -256,11 +266,16 @@ def test():
                 return answer(changed="no")
             if fault == "makes up" and four and not full:
                 return answer("new, a hat")
-            return answer("new, a cup" if new and not (fault == "loses" and four and name == "f01") else "no", "came, somebody" if any(was < 16 <= now for was, now in zip(seconds, seconds[1:])) else "no", "they drink" if seconds[-1] >= 10 else "", seen="a desk " * (400 if fault == "long" and four else 20))
+            between = lambda at: any(was < at <= now for was, now in zip(seconds, seconds[1:]))  # noqa: E731
+            things = ["new, a cup"] * (new and not (fault == "loses" and four and name == "f01")) + ["new, a book"] * between(16)
+            who = ["came, somebody"] * between(16) + ["came, another"] * between(23)
+            if fault == "only the first":
+                things, who = things[:1], who[:1]
+            return answer("; ".join(things) or "no", "; ".join(who) or "no", "they drink" if seconds[-1] >= 10 else "", seen="a desk " * (400 if fault == "long" and four else 20))
         return ask
     import contextlib
     import io
-    for fault, word in (("", None), ("loses", "things"), ("makes up", "made up"), ("long", "letters"), ("nothing", "unread")):
+    for fault, word in (("", None), ("loses", "things"), ("only the first", "things"), ("only the first", "who"), ("makes up", "made up"), ("long", "letters"), ("nothing", "unread")):
         with contextlib.redirect_stdout(io.StringIO()):
             ends = verdict(run(films, lamp(fault)), sheets)
         assert (not ends["four"]) if word is None else any(word in why for why in ends["four"]), (fault, ends)
