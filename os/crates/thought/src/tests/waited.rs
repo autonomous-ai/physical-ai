@@ -957,25 +957,33 @@ async fn what_found_no_room_goes_out_by_itself() {
     );
 }
 
-/// Somebody was heard on the phone and listens: what found no room waits for the end of that call, and isn't tried in the middle of it. Behind words to somebody in the room it goes once they have rested.
+/// Somebody was heard on the phone and listens: what found no room waits for the end of that call, and isn't tried in the middle of it. Behind words to somebody in the room it goes once they have rested, also
+/// where there was a call before and the room is never silent for a minute.
 #[tokio::test]
 async fn what_found_no_room_waits_for_the_end_of_a_call_it_heard() {
-    for (to, first) in [
-        (pai_msgs::SaidTo::Phone, 120),
-        (pai_msgs::SaidTo::Person, 79),
+    use pai_msgs::SaidTo::{Person, Phone};
+    for (lines, spoke_until, silent_from, first) in [
+        (vec![(64, Phone)], 70, 120, 120),
+        (vec![(64, Person)], 70, 120, 79),
+        // They hang up and talk with somebody here.
+        (
+            vec![(64, Phone), (80, Person), (110, Person)],
+            112,
+            900,
+            121,
+        ),
     ] {
         let (_model, mut stream) = air_waits_for_room().await;
         let mut tried = None;
         for at_s in 63..200 {
-            let mut view = stale(at_s < 70, "stuffy");
-            // Nobody has said a word for a minute from 120 s on.
-            view.world["voices_recent"] = json!(u8::from(at_s < 120));
-            let fresh = match at_s {
-                64 => Fresh {
-                    said_to: vec![("line-64".into(), to)],
-                    ..Default::default()
-                },
-                _ => Fresh::default(),
+            let mut view = stale(at_s < spoke_until, "stuffy");
+            view.world["voices_recent"] = json!(u8::from(at_s < silent_from));
+            let said = lines.iter().filter(|(line_s, _)| *line_s == at_s);
+            let fresh = Fresh {
+                said_to: said
+                    .map(|(line_s, to)| (format!("line-{line_s}"), *to))
+                    .collect(),
+                ..Default::default()
             };
             if !picked(&mut stream, at_s * 1_000_000, &view, fresh)
                 .await
@@ -987,7 +995,7 @@ async fn what_found_no_room_waits_for_the_end_of_a_call_it_heard() {
         }
         assert!(
             tried.is_some_and(|at: u64| at.abs_diff(first) <= 2),
-            "{to:?}: {tried:?}"
+            "{lines:?}: {tried:?}"
         );
     }
 }
@@ -1215,12 +1223,12 @@ async fn a_wait_for_their_call_says_whether_one_was_heard() {
         (
             "their call",
             pai_msgs::SaidTo::Phone,
-            "you have heard nobody on the phone lately",
+            "by what you have heard nobody is on the phone just now",
         ),
         (
             "their talk",
             pai_msgs::SaidTo::Person,
-            "you have heard nobody talk with somebody else here lately",
+            "by what you have heard nobody is talking with somebody else just now",
         ),
     ] {
         let turns = (0..9).map(|_| waiting("the air; again in 60")).collect();
