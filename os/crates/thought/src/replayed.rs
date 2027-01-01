@@ -511,6 +511,8 @@ fn its_run(lines: &[Line]) -> String {
 struct Counted {
     /// Looks with a world, and at how many of them it said what the lamp does, whether it is online, and how its arm stands.
     with_a_world: u64,
+    /// Of the finds about somebody there: that they look at it, that they smile or laugh, and any other word, which begins none.
+    faces: [u64; 3],
     now_by_the_world: [u64; 3],
     /// When each thought began, by which word, and which kinds of what happened stood behind an "event".
     began: Vec<(u64, &'static str, Vec<String>)>,
@@ -779,6 +781,9 @@ fn print(counted: &Counted) {
         "nobody_was_there": counted.finds_nobody_there,
         "came_or_went_by_the_look_alone": counted.finds_by_the_look_alone,
     });
+    let [looks, glad, other] = counted.faces;
+    sum["of_who_is_there"] =
+        json!({"look_at_it": looks, "smile_or_laugh": glad, "another_word": other});
     sum["things_found"] = json!({"n": counted.things, "of_them_new_here": counted.things_new_here});
     sum["looks_asked_twice"] = json!(counted.finds_asked_twice);
     if !counted.found.is_empty() {
@@ -955,6 +960,8 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let mut permit = Permit::default();
     let mut eyes_were_open = false;
     let mut world = None::<(u64, Value)>;
+    // Who had last turned to it, as the program keeps it for the question how somebody seems.
+    let mut who_turned = stream::Turned::new();
     let mut arm_moves = pai_thought::turning::ArmMoves::default();
     // A line, whom it was for, what became of it, the lamp's words and what others did come from the world's list, as in the program's loop.
     let mut from_world = pai_thought::told::FromTheWorld::from(None);
@@ -1115,6 +1122,12 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                 false => took.1 += 1,
             }
         }
+        if let Some((_, facts)) = &world {
+            let now_turned = stream::turned_to_it(facts);
+            if !now_turned.is_empty() {
+                who_turned = now_turned;
+            }
+        }
         while let Some(tell) = tells.get(told).filter(|tell| tell.at_ms <= now_ms) {
             // Who came by a look alone is asked of once more, and the whole answer waits for it. What `--found` holds is real, so the second says it as well.
             let (looked_ms, since_ms) = (tell.looked_ms, tell.since_ms);
@@ -1136,11 +1149,17 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             }
             match tell.what.strip_prefix("them") {
                 // How somebody seems is a question of its own.
-                Some(words) => fresh.noticed(&pai_thought::face::New {
-                    words: words.trim().to_owned(),
-                    begins: true,
-                    at_us: now,
-                }),
+                Some(words) => {
+                    let new =
+                        pai_thought::face::New::given_back(words.trim(), who_turned.clone(), now);
+                    let of = match (new.glance, new.begins) {
+                        (true, _) => 0,
+                        (false, true) => 1,
+                        (false, false) => 2,
+                    };
+                    counted.faces[of] += 1;
+                    fresh.noticed(&new);
+                }
                 None if tell.what == A_PLACE => {}
                 None => {
                     // The older picture is the look before, wherever that looked: on the lamp it may be older, and then this holds back less.
@@ -1543,6 +1562,30 @@ mod tests {
         (counted.began.iter())
             .map(|(at, word, _)| ((at - first) / 1_000, *word))
             .collect()
+    }
+
+    /// The same one's looks at it begin a thought once, by the program's own count of them; a smile is another reason, any other word is none.
+    #[tokio::test]
+    async fn who_looks_at_it_again_and_again_begins_one() {
+        for (what, of_each) in [
+            ("them looks at you", [3, 0, 0]),
+            ("them smiles at you", [0, 3, 0]),
+            ("them reads", [0, 0, 3]),
+        ] {
+            let of: Vec<_> = (0..260)
+                .map(|at_s| world(at_s, "fresh", at_s >= 50))
+                .collect();
+            let found = Some(&[60, 120, 180][..]);
+            let counted = count_found_as(what, of, &["nothing"], &[], found).await;
+            assert_eq!(counted.faces, of_each, "{what}");
+            let later = began(&counted).iter().filter(|(at, _)| *at >= 100).count();
+            assert_eq!(
+                later,
+                if what.contains("smiles") { 2 } else { 0 },
+                "{what}: {:?}",
+                began(&counted)
+            );
+        }
     }
 
     /// Ten minutes at a desk: what begins a thought, when, and by which word; and what begins none.

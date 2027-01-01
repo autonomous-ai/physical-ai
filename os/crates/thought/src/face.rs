@@ -92,6 +92,23 @@ pub struct New {
 }
 
 impl New {
+    /// What an answer of a recorded hour had new, read as [`Faces::notices`] reads it. Whether they still looked ten seconds on no recording of what was new says, so `waits` is never so here.
+    pub fn given_back(words: &str, who: Turned, at_us: u64) -> Self {
+        let now = noticed(words);
+        let has = |kind: Noticed| now.iter().any(|(what, ..)| *what == kind);
+        let (looks, glad) = (has(Noticed::LooksAtIt), has(Noticed::Glad));
+        Self {
+            words: words.to_owned(),
+            begins: looks || glad,
+            glance: looks && !glad,
+            only_looks: !now.is_empty() && now.iter().all(|(what, ..)| *what == Noticed::LooksAtIt),
+            who,
+            waits: false,
+            amid_talk: false,
+            at_us,
+        }
+    }
+
     /// As the stream is told it. A guess by one picture: said to somebody's face as a fact it would hurt.
     pub fn told(&self) -> String {
         if self.waits {

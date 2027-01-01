@@ -1229,7 +1229,7 @@ pub struct Glance {
 }
 
 /// Who is turned to the lamp now: their visit, and memory's id where it knows them.
-pub(crate) fn turned_to_it(world: &Value) -> Turned {
+pub fn turned_to_it(world: &Value) -> Turned {
     let people = world["people"].as_array().into_iter().flatten();
     people
         .filter(|one| one["facing"] == true)
