@@ -275,9 +275,19 @@ impl Faces {
         }
     }
 
+    /// One look of the eyes, as `humans/faces/mouth` has it: of a face it couldn't measure it says nothing.
+    pub fn mouths(&mut self, look: &pai_bus::Message) {
+        let look = look.parse::<pai_msgs::FacesMouth>().ok();
+        if let Some(look) = look.filter(|look| look.check().is_ok()) {
+            for face in &look.faces {
+                self.mouth(&face.id, face.width, look.at_us);
+            }
+        }
+    }
+
     /// How wide the mouth of the face `id` was in a look at `at_us`, over the distance between its eyes. A reason to look, and never told as anything.
     /// One of a face that the world doesn't list yet is passed over: whose usual it belongs to isn't known.
-    pub fn mouth(&mut self, id: &str, width: f32, at_us: u64) {
+    fn mouth(&mut self, id: &str, width: f32, at_us: u64) {
         if !width.is_finite()
             || self
                 .mouth
@@ -740,6 +750,62 @@ mod tests {
         assert!(faces.show(&frame(after + 11 * S), after + 11 * S));
         assert_eq!(ended(&mut faces).await, None);
         assert_eq!(model.asked().len(), 7);
+    }
+
+    /// The same by the eyes' own words on the bus: a look without a mouth and one that can't be read change nothing.
+    #[tokio::test]
+    async fn the_eyes_word_on_the_bus_says_when_to_look() {
+        use pai_msgs::{FaceMouth, FacesMouth};
+        let root = tempfile::Builder::new()
+            .prefix("thm")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let mut eyes = bus
+            .publisher_declared(FacesMouth::TOPIC, &FacesMouth::declaration(), "pai_eyes")
+            .unwrap();
+        let mut hears = bus
+            .subscribe_typed(FacesMouth::TOPIC, "test", FacesMouth::TYPE)
+            .unwrap();
+        let (_model, mut faces) = faces(&["no", "smiles"]);
+        faces.in_view(&view(true, None), false, S);
+        assert!(faces.show(&frame(S), S));
+        assert_eq!(ended(&mut faces).await, None);
+        let mut look = |faces: &mut Faces, at_us: u64, width: Option<f32>| {
+            let faces_seen = width.map(|width| FaceMouth {
+                id: "f1".into(),
+                width,
+            });
+            let said = FacesMouth {
+                at_us,
+                faces: faces_seen.into_iter().collect(),
+            };
+            eyes.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+            faces.mouths(
+                &hears
+                    .recv(std::time::Duration::from_secs(1))
+                    .unwrap()
+                    .unwrap(),
+            );
+            faces.show(&frame(at_us), at_us)
+        };
+        let mut now = S;
+        for n in 0..60 {
+            now += S / 4;
+            assert!(
+                !look(&mut faces, now, (n % 7 > 0).then_some(0.8)),
+                "{n}: they talk"
+            );
+        }
+        let asked: Vec<bool> = (0..4)
+            .map(|n| look(&mut faces, now + (n + 1) * S / 4, Some(1.0)))
+            .collect();
+        assert_eq!(
+            asked,
+            [false, true, false, false],
+            "two of three looks are wide"
+        );
+        assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
     }
 
     /// Whatever had begun it: a line that is cut, a server that is busy.

@@ -8,7 +8,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Only as the way back | Taken twice on purpose |
 |---|---|---|---|---|---|
-| `pai-thought` | 17 | yes | 2 | 0 | 10 |
+| `pai-thought` | 18 | yes | 2 | 0 | 10 |
 | `pai-light` | 25 | yes | 1 | 0 | 12 |
 | `pai-mind` | 52 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
@@ -209,4 +209,5 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | what the lamp can do, for `can`: its owner has still to say | `pai-mind` | `output/caps` `tasks/engines` |
 | a permission: where something secret is sent to comes from `pai-cloud` itself (the PM) | `pai-mind` | `relay/near` |
 | a yes of its owner, whether reports may be sent: it comes from whoever has the say | `pai-mind` | `reports/state` |
+| when to look at a face: a measure four times a second that nobody is told of; the world is said once a second (Moves, Light) | `pai-thought` | `humans/faces/mouth` |
 | a person's own rule, not to start at noises: it comes from whoever has the say | `pai-thought` | `memory/rules` |

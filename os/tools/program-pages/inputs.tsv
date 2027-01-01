@@ -258,6 +258,7 @@ pai-thought	act/progress	kept	the answer to its own ask (Moves, Brain Loop)
 pai-thought	act/request	kept	a stop: a person's, from the gate itself (Moves, Brain Loop)
 pai-thought	body/gaze_command	kept	where the head was sent: the world says the same target again once a second, and a wait would end up to a second later (Brain Loop, the PM)
 pai-thought	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-thought	humans/faces/mouth	beside	when to look at a face: a measure four times a second that nobody is told of; the world is said once a second (Moves, Light)
 pai-thought	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-thought	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-thought	memory/pages	kept	its mark tells of a forget that was missed, and its numbers when to ask memory anew for what only memory may give: a permission (Brain Loop, Stage)
