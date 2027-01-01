@@ -420,9 +420,9 @@ impl Waits {
         // Where none ever said one it is an hour, the most that a time of its own was meant to be: an empty room is never silent for good (Radio and the PM there).
         self.minutes = said.again.or(self.minutes).or(Some(60));
         let next = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
-        // A time that it named stands until it has come, as its hours do: "again in 2" was put off by each thought about something else, a laugh or a hand, which knew nothing of it
+        // A time that it named stands until a thought has begun behind it, as its hours do: "again in 2" was put off by each thought about something else, a laugh or a hand, which knew nothing of it
         // (the PM on #13392, 1 January: whoever looks again in two minutes and does it after six isn't alive).
-        let stands = self.again_us.filter(|at| *at > now_us);
+        let stands = self.again_us.filter(|at| *at > came.now_us);
         self.again_us = stands.into_iter().chain(next).min();
     }
 
@@ -669,13 +669,26 @@ mod tests {
                 !later.looks_up(6 * MIN) && later.looks_up(7 * MIN),
                 "{line}"
             );
-            later.told(&none, read(line), &world, None, 7 * MIN);
+            let began = later.begins(vec![], 7 * MIN);
+            later.told(&began, read(line), &world, None, 7 * MIN);
             let (before, then) = (next * MIN - 1, next * MIN);
             assert!(!later.looks_up(before) && later.looks_up(then), "{line}");
         }
+        // One that comes while a thought about something else runs has come, and that one wasn't begun for it: it looks up right behind it.
+        let mut runs = waits.clone();
+        let began = runs.begins(vec![], 7 * MIN - 1);
+        runs.told(&began, read("nothing"), &world, None, 7 * MIN + 1);
+        assert!(
+            runs.looks_up(7 * MIN + 1),
+            "swallowed by the thought that ran"
+        );
+        let began = runs.begins(vec![], 7 * MIN + 1);
+        runs.told(&began, read("nothing"), &world, None, 7 * MIN + 2);
+        assert!(!runs.looks_up(7 * MIN + 2), "once");
         // One that names no time looks up again after as long as the one before.
         let mut silent = waits.clone();
-        silent.told(&none, read("again in a while"), &world, None, 7 * MIN);
+        let began = silent.begins(vec![], 7 * MIN);
+        silent.told(&began, read("again in a while"), &world, None, 7 * MIN);
         assert!(!silent.looks_up(11 * MIN) && silent.looks_up(12 * MIN));
         let told = waits.words(&[], 10 * MIN);
         assert!(
