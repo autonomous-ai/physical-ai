@@ -327,6 +327,10 @@ mod tests {
         let gone = ready.id();
         ready.kill().unwrap();
         ready.wait().unwrap();
+        // It is gone once nobody has its end of the socket any more. A program that another test starts at that
+        // moment has a copy of it, until that program itself runs.
+        let shut = says(library.ready.as_ref().unwrap());
+        assert_eq!(shut, "it went with no last word");
         let act = library.begin("nod", Map::new()).unwrap();
         let another = says(&act).parse::<u32>().unwrap();
         assert_ne!(another, gone);
