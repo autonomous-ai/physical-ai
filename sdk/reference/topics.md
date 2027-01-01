@@ -1995,7 +1995,7 @@ Example values (made up from the type, not from a lamp):
 
 What the person at the desk is doing now as the lamp's own eyes read it, never through the bridge: it stays on the lamp (#10529), so no client is told of this topic. Nothing on the lamp reads it yet.
 
-What the person at the desk is doing now, as the lamp's own eyes read it (#10529, eyes.md, "The activity read"): `doing`, `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none` (something else, or not sure), and `confidence`, 0 to 1 (the named kind's share of the seven, for `none` under the 0.35 line the largest share, or with the call cue the share of the last 20 s read speaking; `check` keeps it from 0 to 1). From Perception Encoder Core B16 (Apache-2.0) on the NPU and a linear head in pai-eyes, over the last 4 pictures; with `PAI_BUS=on` and `PAI_EYES_NPU`'s `,activity`, only while the seen-activity yes holds and a face is in view; nothing said without pai-npu's answer. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`); nothing on the lamp reads it yet. No name, face or picture. `doing_now_topics()` lists it
+What the person at the desk is doing now, as the lamp's own eyes read it (#10529, eyes.md, "The activity read"): `doing`, `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none` (something else, or not sure), and `confidence`, 0 to 1 (the named kind's share of the seven, for `none` under the 0.35 line the largest share; `check` keeps it from 0 to 1). From Perception Encoder Core B16 (Apache-2.0) on the NPU and a linear head in pai-eyes, over the last 4 pictures; with `PAI_BUS=on` and `PAI_EYES_NPU`'s `,activity`, only while the seen-activity yes holds and a face is in view; nothing said without pai-npu's answer. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`); `pai-world` alone reads it, for `world/doing`. No name, face or picture. `doing_now_topics()` lists it
 
 - **Published by:** `pai-eyes`
 - **Listened to by:** `pai-world`
@@ -2005,7 +2005,7 @@ Fields of `HumanDoingNow` (`crates/msgs/src/doing_now.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `doing` | one of `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting`, `none` | — | What they are doing; `none` for something else, or not sure. |
-| `confidence` | number | 0 to 1 | How sure the read is, 0 to 1: the named kind's share of the seven (for `none` under the line, the largest share), or with the call cue the share of the last 20 s the face was read speaking. |
+| `confidence` | number | 0 to 1 | How sure the read is, 0 to 1: the named kind's share of the seven (for `none` under the line, the largest share). |
 
 Example values (made up from the type, not from a lamp):
 

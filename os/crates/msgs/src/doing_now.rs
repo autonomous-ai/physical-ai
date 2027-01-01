@@ -47,8 +47,7 @@ pub struct HumanDoingNow {
     /// What they are doing; `none` for something else, or not sure.
     pub doing: DoingNow,
     /// How sure the read is, 0 to 1: the named kind's share of the seven
-    /// (for `none` under the line, the largest share), or with the call cue
-    /// the share of the last 20 s the face was read speaking.
+    /// (for `none` under the line, the largest share).
     pub confidence: f32,
 }
 

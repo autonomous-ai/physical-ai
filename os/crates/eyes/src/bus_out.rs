@@ -94,11 +94,6 @@ pub struct Ids {
     last: Vec<u32>,
     /// When that look was.
     looked_us: u64,
-    /// The last look's message: its faces, and those of them read speaking
-    /// `yes`, whoever's guess (SPAN's from the voice too), as
-    /// `humans/faces/tracked` says them: the activity read's call cue
-    /// (#10529, `crate::activity::CallCue`).
-    said: (usize, usize),
     /// Whether a new id follows the face it replaced ([`Ids::followed`]):
     /// only with `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on`
     /// ([`follows_from_environment`], #4885).
@@ -759,17 +754,6 @@ fn message_observed(
             })
         })
         .collect::<Vec<Face>>();
-    ids.said = (
-        faces.len(),
-        faces
-            .iter()
-            .filter(|face| {
-                face.speaking
-                    .as_ref()
-                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
-            })
-            .count(),
-    );
     Faces { faces }
 }
 
@@ -1332,13 +1316,6 @@ impl BusOut {
     pub fn speaking_id(&self, index: usize) -> Option<String> {
         self.ids.mouths.as_ref()?;
         self.ids.last.get(index).map(|id| format!("f{id}"))
-    }
-
-    /// The last look's faces as said on `humans/faces/tracked`, and how
-    /// many of them read speaking `yes` (none unless speaking is judged):
-    /// the activity read's call cue (#10529).
-    pub fn said_speaking(&self) -> (usize, usize) {
-        self.ids.said
     }
 
     /// A new track needs another picture, including beside an established face.
@@ -3127,13 +3104,17 @@ mod tests {
             let mut seen_talking = false;
             for look in 0..16u64 {
                 output.set_heard(crate::own_speech::Heard::listening(heard.then_some(0)));
-                output.saw(
+                let said = message(
                     &looks,
                     &[Some(talking[look as usize % talking.len()])],
                     PICTURE,
+                    &mut output.ids,
                     look * 250_000,
                 );
-                seen_talking |= output.said_speaking().1 > 0;
+                seen_talking |= said.faces.iter().any(|face| {
+                    (face.speaking)
+                        .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
+                });
             }
             assert_eq!(seen_talking, heard, "a line heard: {heard}");
         }
