@@ -3,6 +3,7 @@
 
     python3 -B thing_kept.py            forty-five free recordings, two stills of each 22 s apart; they are fetched and held against their sums
     python3 -B thing_kept.py --many     all of them, with one, two, four, eight and sixteen older pictures from other turns of the head: how many of the newest does any of them settle?
+    python3 -B thing_kept.py --stays    all of them, with the head where it stood: how often is nothing different about the thing, and how often nothing at all?
     python3 -B thing_kept.py --test
 
 Today the place of an answer holds only as long as the lamp stands as it stood (`find::LookedFor`): with each turn of the head the question goes out again. Here `another::Grey::still_at` begins at the
@@ -23,6 +24,8 @@ asked of 91, 2 gone ones taken for still there. *Two faults of mine were in that
 **The second, by the joints, found the place, 533 of 810 and 2 wrong, but took 47 gone ones of 810 and 25 of another room for still there:** a light mug before a light wall changes no cell by enough.
 **The third, this one, asks besides that the outlines about it are the same,** `OUTLINE` in a window of 21 points. The two numbers were chosen on the recordings with an even number, out of twelve pairs that
 differed little; the bars are held against the others alone, which nobody had looked at for it.
+**With the head where it stood** (`--stays`, 1 January) the lamp goes by the light alone (`Grey::still_at`), no outline: may its picture stay, whoever sits there by now? "Nothing at all is different" is the
+other way, `Grey::differs`, and with somebody in the picture it's hardly ever so. No bars, it says which of the two to take.
 **What it can't show:** our lens, whose picture is bent at the rim, an arm that lifts, and a bright thing on something as bright."""
 import concurrent.futures, pathlib, random, sys, tempfile  # noqa: E401
 
@@ -186,6 +189,55 @@ def several(rooms):
     return got
 
 
+def still_at(was, now, at):
+    """As `Grey::still_at`: the same from one stand, by the light alone."""
+    was, now = was.astype(int), now.astype(int)
+    (left, right), (top, low) = about(at[0], WIDE), about(at[1], HIGH)
+    is_same = lambda way: not any(is_other(now, was, *way, t, side) for t in range(top, low, CELL) for side in range(left, right, CELL))  # noqa: E731
+    if is_same((0, 0)):
+        return at
+    x, y, less = (max(left, CELL), min(right, WIDE - CELL)), (max(top, CELL), min(low, HIGH - CELL)), CELL - 1
+    apart = lambda way: (abs(now[y[0]:y[1], x[0]:x[1]] - was[y[0] + way[1]:y[1] + way[1], x[0] + way[0]:x[1] + way[0]]).sum(), abs(way[0]) + abs(way[1]))  # noqa: E731
+    way = min(((a, b) for a in range(-less, less + 1) for b in range(-less, less + 1)), key=apart)
+    place = at[0] - way[0] / WIDE, at[1] - way[1] / HIGH
+    return place if is_same(way) and all(0 <= part <= 1 for part in place) else None
+
+
+def nothing_differs(was, now):
+    """As `Grey::differs` being 0: laid on each other whole, step by step, no cell is another."""
+    was, now = was.astype(int), now.astype(int)
+    apart = lambda way: abs(now[CELL:HIGH - CELL, CELL:WIDE - CELL] - was[CELL + way[1]:HIGH - CELL + way[1], CELL + way[0]:WIDE - CELL + way[0]]).sum()  # noqa: E731
+    way = (0, 0)
+    while True:
+        beside = [(way[0] + a, way[1] + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)) if max(abs(way[0] + a), abs(way[1] + b)) < CELL]
+        best = min(beside, key=apart)
+        if apart(best) >= apart(way):
+            return not any(is_other(now, was, *way, top, side) for top in range(0, HIGH, CELL) for side in range(0, WIDE, CELL))
+        way = best
+
+
+def stays(rooms):
+    chance, got = random.Random(7), {"about the thing": [0] * 5, "anywhere": [0] * 5}
+    for number, room in enumerate(rooms):
+        for name, (older, newer, bare) in room.items():
+            for _ in range(TURNS):
+                turn = turns(chance)
+                (was, here), elsewhere = seen(older, turn), rooms[(number + 1) % len(rooms)][name][2]
+                at = here(PLACES[name])
+                if not all(.03 < part < .97 for part in at):
+                    continue
+                now, gone, other = (seen(still, turn)[0] for still in (newer, bare, elsewhere))
+                for how, holds in (("about the thing", lambda one: still_at(was, one, at)), ("anywhere", lambda one: at if nothing_differs(was, one) else None)):
+                    found = holds(now)
+                    wrong = found is not None and max(abs(a - b) for a, b in zip(found, at)) > OFF
+                    for place, so in enumerate((True, found is not None, wrong, holds(gone) is not None, holds(other) is not None)):
+                        got[how][place] += so
+    print("| nothing is different | of | so, and nobody is asked | in a wrong place | gone, taken for still there | another room, taken for this one |\n|---|---:|---:|---:|---:|---:|")
+    for how, numbers in got.items():
+        print(f"| {how} | " + " | ".join(map(str, numbers)) + " |")
+    return got
+
+
 def verdict(got):
     print("| case | of | its place | a wrong one, or taken for still there | asked |\n|---|---:|---:|---:|---:|")
     share = {}
@@ -219,6 +271,13 @@ def test():
     # Here the cup stands elsewhere than the count's things do, so none is ever gone.
     (of, one, *_), (_, four, wrong, _) = (several(rooms)[many] for many in (1, 4))
     assert of / 2 < one <= four and wrong == 0
+    # Somebody moves at the other side: nothing is different about the cup, and something is somewhere. Gone, it's seen by both.
+    cup = room.copy()
+    cup[90:110, 136:144], cup[90:110, 144:152] = 20, 235
+    moved = cup.copy()
+    moved[30:60, 20:50] = 250 - moved[30:60, 20:50]
+    about_it, anywhere = stays([{"cup": (cup, moved, room)}] * 2).values()
+    assert about_it[0] == about_it[1] > 0 and anywhere[1] == about_it[2] == about_it[3] == anywhere[3] == 0, (about_it, anywhere)
     print("\ntest: green")
 
 
@@ -228,9 +287,9 @@ def main():
     import json
     every = json.loads((HERE.parents[1] / "thing-or-somebody/all.json").read_text(encoding="utf-8"))["stills"]
     with tempfile.TemporaryDirectory() as made, concurrent.futures.ProcessPoolExecutor(4) as many:
-        every_one = "--many" in sys.argv
+        every_one = "--many" in sys.argv or "--stays" in sys.argv
         rooms = list(many.map(stills, [(n, one, pathlib.Path(made)) for n, one in enumerate(every) if n % 2 or every_one]))
-        several(rooms) if every_one else verdict(count(rooms))
+        stays(rooms) if "--stays" in sys.argv else several(rooms) if every_one else verdict(count(rooms))
 
 
 if __name__ == "__main__":

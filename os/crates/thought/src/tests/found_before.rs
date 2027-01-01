@@ -206,24 +206,49 @@ async fn no_answer_is_asked_for_again_and_not_there_is_an_answer() {
     }
 }
 
-/// Another name may be another thing: it is looked for in the same picture. And whoever was in the picture has gone: that goes with them.
+/// Another name may be another thing: it is looked for in the same picture.
 #[tokio::test]
-async fn another_name_or_somebody_gone_is_asked_about_anew() {
+async fn another_name_is_asked_about_anew() {
     // Only a thought that is asked what it wants names anything else.
     let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug", "the parcel"]);
     thinks(&model, &mut stream, 10, DESK, &a_hand_on_it()).await;
     let got = thinks(&model, &mut stream, 20, DESK, &a_hand_on_it()).await;
     assert_eq!(got, (2, Some((600, 820, 20))));
-    let there = |who: serde_json::Value| View {
-        world: json!({ "people": who }),
+}
+
+/// Somebody looks down and up and has another number, or somebody else sits there: the mug stands where it stood, and nobody is asked. A hand on it is asked about, and the picture of whoever has gone
+/// goes into no question. Once the eyes were shut nothing is known of it.
+#[tokio::test]
+async fn whoever_sits_there_now_the_mug_stands_where_it_stood() {
+    let there = |n: u8| View {
+        world: json!({"people": [{"face": {"n": n}}]}),
         ..awake()
     };
-    let anna = there(json!([{"face": {"n": 4}}]));
-    let ben = there(json!([{"face": {"n": 5}}]));
-    for (then, asks) in [(&anna, 1), (&ben, 2)] {
-        let (model, mut stream) = finds(&[THERE, THERE], &["the mug"; 2]);
-        thinks(&model, &mut stream, 10, DESK, &anna).await;
-        assert_eq!(thinks(&model, &mut stream, 20, DESK, then).await.0, asks);
+    let (moved, hand) = (
+        Shows {
+            somebody: 120,
+            ..DESK
+        },
+        Shows { hand: true, ..DESK },
+    );
+    for (what, then, shuts, asks) in [
+        ("another number", moved, false, 1),
+        ("a hand", hand, false, 2),
+        ("the eyes were shut", DESK, true, 2),
+    ] {
+        let (model, mut stream) = finds(&[THERE, THERE], &["the mug"; 3]);
+        thinks(&model, &mut stream, 10, DESK, &there(4)).await;
+        if shuts {
+            let mut shut = there(4);
+            let why = json!({"why": "desk", "since_us": 14_000_000});
+            shut.now.eyes_shut = Some(serde_json::from_value(why).unwrap());
+            thinks(&model, &mut stream, 15, DESK, &shut).await;
+        }
+        let got = thinks(&model, &mut stream, 20, then, &there(5)).await;
+        assert_eq!(got, (asks, Some((169, 820, 20))), "{what}");
+        let asked = model.where_is.lock().unwrap();
+        let pictures = |asked: &String| asked.matches("data:image").count();
+        assert!(asked.iter().all(|asked| pictures(asked) == 1), "{what}");
     }
 }
 

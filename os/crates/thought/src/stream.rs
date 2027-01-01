@@ -5463,7 +5463,6 @@ impl Stream {
         if let Some(first) = &mut self.first_found {
             first.then.keep_nobody_gone(view);
         }
-        self.asked_in.keep_nobody_gone(view);
     }
 
     /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
@@ -5551,7 +5550,7 @@ impl Stream {
             self.unheld = None;
             return;
         }
-        // One with nothing to be held against, as whoever was in its picture went or it couldn't be read, waits as one that failed from the second time on.
+        // One with nothing to be held against, as its picture couldn't be read, waits as one that failed from the second time on.
         let what = self.attends.as_ref().and_then(|(_, what)| what.clone());
         let has_none = |asked_in: &crate::find::AskedIn| {
             what.as_ref().is_none_or(|what| asked_in.has_none_of(what))
@@ -5615,8 +5614,6 @@ impl Stream {
                 what: what.clone().unwrap_or_default(),
                 grey,
                 pose: then.pose,
-                who: then.who.clone(),
-                somebody: then.somebody,
                 at: place,
             });
         }

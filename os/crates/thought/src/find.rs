@@ -76,8 +76,6 @@ pub(crate) struct LookedFor {
     pub what: String,
     pub grey: Grey,
     pub pose: Option<Pose>,
-    pub who: Who,
-    pub somebody: bool,
     /// None where it wasn't in the picture.
     pub at: Option<Place>,
 }
@@ -86,6 +84,8 @@ pub(crate) struct LookedFor {
 /// thing is gone again, nor when it comes back to a thing from another and nothing is different. Each is the one a question was asked in, so nothing adds up.
 /// On the films of `thing_kept.py` one settles 418 of 675 pictures after a turn, two 467, four 504 and eight 525, 3 of them in a wrong place, with 3 gone ones taken for still there; sixteen settle 543, with 4 and 4
 /// (`os/tools/brain-counts/looks/room/thing_kept.py --many`, 1 January).
+/// They go out to nobody, so whoever was in one may have gone: what lies about the thing says whether it is there still, whoever sits beside it now. A face that the eyes lost has another
+/// number each time, and with the pictures gone by it 42 of 87 questions of a busy hour had none to go by (31 December). Shut eyes and a forget take them all.
 #[derive(Default)]
 pub(crate) struct AskedIn(Vec<LookedFor>);
 
@@ -115,12 +115,6 @@ impl AskedIn {
     pub fn says_of(&self, what: &str, now: &Grey, pose: Option<Pose>) -> Option<Still> {
         let mut of_it = self.0.iter().filter(|one| one.what == what);
         of_it.find_map(|one| one.says_of(now, pose))
-    }
-
-    /// No picture of whoever has gone.
-    pub fn keep_nobody_gone(&mut self, view: &View) {
-        self.0
-            .retain(|asked| !asked.who.has_gone(asked.somebody, view));
     }
 
     pub fn has_none_of(&self, what: &str) -> bool {
@@ -303,8 +297,6 @@ mod tests {
             what: "the cup".into(),
             grey: office(0, true).unwrap(),
             pose,
-            who: Who::default(),
-            somebody: false,
             at: Some(at),
         };
         let now = office(32, true).unwrap();
