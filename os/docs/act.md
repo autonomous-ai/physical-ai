@@ -257,7 +257,9 @@ before that.
   head isn't free: what a person asks waits for that to end, and a move of the
   thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
   way may be long, and the gesture would come after its words. And so, behind a look alone too, does a gesture that is
-  the whole answer ("Hey Lamp, just nod"): it is marked in no words, as there are none.
+  the whole answer ("Hey Lamp, just nod"): it is marked in no words, as there are none. And so does a move of a
+  computer's program (`from: computer`), with nothing else before it
+  ([below](#a-programs-move-beside-a-look)).
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
@@ -364,8 +366,13 @@ before that.
     Only the newest look waits. A stop or wait still ends the act itself and clears a pending
     look, so the end of the act names the interruption that actually stopped it.
   - Through the turn, a move of the thinking's waits, a skill's gesture follows it (`follows`: its run
-    answers what was just said, and its words begin within that look), and any other own idea is
+    answers what was just said, and its words begin within that look), so does a program's move, and any other own idea is
     `busy`. It is a turn's length, not a rate.
+  - <a id="a-programs-move-beside-a-look"></a>**A program's move waits for that one look** (`follows`): somebody comes back,
+    the lamp turns to them, and "Hello nod" nods as the look ends. It was lost as `busy`. Whatever else comes for the head
+    meanwhile lets it go (`busy`): another look, what a person asks for, their app's move, an answer's or a skill's gesture, a
+    move that came another way. The same program's newer move takes its place (`withdrawn`), another program's is `busy`.
+    A look that doesn't end done ends it too (`before_ended`), as does a look the body never began (`busy`).
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
 - **A move, a light or a feeling marked in the lamp's words waits for its phrase** (the
