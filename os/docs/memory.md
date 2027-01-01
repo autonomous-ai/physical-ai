@@ -6,7 +6,7 @@ the provider wrote it down, what it answered, and when) and the things it was
 asked to keep ("remember that I take my coffee black"). It is decision 12 of
 [brain-build.md](brain-build.md). Memory is one person's: what nobody known
 says is under the person id `everyone` ("said in this room"), what someone
-the eyes know says is under theirs (since #764, "Each person's own" below),
+the eyes know says is under theirs (since #764, ["Each person's own"](memory-software-v2.md#each-persons-own-764)),
 and no request gives one person's memory in answer to another's.
 
 **What exists and what we take.** Keep the raw journal as evidence, use
@@ -488,8 +488,8 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   person. Otherwise the error `none` (nothing kept for that line, another
   line's id, `{"ahead": true}`, or not confirmed lately), `not_ready` (still
   recalling) or `bad_ahead`. A caller that names whose turn it is
-  (`"person": "<id>"`, as the voice can) gets it only if it is that same
-  person. The store is not asked. pai-voice and pai-mind may ask.
+  (`"person": "<id>"`) gets it only if it is that same
+  person. The store is not asked. `pai-mind` and `pai-thought` may ask.
 
 ## What is remembered, told on the bus
 
@@ -528,7 +528,7 @@ compared for equality. They do not give a time or an order.
   from an earlier run is looked at too, and emptied when memory no longer knows
   them.
 - **Asked for:** `memory/page` with `{page: "told", who?}` answers the same in
-  one reply, read at the ask, to `pai-mind` alone (contract 0.239). `pai-thought` has of it only the one
+  one reply, read at the ask, to `pai-mind` and `pai-world` alone (contract 0.239). `pai-thought` has of it only the one
   person it names, and neither the day nor the week (0.245).
 - **A lamp whose clock isn't set** says no day.
 - **A page that can't be read, or a bus that can't be written to:** the journal
@@ -580,12 +580,6 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **A bus that can't be written to:** the journal says "a forget could not be
   told on the bus (memory/forgot)", and the publisher is made again at the
   next forget. Without `--bus-root`, nothing is told.
-- With `PAI_CONVERSATION_SUMMARY=on`, the
-  second route's conversation thread and running notes
-  ([Talk notes](memory-software-v2.md#talk-notes-and-the-running-summary)): a forget of a person,
-  the room's or every person's drops them all and any note being made, as a
-  voice-tool forget does, looked at every half second off any turn's path
-  (`conversation_summary::memory_forgot`, the reviewer-lead's P2 on #4479).
 - **Tests:** `tests/forgot.rs` (the real server with a bus: a person's
   forget, every person's, and four that aren't told, one of them an id
   memory doesn't make), and each protocol's
@@ -778,6 +772,8 @@ result, or `"ok":false`, an `"error"` (`bad_json`, `bad_request`, `unknown_op`,
   exchanges that match. With neither: the newest exchanges. The Days store
   adds `on` (`YYYY-MM-DD`) to a kept entry with an event day, as `kept`
   does (#3987); the voice tells it as `event_on` beside today.
+  With `"stem":true`, as `pai-mind` sends it with every recall by words, the Days store also finds a word by its stem
+  ("kid" by "kids"), and by its first four letters where nothing else is found (`search::query_prefix`).
 - `forget_last` removes the entry with the person's highest id, of either kind:
   `{"ok":true,"removed":{"kind":"kept","id":2,"at_unix_ms":1791892800000}}` or
   `"removed":null`. Which entry, never its text. With `"kind"` (`kept` or
@@ -1096,7 +1092,7 @@ the night runs as before.
 
 ## Meaning search (`PAI_MEMORY_SEMANTIC`, #9388, on in the product)
 
-Off unless set; on in the product's pai-memory and pai-voice units. With `--memory-days` and
+Off unless set; on in the product's pai-memory unit. With `--memory-days` and
 `PAI_MEMORY_SEMANTIC=on`, a known person's kept things are also found by
 meaning through `{"op":"semantic"}`, by an on-lamp model (`local`, the
 default) or, later, a hosted memory (`PAI_MEMORY_SEMANTIC_BACKEND=cloud`,
@@ -1154,8 +1150,7 @@ measurement. A measured zero is valid.
 
 ## The tiered store beside Days (`PAI_MEMORY_TIERS`)
 
-Off unless set. The product's units set `shadow`, in pai-memory's and
-pai-voice's (the owner's call of 27 Nov, tracker rows C143 and C144; a row
+Off unless set. The product sets `shadow`, in pai-memory's unit (the owner's call of 27 Nov, tracker rows C143 and C144; a row
 on lamp-06c1 follows); `on` is set in none until its 50 ms wait is measured
 on a lamp's eMMC. With `--memory-days`,
 pai-memory reads `PAI_MEMORY_TIERS` at start (#4746/#4747; the design is
@@ -1241,9 +1236,9 @@ How it is wired (`crates/memory/src/tiers.rs`, `tiers_log.rs`):
   mirrored scope: its open episode ends (also at `session_close` and
   `conversation_end`), expiry and fading run, and its bounded sleep input is
   prepared. pai-memory has no network (`PrivateNetwork=yes`), so the input
-  is queued as a job for the voice (`tiers night person=<scope>
+  is queued as a job (*nobody fetches it today: the old voice did, and no program has taken that up*;`tiers night person=<scope>
   model=queued records= facts= lines= episodes=`, counts only); the voice
-  does the model call ([second-voice.md](second-voice.md), "The memory's
+  did the model call ([second-voice.md](second-voice.md), "The memory's
   night"). A model in this process is a `tiers::Sleeper`; the tests and
   the bench give one.
 - **The night's two ops** (main socket only, and only with the switch set;
@@ -1407,8 +1402,7 @@ No audio, no pictures. Nothing is sent anywhere from here, though a line
 leaves the lamp, to the voice provider, whenever the voice uses one in an
 answer. The default has whole-word matching; the opt-in mode normalizes
 Unicode and ranks with FTS5, with no embeddings or semantic answer model.
-Its observation pass has a DeepSeek adapter on the voice's second route
-(`PAI_MEMORY_OBSERVE=on`, off unless set; above); the memory itself calls no
+The memory itself calls no
 model. It does not know who speaks: the person is
 whoever the caller says, and the voice says whom the eyes know at the lamp. Files are not encrypted; forgotten text is unlinked,
 not scrubbed from the flash. `--utc-offset-minutes` is fixed all year;

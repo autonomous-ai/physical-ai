@@ -4791,3 +4791,15 @@ See [the client contract and played scenes](memory-days.md#opt-in-voice-client-t
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
+
+## Two switches nobody reads any more
+
+- With `PAI_CONVERSATION_SUMMARY=on`, the
+  second route's conversation thread and running notes
+  ([Talk notes](memory-software-v2.md#talk-notes-and-the-running-summary)): a forget of a person,
+  the room's or every person's drops them all and any note being made, as a
+  voice-tool forget does, looked at every half second off any turn's path
+  (`conversation_summary::memory_forgot`, the reviewer-lead's P2 on #4479).
+
+Its observation pass has a DeepSeek adapter on the voice's second route
+(`PAI_MEMORY_OBSERVE=on`, off unless set; above);
