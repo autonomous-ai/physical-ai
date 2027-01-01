@@ -7336,7 +7336,7 @@ def scene_made_world_gap(messages, report, args, requests):
 
 
 # What somebody does in `glances` to be noticed: when, by the scene, how it is called, and how soon a friend would have shown it.
-GLANCES = ((60, "looks at it and waits"), (118, "smiles at it"), (1950, "looks over after half an hour of silence"), (5680, "comes back after an hour"))
+GLANCES = ((60, "looks at it and waits"), (118, "smiles at it"), (138, "looks over once the other has left"), (1970, "looks over after half an hour of silence, and had looked before it"), (5720, "comes back after an hour"))
 A_FRIEND_US = 5_000_000
 
 
