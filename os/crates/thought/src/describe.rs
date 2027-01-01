@@ -10,7 +10,7 @@
 //! it finds begins a thought (the product owner and the PM on #13196, 30 December).
 use crate::another::{Grey, Pictures};
 use crate::record::labelled;
-use crate::stream::{Call, Frame, SAID_CHARS, View, Who, ago, for_how_long, quoted, with_pictures};
+use crate::stream::{Call, Frame, SAID_CHARS, View, Who, ago, for_how_long, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::head_settle::Pose;
 use serde_json::{Value, json};
@@ -168,10 +168,18 @@ impl New {
             }
             _ => "",
         };
+        // To its end, as the world's list has it: what somebody holds and does and how their face is stands behind the thing and who came, and is longer than what somebody says.
+        let what: String = (self.what.chars())
+            .take(pai_msgs::ThoughtStep::TEXT_MOST)
+            .map(|c| match c {
+                '"' => '\'',
+                '\n' | '\r' => ' ',
+                c => c,
+            })
+            .collect();
         format!(
-            "you looked where you had looked {} before, and this is different there now: \"{}\"{doubt}",
-            for_how_long(self.within_us),
-            quoted(&self.what)
+            "you looked where you had looked {} before, and this is different there now: \"{what}\"{doubt}",
+            for_how_long(self.within_us)
         )
     }
 
@@ -2078,6 +2086,30 @@ mod tests {
         let words = PROMPT.split("in at most ").nth(1).unwrap();
         let words: usize = words.split(' ').next().unwrap().parse().unwrap();
         assert!(words * 6 <= SAID_CHARS, "{words} words");
+    }
+
+    /// What a look says of a thing, of who came and of what they do is told whole, and the end of it too.
+    #[tokio::test]
+    async fn what_they_do_is_told_to_its_end() {
+        let doing = "holds a small cardboard box up before the lamp with the left hand, turns it slowly and points at one of its sides with a pen, \
+                     looks from the box to somebody at the left, who leans over to them, smiles broadly with raised eyebrows and nods twice, \
+                     then puts the pen behind an ear";
+        let answer = format!(
+            "changed: yes\nthing: new, a cardboard box in the middle of the desk\nwho: came, somebody in a light shirt\ndoing: {doing}\nseen: Two people."
+        );
+        let (_model, mut describer) = describer(&["seen: A desk.", answer.leak()]);
+        assert!(describer.show(&frame(0, 1), 0, 0));
+        ended(&mut describer).await;
+        assert!(describer.show(&frame(10 * S, 2), 10 * S, 10_000));
+        let Ended::Written { new: Some(new), .. } = ended(&mut describer).await else {
+            panic!("nothing told");
+        };
+        assert!(
+            new.what.len() > SAID_CHARS,
+            "longer than a line somebody says"
+        );
+        assert!(new.told().contains(&format!("{doing}\"")), "{}", new.told());
+        assert!(new.found().unwrap().find.what.ends_with("behind an ear"));
     }
 
     /// A place it has no older picture of, with nobody there: what it saw is told with that. Not with somebody there, nor where the world wasn't known in between.
