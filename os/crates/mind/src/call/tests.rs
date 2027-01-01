@@ -1277,6 +1277,41 @@ fn a_line_that_says_more_than_the_stop_heard_in_it_is_asked_about() {
     assert_eq!(call.to_ask(), ["l-1"]);
 }
 
+/// "Stop that." over a move is a stop, as "stop it" and "stop" are: heard in the sound it stands, and read in the words alone it
+/// stops the move there and then. Its words point at a thing too, for the talk to hear ([`asked::points_at_a_thing`], the mind's
+/// `aloud`): the Alex lamp, 1 Jan, #13440, where task 382 went on.
+#[test]
+fn stop_that_over_a_move_stops_it_as_stop_it_and_stop_do() {
+    let stop = Some(CallKind::Stop);
+    for text in [
+        "Hey Lamp, stop that.",
+        "Hey Lamp, stop it.",
+        "Hey Lamp, stop.",
+    ] {
+        let mut call = over_a_move();
+        stop_heard(&mut call, stop, 100 * S + 400 * MS);
+        assert_eq!(
+            said(&mut call, 101 * S),
+            [("l-1".into(), false, stop)],
+            "{text}"
+        );
+        words(&mut call, "l-1", text, 103 * S);
+        assert_eq!(call.stop_stands("l-1"), Some(true), "{text}");
+        let told = settled_of(&mut call, 103 * S);
+        assert_eq!((told.kind, told.called.open), (stop, false), "{text}");
+        // Nothing heard in the sound: the words stop the move.
+        let mut call = over_a_move();
+        words(&mut call, "l-1", text, 103 * S);
+        assert_eq!(
+            said(&mut call, 103 * S),
+            [("l-1".into(), false, stop)],
+            "{text}"
+        );
+        let points = text.contains("that");
+        assert_eq!(asked::points_at_a_thing(text), points, "{text}");
+    }
+}
+
 #[test]
 fn a_stop_heard_before_its_line_has_begun_waits_for_no_line() {
     let mut call = Call::new();

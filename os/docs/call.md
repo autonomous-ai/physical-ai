@@ -224,6 +224,11 @@ by a model, with the words as backup, and `pai-call` decides.
 - **By the words** (`src/asked.rs`): only when the whole line asks nothing
   else. "Lamp, stop." and "that is enough" stop; "wait" and "hold on a
   second" pause; "stop the timer" and "wait, is that it" are requests.
+  "Stop that" is a stop too, and stands, but "that" right behind a stop word points at a thing,
+  such as the only work going (`points_at_a_thing`): the settled stop is answered by the talk as well,
+  as a line for the lamp (`for_me`), so its `stop_agent_task` can stop that work (`aloud::serve`, contract 0.185;
+  the Alex lamp, 1 Jan 2027, #13440: "Hey Lamp, stop that." stopped only the lamp, and the work went on).
+  "Stop it" and "stop" are a stop alone.
   **Where the model heard a stop too,** a line of up to 4 words that ends in
   one is it, whatever the rest was written as ("Hey land, stop"), but not
   "Hey, don't stop" or, with the name right, "Hey Lamp, bus stop": its words
