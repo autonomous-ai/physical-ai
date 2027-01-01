@@ -9,18 +9,42 @@
 //! name, TAB, from, TAB, to, in seconds from the recording's start) and, where there is one, `clean.raw` (the person
 //! alone, 16 kHz). The first word at least 8 s in: the canceller has to learn the room first.
 //!
-//! A line per word: folder, name, the lamp before it and the microphone during it (dB), the person against the lamp (dB;
-//! from `clean.raw` where given, else from those two, "-" where the word adds nothing), and the ear's score for each sound.
-//! Then, over all: how many words each sound has at 0.7 (the ear's bar over its voice) and at 0.524 (the second look's).
+//! The second half, over the same recordings: `pai-stop`'s own steps (its model, its check that somebody speaks, its bar by
+//! whether its voice sounds, its hint and its second look) run through each whole recording's `mic2/over_voice`. Where the
+//! lamp sounds, no word of the list is within 2 s before or 3 s behind, and the canceller has had its 8 s: how often per hour
+//! of that time the first look says a word, a hint comes, and `behind` or both looks together say yes at a hint. For each
+//! word: whether the first look said it, whether there was a hint, and what the second look made of it there. At the end the
+//! mean time of one cleaning and of one look over 4 s, on the machine it ran on. Not in it: the check of the lamp's own words
+//! by their text, and a hint that comes while one is still looked at.
+//!
+//! A word gets ONE look at each of five ends: 0, 100, 200, 300 and 600 ms behind its end, over `mic2/over_voice` as heard and
+//! over `behind`'s cleaning. A lamp has no sound from behind the moment it looks at, so the later ends are what a wait would
+//! buy. A hint is looked at likewise at its own moment (what `pai-stop` does today) and again 0.3 and 0.6 s later.
+//!
+//! A line per word: folder, name, the lamp before it and the microphone during it (dB), the person against the lamp (dB; from
+//! `clean.raw` where given, else from those two, "-" where the word adds nothing), `clean.raw`'s score where given, the
+//! scores of `over_voice` and of `behind` at the five ends, then of the first look: whether it said the word and whether
+//! there was a hint, and `behind` and both looks together at the hint and 0.3 and 0.6 s later.
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES, Reference};
+use pai_msgs::StopLooked;
 use pai_name::{
     hear::Hearer,
     quiet::{LEAD, Quiet},
 };
-use pai_stop::{MODEL, STEP_MS, again, behind};
-use std::path::Path;
+use pai_stop::{
+    LEAST, LEAST_OVER_ITS_VOICE, MODEL, Once, STEP_MS,
+    again::{self, Hint, Kept},
+    behind,
+    speech::Speech,
+};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
-const SOUNDS: [&str; 6] = ["clean", "mic", "linear", "audio", "over_voice", "behind"];
+/// Behind a word's end, and behind a hint, in ms.
+const ENDS: [usize; 5] = [0, 100, 200, 300, 600];
+const WAITS: [usize; 3] = [0, 300, 600];
 const RATE: usize = 16_000;
 
 fn samples(path: &Path) -> Vec<i16> {
@@ -47,18 +71,105 @@ fn db(power: f64) -> f64 {
     10.0 * power.max(1.0).log10()
 }
 
+fn model(models: &str) -> Result<again::Model, String> {
+    let hearer = Hearer::load_stop(Path::new(models), MODEL)
+        .and_then(|hearer| hearer.with_step_ms(STEP_MS))
+        .and_then(|hearer| hearer.with_lead(LEAD))?;
+    Ok(Quiet::new(hearer))
+}
+
+/// Whether the speaker was given a sound in the 1.5 s before the microphone's sample `at`.
+fn sounds(played: &[i16], at: usize) -> bool {
+    let to = (at / 2 * 3).min(played.len());
+    let from = to.saturating_sub(36_000);
+    played[from..to].iter().any(|sample| *sample != 0)
+}
+
+/// When the first look said a word, and each hint with what the second look made of it, by the sample it came at.
+struct Ears {
+    said: Vec<usize>,
+    hints: Vec<(usize, Vec<StopLooked>)>,
+}
+
+/// `pai-stop`'s steps through the whole of `over`.
+fn live(
+    first: &mut again::Model,
+    second: &mut again::Model,
+    (mic, played, over): (&[i16], &[i16], &[i16]),
+    own: &[Option<bool>],
+) -> Result<Ears, String> {
+    first.forget();
+    let (mut kept, mut speaks) = (Kept::default(), Speech::new());
+    let (mut once, mut hints) = (Once::default(), Once::default());
+    let start = Instant::now();
+    let mut ears = Ears {
+        said: Vec::new(),
+        hints: Vec::new(),
+    };
+    for (n, block) in over.chunks_exact(2 * CAPTURE_SAMPLES).enumerate() {
+        let now = start + Duration::from_millis(20 * n as u64);
+        let end = (n + 1) * 2 * CAPTURE_SAMPLES;
+        speaks.hear(block, own.get(n).copied().flatten());
+        kept.hear(block);
+        let least = if sounds(played, end) {
+            LEAST_OVER_ITS_VOICE
+        } else {
+            LEAST
+        };
+        for score in first.hear(block)?.scores {
+            let with_speech = if speaks.spoke() { score.name } else { 0.0 };
+            if least <= LEAST_OVER_ITS_VOICE
+                && hints.score(with_speech, StopLooked::HINT, now)
+                && let Some(sound) = kept.all()
+            {
+                let hint = Hint {
+                    word_us: 1,
+                    until_us: 1,
+                    sound,
+                };
+                let mut looks = Vec::new();
+                drop(hint);
+                for wait in WAITS {
+                    let end = end + wait * RATE / 1_000;
+                    let hint = Hint {
+                        word_us: 1,
+                        until_us: 1,
+                        sound: cut(over, end, behind::SAMPLES),
+                    };
+                    let heard = cut(mic, end, behind::SAMPLES);
+                    let given = cut(played, end / 2 * 3, behind::SAMPLES / 2 * 3);
+                    looks.push(again::both(second, &hint, &heard, &given)?);
+                }
+                ears.hints.push((end, looks));
+            }
+            if once.score(with_speech, least, now) {
+                ears.said.push(end);
+            }
+        }
+    }
+    Ok(ears)
+}
+
 fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let models = args.next().unwrap_or_default();
-    let hearer = Hearer::load_stop(Path::new(&models), MODEL)
-        .and_then(|hearer| hearer.with_step_ms(STEP_MS))
-        .and_then(|hearer| hearer.with_lead(LEAD))?;
-    let mut hearer = Quiet::new(hearer);
+    let (mut hearer, mut first, mut second) = (model(&models)?, model(&models)?, model(&models)?);
+    // Of the lamp alone: samples, then how often: first look, hint, behind at 0.7, at 0.524, both looks at 0.524.
+    let (mut samples_alone, mut said_alone, mut alone) = (0, 0, [0_usize; 1]);
+    let mut hinted = [[0_usize; 3]; 3];
+    let (mut cleaning, mut looking, mut timed) = (Duration::ZERO, Duration::ZERO, 0_u32);
+    let columns = |what: &str, at: &[usize]| {
+        at.iter()
+            .map(|ms| format!("\t{what}_{ms}"))
+            .collect::<String>()
+    };
     println!(
-        "folder\tword\tlamp_db\tmic_db\tperson_db\t{}",
-        SOUNDS.join("\t")
+        "folder\tword\tlamp_db\tmic_db\tperson_db\tclean{}{}\tsaid\thint{}{}",
+        columns("over_voice", &ENDS),
+        columns("behind", &ENDS),
+        columns("at_hint_behind", &WAITS),
+        columns("at_hint_both", &WAITS),
     );
-    let mut had = [[0_usize; 3]; 6];
     for folder in args {
         let path = Path::new(&folder);
         let (mic, played) = (
@@ -66,10 +177,9 @@ fn main() -> Result<(), String> {
             samples(&path.join("played.raw")),
         );
         let clean = samples(&path.join("clean.raw"));
-        let mut echo = EchoProcessor::with_reference(false, Reference::Steady)
-            .with_over_voice()
-            .with_linear_output();
-        let (mut linear, mut audio, mut over) = (Vec::new(), Vec::new(), Vec::new());
+        let mut echo = EchoProcessor::with_reference(false, Reference::Steady).with_over_voice();
+        let mut over = Vec::new();
+        let (mut own, mut whose) = (Vec::new(), None);
         for (heard, render) in mic
             .chunks_exact(CAPTURE_SAMPLES)
             .zip(played.chunks_exact(RENDER_SAMPLES))
@@ -80,11 +190,16 @@ fn main() -> Result<(), String> {
             let left = echo
                 .capture(heard.try_into().map_err(|_| "a block")?, 0)
                 .map_err(bad)?;
-            audio.extend_from_slice(&left);
             over.extend(echo.over_voice().copied().unwrap_or(left));
-            linear.extend(echo.linear().copied().unwrap_or([0; CAPTURE_SAMPLES]));
+            // Whose a block of 20 ms is: what both its halves say.
+            match whose.take() {
+                None => whose = Some(echo.whose()),
+                Some(half) => own.push(echo.whose().filter(|own| half == Some(*own))),
+            }
         }
+        let ears = live(&mut first, &mut second, (&mic, &played, &over), &own)?;
         let words = std::fs::read_to_string(path.join("words.tsv")).map_err(|e| e.to_string())?;
+        let mut near = Vec::new();
         for row in words.lines().filter(|row| !row.is_empty()) {
             let mut fields = row.split('\t');
             let name = fields.next().unwrap_or_default();
@@ -95,6 +210,17 @@ fn main() -> Result<(), String> {
                     .ok_or("words.tsv: name, from, to")
             };
             let (from, to) = (second()?, second()?);
+            near.push((from.saturating_sub(2 * RATE), to + 3 * RATE));
+            let within = |at: usize| at >= from && at <= to + 3 * RATE / 2;
+            let said = ears.said.iter().any(|at| within(*at));
+            let hint = ears.hints.iter().filter(|(at, _)| within(*at));
+            let mut at_hint = None::<[(f32, f32); 3]>;
+            for (_, looks) in hint {
+                let most = at_hint.get_or_insert_default();
+                for (most, looked) in most.iter_mut().zip(looks) {
+                    *most = (most.0.max(looked.alone), most.1.max(looked.sure()));
+                }
+            }
             let before = cut(&mic, from, RATE);
             let during = cut(&mic, to, to - from);
             let (lamp, both) = (power(&before), power(&during));
@@ -109,37 +235,47 @@ fn main() -> Result<(), String> {
                     .collect();
                 Some(db(power(&alone)) - db(power(&rest)))
             };
-            // A score stays up for a while behind its word: the most of three ends.
-            let mut most = [None::<f32>; 6];
-            for behind_ms in [300, 600, 900] {
+            let score = |score: Option<f32>| score.map_or("-".to_owned(), |s| format!("{s:.3}"));
+            let mut scores = vec![score(
+                (!clean.is_empty())
+                    .then(|| {
+                        again::look(
+                            &mut hearer,
+                            &cut(&clean, to + 3 * RATE / 10, behind::SAMPLES),
+                        )
+                    })
+                    .transpose()?,
+            )];
+            let (mut heard_over, mut heard_behind) = (Vec::new(), Vec::new());
+            for behind_ms in ENDS {
                 let end = to + behind_ms * RATE / 1_000;
-                let four = |sound: &[i16]| cut(sound, end, behind::SAMPLES);
-                let without = behind::clean(
-                    &four(&mic),
-                    &cut(&played, end / 2 * 3, behind::SAMPLES / 2 * 3),
-                );
-                let sounds = [
-                    (!clean.is_empty()).then(|| four(&clean)),
-                    Some(four(&mic)),
-                    Some(four(&linear)),
-                    Some(four(&audio)),
-                    Some(four(&over)),
-                    Some(without),
-                ];
-                for (most, sound) in most.iter_mut().zip(sounds) {
-                    let Some(sound) = sound else { continue };
-                    let score = again::look(&mut hearer, &sound)?;
-                    *most = Some(most.map_or(score, |most| most.max(score)));
+                let heard = cut(&mic, end, behind::SAMPLES);
+                let given = cut(&played, end / 2 * 3, behind::SAMPLES / 2 * 3);
+                let began = Instant::now();
+                let without = behind::clean(&heard, &given);
+                // Where the speaker was silent there is nothing to clean.
+                let silent = given.iter().all(|sample| *sample == 0);
+                if !silent {
+                    cleaning += began.elapsed();
+                }
+                heard_over.push(score(Some(again::look(
+                    &mut hearer,
+                    &cut(&over, end, behind::SAMPLES),
+                )?)));
+                let began = Instant::now();
+                heard_behind.push(score(Some(again::look(&mut hearer, &without)?)));
+                if !silent {
+                    looking += began.elapsed();
+                    timed += 1;
                 }
             }
-            for (had, score) in had.iter_mut().zip(most) {
-                let Some(score) = score else { continue };
-                had[0] += usize::from(score >= 0.7);
-                had[1] += usize::from(score >= 0.524);
-                had[2] += 1;
-            }
+            scores.extend(heard_over);
+            scores.extend(heard_behind);
+            scores.push(u8::from(said).to_string());
+            scores.push(u8::from(at_hint.is_some()).to_string());
+            scores.extend((0..WAITS.len()).map(|n| score(at_hint.map(|at| at[n].0))));
+            scores.extend((0..WAITS.len()).map(|n| score(at_hint.map(|at| at[n].1))));
             let person = person.map_or("-".to_owned(), |db| format!("{db:.0}"));
-            let scores = most.map(|score| score.map_or("-".to_owned(), |s| format!("{s:.3}")));
             println!(
                 "{folder}\t{name}\t{:.0}\t{:.0}\t{person}\t{}",
                 db(lamp),
@@ -147,10 +283,51 @@ fn main() -> Result<(), String> {
                 scores.join("\t")
             );
         }
+        // The lamp alone: it sounds, no word is near, and the canceller has had its 8 s.
+        let lamp_alone = |at: usize| {
+            at >= 8 * RATE
+                && sounds(&played, at)
+                && !near.iter().any(|(from, to)| at >= *from && at <= *to)
+        };
+        let blocks = over.len() / (2 * CAPTURE_SAMPLES);
+        samples_alone += 2
+            * CAPTURE_SAMPLES
+            * (1..=blocks)
+                .filter(|n| lamp_alone(n * 2 * CAPTURE_SAMPLES))
+                .count();
+        said_alone += ears.said.iter().filter(|at| lamp_alone(**at)).count();
+        for (_, looks) in ears.hints.iter().filter(|(at, _)| lamp_alone(*at)) {
+            alone[0] += 1;
+            for (wait, looked) in hinted.iter_mut().zip(looks) {
+                wait[0] += usize::from(looked.alone >= 0.7);
+                wait[1] += usize::from(looked.alone >= 0.524);
+                wait[2] += usize::from(looked.sure() >= 0.524);
+            }
+        }
     }
-    println!("sound\tat_0.7\tat_0.524\tof");
-    for (sound, had) in SOUNDS.iter().zip(had) {
-        println!("{sound}\t{}\t{}\t{}", had[0], had[1], had[2]);
+    let hours = samples_alone as f64 / RATE as f64 / 3_600.0;
+    println!("lamp_alone_hours\t{hours:.3}");
+    let say = |what: &str, count: usize| {
+        println!(
+            "lamp_alone\t{what}\t{count}\tper_hour\t{:.1}",
+            count as f64 / hours
+        );
+    };
+    say("first_look", said_alone);
+    say("hint", alone[0]);
+    for (wait, counts) in WAITS.iter().zip(hinted) {
+        for (what, count) in ["behind_0.7", "behind_0.524", "both_0.524"]
+            .iter()
+            .zip(counts)
+        {
+            say(&format!("{what}_after_{wait}"), count);
+        }
     }
+    let ms = |all: Duration| all.as_secs_f64() * 1_000.0 / f64::from(timed.max(1));
+    println!(
+        "ms_over_4_s\tcleaning\t{:.0}\tone_look\t{:.0}\tof\t{timed}",
+        ms(cleaning),
+        ms(looking)
+    );
     Ok(())
 }
