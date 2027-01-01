@@ -49,10 +49,28 @@ def get(params: dict, timeout: float) -> dict:
 
 
 def years_of(wikitext: str, categories: list[str]) -> list[int]:
-    """The years a page gives a song: its infobox's dates and its year categories."""
-    years = [int(y) for _, value in YEAR_FIELDS.findall(wikitext[:6000])
+    """The years a page gives a song: its infoboxes' dates and its year categories. A recording's dates leave out
+    only where the song's own are on the page too: an `Infobox single` when an `Infobox song` with a year is there (as "Oh My
+    Darling, Clementine"'s, of 1884, has Bobby Darin's single of 1960 below it), and a "<year> singles" category when
+    a "<year> songs" one is ("Amazing Grace", a song of 1772, is in "1970 singles"). A page with no infobox, or one
+    whose braces don't close: the dates in its first 6000 signs, as before."""
+    text = re.sub(r"<!--.*?-->|<nowiki>.*?</nowiki>", "", wikitext, flags=re.S | re.I)
+    boxes, whole = [], True
+    for start in re.finditer(r"\{\{\s*infobox\s*([^|\n}]*)", text, re.I):
+        inside, end = braced(text, start.start())
+        whole &= end < len(text)
+        boxes.append((start.group(1).strip().lower(), inside))
+    # A single's box is put aside only when the song's own box gives the song a year.
+    has_song = any(kind == "song" and re.search(r"\b(?:1[0-9]{3}|20[0-9]{2})\b", " ".join(
+        value for _, value in YEAR_FIELDS.findall(inside))) for kind, inside in boxes)
+    scanned = ([inside for kind, inside in boxes if not (has_song and kind == "single")]
+               if boxes and whole else [text[:6000]])
+    years = [int(y) for own in scanned for _, value in YEAR_FIELDS.findall(own)
              for y in re.findall(r"\b(1[0-9]{3}|20[0-9]{2})\b", value)]
-    return years + [int(m.group(1)) for c in categories if (m := YEAR_CATEGORY.match(c.replace("_", " ")))]
+    dated = [(int(m.group(1)), m.group(0).lower()) for c in categories
+             if (m := YEAR_CATEGORY.match(c.replace("_", " ")))]
+    has_songs = any(kind.endswith("songs") for _, kind in dated)
+    return years + [year for year, kind in dated if not (has_songs and kind.endswith("singles"))]
 
 
 def free(wikitext: str, categories: list[str], known_free: bool = False) -> bool:
