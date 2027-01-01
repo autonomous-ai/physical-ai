@@ -2649,6 +2649,9 @@ pub struct Stream {
     saw_there: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
     deed_waits: Option<&'static str>,
+    /// The last thought began because it got dark or light. Until something else has begun one, the next turn is told with the next: a film in a dark room turns it every few seconds, and
+    /// each had begun one, 47 in ten minutes (Quiet on #13392, 1 January).
+    by_the_light: bool,
     /// So is that a talk with it was over.
     talk_waits: bool,
     /// Lines said on the phone, or to each other in a room that isn't quiet, have been heard, and that isn't over yet ([`Self::they_stopped`]).
@@ -3039,6 +3042,7 @@ impl Stream {
             event_waits: false,
             talk_waits: false,
             deed_waits: None,
+            by_the_light: false,
             opened_slide_us: None,
             was_ready: false,
             look_waits: None,
@@ -4969,6 +4973,12 @@ impl Stream {
         )
     }
 
+    /// Whether what somebody or something did begins a thought by itself ([`crate::weigh::ANSWERED`]).
+    fn begins_by(&self, did: &str) -> bool {
+        crate::weigh::ANSWERED.contains(&did)
+            && !(did == crate::weigh::THE_LIGHT && self.by_the_light)
+    }
+
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> Text {
         let mut text = self.world_told(cause, view, now_us);
@@ -5097,8 +5107,14 @@ impl Stream {
             && (self.voices.last_us()).is_none_or(|words| since.is_none_or(|after| words <= after))
             && let Some(last) = self.last_whole_us
         {
-            // With a new picture, only the picture may be new: never "nothing new" over it.
-            text.push_str(&if shown == 0 {
+            // With a new picture, only the picture may be new: never "nothing new" over it. What somebody did and what turned come with no event, and "nothing happened" was untrue over them.
+            text.push_str(&if let Some(did) = self.deed_waits {
+                format!(
+                    "New since your last step ({}): {}, as told above.\n",
+                    ago(now_us.saturating_sub(last)),
+                    crate::weigh::told(did)
+                )
+            } else if shown == 0 {
                 format!(
                     "Nothing new since your last step ({}).\n",
                     ago(now_us.saturating_sub(last))
@@ -6948,6 +6964,7 @@ impl Stream {
         (self.event_waits, self.find_waits, self.pass_waits) = (false, false, false);
         (self.thing_waits, self.first_waits, self.perhaps_waits) = (false, false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
+        self.by_the_light = new == crate::weigh::THE_LIGHT;
         self.was_ready |= is_ready(&view.world);
         // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
         // 30 December). Any other has had its turn, also in the dark: there would be no end to it.
@@ -7193,8 +7210,10 @@ impl Stream {
             self.events.insert(place, (at_us, told));
         }
         let did = self.deeds.done_since(&before);
-        let at_once = did.filter(|did| crate::weigh::ANSWERED.contains(did));
-        self.deed_waits = at_once.or(self.deed_waits).or(did);
+        // What begins one keeps its place: a yawn isn't forgotten over the light that turns behind it.
+        let (waits, comes) = (self.deed_waits, did.filter(|did| self.begins_by(did)));
+        let first = waits.filter(|did| self.begins_by(did));
+        self.deed_waits = first.or(comes).or(waits).or(did);
         // The room as it finds it once its eyes are open again. That they open is told while it still gets up, and what it sees then passes by.
         let stands = (view.now.posture.as_ref()).is_some_and(|posture| posture.stand == "standing");
         self.unseen |= view.now.eyes_shut.is_some();
@@ -8537,7 +8556,7 @@ impl Stream {
         }
         // A yawn back three minutes later is none, and nobody cheers by themselves: for some hours of 1 January these were only told with the next, and the lamp sat there as if nothing had
         // happened (`made-moments`, #13392). A sip or a bite is told with the next, or begins one that waits for it by its name.
-        let answered = (self.deed_waits).filter(|did| crate::weigh::ANSWERED.contains(did));
+        let answered = (self.deed_waits).filter(|did| self.begins_by(did));
         if answered.is_some() && !gathers {
             return answered;
         }

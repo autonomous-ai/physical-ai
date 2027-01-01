@@ -142,8 +142,10 @@ async fn a_day_at_a_desk_is_noticed_and_asks_nobody() {
             false,
         ),
         (
-            "the light",
-            desk(json!({"seen": {"light": {"dark": true}}})),
+            "the light they set",
+            desk(
+                json!({"self": {"light": {"on": true, "whose": "person", "colour": "warm", "level": 2}}}),
+            ),
             Fresh::default(),
             false,
         ),
@@ -443,6 +445,135 @@ async fn a_hand_is_not_over_while_nobody_can_say() {
     assert_eq!(at(40, 20, &again, Fresh::default()).await, 1);
 }
 
+/// It gets dark before its eyes, and light again, with a bang between them: each begins a thought while somebody is there. Not where the eyes only say so for the first time, nor while they say nothing, nor with nobody there.
+#[tokio::test]
+async fn it_gets_dark_and_light_again() {
+    let light = |dark: serde_json::Value| desk(json!({"seen": {"light": {"dark": dark}}}));
+    let (model, mut stream) = waits("the air; again in 600").await;
+    for (at_s, view, bang, thoughts) in [
+        (20, light(json!(false)), false, 0),
+        (40, light(json!(true)), false, 1),
+        (60, light(json!(true)), false, 0),
+        (80, light(json!(null)), false, 0),
+        (100, light(json!(true)), true, 1),
+        (120, light(json!(false)), false, 1),
+    ] {
+        let fresh = if bang { a_bang() } else { Fresh::default() };
+        let began = thoughts_in(&mut stream, &model, (at_s, 15), &view, false, fresh).await;
+        assert_eq!(began, thoughts, "{at_s}: {:?}", stream.take_news());
+    }
+    let mut nobody = empty();
+    nobody.world["seen"] = json!({"light": {"dark": true}});
+    assert_eq!(
+        thoughts_in(
+            &mut stream,
+            &model,
+            (140, 15),
+            &nobody,
+            false,
+            Fresh::default()
+        )
+        .await,
+        0
+    );
+}
+
+/// A film in a dark room turns it every few seconds. Its first turn begins a thought, and the next one only once something else has begun one between them; a yawn amid all that does at once.
+#[tokio::test]
+async fn a_film_in_the_dark_begins_one_thought() {
+    let seen = |dark: bool, more: serde_json::Value| {
+        desk(
+            json!({"seen": {"light": {"dark": dark}}, "signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1, "seen_more": more}}}),
+        )
+    };
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let mut dark = false;
+    let mut yawn = json!({});
+    for (at_s, what, thoughts) in [
+        (20, "it goes on", 1),
+        (40, "the film", 0),
+        (60, "the film", 0),
+        (80, "the film, and a yawn", 1),
+        (100, "the film", 1),
+        (120, "the film", 0),
+    ] {
+        let begins = stream.take_news();
+        let _ = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s - 10, 5),
+            &seen(dark, yawn.clone()),
+            false,
+            Fresh::default(),
+        )
+        .await;
+        if what.contains("yawn") {
+            yawn = json!({"yawned_us": 1_000_000 * at_s});
+        }
+        dark = !dark;
+        let began = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 8),
+            &seen(dark, yawn.clone()),
+            false,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(began, thoughts, "{at_s}, {what}: {begins:?}");
+    }
+}
+
+/// What began it is told, and never that nothing happened.
+#[tokio::test]
+async fn what_came_with_no_event_is_not_told_as_nothing() {
+    let more = |more: serde_json::Value| {
+        desk(
+            json!({"seen": {"light": {"dark": false}}, "signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1, "seen_more": more}}}),
+        )
+    };
+    let mut music = more(json!({}));
+    music.world["heard"] = json!({"music_playing_s": 1});
+    for (view, told) in [
+        (
+            desk(json!({"seen": {"light": {"dark": true}}})),
+            "how light it is before your eyes",
+        ),
+        (
+            more(json!({"yawned_us": 40_000_000})),
+            "what somebody at the desk was just seen to do",
+        ),
+        (music, "the music"),
+    ] {
+        let (model, mut stream) = waits("the air; again in 600").await;
+        let quiet = Fresh::default;
+        assert_eq!(
+            thoughts_in(
+                &mut stream,
+                &model,
+                (20, 15),
+                &more(json!({})),
+                false,
+                quiet()
+            )
+            .await,
+            0
+        );
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (40, 10), &view, false, quiet()).await,
+            1,
+            "{told}"
+        );
+        let words = model.asked().pop().unwrap().words;
+        assert!(
+            words.contains(&format!("): {told}, as told above.")),
+            "{words}"
+        );
+        assert!(!words.contains("Nothing heard or happened"), "{words}");
+        assert!(!words.contains("Nothing new since"), "{words}");
+    }
+}
+
 /// Of the rest only what the last thought had named, and once; what it left out waits for the next.
 #[tokio::test]
 async fn what_a_thought_waits_for_begins_the_next() {
@@ -452,13 +583,13 @@ async fn what_a_thought_waits_for_begins_the_next() {
         came: vec![crate::waits::On::Laughter],
         ..Fresh::default()
     };
-    let (dark, stale) = (
-        desk(json!({"seen": {"light": {"dark": true}}})),
+    let (busy, stale) = (
+        desk(json!({"room": "busy"})),
         desk(json!({"air": {"feel": "stuffy"}})),
     );
     let mut at_s = 20;
     for (what, view, fresh, thoughts) in [
-        ("it gets dark", &dark, Fresh::default(), 0),
+        ("it gets busy", &busy, Fresh::default(), 0),
         ("the air is stuffy", &stale, Fresh::default(), 1),
         (
             "and fresh again, and nobody waits any more",
