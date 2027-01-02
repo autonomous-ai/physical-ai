@@ -2,12 +2,25 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
+## Software V3
+
+`pai-hear` asks `pai-same-voice` on `voices/whose` whether a voice matches
+others heard recently. The [service](../crates/same-voice/src/whose.rs)
+returns a temporary number, not a person's identity. `pai-hear` can put it
+in `hearing/line` as `sound.voice`. A missing number means no comparison
+was available. See [the current grouping method](#software-v3-grouping)
+and the [voice path](voice-path.md).
+
+> **Software V2 background.** The original service configuration below
+> ran a worker under `pai-voice`. Software V3 runs `pai-same-voice` as
+> its own service. The older model paths and flags belong to those builds.
+
 Whether two things said to the lamp are the same voice. The question
 comes from two people at the lamp: when B follows up on A's question
 ("And what about tomorrow?"), or A and B go on talking to each other after
-the lamp answered, the busy-room rule now takes anyone who speaks within
+the lamp answered, the earlier busy-room rule took anyone who speaks within
 45 s of an answer as the conversation going on
-([attention.md](attention.md)). A face turned to the lamp cannot stand in
+([attention.md](attention.md)). A face turned to the lamp could not stand in
 for it. On lamp-4ace on 15 October, 6 of the 9 answers let out because a
 conversation was going on had nobody facing, all in one live exchange
 ([#829, 21:23](https://github.com/autonomous-ai/physical-ai/issues/829); its
@@ -17,10 +30,13 @@ evidence is with pull request #864, `docs/verification/two-people-20261015/`).
 
 `crates/same-voice` (`pai-same-voice`), built by the fourth builder on 15
 October 2026: a library, a command to measure with, and since 16 October
-the voice's child (below, "In the voice"). Nothing on the lamp runs it
-until its model is put there and the voice is told where.
+a child of Software V2's voice service (below, “In the voice”).
 
-- **The model:** CAM++ from 3D-Speaker (Apache-2.0), as sherpa-onnx exports
+- **The model since 29 December 2026:** its sister, `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (28,281,165 bytes, SHA-256
+  `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`), of the same build, licence and source, learnt on more people in two
+  languages. Its print has 192 numbers. "The same people, another model" below has why. It is in our release `models-2026-12-29`, at
+  `/opt/pai/same-voice/current/`.
+- **The model until then,** still the old voice's: CAM++ from 3D-Speaker (Apache-2.0), as sherpa-onnx exports
   it (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`, 29,596,978
   bytes, SHA-256
   `357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b`, from
@@ -53,35 +69,230 @@ until its model is put there and the voice is told where.
   frames left open, so a clip of any length runs.
 - `pai-same-voice pairs MODEL.onnx LIST.tsv` prints the cosine of every
   pair of clips and how long each took.
-- `cargo run --release -p pai-voice-eval --example same_voice_pairs --
-  MODEL.onnx INDEX.tsv [--end-silence-ms 600] [--pairs]` reads the bars on
-  labelled clips (`file<TAB>voice`) as the voice prints them. Each clip is
-  cut into lines by the voice's `TurnDetector` (its silence window alone),
-  and each line is printed from its start, pre-roll included, at most
-  `ASKED_AT`; lines under `LEAST_SAMPLES` are counted, not printed. It
-  prints the spread of three groups: pieces of one clip (the join's
-  question), the same voice in two clips, and another voice. It also gives
-  how many fall on each side of `DIFFERENT_BELOW` and `SAME_FROM`, and the
-  bar with the fewest pairs on the wrong side. Numbers only. In place of
-  the index it takes a microphone's recording (`--bus`, `pai-bus record
-  DIR mic2/audio`'s `mic2_audio.jsonl`), cut by when each line was played
-  (`--plays`, `start_unix_ms<TAB>end_unix_ms<TAB>voice` or the night
-  kit's round `.json`, whose `rows` give `start`, `end` in Unix seconds
-  and `voice`; `--offset-ms` for the two clocks). Each clip runs from 300 ms before its play to 700 ms
-  after, never past the plays on either side. Keep the 300 ms lead:
-  `afplay`'s start time is taken before its sound begins. It also counts
-  the plays with no line heard, the blocks lost inside the clips, the
-  lines too short to print, and the plays with no sound recorded at all,
-  which are left out (only none recorded for every play stops the run). These are diagnostics, not proof the times
-  line up: the first and last tend to rise when the times miss the sound,
-  but a recording with no loss counts 0 lost at any offset. `at_unix_ms`
-  is when a block was published, not when it was heard, so one constant
-  `--offset-ms` can't take out a delay that varies.
-  `tools/mic2-voice-table.sh` does the whole run from the computer that
-  plays a night-kit round: `pai-bus record` of `mic2/audio` on the lamp
-  over ssh, the round, the clocks' offset from `date` before and after,
-  then this table at 300 and 600 ms end silence. The recording is removed
-  from the lamp and from that computer at the end.
+
+## A number for each voice (`hearing/line`'s `sound.voice`, contract 0.215)
+
+The earlier implementation held each print against those of the lines before it
+(`crates/voice/src/voices_lately.rs`): it gets the number of the likest,
+or, under `DIFFERENT_BELOW` against all of them, a new one. `pai-mind`'s judge of whom a line was for goes by it when
+no face was seen saying the line. Nothing waits for it: a print that is not
+back when the line's words are leaves the line without a number. The
+prints are kept in memory only, for as many lines as `world/state` tells
+of, and a mute or the camera shut lets them all go.
+
+Counted off the lamp with this model on 25 December 2026: six computer
+voices, ten lines each, 0.3 s of quiet and 1.5 s of speech, in 15 talks of
+two voices taking turns (150 lines), as made and with a made-up room's echo
+and noise added (three rounds). "Wrong" is a line with the number of the
+other person.
+
+| A number from | As made: none, wrong | With a room: none, wrong |
+|---|---:|---:|
+| `SAME_FROM` (0.70), none between the bars | 54, 0 | 121, 0 |
+| `SERVICES_SAME_FROM` (0.55), none between the bars | 10, 0 | 52 to 70, 0 to 1 |
+| **The likest, unless under `DIFFERENT_BELOW`** | 0, 10 | 0, 5 to 10 |
+
+The wrong ones are the second person's of one or two talks, whose voice
+passed for the first one's: such a talk is told as one person's, as it was
+without a number. One person alone never got a second number (60 lines a
+round). **Not measured:** people's own voices, and a lamp's microphone in a
+room.
+
+### Software V3 grouping
+
+The number comes from `pai-same-voice` as a program of its own, `pai-same-voice
+whose MODEL`: `pai-hear` asks it over the bus (`voices/whose`, [contract 0.332](contract/0.332.md); `same-voice/src/whose.rs`),
+and all prints it holds are put in groups anew with each line (`lately.rs`, [contract 0.512](contract/0.512.md)). It lets every
+voice go when the gate says that the senses are shut, or says nothing any more.
+
+**How they are grouped.** Each print begins alone, and the two groups go together that gain most by it, as long as they fit one
+voice better than two. What that is measured by: how far one voice's lines lie round it (0.00279 a number of the print), how far
+voices lie apart (0.00263), how many numbers there really are, as they go together (103 of the 192), and that about four voices are
+in the 64 lines it holds (1.0). All four are of people at their meetings (below; until 29 December 0.00114, 0.000706, 101 of 512). No number says from where on two
+lines are alike. Before, there were two such bars, 0.30 and 0.45, and a line kept the number it got at first.
+
+**Whose spreads** (28 December 2026). Until then the first three were of six computer voices, near and clear (0.000758, 0.00119, 78). A
+computer says each line in the same voice. People don't, so one person was taken for several, and a line of one person alone for two at
+once. Now they are of 1,272 lines of 34 people in nine meetings of the AMI corpus, 20 dB louder than a lamp's quiet room, by its own
+cleaning and ear. Either half of the meetings gives nearly the same (0.00113 and 0.00115, 0.000705 and 0.000653). Of each line and the
+ten before it that have a number, the old ones and the new ones over the same prints:
+
+| People louder than the room by | One person, one number: before | now | Two people under one: before | now | Numbers a person: before | now | One alone taken for two at once: before | now | Two at once, told: before | now |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 dB | 85% | **96%** | 0.3% | 0.7% | 3.1 | **1.7** | 42% | **9%** | **61%** | 42% |
+| 10 dB | 76% | **92%** | **0.1%** | 2.7% | 4.2 | **2.3** | 57% | **19%** | **64%** | 54% |
+| 5 dB | 53% | **85%** | **0.6%** | 4.4% | 6.2 | **3.2** | 70% | **33%** | **70%** | 56% |
+| as loud | 25% | **72%** | **1.4%** | 6.4% | 5.5 | **3.5** | 72% | **51%** | 62% | 63% |
+
+With those of one half of the meetings, counted on the other, as loud as the room: 26 to 64 and 24 to 83 in 100 have one number, and 1.5
+to 6.8 and 1.2 to 5.9 are two people under one. In noise the prints lie further round their voice still (0.00136 at 5 dB, 0.00148 as
+loud). With the spreads of 5 dB more of one person's lines go together where they are as loud as the room, and more of two people's
+(9 to 16 in 100, in a run of the whole ear), so they aren't taken.
+
+**What is told as a line is heard,** and not only what is known at the end of a talk. Each line against the ten before it, with the numbers
+they have at that moment:
+
+| People louder than the room by | One person, one number: before | now | Two people under one: before | now | A person's very first line under another's number: before | now |
+|---|---:|---:|---:|---:|---:|---:|
+| 20 dB | 91% | **96%** | **0.3%** | 1.2% | **6 of 26** | 10 |
+| 10 dB | 78% | **95%** | **1.1%** | 3.6% | **7 of 27** | 14 |
+| as loud | 46% | **79%** | **2.2%** | 7.7% | **5 of 26** | 12 |
+
+**The first line of somebody new is a guess,** and mostly put right by their second one. Held against one line of one other person alone,
+15 to 19 of 100 are taken for that one's (before, 1 to 2). So after a single line "the same voice" is no reason for anything. That somebody
+new is likelier than was thought (about two voices in twenty lines, 0.25, had been a guess) helps a little: 46, 70 and 54 of 100
+became 38, 52 and 46. That all prints have a part in common (their mean is 0.28 long) isn't it: without it, 5.2 instead of 1.4 of 100
+were wrong at 20 dB.
+
+**A short word** (28 December 2026). Most lines among people are under a second, and none of them had a number. The less speech a
+print is of, the further it lies from its voice: 0.00184 at 0.4 s, 0.00169 at 0.6, 0.00147 at 1, 0.00102 at 1.8, by either half of the
+meetings nearly alike (`BY_LENGTH`). In the groups such prints bring two people together, even with that known: 13 to 46 of 100 lines were
+under another's number. So from half a second of speech to 1.2 s a line is only held against the voices that are known. It gets the number of the
+one it is likelier of than of all others and of somebody new. It begins no voice, and nobody is told anew by it. By the program, of those whose voice was
+heard in the ten lines before:
+
+| Louder than the room by | 0.5 to 0.8 s: their own number | another's | none | 0.8 to 1.2 s: their own | another's | none |
+|---|---:|---:|---:|---:|---:|---:|
+| 20 dB | **86%** | 8% | 6% | **95%** | 3% | 2% |
+| 10 dB | **84%** | 8% | 8% | **89%** | 5% | 6% |
+| 5 dB | **82%** | 9% | 9% | **84%** | 7% | 9% |
+| as loud | **63%** | 15% | 22% | **65%** | 11% | 24% |
+
+Of those who hadn't been heard there, 28 to 41 of 100 have another's. The spreads are those at 20 dB, also for the other rows. Under half a second it is told too
+often what isn't so: of another's lines, up to 48 of 100.
+
+**The same people, another model** (29 December 2026). All of the rows above are of the model until then. Its sister costs the lamp the same: 200 prints in 8.0 s
+in place of 8.1 on a Mac, with a little less memory. The same nine meetings, as a line is heard, before and now:
+
+| People louder than the room by | One person, one number | Two people under one | A short word, 0.5 to 0.8 s: its own number | another's | 0.8 to 1.2 s: its own | another's |
+|---|---:|---:|---:|---:|---:|---:|
+| 20 dB | 96 → 97% | 1.2 → 2.7% | 86 → 87% | 8 → 9% | 95 → 94% | 3 → 3% |
+| 10 dB | 95 → 97% | 4.0 → 3.0% | 84 → 84% | 8 → 9% | 89 → 90% | 5 → 4% |
+| **as loud** | **79 → 84%** | **8.0 → 5.3%** | **63 → 77%** | **15 → 11%** | **65 → 76%** | **11 → 7%** |
+
+By how loud a line is at its loudest over the room (`over_room_db`): from 12 dB on 92 → 94% have one number and 5.2 → 3.7% are mixed up, from 6 to 11 dB 76 → 85%
+and 4.7 → 2.6%. Of the lines taken for the lamp among people 40 of 58 had 12 dB and more, of all lines 326 of 1,193. Under 6 dB nobody has counted. Somebody's very first
+line is under another's number a little more often where they are near (10 → 16 of 26).
+
+Its figures: how far lines lie round their voice and voices apart is of 135 other meetings, and then moved by one step (1.3 apart, its root less round), the smallest
+at which those others, as loud as the room, had at most 10 of 100 mixed up. The nine were counted once with it. By length it is of the nine, and either half gives
+nearly the same. Two at once are 5,304 pairs from the other meetings, one voice laid over another at the same table. For the model until then the same way gives 0.47 and 0.77 with 0.18
+where 0.43 and 0.68 with 0.21 stood, so it finds what was found before. Where two spoke at once, 54 of 100 were
+told as two at 20 dB and 66 as loud (before 42 and 60); of lines of one alone 13 and 50 wrongly (before 10 and 50).
+
+**How sure a number is** (`sure` in the answer, in hundredths, [contract 0.549](contract/0.549.md)). The odds of a line's voice against all others held and somebody new were worked out and thrown
+away. They mean what they say well enough at the top, and not below. The nine meetings, a line under another's number, in the moment:
+
+| How sure | 1.2 s and more: 20 dB | 10 dB | as loud | 0.5 to 1.2 s: 20 dB | 10 dB | as loud |
+|---|---:|---:|---:|---:|---:|---:|
+| **99** | **13 of 697** | **8 of 637** | **8 of 239** | **23 of 538** | **16 of 529** | **20 of 301** |
+| 50 to 98 | 7 of 19 | 10 of 36 | 13 of 38 | 39 of 120 | 49 of 168 | 72 of 244 |
+| not said: the voice had no number before this line | 3 of 26 | 4 of 27 | 3 of 38 | – | – | – |
+
+Of somebody's very first line, long or short, 24 of 80 had another's number, and 7 of 80 with 99. How many lines a voice had before this one says next to nothing (2 to 22 of 100 wrong, in no order).
+
+Tried and no better: both models together (84% and 5.3% as loud); a learned layer over either print, from 153 people in noise (86.6 → 86.5 of 100 told right of two); more of a line than its first
+1.8 s; the room's steady noise taken out before the print, which makes the print worse (60 in place of 65 of its own at 5 of 100 others); six other models alone, of which one doesn't run here.
+
+*What follows, up to the next bold line, was counted with those bars.*
+
+Counted on 26 December 2026 on a lamp's `mic2` (the PM's lines of 05:30 to 05:50, 34 of them quiet around, 11 computer voices
+whose names are known, the first 1.8 s of each): one voice's lines are 0.58 alike in the middle, 0.37 or more in 90 of 100
+pairs; two voices' 0.20 in the middle, 0.44 or less in 95 of 100. 600 made-up talks of the five voices with five lines and more:
+
+| A line is held against | The next person under the first one's number, after 4 lines | Two taking turns: a line under the other's number, with none | One person told as two |
+|---|---:|---:|---:|
+| the likest line, 0.30 (the old voice's way) | 36% | 12%, 0 | 4% |
+| all lines, 0.30 | 22% | 10%, 0 | 6% |
+| all lines, 0.40 | 10% | 4%, 0 | 27% |
+| **all lines, 0.30 and 0.45** | **5%** | **4%, 13%** | **7%** |
+
+**The print is made of speech alone** (28 December 2026). It was made of the line's first 1.8 s, and a line can begin with a
+noise, or stay open while somebody thinks: in 138 of 3,290 lines whose voice was known the first word came later than that. The
+lamp took 76 of them for somebody it had never heard. The least is as it was: 1.5 s of sound held 0.3 s of quiet before the first
+word, so it is 1.2 s of speech.
+
+Counted on the lamp's own `mic2`, 3,078 lines of six computer voices in talks of 45 minutes at most: of each line and the ten
+before it, whether they are one person's. Who speaks was told by loudness there, not by `pai-hear`'s own detector.
+
+| | Told wrongly: one alone | Two people | Three | Not known: one alone | Two people | Three |
+|---|---:|---:|---:|---:|---:|---:|
+| the line's first 1.8 s | 8.8% | 8.0% | 7.4% | 5.6% | 10.8% | 15.6% |
+| its speech alone | 1.0% | 4.5% | 5.4% | 15.3% | 19.4% | 22.7% |
+| **and grouped anew with each line, the correction told** | **0.2%** | **1.7%** | **2.4%** | 14.8% | 15.4% | 15.8% |
+
+The price: 6 lines in 100 have too little speech and get no number any more, and the first line of a voice has none until its
+second. Two people were taken for one in 3.1 pairs of 100. One earlier line is told anew in about ten. The spreads were taken from
+the voices that weren't in the talk; with the built-in ones, from all six, it is 0.2, 1.6 and 2.3%.
+
+**What lies between two syllables is the voice's, too** (28 December 2026). Speech was counted block by block, 10 ms each, and only
+those that score as speech were kept. Of somebody across a room the soft parts of each word don't, so more than half of a line was
+cut out and hardly any was long enough. Among people, on our lamp, 34 of 100 lines of 1.2 s and more had a number, and 6 of 100 of
+those under 2 s. Now what lies between two such blocks counts as spoken where nobody paused, by the ear's own measure of a pause
+(`turn.rs`, `Turn::spoken`).
+
+Counted with people for the first time: nine meetings of the AMI corpus (CC BY 4.0), four people each, by the microphone on their
+table, laid under the noise of a lamp's quiet room, through `pai-sound`'s own cleaning and the ear's own detector. "Louder": the people
+than the room. Of each line and the ten before it:
+
+| | A line has a number: before | now | 1.2 to 2 s: before | now | One person, one number: before | now | Two people under one: before | now |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 dB louder | 74% | **81%** | 20% | 43% | 89% | 87% | 0.2% | 0.2% |
+| 10 dB | 64% | **75%** | 16% | 37% | 73% | 77% | 0.2% | 0.1% |
+| 5 dB | 53% | **67%** | 9% | 34% | 59% | 55% | 0.2% | 0.7% |
+| as loud | 33% | **50%** | 6% | 26% | 32% | 26% | 6.2% | 3.3% |
+
+The last row is what our lamp showed among people. **Still open there:** a voice in noise isn't like itself, so one person has several
+numbers. More lines with a number also means more of those.
+
+**Whoever counts with this model in onnxruntime:** the model's file has `count_include_pad` at 1 in its 52 averages, and
+onnxruntime then divides an incomplete last piece of 100 frames by 100. A voice's print changes with the length of the sound that
+way (1.5 s and 1.8 s of one voice: 0.43 alike). tract, which the lamp uses, divides by what the piece holds (0.97). Set it to 0.
+
+**Two at once** (28 December 2026, [contract 0.532](contract/0.532.md)). With somebody else as loud beside them, the caller's next line
+gets the other's number. That print isn't a bad one of the caller, it is a good one of the other person. So it doesn't help to trust
+it less: taken as less certain it goes to the wrong voice more often still (34.5 → 39.7 in 100). What helps is to ask whether
+it is the other's alone or both of theirs: a print of two lies between their voices, and is shorter. The model gives it a length, and
+until then that was only made 1.
+
+What a print of two looks like was learnt from 48 people who read aloud, each in a computed room, from public recordings, and then
+counted on the lamp's own `mic2` with six computer voices that weren't among them, laid over each other two at a time, 5,000 a row
+(hear-m2, 28 Dec). The caller has been heard six times before; their line is told as another person's, in 100:
+
+| The caller goes on | By the numbers | **Where it isn't both of theirs** |
+|---|---:|---:|
+| alone | 0.4 | **0.1** |
+| beside a voice 6 dB softer | 7.8 | **0.9** |
+| beside one as loud | 34 | **5.4** |
+| after a call with one as loud beside it | 35 | **6.4** |
+| *somebody else goes on: found* | *91* | ***83.8*** |
+
+- **Of pairs really heard** on the lamp in two days, one voice's two lines right behind each other: 1 of 40 is told as another's, and it is the
+  same one of 181 within half a minute. That was with numbers learnt from the lamp's other voices, which give nearly the same rows (4.4 beside
+  one as loud, 83.5 found).
+- **The 48 people among themselves,** learnt on half and counted on the other half: 39.5 → 15.0 beside one as loud, 15.1 → 5.4 beside a softer one,
+  96.4 → 83.8 found. For people in a room it lies somewhere between the two.
+- **A piece can be as short as 1.2 s,** where the line pauses, and a shorter one gives a longer print (24.8 in the middle, 23.8 at 1.8 s). Those
+  people with a next line of 1.2 s: 36.1 → 19.4 beside one as loud, 92.4 → 80.1 found. With the time of the piece reckoned in it would be 16.3 and
+  74.4, so it isn't.
+- **A short word from the next person counted as the caller's** (since then a word of half a second may have its number, above). A number needed 1.2 s of speech where the line pauses, else 1.8 s, and "Louder." has
+  a third of a second. Said into a conversation by somebody else, it is taken as the caller going on: that it is louder or softer than the call
+  doesn't part two people, and that the caller had gone quiet is so before every line of their own as well. What can tell is a face: with somebody
+  in view, the lamp is told when nobody it sees said the line.
+- **`ROUND_TWO` goes with `AROUND`:** how far prints lie round their voice differs from microphone to microphone (0.00109 there, 0.00076 on the
+  lamp), and two at once lay 1.37 times as far round theirs. With the two from different microphones it found 37 in place of 84.
+  So it went up with the people's spread, to 0.00156. *The rows above were counted with the computer voices' numbers.*
+
+`tools/brain-counts/two-voices/alone_or_both.py` counts all of it, with `as-the-lamp` what stands in `lately.rs`.
+
+Whether a line got a number, or why none, stands in the program's journal, once for each ask and with the line's id: how many voices
+were held, and how many earlier lines were told anew; or that there was no print of it. No voice's number is in it. It isn't
+in the `diagnostics`, which an installed program may be given: how many people were heard is nothing for it.
+
+**Not measured:** people's own voices on a lamp, and another lamp.
+
+> **Software V2 measurements and implementation.** The remaining tests,
+> flags and journal excerpts describe the original builds.
 
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 
@@ -684,22 +895,10 @@ prints for the services alone:
   while the linked services are on (its worker is given the services'
   folder): then the child starts whatever `PAI_SPOKEN_TO` and the other
   rules say. With no services it is not started, and the journal says so.
-- **The same-caller gate's own prints** (#9697, the PM's ruling of 12
-  Dec). With `PAI_SIMPLE_CALL`, where the services' child is not started
-  (the private room, or no service on), a child starts for the same-caller
-  gate alone (`Printing::ForTheGate`): every heard line is printed and only
-  the gate reads the prints (`Heeding::gate_prints_only`). The services'
-  judge, the owner's enrolled print, a write's wait, the join and the
-  window see none, as before. Nothing is kept past the process: no print is
-  offered to the owner's enrolment. Where the services' child does run (not
-  private, a service on), the gate has every line printed too, linked or not
-  (`prints_every_line`, as the join does), so it is never blind
-  between links. A privacy change (a mute, the camera closed) lets the
-  caller's print go (`Voices::forget_the_caller`): a going-on line after it
-  is never judged against a voice heard before it.
-  The Live route, which has no services' judge, starts none. The
-  coordinator passes it as `--same-voice-for-services`, right after the
-  model's path.
+  The coordinator passes it as `--same-voice-for-services`, right after the
+  model's path. In the private room (`PAI_PRIVATE_ROOM=on`) it is not started
+  either, as no line is held to a voice there. A privacy change (a mute, the
+  camera closed) lets the caller's print go (`Voices::forget_the_caller`).
 - **Only while a service is linked** (the reader's P3 on #5293). The
   services being on is only their folder being there, which every product
   lamp has. So a heard line is printed only while the owner has at least
@@ -713,42 +912,10 @@ prints for the services alone:
   (`Voices::asking_only_while`), so the line said right after a link, the
   one a write is prepared in, is printed, with no restart; after the last
   unlink, the next line is not. The journal says each change once. The
-  owner's enrolled print and its forgetting are as before. With
-  `PAI_JOIN_SAME_VOICE` (#8003) or the same-caller gate, which read
-  these prints, every heard line is printed, linked or not. In the private
-  room (`PAI_PRIVATE_ROOM=on`) or with no services the child is not
-  started, as no line is held to a voice there; with `PAI_JOIN_SAME_VOICE`
-  (on in the product unit) one starts for the join of cut words alone (`Printing::ForTheJoin`): its
-  prints are in RAM only, never written, and the services' judge, the
-  owner's enrolled print and a write's wait see none of them
-  (`Heeding::join_prints_only`).
-- **What is fed.** The prints are kept apart from the rules'
-  (`Heeding::for_services`, beside `Heeding::voices`, which stays empty).
-  Each line's sound and each verdict feed them as before
-  (`Heeding::kept_voices`: `began`, `heard`, `ended`, `decided`,
-  `seen_from_the_caller`), so the conversation's
-  voice the read asks about is kept as it would be. With no other hook on
-  the line's sound, its own hook feeds only the prints and the waiting
-  write's "a line began" (`Heeding::hear_for_services`), so nothing a rule
-  reads, such as which line began over the lamp, is marked that would not
-  be without the model. A print come late in another voice is not kept as
-  the conversation's and ends nothing (`Voices::for_services_only`).
-- **What reads nothing.** Every conversation decision reads
-  `Heeding::voices`, and so sees no print, exactly as without a model:
-  #829's conversation check (`voice_going_on_in`, `PAI_SPOKEN_TO`),
-  joining a cut line (`same_speaker`, `PAI_JOIN_CUT_WORDS`; with
-  `PAI_JOIN_SAME_VOICE=on` the join reads the services' prints, and with
-  `PAI_FOLLOW_UPS=on` so does `PAI_SAID_TO_ME`'s window, for another voice
-  than the conversation's (`Heeding::window_voices`, Twelve's P2 on #8656):
-  the two conversation decisions that do, every heard line then printed, linked or
-  not, so those prints also reach the services' judge and the owner's
-  enrolled print (`owner_voice::offer`); in the private
-  room the join's own prints reach neither, #8003), a line
-  kept unjudged, the Policy's `like_asker` (`addressed.rs`),
-  the memory that follows a face (`PAI_MEMORY_FOLLOWS_FACE`), and
-  `PAI_CONVERSATION_CARRIES_PAST_SILENT`'s voice heard.
-  `PAI_SAME_VOICE_CALLER_ONLY` shapes only which prints are the
-  conversation's voice.
+  owner's enrolled print and its forgetting are as before.
+- **What is fed.** Each line's sound feeds the prints
+  (`LineVoices::hear`: `began`, `heard`, `ended`). They decide no line: whom a
+  line is for is `pai-call`'s to say.
 - **Any other value** (`Services`, `everything`, empty) fails closed, said
   once in the journal: the coordinator passes no model, so no print is made
   for anything, as without one; a read is brief (the reader's P3 on #5293: it had been every use, the
@@ -767,6 +934,11 @@ folder lacks the model or `pai-same-voice` has the check off after its
 three starts (`MOST_UNREADY`), and no read is said in full.
 
 ## The owner's voice print (`PAI_SAME_VOICE_FOR=services`, 4 November)
+
+**Since 26 December none is kept:** only `pai-mind` answers, so nothing makes a
+print or goes by one, and the eyes remove what an earlier build left, once
+the update is final ([eyes.md](eyes.md), `old_print.rs`). What follows is how
+the old voice did it, and goes with it.
 
 On lamp-9adf a "send" line's 1.8 s print against the preparing line's 1.8 s
 print scored the owner's own voice 0.37-0.70 against `SAME_FROM`, 0.70, so
@@ -809,7 +981,7 @@ a send, and the rules below are otherwise as they were.
   next read, so the owner's id and the time are not kept longer. Anything else learns nothing (`thread::Thread::lamp_for` →
   `owner_voice::lamp_answered`).
 - **Learnt from the owner's next lines.** At each line's verdict
-  (`Heeding`, with the services' prints, `owner_voice::offer`), each line
+  (with the services' prints, `owner_voice::offer`), each line
   after the yes whose print has come and that the owner's face alone was
   seen saying is taken, unless its print is unlike the mean of those so far
   (cosine under `same_voice::DIFFERENT_BELOW`, 0.30): being seen saying a

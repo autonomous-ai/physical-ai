@@ -79,7 +79,8 @@
         "1181f3ba70b60e397d83b80315f80adbfe2fc345877081c37867397b69f8d3e5"
       ],
       "/usr/local/libexec/pai-journal-keep": [
-        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4"
+        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4",
+        "3aef3cc56e2381f0d271d07ce22863ade5957753ab4d6bbc0e899778f3548790"
       ],
       "/usr/local/libexec/pai-ramlog-postrotate": [
         "10cb9cc0b048be6063b800fc2149f6c0e350885be8bb052b4f2cf88ea08d007f"
@@ -170,7 +171,8 @@
         "1181f3ba70b60e397d83b80315f80adbfe2fc345877081c37867397b69f8d3e5"
       ],
       "/usr/local/libexec/pai-journal-keep": [
-        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4"
+        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4",
+        "3aef3cc56e2381f0d271d07ce22863ade5957753ab4d6bbc0e899778f3548790"
       ],
       "/usr/local/libexec/pai-ramlog-postrotate": [
         "10cb9cc0b048be6063b800fc2149f6c0e350885be8bb052b4f2cf88ea08d007f"
@@ -265,7 +267,8 @@
         "1181f3ba70b60e397d83b80315f80adbfe2fc345877081c37867397b69f8d3e5"
       ],
       "/usr/local/libexec/pai-journal-keep": [
-        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4"
+        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4",
+        "3aef3cc56e2381f0d271d07ce22863ade5957753ab4d6bbc0e899778f3548790"
       ],
       "/usr/local/libexec/pai-ramlog-postrotate": [
         "10cb9cc0b048be6063b800fc2149f6c0e350885be8bb052b4f2cf88ea08d007f"
@@ -349,7 +352,8 @@
         "1181f3ba70b60e397d83b80315f80adbfe2fc345877081c37867397b69f8d3e5"
       ],
       "/usr/local/libexec/pai-journal-keep": [
-        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4"
+        "acb7a71d3bca39cc10f118e98e5b638759114f98ca3be921c5e502067383b2f4",
+        "3aef3cc56e2381f0d271d07ce22863ade5957753ab4d6bbc0e899778f3548790"
       ],
       "/usr/local/libexec/pai-ramlog-postrotate": [
         "10cb9cc0b048be6063b800fc2149f6c0e350885be8bb052b4f2cf88ea08d007f"

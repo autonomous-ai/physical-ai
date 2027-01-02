@@ -87,21 +87,6 @@
 //! own net and budget (`Config::gaze_mesh_each`), so the gaze never spends
 //! the mouth's.
 //!
-//! With `,expression` in the switch (its model from the Store's
-//! `expression` folder) or `--faces-expression-model`, pai-npu also answers
-//! `expression` (#1671), on a private call of its own, `npu/expression`
-//! (`pai_msgs::NpuExpression`), served on a thread of its own: HSEmotion's
-//! EfficientNet-B0, eight expressions, int16 inside: [`expression_ask_line`]
-//! and the near face attached, as the eyes cut it for this read (the
-//! detector's box, square on its longer side: the eyes' `expression::cut` or
-//! `cut_full`), enlarged to [`EXPRESSION_SIDE`] square, red, green and blue
-//! bytes interleaved ([`EXPRESSION_BYTES`]); the model's own normalisation is
-//! inside it. The answer is the one tensor, `[1, 8]`, the eight expressions'
-//! scores, attached, read by the eyes. Its own pinned file and heat budget
-//! (`Config::expression_each`); the same callers and privacy rule as
-//! `faces`. Its run waits for the NPU (behind a Light-ASD or activity run),
-//! never on a look's call.
-//!
 //! With `,activity` in the switch (its model from the Store's `activity`
 //! folder) or `--faces-activity-model`, pai-npu also answers `activity`
 //! (#10529), on a private call of its own, `npu/activity`
@@ -208,26 +193,6 @@ pub const PRINT_LAYOUT: &str = "rgb_planar_f32";
 /// The print's one output, `fc1`.
 pub const PRINT_OUTPUTS: usize = 1;
 
-/// The expression read's op, its converted model and its pin (#1671):
-/// HSEmotion's EfficientNet-B0 (`enet_b0_8_best_vgaf`, eight AffectNet
-/// expressions), int16 inside, 224 square; its top class matched the float
-/// model's on 3,060 of 3,068 RAF-DB faces (lamp-vision-evals
-/// `models/npu-expression`, its report in the pre-release
-/// `lampos-rows-10790`). The product owner approved AffectNet-trained
-/// mood models for the product on 15 Dec, as relayed on #10529
-/// (<https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908>).
-pub const EXPRESSION_OP: &str = "expression";
-pub const EXPRESSION_MODEL_FILE: &str = "hsemotion_enet_b0_224_int16.nb";
-pub const EXPRESSION_MODEL_BYTES: u64 = 7_387_344;
-pub const EXPRESSION_MODEL_SHA256: &str =
-    "d222219c575ecbad4d6b8aeb840194fe1223ddfb7835ab6f9a257a752765e231";
-/// The face: 224 square, red, green, blue bytes interleaved.
-pub const EXPRESSION_SIDE: usize = 224;
-pub const EXPRESSION_BYTES: usize = 3 * EXPRESSION_SIDE * EXPRESSION_SIDE;
-pub const EXPRESSION_LAYOUT: &str = "rgb_interleaved";
-/// Its one output, the eight expressions' scores.
-pub const EXPRESSION_OUTPUTS: usize = 1;
-
 /// The activity read's op, its converted model and its pin (#10529):
 /// Meta's Perception Encoder Core B16 image tower (`facebook/PE-Core-B16-224`
 /// made at 256, Apache-2.0 weights), int16 inside, 256 square, its one
@@ -293,14 +258,13 @@ pub const ASD_ANSWER_SHAPE: [usize; 2] = [ASD_FRAMES, ASD_FEATURES];
 /// body's own call and thread, `npu/body` ([`body_answer`]).
 pub const POSE_OP: &str = "pose";
 /// Every op the eyes ask pai-npu (#10152): each is answered on the bus,
-/// `npu/look`, `npu/asd`, `npu/body`, `npu/expression` or `npu/activity`
+/// `npu/look`, `npu/asd`, `npu/body` or `npu/activity`
 /// (`crate::services::call_for`), and a test holds every `*_OP` this file
 /// declares to this list, so a new op can't stay off the bus. An op that
-/// runs on a thread of its own (a body, Light-ASD, the expression read, the
-/// activity read) has a call of its own; every other is answered on
-/// `npu/look` (the gaze's two among them, their models loaded aside:
-/// [`start_aside`]; and the hands' `palm` and `hand`, asked on the look's own
-/// thread).
+/// runs on a thread of its own (a body, Light-ASD, the activity read) has a
+/// call of its own; every other is answered on `npu/look` (the gaze's two
+/// among them, their models loaded aside: [`start_aside`]; and the hands'
+/// `palm` and `hand`, asked on the look's own thread).
 pub const OPS: &[&str] = &[
     OP,
     MESH_OP,
@@ -312,7 +276,6 @@ pub const OPS: &[&str] = &[
     GAZE_MESH_OP,
     PALM_OP,
     HAND_OP,
-    EXPRESSION_OP,
     ACTIVITY_OP,
 ];
 /// MoveNet Lightning's input: 192 by 192, red, green and blue interleaved,
@@ -387,8 +350,6 @@ pub const HAND_OUTPUTS: usize = 3;
 /// Face Mesh V2's 1434 landmark numbers.
 pub const HEAD: &str = "yunet";
 pub const MESH_HEAD: &str = "face-mesh-v2";
-/// HSEmotion's eight scores, read by the eyes.
-pub const EXPRESSION_HEAD: &str = "hsemotion-8";
 /// Perception Encoder Core B16's 768-number image embedding, read by the
 /// eyes' own linear head.
 pub const ACTIVITY_HEAD: &str = "pe-core-b16-image";
@@ -408,9 +369,8 @@ pub const HAND_HEAD: &str = "hand-mediapipe";
 /// pai-eyes.service): with `shadow` or `on` the Store's `faces` model is
 /// fetched and served, with `,mesh` after either the `mesh` model too,
 /// with `,print` (or `,print=shadow`) the `print` model, with `,asd`
-/// Light-ASD's two encoders (#9157), with `,gaze` the gaze's model, with
-/// `,expression` the expression read's model (#1671), and with `,activity`
-/// the activity read's (#10529).
+/// Light-ASD's two encoders (#9157), with `,gaze` the gaze's model, and
+/// with `,activity` the activity read's (#10529).
 pub const SWITCH: &str = "PAI_EYES_NPU";
 
 /// What [`SWITCH`] asks of pai-npu, read as pai-eyes reads it
@@ -422,7 +382,6 @@ pub struct Wanted {
     pub print: bool,
     pub asd: bool,
     pub gaze: bool,
-    pub expression: bool,
     pub activity: bool,
 }
 
@@ -433,19 +392,20 @@ impl Wanted {
         print: false,
         asd: false,
         gaze: false,
-        expression: false,
         activity: false,
     };
 
     /// `shadow` or `on`: faces; then any of `,mesh`, `,print` or
-    /// `,print=shadow`, `,asd`, `,gaze`, `,expression` and `,activity`, each
-    /// once, in any order (`on,mesh,print,asd,gaze,expression,activity`):
-    /// those too. Unset, empty or `off` is off; anything else is off and
-    /// said, as the eyes say it.
+    /// `,print=shadow`, `,asd`, `,gaze` and `,activity`, each once, in any
+    /// order (`on,mesh,print,asd,gaze,activity`): those too. Unset, empty or
+    /// `off` is off; anything else is off and said, as the eyes say it. A
+    /// unit from before the eyes stopped reading how a face seems (#12464)
+    /// may still say `,expression`: taken once and ignored
+    /// ([`expression_note`]).
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze, ,expression and ,activity: off",
+                "{SWITCH}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze and ,activity: off",
                 value.unwrap_or("")
             )
         };
@@ -458,6 +418,7 @@ impl Wanted {
             },
             Some(_) => return Err(refused()),
         };
+        let mut expression_given = false;
         for part in parts {
             match part {
                 _ if !wanted.faces => return Err(refused()),
@@ -465,13 +426,25 @@ impl Wanted {
                 "print" | "print=shadow" if !wanted.print => wanted.print = true,
                 "asd" if !wanted.asd => wanted.asd = true,
                 "gaze" if !wanted.gaze => wanted.gaze = true,
-                "expression" if !wanted.expression => wanted.expression = true,
+                "expression" if !expression_given => expression_given = true,
                 "activity" if !wanted.activity => wanted.activity = true,
                 _ => return Err(refused()),
             }
         }
         Ok(wanted)
     }
+}
+
+/// What pai-npu says once at start of an older unit's `,expression`, taken
+/// and ignored: nothing for a switch without it, or one that is off or
+/// refused (said as such).
+pub fn expression_note(value: Option<&str>) -> Option<String> {
+    let asked = value.is_some_and(|value| value.split(',').any(|part| part == "expression"));
+    (asked && Wanted::parse(value).is_ok()).then(|| {
+        format!(
+            "{SWITCH}'s ,expression is no longer used: pai-npu serves no expression model (#12464)"
+        )
+    })
 }
 
 /// Where a model of `faces`, `mesh` or `print` comes from.
@@ -510,11 +483,6 @@ pub fn gaze_mesh_ask_line() -> Value {
 /// The ask's line for a gaze patch of [`GAZE_BYTES`].
 pub fn gaze_ask_line() -> Value {
     json!({"op": GAZE_OP, "width": GAZE_SIDE, "height": GAZE_SIDE, "layout": GAZE_LAYOUT, "bytes": GAZE_BYTES})
-}
-
-/// The ask's line for a face of [`EXPRESSION_BYTES`].
-pub fn expression_ask_line() -> Value {
-    json!({"op": EXPRESSION_OP, "width": EXPRESSION_SIDE, "height": EXPRESSION_SIDE, "layout": EXPRESSION_LAYOUT, "bytes": EXPRESSION_BYTES})
 }
 
 /// The ask's line for a picture of [`ACTIVITY_BYTES`].
@@ -571,8 +539,7 @@ pub struct Spec {
     /// runs a look's ask is answered `busy` at once, which the eyes take as
     /// "the CPU for this look", never against their breaker. Light-ASD's
     /// two are served on a thread of their own and wait for the NPU, and so
-    /// are the expression read (#1671) and the activity read (#10529), each
-    /// on another.
+    /// does the activity read (#10529), on another.
     pub first: bool,
     /// How many runs the heat budget lets through in each of its windows:
     /// two for the visual encoder (one each for up to two faces a second),
@@ -655,29 +622,6 @@ pub const GAZE_MESH: Spec = Spec {
     op: GAZE_MESH_OP,
     aside: true,
     ..MESH
-};
-
-/// HSEmotion's: the near face's detector box, square on its longer side
-/// (the eyes' `expression::cut` or `cut_full`), enlarged to 224 square,
-/// interleaved bytes, as the mesh's crop.
-pub const EXPRESSION: Spec = Spec {
-    op: EXPRESSION_OP,
-    line: &[("width", EXPRESSION_SIDE), ("height", EXPRESSION_SIDE)],
-    layout: EXPRESSION_LAYOUT,
-    bytes: EXPRESSION_BYTES,
-    input: Input {
-        width: EXPRESSION_SIDE,
-        height: EXPRESSION_SIDE,
-        planar: false,
-        half: false,
-        raw: None,
-    },
-    convert: Convert::AsAsked,
-    outputs: EXPRESSION_OUTPUTS,
-    answer: Answered::Tensors,
-    first: false,
-    per_window: 1,
-    aside: false,
 };
 
 /// Perception Encoder Core B16's: the square around the look's tallest
@@ -966,13 +910,6 @@ pub struct Config {
     pub palm_sha256: String,
     pub hand_bytes: u64,
     pub hand_sha256: String,
-    /// The expression read's own budget at ok, warm and hot: 2, 1 and one
-    /// each 4 s (the eyes read the near face at most every 2 s).
-    pub expression_each: [Duration; 3],
-    /// Its model's size and SHA-256: [`EXPRESSION_MODEL_BYTES`] and
-    /// [`EXPRESSION_MODEL_SHA256`].
-    pub expression_bytes: u64,
-    pub expression_sha256: String,
     /// The activity read's own budget at ok, warm and hot: one run each
     /// 5 s, 10 s and 30 s (the eyes read the picture at most every 5 s
     /// while a face is in view).
@@ -1044,13 +981,6 @@ impl Default for Config {
             palm_sha256: PALM_MODEL_SHA256.to_owned(),
             hand_bytes: HAND_MODEL_BYTES,
             hand_sha256: HAND_MODEL_SHA256.to_owned(),
-            expression_each: [
-                Duration::from_millis(500),
-                Duration::from_secs(1),
-                Duration::from_secs(4),
-            ],
-            expression_bytes: EXPRESSION_MODEL_BYTES,
-            expression_sha256: EXPRESSION_MODEL_SHA256.to_owned(),
             activity_each: [
                 Duration::from_secs(5),
                 Duration::from_secs(10),
@@ -1090,10 +1020,6 @@ pub struct Settings {
     /// neither: from the Store whenever `faces` is (no switch of their
     /// own), or by path ([`Settings::with_hands_paths`]).
     pub hands_models: Option<(Origin, Origin)>,
-    /// The expression read's model (#1671): from the Store with
-    /// `,expression` in the switch, or by path
-    /// ([`Settings::with_expression_path`]).
-    pub expression_model: Option<Origin>,
     /// The activity read's model (#10529): from the Store with `,activity`
     /// in the switch, or by path ([`Settings::with_activity_path`]).
     pub activity_model: Option<Origin>,
@@ -1115,7 +1041,6 @@ impl Settings {
                 asd_models: None,
                 gaze_model: None,
                 hands_models: None,
-                expression_model: None,
                 activity_model: None,
             })),
             None if mesh_model.is_some() || print_model.is_some() => Err(
@@ -1129,7 +1054,6 @@ impl Settings {
                 asd_models: wanted.asd.then_some((Origin::Store, Origin::Store)),
                 gaze_model: wanted.gaze.then_some(Origin::Store),
                 hands_models: Some((Origin::Store, Origin::Store)),
-                expression_model: wanted.expression.then_some(Origin::Store),
                 activity_model: wanted.activity.then_some(Origin::Store),
             })),
         }
@@ -1205,23 +1129,6 @@ impl Settings {
         }
     }
 
-    /// The expression read's model by path, for development
-    /// (`--faces-expression-model`), only beside `faces`' own model by
-    /// path. None given: the settings as they are.
-    pub fn with_expression_path(
-        settings: Option<Self>,
-        path: Option<&str>,
-    ) -> Result<Option<Self>, String> {
-        match (path, settings) {
-            (None, settings) => Ok(settings),
-            (Some(path), Some(mut settings)) if matches!(settings.model, Origin::Path(_)) => {
-                settings.expression_model = Some(Origin::Path(path.into()));
-                Ok(Some(settings))
-            }
-            (Some(_), _) => Err("--faces-expression-model needs --faces-model".to_owned()),
-        }
-    }
-
     /// The activity read's model by path, for development
     /// (`--faces-activity-model`), only beside `faces`' own model by path.
     /// None given: the settings as they are.
@@ -1245,7 +1152,6 @@ impl Settings {
             || self.mesh_model == Some(Origin::Store)
             || self.print_model == Some(Origin::Store)
             || self.gaze_model == Some(Origin::Store)
-            || self.expression_model == Some(Origin::Store)
             || self.activity_model == Some(Origin::Store)
             || matches!(
                 self.asd_models,
@@ -1384,7 +1290,6 @@ struct Beside {
     asd: Option<(Origin, Origin)>,
     gaze: Option<Origin>,
     hands: Option<(Origin, Origin)>,
-    expression: Option<Origin>,
     activity: Option<Origin>,
 }
 
@@ -1402,8 +1307,6 @@ pub struct Faces {
     gaze_mesh: Option<Slot>,
     /// The palm detector and the hand landmarks, both or neither.
     hands: Option<(Slot, Slot)>,
-    /// The expression read's model (#1671).
-    expression: Option<Slot>,
     /// The activity read's model (#10529).
     activity: Option<Slot>,
     /// The Store, for a slot whose model comes from it.
@@ -1414,11 +1317,9 @@ pub struct Faces {
     npu: Mutex<()>,
     /// The run or load under way on `npu/look`' thread, by the real
     /// clock, and its deadline; the one on Light-ASD's thread (`npu/asd`);
-    /// the one on the expression read's (`npu/expression`); and the one on
-    /// the activity read's (`npu/activity`).
+    /// and the one on the activity read's (`npu/activity`).
     running: Mutex<Option<(Instant, Duration)>>,
     asd_running: Mutex<Option<(Instant, Duration)>>,
-    expression_running: Mutex<Option<(Instant, Duration)>>,
     /// The load under way on the aside thread ([`Spec::aside`]), and that
     /// thread's nudge: none until [`serve`] starts it.
     aside_running: Mutex<Option<(Instant, Duration)>>,
@@ -1477,26 +1378,6 @@ impl Faces {
             Origin::Path(model),
             Beside {
                 gaze: gaze_model.map(Origin::Path),
-                ..Beside::default()
-            },
-            backend,
-            None,
-        )
-    }
-
-    /// `faces`, and the expression read with `expression_model`, both by
-    /// path.
-    pub fn with_expression(
-        config: Config,
-        model: PathBuf,
-        expression_model: Option<PathBuf>,
-        backend: Box<dyn Backend>,
-    ) -> Arc<Self> {
-        Self::build(
-            config,
-            Origin::Path(model),
-            Beside {
-                expression: expression_model.map(Origin::Path),
                 ..Beside::default()
             },
             backend,
@@ -1585,7 +1466,6 @@ impl Faces {
                 asd: settings.asd_models.clone(),
                 gaze: settings.gaze_model.clone(),
                 hands: settings.hands_models.clone(),
-                expression: settings.expression_model.clone(),
                 activity: settings.activity_model.clone(),
             },
             backend,
@@ -1606,7 +1486,6 @@ impl Faces {
             asd: asd_models,
             gaze: gaze_model,
             hands: hands_models,
-            expression: expression_model,
             activity: activity_model,
         } = beside;
         let detector = Slot::new(
@@ -1629,14 +1508,6 @@ impl Faces {
                 origin,
                 (config.print_bytes, config.print_sha256.clone()),
                 config.print_each,
-            )
-        });
-        let expression = expression_model.map(|origin| {
-            Slot::new(
-                EXPRESSION,
-                origin,
-                (config.expression_bytes, config.expression_sha256.clone()),
-                config.expression_each,
             )
         });
         let activity = activity_model.map(|origin| {
@@ -1710,13 +1581,11 @@ impl Faces {
             gaze,
             gaze_mesh,
             hands,
-            expression,
             activity,
             from_store,
             npu: Mutex::new(()),
             running: Mutex::new(None),
             asd_running: Mutex::new(None),
-            expression_running: Mutex::new(None),
             aside_running: Mutex::new(None),
             aside: Mutex::new(None),
             activity_running: Mutex::new(None),
@@ -1728,10 +1597,9 @@ impl Faces {
     /// wait for them. What failed first, if anything did.
     /// A look's models (`faces`, `mesh`, `print`, and the hands' `palm` and
     /// `hand`, about 2 MB each), on `npu/look`' own thread; Light-ASD's are
-    /// [`Faces::preload_asd`], the gaze's [`Faces::preload_aside`]
-    /// ([`start_aside`]) and the expression read's
-    /// [`Faces::preload_expression`], each on its own; the activity read's is
-    /// loaded at its first ask ([`Faces::preload_activity`]).
+    /// [`Faces::preload_asd`] and the gaze's [`Faces::preload_aside`]
+    /// ([`start_aside`]), each on its own; the activity read's is loaded at
+    /// its first ask ([`Faces::preload_activity`]).
     pub fn preload(&self, now: Instant) -> Result<(), Refused> {
         let (palm, hand) = match &self.hands {
             Some((palm, hand)) => (Some(palm), Some(hand)),
@@ -1784,18 +1652,6 @@ impl Faces {
     /// Whether Light-ASD's two encoders are served.
     pub fn serves_asd(&self) -> bool {
         self.asd.is_some()
-    }
-
-    /// The expression read's model, if it is served (#1671): on its own
-    /// thread, so its 7.4 MB checked and loaded (and tried again after a
-    /// failed load, or once the Store's fetch ends) never hold a look.
-    pub fn preload_expression(&self, now: Instant) -> Result<(), Refused> {
-        self.preload_slots(self.expression.iter(), now)
-    }
-
-    /// Whether the expression read's model is served.
-    pub fn serves_expression(&self) -> bool {
-        self.expression.is_some()
     }
 
     /// The activity read's model, if it is served (#10529), loaded now.
@@ -2030,13 +1886,6 @@ impl Faces {
                 })?;
                 if op == PALM_OP { palm } else { hand }
             }
-            Some(EXPRESSION_OP) => self.expression.as_ref().ok_or_else(|| {
-                Refused::new(
-                    "bad_request",
-                    "expression: not served here (no --faces-expression-model, or no ,expression in PAI_EYES_NPU)",
-                    None,
-                )
-            })?,
             Some(ACTIVITY_OP) => self.activity.as_ref().ok_or_else(|| {
                 Refused::new(
                     "bad_request",
@@ -2059,7 +1908,7 @@ impl Faces {
             _ => {
                 return Err(Refused::new(
                     "bad_request",
-                    "op: faces, mesh, print, gaze, gaze_mesh, expression, activity, palm, hand, asd_visual or asd_audio",
+                    "op: faces, mesh, print, gaze, gaze_mesh, activity, palm, hand, asd_visual or asd_audio",
                     None,
                 ));
             }
@@ -2138,7 +1987,7 @@ impl Faces {
                 Err(TryLockError::WouldBlock) => {
                     return Err(Refused::new(
                         "busy",
-                        "the NPU is running Light-ASD's encoder, the expression read or the activity read: a look is never queued behind it",
+                        "the NPU is running Light-ASD's encoder or the activity read: a look is never queued behind it",
                         Some(ASD_BUSY_RETRY),
                     ));
                 }
@@ -2254,7 +2103,6 @@ impl Faces {
             &self.running,
             &self.asd_running,
             &self.aside_running,
-            &self.expression_running,
             &self.activity_running,
         ]
         .into_iter()
@@ -2270,8 +2118,6 @@ impl Faces {
     fn clock(&self, slot: &Slot) -> &Mutex<Option<(Instant, Duration)>> {
         if slot.spec.first {
             &self.running
-        } else if slot.spec.op == EXPRESSION_OP {
-            &self.expression_running
         } else if slot.spec.op == ACTIVITY_OP {
             &self.activity_running
         } else {
@@ -2447,20 +2293,16 @@ pub enum Call {
     Look,
     /// `npu/asd`: Light-ASD's two encoders.
     Asd,
-    /// `npu/expression`: the expression read (#1671).
-    Expression,
     /// `npu/activity`: the activity read (#10529).
     Activity,
 }
 
 impl Call {
-    /// The call `asked`'s op is answered on: Light-ASD's, the expression
-    /// read's and the activity read's on their own; every other on
-    /// `npu/look`.
+    /// The call `asked`'s op is answered on: Light-ASD's and the activity
+    /// read's on their own; every other on `npu/look`.
     pub fn of(asked: &Value) -> Self {
         match asked["op"].as_str() {
             Some(ASD_VISUAL_OP | ASD_AUDIO_OP) => Self::Asd,
-            Some(EXPRESSION_OP) => Self::Expression,
             Some(ACTIVITY_OP) => Self::Activity,
             _ => Self::Look,
         }
@@ -2471,7 +2313,6 @@ impl Call {
         match self {
             Self::Look => pai_msgs::NpuLook::NAME,
             Self::Asd => pai_msgs::NpuAsd::NAME,
-            Self::Expression => pai_msgs::NpuExpression::NAME,
             Self::Activity => pai_msgs::NpuActivity::NAME,
         }
     }

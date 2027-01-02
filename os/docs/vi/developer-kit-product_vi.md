@@ -37,8 +37,13 @@ và biến môi trường không thể ghi đè lựa chọn này.
 
 Khi đã cài kit, ứng dụng và lệnh của ban tổ chức dùng chung thao tác dưới
 khóa updater, hoàn tất rồi mới báo thành công: dừng Bridge trước, ghi lựa chọn
-vào `developer.conf` bằng thao tác nguyên tử, tải lại systemd, khôi phục Eyes/Tasks vốn đang chạy,
-khởi động lại Control, cuối cùng khởi động Bridge nếu bật. Tắt cũng xóa lựa
+vào `developer.conf` bằng thao tác nguyên tử, tải lại systemd, bảo Control đang chạy
+đọc lại lựa chọn (`systemctl reload pai-control`, chỉ thành công khi cửa mạng đã
+mở hoặc đóng đúng như lựa chọn), cuối cùng khởi động Bridge nếu bật. Không phần nào
+của robot bị khởi động lại, nên agent của chính robot vẫn giữ thân và việc đang
+làm. Chỉ khi còn sót gì từ trước (marker đang chờ, liên kết cũ, drop-in của local
+agent) hoặc một bước trên bị lỗi thì mới khởi động lại: khôi phục Eyes/Tasks vốn
+đang chạy và khởi động lại Control. Tắt cũng xóa lựa
 chọn local agent như Connect SDK trước đây. Control tiếp tục phục vụ socket
 nội bộ của sản phẩm khi cửa mạng đóng. Bật lại không đổi gì nếu Bridge đang
 chạy; Bridge đã dừng được khởi động lại. Tắt luôn dừng Bridge còn sót. Khi
@@ -97,17 +102,16 @@ mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
   và không gửi gì. Một trình mô phỏng chỉ công tắc riêng
   bằng `--kit-flag FILE` (file của chính user chạy Bridge, như pai-sim ghi
   cho pai-control của nó); unit sản phẩm không bao giờ truyền cờ này.
-- **Công tắc riêng tư đang mở**, như pai-control xét: lease `voice/privacy`
-  của Voice nói được phép thu và công tắc không đóng, và được nói cách đây
-  chưa đến 1 s.
+- **Công tắc riêng tư đang mở**, như pai-control xét: `gate/senses`
+  của cổng nói các giác quan đang mở, và được nói cách đây chưa đến 1,5 s.
 - **Không bị tắt tiếng** (PM, c7962976286 mục 4, thay cho dấu camera trên vòng
-  đèn): `voice/mute` của Voice nói không tắt tiếng, và được nói cách đây chưa
+  đèn): `gate/muted` của `pai-gate` nói không tắt tiếng, và được nói cách đây chưa
   đến 3 s. Bất kể điều gì tắt tiếng đèn (đang ngủ, nút bấm, restart guard hay
   một app), camera đều đóng.
 
 Lời chưa từng nghe thấy, quá cũ hoặc không đọc được đều tính là đóng, nên khung
-đầu tiên có thể chờ đến một giây cho lời `voice/mute` kế tiếp. Bridge chỉ nhận
-cả hai từ `pai-voice.service`, theo người gửi mà kernel nêu cho mỗi tin nhắn;
+đầu tiên có thể chờ đến một giây cho lời `gate/muted` kế tiếp. Bridge chỉ nhận
+công tắc từ `pai-voice.service` và tắt tiếng từ `pai-gate.service`, theo người gửi mà kernel nêu cho mỗi tin nhắn;
 trình mô phỏng không chạy Voice trong service nào, nên với `--kit-flag` Bridge
 dựa vào tên nguồn trong tin nhắn. Bridge hỏi lại cả ba điều kiện trước khi gửi
 một khung.
@@ -171,7 +175,7 @@ local agent, thử đóng mọi reader rồi giữ nợ phục hồi. Vòng upda
 hồi về tắt trước khi tải cập nhật. Nếu phục hồi lỗi, hoặc trước rollback thường
 không đọc được marker hay lỗi đọc trạng thái, vòng chỉ đóng kit: ghi trạng thái tắt,
 xóa lựa chọn local agent và dừng Bridge. Control chỉ đọc lựa chọn khi
-khởi động. Chỉ thay đổi tệp trên đĩa không thể đóng cổng mạng đang mở.
+khởi động và khi được tải lại (reload). Chỉ thay đổi tệp trên đĩa không thể đóng cổng mạng đang mở.
 Nếu Control chưa khởi động lại với thiết lập mới trong vòng này, trình cập nhật
 tải lại systemd và khởi động lại Control với cổng mạng đóng, vẫn giữ các socket
 nội bộ. Chỉ dừng Control khi không xác nhận được việc đóng cổng, chẳng hạn khi

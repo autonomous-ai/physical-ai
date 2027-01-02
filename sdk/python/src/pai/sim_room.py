@@ -46,6 +46,10 @@ def project(p, joints):
     }
 
 
+# As on a robot: within this far somebody is at it and not across the room, and is held this long after their last sign.
+AT_IT_M, HELD_S = 3, 60
+
+
 class Room:
     def __init__(self, player, start):
         self.player = player
@@ -54,6 +58,10 @@ class Room:
         self.tracks = {}
         self.sounds = []
         self.voice = -100
+        us = time.monotonic_ns() // 1000
+        before = getattr(player, "room", None)  # whoever was there and still is goes on with their stay
+        self.here = before.here if before else {"someone": False, "since_us": us}
+        self.sign = (player.seconds - HELD_S, us)  # the last of anybody: the room's seconds, the host's clock
         self.absent = player.seconds - start.get("room/presence", {}).get("nobody_s", 21)
         activity = start.get("you", {}).get("activity", {})
         self.state = activity.get("state")
@@ -212,5 +220,22 @@ class Room:
             "room": "busy" if busy else "quiet",
             "another_voice": any(p != owner for p in speakers),
         }
+        r.keep("room/state", dict(world, state=world["room"]))  # the room's own fields only
+        world["here"] = self.at_it(near or any(p["id"] in tracks and distance(p) <= AT_IT_M for p in people))
+        world.update(getattr(r, "brain_world", None) or {})  # the simulator's --brain-demo: here, turn and self, beside the room's own
         r.keep("world/state", world)
-        r.keep("room/state", dict(world, state=world["room"]))
+
+    def nobody(self):
+        """They are gone for good, by the one who plays the room: none of the minute for which they would be held."""
+        self.sign = (self.player.seconds - HELD_S, time.monotonic_ns() // 1000)
+
+    def at_it(self, sign):
+        """``world/state``'s ``here``: somebody is at the robot, held past their last sign, and since when it has been so."""
+        now, us = self.player.seconds, time.monotonic_ns() // 1000
+        if sign:
+            self.sign = (now, us)
+            if not self.here["someone"]:
+                self.here = {"someone": True, "since_us": us}
+        elif self.here["someone"] and now - self.sign[0] >= HELD_S:
+            self.here = {"someone": False, "since_us": self.sign[1]}
+        return self.here

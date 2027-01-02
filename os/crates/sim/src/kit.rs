@@ -20,21 +20,17 @@ const NO_APPS: &str =
     "/dev/null/off: this virtual lamp deploys no programs; run yours with ROBOT set";
 
 /// Where the bridge finds each part's socket under its `/run`, and where the lamp's folder has it.
-const LINKS: [(&str, &str); 7] = [
+const LINKS: [(&str, &str); 6] = [
     ("pai-say/say.sock", "say.sock"),
     ("pai-body/mood.sock", "mood.sock"),
     ("pai-body/gaze.sock", "gaze.sock"),
     ("pai-schedule/call.sock", "schedule/call.sock"),
     ("pai-skills-manage/manage.sock", "manage.sock"),
-    ("pai-actions", "actions"),
     ("pai-skills", "skills-tools"),
 ];
 /// The eyes' folder for `camera/image`'s file under the bridge's `/run`, as a lamp's (`pai_eyes::camera_image::PATH`'s folder): a link to the
 /// stand-in eyes' (eyes.rs `image_folder`), so the bridge's `camera/jpeg`, which takes a frame only from this folder, reads their frames.
 const IMAGE_FOLDER: &str = "pai-eyes-image";
-/// The eyes' own runtime folder under the bridge's `/run`, where the stand-in's old who socket is kept for an older bridge
-/// (kit_stand_ins.rs `who`); the kit's `eyes/who` is asked on the bus (#10152).
-const EYES_FOLDER: &str = "pai-eyes";
 
 /// The port `--kit` (8765) or `--kit=PORT` asks for; `None` without the flag.
 pub fn wanted(args: &[String]) -> Result<Option<u16>, String> {
@@ -91,43 +87,14 @@ pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
         }
         symlink(dir.join(to), at)?;
     }
-    private.create(run.join(EYES_FOLDER))?;
     symlink(crate::eyes::image_folder(dir), run.join(IMAGE_FOLDER))?;
     // The stand-in brain's folder, or the real pai-tasks' (`--tasks-outside`): `tasks/call`.
     symlink(crate::tasks::folder(dir), run.join("pai-tasks"))?;
     Ok(run)
 }
 
-/// pai-actions for the kit's `actions/call` (the lights among them), if it is beside pai-sim: its program and arguments, its folder made
-/// private. `RUN/pai-actions` leads there.
-pub fn actions(
-    bin: &Path,
-    bus_root: &Path,
-    dir: &Path,
-) -> io::Result<Option<(PathBuf, Vec<String>)>> {
-    let program = bin.join("pai-actions");
-    if !program.is_file() {
-        return Ok(None);
-    }
-    let folder = dir.join("actions");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&folder)?;
-    let given = [
-        "--dir",
-        &folder.display().to_string(),
-        "--bus-root",
-        &bus_root.display().to_string(),
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    Ok(Some((program, given)))
-}
-
 /// The product's catalogue (`deploy/product/settings/expression.json`), written into the lamp's folder.
 const EXPRESSION: &str = include_str!("../../../deploy/product/settings/expression.json");
-
 /// pai-expression as `pai-expression.service` runs it (the lamp's own life, and who grants a skill's rest), or none
 /// when there is none beside pai-sim.
 pub fn expression(
@@ -243,7 +210,7 @@ mod tests {
             assert_eq!(std::fs::read_link(run.join(at)).unwrap(), dir.join(to));
         }
         // The bridge's camera is the stand-in eyes' `camera/image`, in the folder a lamp's eyes keep its file in,
-        // and no picture file of its own; their own folder is there for `eyes/who`.
+        // and no picture file of its own; no eyes' folder, as `eyes/who` is asked on the bus (#10152).
         assert_eq!(
             Path::new("/run").join(IMAGE_FOLDER),
             Path::new(pai_eyes::camera_image::PATH).parent().unwrap()
@@ -252,27 +219,13 @@ mod tests {
             std::fs::read_link(run.join(IMAGE_FOLDER)).unwrap(),
             crate::eyes::image_folder(&dir)
         );
-        assert!(run.join(EYES_FOLDER).is_dir());
-        assert_eq!(std::fs::read_dir(run.join(EYES_FOLDER)).unwrap().count(), 0);
+        assert!(!run.join("pai-eyes").exists());
         // Once the stand-in eyes made their folder, the link leads to it, as the bridge reads it.
         crate::eyes::run_folder(&dir).unwrap();
         assert_eq!(
             std::fs::canonicalize(run.join(IMAGE_FOLDER)).unwrap(),
             std::fs::canonicalize(crate::eyes::image_folder(&dir)).unwrap()
         );
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn actions_start_only_where_the_program_is() {
-        let dir = std::env::temp_dir().join(format!("lamp-sim-kit-act-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let bus = dir.join("bus");
-        assert!(actions(&dir, &bus, &dir).unwrap().is_none());
-        std::fs::write(dir.join("pai-actions"), b"").unwrap();
-        let (_, given) = actions(&dir, &bus, &dir).unwrap().unwrap();
-        assert_eq!(given[1], dir.join("actions").display().to_string());
-        assert!(dir.join("actions").is_dir());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

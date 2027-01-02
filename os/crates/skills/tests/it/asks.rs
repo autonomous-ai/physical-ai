@@ -82,34 +82,10 @@ fn asks_out_of_bounds_are_refused() {
     }
 }
 
-/// The probe lines of Thirteen's P1 and P2s and the Reviewer-lead's P2 on
-/// #6842 refused by shape: a negation or a question, a stop, the lamp's own
-/// words or its first-round rules' phrases, or only what is said around an
-/// ask, is refused as the skill loads; a skill's own asks load. A yes is
-/// judged by the model in context, never by a word list (the owner's
-/// ruling): "yes please" loads, and runs nothing while the lamp awaits an
-/// answer.
+/// The package loader checks the shape. Interpreting an utterance
+/// in the current conversation belongs to the model.
 #[test]
-fn asks_that_are_ordinary_speech_are_refused() {
-    for ask in [
-        "hey lamp",
-        "no thanks",
-        "remember that",
-        "not now",
-        "what time is it",
-        "turn off the light",
-        "good night",
-        "light show",
-        "remind me in ten minutes",
-        "what reminders do I have",
-        "stop it",
-        "stop the music",
-        "let's go",
-    ] {
-        let (_root, dir) = folder("photo-booth", &format!("asks = [\"{ask}\"]\n{BOOTH}"));
-        let refused = pai_skills::load(&dir).err().unwrap_or_default();
-        assert!(refused.contains(ask), "{ask}: {refused}");
-    }
+fn ordinary_asks_load_without_granting_permission() {
     let (_root, dir) = folder(
         "photo-booth",
         &format!("asks = [\"take a photo\", \"snap a pic\", \"yes please\"]\n{BOOTH}"),

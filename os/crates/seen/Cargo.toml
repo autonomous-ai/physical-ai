@@ -17,6 +17,8 @@ path = "src/main.rs"
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-camera = { path = "../camera" }
+# Its log never holds it up (`log_relay`).
+pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 serde.workspace = true
 serde_json.workspace = true
@@ -51,8 +53,10 @@ jpeg-encoder = "=0.7.1"
 tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 
 [dev-dependencies]
-# The voice's say action stood in by a test server (`BusSay`'s tests).
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# A test's `pai-act` (`speak::fake_act`), and a program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
+tempfile = "3"
 
 [lints]
 workspace = true

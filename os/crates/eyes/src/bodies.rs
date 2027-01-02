@@ -194,19 +194,9 @@ const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// wait said double only to 512 s ([`back_off`]).
 pub const MOST_BACK_OFF: Duration = Duration::from_secs(600);
 
-/// A body sure enough to hold someone at the lamp with no face in view
-/// (`room/presence`, `crate::away::Away::body_run`, which keeps the runs
-/// going): both shoulders at least 0.3 sure and 0.15 of the frame apart. On recorded
-/// looks with no face (the presence kit's `offline/body-rules.txt`, in
-/// #11135's pre-release asset `lampos-rows-11135`), none of
-/// 2,022 with nobody there was (lamp-6baf's desk 832, AMI's seats 1,190); 36
-/// of 64 with someone at lamp-6baf were.
+/// Whether a body shows somebody with no face in view: the one bar the world has too.
 pub fn sure(body: &Body) -> bool {
-    let (left, right) = match body.keypoints.as_slice() {
-        [_, _, _, _, _, left, right, ..] => (left, right),
-        _ => return false,
-    };
-    left.score >= 0.3 && right.score >= 0.3 && (left.x - right.x).abs() >= 0.15
+    body.shows_somebody()
 }
 
 /// How long nothing is offered after a run that failed, `in_a_row` failures
@@ -262,7 +252,7 @@ pub struct Worker {
 }
 
 /// Whether a frame captured at `at_us` (the camera's monotonic µs) is
-/// offered: the body's runs open (someone at the lamp), a period since the
+/// offered: a body is looked for (`open`), a period since the
 /// last frame offered, and no wait after a failure (`not_before_us`, 0 for
 /// none) left. A clock gone back (a new camera) ends a wait.
 pub fn due(open: bool, at_us: u64, offered_us: Option<u64>, not_before_us: u64) -> bool {

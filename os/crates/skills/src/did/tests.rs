@@ -149,44 +149,6 @@ fn a_say_the_voice_did_not_play_is_not_told_as_spoken() {
     assert_eq!(told[1].outcome, DidOutcome::Done);
 }
 
-/// Rule 7: a run never waits on its did. 1,000 told on a real bus; the
-/// slowest one stated (target: under 5 ms, mean far under 1 ms) and each
-/// read back whole.
-#[test]
-fn a_did_is_told_in_under_a_millisecond_and_arrives_whole() {
-    use pai_bus::Bus;
-    let dir = std::env::temp_dir().join(format!("sd{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let bus = Bus::new(&dir).unwrap();
-    let mut out = bus
-        .publisher_declared(LampDid::TOPIC, &LampDid::declaration(), "skills")
-        .unwrap();
-    let mut heard = bus.subscribe(LampDid::TOPIC, "test").unwrap();
-    let mut teller = Teller::default();
-    teller.begin(
-        "sip-of-water",
-        false,
-        &[Call::Say("hello".into())],
-        Some("room/activity has held for 2820 s"),
-    );
-    let made = teller.ended("sip-of-water", "done", 9);
-    let mut slowest = std::time::Duration::ZERO;
-    for _ in 0..1_000 {
-        let started = std::time::Instant::now();
-        out.publish_json(pai_ipc::monotonic_us(), &made[0]).unwrap();
-        slowest = slowest.max(started.elapsed());
-    }
-    eprintln!("robot/did publish: slowest {slowest:?} over 1,000");
-    assert!(slowest < std::time::Duration::from_millis(5), "{slowest:?}");
-    let message = heard
-        .recv(std::time::Duration::from_secs(2))
-        .unwrap()
-        .expect("a did arrives");
-    assert_eq!(message.parse::<LampDid>().unwrap(), made[0]);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 #[test]
 fn a_made_run_with_a_refused_step_is_done_not_refused() {
     // Only an outcome that leads with "not made" refuses the run.

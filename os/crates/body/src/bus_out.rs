@@ -2,7 +2,7 @@
 //! is and where it was last asked to be (`body/joint_states`, the type
 //! `pai_msgs::JointState`), and once a second how the body is
 //! (`diagnostics`, `pai_msgs::Diagnostic`; let go for its pose, once per
-//! change, [`WAITING_RESEND`]), whether a hand pushes it
+//! change, [`WAITING_RESEND`]), how its motors are (`body/motors`), whether a hand pushes it
 //! (`body/hand`), and each gesture that began, ended or was dropped
 //! (`body/gesture`, `pai_msgs::BodyGesture`), as the journal says it.
 //!
@@ -16,8 +16,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    BodyGesture, BodyLimits, Diagnostic, GestureState, Hand, JointLimits, JointState, KeyValue,
-    Level,
+    BodyGesture, BodyLimits, BodyMotors, Diagnostic, GestureState, Hand, JointLimits, JointState,
+    KeyValue, Level, Motor,
 };
 use std::{
     f64::consts::TAU,
@@ -84,7 +84,7 @@ const FULL_LOAD: f64 = 1000.0;
 /// (#8828): a warm arm is still told early and still keeps a lamp from
 /// staying up for someone at it.
 pub const WARM: u8 = 55;
-/// Resistance met is said for this long after it happened.
+/// Resistance met is counted for this long after it happened, and said no longer than that.
 const RESISTANCE_SAID_FOR: Duration = Duration::from_secs(60);
 
 fn radians(counts: u16) -> f64 {
@@ -262,14 +262,47 @@ fn said_as(joint: &str) -> &str {
     }
 }
 
+/// How the motors are at this step (contract 0.144); `folds_at_c` is the reading at which the body
+/// sits down by itself.
+pub fn motors(glimpse: &Glimpse, folds_at_c: u8) -> BodyMotors {
+    let [pitch, roll, yaw] = glimpse.temperatures;
+    let [shoulder, elbow] = glimpse.arm_temperatures;
+    let [pitch_load, roll_load, yaw_load] = glimpse.loads;
+    let [shoulder_load, elbow_load] = glimpse.arm_loads;
+    let loads = [yaw_load, shoulder_load, elbow_load, roll_load, pitch_load];
+    BodyMotors {
+        motors: JOINTS
+            .iter()
+            .zip([yaw, shoulder, elbow, roll, pitch])
+            .zip(loads)
+            .map(|((name, temperature_c), load)| Motor {
+                name: (*name).to_owned(),
+                temperature_c,
+                load: (f64::from(load) / FULL_LOAD).min(1.0),
+            })
+            .collect(),
+        folds_at_c,
+    }
+}
+
+/// The three joints of a glimpse, in its order, as a report says them.
+const HEAD_AND_BASE: [&str; 3] = ["head_pitch", "head_roll", "base_yaw"];
+
 /// How the body is at this step, as its report. `resisted` is how many
-/// times a joint has met resistance within the last minute; `heat_stop` is
-/// the body's own heat stop, said with a warm joint (#8828).
+/// times a joint has met resistance within the last minute, and `stopped`
+/// the one that has not moved since; `heat_stop` is the body's own heat
+/// stop, said with a warm joint (#8828).
 ///
-/// It is well unless a joint is warm, or one lately met something and
-/// stopped pushing. Neither stops the body: both are what a person would
-/// want to know before it does.
-pub fn health(glimpse: &Glimpse, resisted: u32, heat_stop: u8) -> Diagnostic {
+/// It is well unless a joint is warm, or one met something, stopped pushing
+/// and still is where it stopped. Neither stops the body: both are what a
+/// person would want to know before it does. One that has moved since is
+/// well again: a report says what is so now.
+pub fn health(
+    glimpse: &Glimpse,
+    resisted: u32,
+    stopped: Option<&str>,
+    heat_stop: u8,
+) -> Diagnostic {
     // Pitch, roll, yaw, and then shoulder, elbow, as a glimpse has them.
     let warmth = [
         ("head_pitch", glimpse.temperatures[0]),
@@ -337,7 +370,9 @@ pub fn health(glimpse: &Glimpse, resisted: u32, heat_stop: u8) -> Diagnostic {
     } else if reading >= WARM {
         (
             Level::Warn,
-            format!("{warmest} is warm: it reads {reading}, and the body stops at {heat_stop}"),
+            format!(
+                "{warmest} is warm: it reads {reading}, it still moves, and it only stops moving at {heat_stop}"
+            ),
         )
     } else if let Some(joint) = glimpse.cannot_lift {
         (
@@ -379,13 +414,10 @@ pub fn health(glimpse: &Glimpse, resisted: u32, heat_stop: u8) -> Diagnostic {
                 glimpse.resting_s.div_ceil(60)
             ),
         )
-    } else if resisted > 0 {
+    } else if let Some(joint) = stopped {
         (
             Level::Warn,
-            format!(
-                "a joint met resistance and stopped pushing, {resisted} time{} in the last minute",
-                if resisted == 1 { "" } else { "s" }
-            ),
+            format!("{joint} met resistance and stopped pushing, and has not moved since"),
         )
     } else if let Some(ask) = glimpse.stand_ask {
         // A run that will not stand is not well, and says why in words
@@ -560,7 +592,8 @@ enum Out {
 }
 
 /// The one drop of a clip already playing (`body.rs`, a joint that could
-/// not keep up): it began, so it is said `over`, not `dropped`.
+/// not keep up): it did not play out, so it is said `dropped` with this,
+/// as one ended for another reason is, never `over`.
 const LET_GO: &str = "dropped: a joint could not keep up with it";
 
 /// One piece of gesture news: the gesture's name, what became of it, and
@@ -689,21 +722,19 @@ impl GestureSaid {
 
     /// The same, each with whom it is told of.
     pub fn step_told(&mut self, glimpse: &Glimpse) -> Vec<ToldNews> {
-        // The gesture it was making, let go in this step as it played (a
-        // joint that could not keep up): it began, so it is `over`, not
-        // `dropped`, which says one never began.
-        let let_go = self.making.filter(|_| glimpse.gesture != self.making);
-        // A gesture ended for a higher ask (#1239, `ended: by WHO`): it did
-        // not play out, and says `dropped`, not `over`, so that a skill
-        // waiting on it sends nothing more.
+        // A gesture ended for a higher ask (#1239, `ended: by WHO`), for the arm's own way up or
+        // down (`ended: ...`), or let go as it played because a joint could not keep up: it did not
+        // play out, and says `dropped` with why, not `over`, so that a skill waiting on it sends
+        // nothing more. The two were told otherwise, which a program took for two ends (Pipeline and
+        // the laptop team on #12831, 8061805679 and 8061659670).
         let ended = |name: &str| {
             glimpse
                 .gesture_fates
                 .iter()
-                .any(|(ended, why)| ended == name && why.starts_with("ended"))
+                .any(|(ended, why)| ended == name && (why.starts_with("ended") || why == LET_GO))
         };
-        // A long dance's second laid over its first: both play under one
-        // name, in the same step, so the gesture made does not change. The
+        // A move laid over the way home of one of its own name, as an act's
+        // drawn moves are: both play under one name, in the same step, so the gesture made does not change. The
         // first is told `dropped` (handed on) and the second is told
         // `began`, or a skill waiting for the second's end would take its
         // `over` for the first's.
@@ -717,10 +748,7 @@ impl GestureSaid {
         let mut said: Vec<ToldNews> = glimpse
             .gesture_fates
             .iter_told()
-            .filter(|((name, why), _)| {
-                (why.starts_with("dropped") && !(Some(*name) == let_go && *why == LET_GO))
-                    || why.starts_with("ended")
-            })
+            .filter(|((_, why), _)| why.starts_with("dropped") || why.starts_with("ended"))
             .map(|((name, why), told)| ((name, GestureState::Dropped, Some(why)), told))
             .collect();
         if glimpse.gesture != self.making {
@@ -811,6 +839,8 @@ pub struct BusOut {
 struct Publishing {
     joints: Publisher,
     health: Publisher,
+    /// `body/motors`, said with the body's report.
+    motors: Publisher,
     /// `body/gesture`.
     gesture: Publisher,
     /// `body/hand`, said with every step passed on (every 80 ms), and when
@@ -820,13 +850,17 @@ struct Publishing {
     started: Instant,
     before: Option<(u64, [u16; 5])>,
     /// Steps offered since the body's report was last sent, and each time
-    /// a joint met resistance, with how many such times there had been in
+    /// a joint met resistance, with how many such times each had had in
     /// all.
     since_report: Option<u32>,
     /// While let go for its pose, the report that went last and when.
     waiting_sent: Option<(Diagnostic, Instant)>,
     resisted: Vec<Instant>,
-    resisted_in_all: u32,
+    resisted_in_all: [u16; 3],
+    /// Where and when each head and base joint last met resistance, until
+    /// it is seen to have moved from there, is where its pose wants it, or
+    /// [`RESISTANCE_SAID_FOR`] is over.
+    stopped: [Option<(u16, Instant)>; 3],
     /// `body/limits`: the body's own, and when last said.
     limits: Publisher,
     bounds: Option<(Limits, Option<Standing>)>,
@@ -843,6 +877,8 @@ impl Publishing {
         joints.expires_after(Some(LASTS));
         let health =
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
+        let motors =
+            bus.publisher_declared(BodyMotors::TOPIC, &BodyMotors::declaration(), SOURCE)?;
         let mut hand = bus.publisher_declared(Hand::TOPIC, &Hand::declaration(), SOURCE)?;
         hand.expires_after(Some(LASTS));
         // Looked for with every message: a program listens just before it
@@ -860,6 +896,7 @@ impl Publishing {
             limits_said: None,
             joints,
             health,
+            motors,
             gesture,
             hand,
             pushed_since: None,
@@ -868,7 +905,8 @@ impl Publishing {
             since_report: None,
             waiting_sent: None,
             resisted: Vec::new(),
-            resisted_in_all: 0,
+            resisted_in_all: [0; 3],
+            stopped: [None; 3],
             hands_aged: Arc::default(),
         })
     }
@@ -884,7 +922,13 @@ impl Publishing {
                 .limits_said
                 .is_none_or(|said| now.duration_since(said) >= LIMITS_EVERY)
         {
-            let said = body_limits(limits, standing.as_ref(), home, glimpse.app_reach);
+            // What people's apps meet (`Limits::for_apps`): rc12's SDK reads it.
+            let said = body_limits(
+                &limits.for_apps(),
+                standing.as_ref(),
+                home,
+                glimpse.app_reach,
+            );
             let at_us = self.at_us();
             if self.limits.publish_json(at_us, &said).is_ok() {
                 self.limits_said = Some(now);
@@ -906,6 +950,7 @@ impl Publishing {
         if let Some(left) = LASTS.checked_sub(age).filter(|left| !left.is_zero()) {
             let hand = Hand {
                 pushed: glimpse.hand,
+                wanted: glimpse.waiting.is_some(),
                 since_us: self.pushed_since.unwrap_or(0),
             };
             self.hand.expires_after(Some(left));
@@ -913,17 +958,38 @@ impl Publishing {
         } else {
             self.hands_aged.fetch_add(1, Ordering::Relaxed);
         }
-        let in_all: u32 = glimpse.eased.iter().map(|n| u32::from(*n)).sum();
-        for _ in self.resisted_in_all..in_all {
-            self.resisted.push(now);
+        let lately = |at: Instant| now.saturating_duration_since(at) < RESISTANCE_SAID_FOR;
+        for (index, stopped) in self.stopped.iter_mut().enumerate() {
+            let is = glimpse.positions[index];
+            let times = glimpse.eased[index].saturating_sub(self.resisted_in_all[index]);
+            for _ in 0..times {
+                self.resisted.push(now);
+                *stopped = Some((is, now));
+            }
+            // One that stands where its pose wants it, a move that plays laid over it, has nothing to move for: that it
+            // hasn't is no trouble.
+            let wanted = glimpse.moving[index].unwrap_or(glimpse.wanted[index]);
+            // Nor has the head's pitch where its own weight keeps it a little under what it was lifted to: it rests there.
+            let hangs = index == 0 && is > wanted && is - wanted <= crate::body::WAKE_SETTLE;
+            let wanted_elsewhere = wanted.abs_diff(is) > crate::HAND_MOVED && !hangs;
+            *stopped = stopped.filter(|(at, when)| {
+                wanted_elsewhere && at.abs_diff(is) <= crate::HAND_MOVED && lately(*when)
+            });
         }
-        self.resisted_in_all = in_all;
-        self.resisted
-            .retain(|at| now.saturating_duration_since(*at) < RESISTANCE_SAID_FOR);
+        self.resisted_in_all = glimpse.eased;
+        self.resisted.retain(|at| lately(*at));
+        // Of several, the one that met it last.
+        let stopped = HEAD_AND_BASE
+            .into_iter()
+            .zip(self.stopped)
+            .filter_map(|(joint, stopped)| Some((stopped?.1, joint)))
+            .max()
+            .map(|(_, joint)| joint);
         let report = |publishing: &Self| {
             let mut report = health(
                 glimpse,
                 u32::try_from(publishing.resisted.len()).unwrap_or(u32::MAX),
+                stopped,
                 publishing
                     .bounds
                     .as_ref()
@@ -954,6 +1020,8 @@ impl Publishing {
             self.since_report = Some(0);
             let report = report(self);
             let _ = self.health.publish_json(self.at_us(), &report);
+            let motors = motors(glimpse, crate::body::Standing::TEMPERATURE);
+            let _ = self.motors.publish_json(self.at_us(), &motors);
         }
     }
 }
@@ -1241,6 +1309,7 @@ mod tests {
             // Pitch, roll, yaw.
             goals: [1_968, 2_069, 2_015],
             wanted: [1_968, 2_069, 2_015],
+            moving: [None; 3],
             positions: [1_950, 2_043, 2_015],
             loads: [120, 0, 40],
             temperatures: [38, 36, 41],
@@ -1249,6 +1318,8 @@ mod tests {
             stalls: [0; 5],
             stands: true,
             stand: 1.0,
+            stand_motion: None,
+            sits: false,
             // Shoulder, elbow.
             arm_goals: [2_657, 2_602],
             arm_led: [0.0; 2],
@@ -1266,6 +1337,13 @@ mod tests {
             limp: false,
             hand: false,
             tipping: Default::default(),
+            gesture_source: None,
+            gesture_asked: false,
+            gesture_finished: false,
+            gesture_there: false,
+            gesture_short: false,
+            gesture_held: false,
+            answered_name: false,
             gesture_fates: Default::default(),
             handed_over: None,
             looks_dropped: None,
@@ -1299,6 +1377,7 @@ mod tests {
                 ..glimpse(0)
             },
             0,
+            None,
             69,
         );
         assert_eq!((report.level, report.message.as_str()), (Level::Error, say));
@@ -1309,6 +1388,26 @@ mod tests {
                 .any(|value| value.key == pai_keeper::STATE
                     && value.value == pai_keeper::PartState::Starting.as_str())
         );
+    }
+
+    /// What it waits for is told where its posture is worked out, too (#12964).
+    #[test]
+    fn a_body_that_waits_says_that_a_hand_is_wanted() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-wanted-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
+        for waiting in [Some("Please fold my arm."), None] {
+            let seen = Glimpse {
+                waiting,
+                ..glimpse(0)
+            };
+            publishing.step(&seen, false, Instant::now());
+            let said = bus.latest(Hand::TOPIC).unwrap().unwrap();
+            assert_eq!(said.parse::<Hand>().unwrap().wanted, waiting.is_some());
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// #2938 (the Reviewer-lead's P3 on #2940): let go, every read is
@@ -1324,6 +1423,7 @@ mod tests {
                     ..glimpse(1)
                 },
                 0,
+                None,
                 69,
             )
         };
@@ -1366,6 +1466,7 @@ mod tests {
                 ..glimpse(1)
             },
             0,
+            None,
             69,
         );
         assert_eq!(asks(&let_go), Some(say));
@@ -1374,7 +1475,7 @@ mod tests {
         let mut other = let_go.clone();
         other.name = "eyes".into();
         assert_eq!(asks(&other), None);
-        assert_eq!(asks(&health(&glimpse(1), 0, 69)), None);
+        assert_eq!(asks(&health(&glimpse(1), 0, None, 69)), None);
         let refused = stopped(&Stop::Refused {
             why: "out of range".into(),
         });
@@ -1541,7 +1642,7 @@ mod tests {
 
     #[test]
     fn a_paused_body_says_paused_and_nothing_else_changes() {
-        let well = health(&glimpse(50), 0, 69);
+        let well = health(&glimpse(50), 0, None, 69);
         let mut paused = well.clone();
         said_paused(&mut paused);
         let state = |report: &Diagnostic| {
@@ -1557,8 +1658,32 @@ mod tests {
     }
 
     #[test]
+    fn each_motor_is_told_with_its_own_reading_and_load() {
+        let mut step = glimpse(50);
+        (step.loads, step.arm_loads) = ([10, 20, 30], [400, 1_200]);
+        let said = motors(&step, 69);
+        assert_eq!(said.check(), Ok(()));
+        let told: Vec<(&str, u8, f64)> = said
+            .motors
+            .iter()
+            .map(|motor| (motor.name.as_str(), motor.temperature_c, motor.load))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("base_yaw", 41, 0.03),
+                ("shoulder", 44, 0.4),
+                ("elbow", 43, 1.0),
+                ("head_roll", 36, 0.02),
+                ("head_pitch", 38, 0.01),
+            ]
+        );
+        assert_eq!(said.folds_at_c, 69);
+    }
+
+    #[test]
     fn the_body_is_well_unless_a_joint_is_warm_or_one_lately_met_resistance() {
-        let well = health(&glimpse(50), 0, 69);
+        let well = health(&glimpse(50), 0, None, 69);
         assert_eq!((well.level, well.message.as_str()), (Level::Ok, ""));
         assert_eq!(well.name, "body");
         let facts: Vec<(&str, &str)> = well
@@ -1586,25 +1711,25 @@ mod tests {
         // One under warm is well, warm is not.
         let mut warm = glimpse(50);
         warm.arm_temperatures = [WARM - 1, 40];
-        assert_eq!(health(&warm, 0, 69).level, Level::Ok);
+        assert_eq!(health(&warm, 0, None, 69).level, Level::Ok);
         warm.arm_temperatures = [WARM, 40];
-        let report = health(&warm, 0, 69);
+        let report = health(&warm, 0, None, 69);
         assert_eq!(report.level, Level::Warn);
         assert_eq!(
             report.message,
-            "shoulder is warm: it reads 55, and the body stops at 69"
+            "shoulder is warm: it reads 55, it still moves, and it only stops moving at 69"
         );
         // The stop said is the body's own, never a fixed number (#8828).
         assert_eq!(
-            health(&warm, 0, 70).message,
-            "shoulder is warm: it reads 55, and the body stops at 70"
+            health(&warm, 0, None, 70).message,
+            "shoulder is warm: it reads 55, it still moves, and it only stops moving at 70"
         );
         // Resting folded after three strains in half an hour is said, as
         // a warning, until it may rise again (lamp-4ace folded unseen from
         // 20 to 24 Oct). Warmth is said first.
         let mut resting = glimpse(50);
         resting.resting_s = 1_741;
-        let report = health(&resting, 0, 69);
+        let report = health(&resting, 0, None, 69);
         assert_eq!(report.level, Level::Warn);
         assert_eq!(
             report.message,
@@ -1612,7 +1737,7 @@ mod tests {
         );
         resting.arm_temperatures = [WARM, 40];
         assert!(
-            health(&resting, 0, 69)
+            health(&resting, 0, None, 69)
                 .message
                 .starts_with("shoulder is warm")
         );
@@ -1620,30 +1745,132 @@ mod tests {
         let mut head = glimpse(50);
         head.temperatures = [58, 36, 41];
         assert!(
-            health(&head, 0, 69)
+            health(&head, 0, None, 69)
                 .message
                 .starts_with("head_pitch is warm")
         );
-        // Resistance, once and more than once. Warmth is said first.
+        // Resistance, while the joint is where it stopped. Warmth is said first.
         let mut pushed = glimpse(50);
         pushed.eased = [2, 0, 1];
-        let report = health(&pushed, 1, 69);
+        let report = health(&pushed, 1, Some("head_roll"), 69);
         assert_eq!(report.level, Level::Warn);
         assert_eq!(
             report.message,
-            "a joint met resistance and stopped pushing, 1 time in the last minute"
+            "head_roll met resistance and stopped pushing, and has not moved since"
         );
-        assert!(
-            health(&pushed, 3, 69)
-                .message
-                .ends_with("3 times in the last minute")
-        );
+        // Moved since, it is well, and how often it was is still told.
+        let moved = health(&pushed, 3, None, 69);
+        assert_eq!((moved.level, moved.message.as_str()), (Level::Ok, ""));
+        assert_eq!(moved.values[4].value, "3");
         assert_eq!(report.values[5].value, "3");
         assert!(
-            health(&head, 3, 69)
+            health(&head, 3, Some("head_roll"), 69)
                 .message
                 .starts_with("head_pitch is warm")
         );
+    }
+
+    /// A joint that met resistance is said by its name until it moves again,
+    /// not for a minute whatever it does: on 29 December the report was
+    /// wrong 68 of 68 times, and the lamp said its arm was stuck.
+    #[test]
+    fn a_joint_that_met_resistance_is_said_until_it_has_moved() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-resist-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
+        let mut reports = bus
+            .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+            .unwrap();
+        let mut told = |glimpse: &Glimpse| {
+            publishing.since_report = None;
+            publishing.step(glimpse, false, Instant::now());
+            let said = reports.recv(Duration::from_secs(5)).unwrap();
+            let said: Diagnostic = said.expect("a report").parse().unwrap();
+            let lately = said.values[4].value.clone();
+            (said.level, said.message, lately)
+        };
+        let mut seen = glimpse(0);
+        assert_eq!(told(&seen).0, Level::Ok);
+        // Its pose wants the head well past there.
+        seen.wanted[1] = seen.positions[1] + 60;
+        seen.eased = [0, 1, 0];
+        let stuck = "head_roll met resistance and stopped pushing, and has not moved since";
+        assert_eq!(told(&seen), (Level::Warn, stuck.into(), "1".into()));
+        // A servo's own few counts are no move, and another joint's isn't its.
+        seen.positions[1] += crate::HAND_MOVED;
+        seen.positions[0] += 200;
+        assert_eq!(told(&seen), (Level::Warn, stuck.into(), "1".into()));
+        seen.positions[1] += 1;
+        assert_eq!(told(&seen), (Level::Ok, String::new(), "1".into()));
+        // Back at that place by its own move, it isn't stuck there.
+        seen.positions[1] -= crate::HAND_MOVED + 1;
+        assert_eq!(told(&seen).0, Level::Ok);
+        drop(publishing);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The test lamp, 30 Dec (#13196): behind a start it told somebody that its head was stuck, with nothing asking the head to
+    /// move. Said while it is held short of where it is wanted, and no longer once that is where it stands.
+    #[test]
+    fn a_joint_that_stands_where_it_is_wanted_is_not_said_to_be_stuck() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-not-stuck-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
+        let mut reports = bus
+            .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+            .unwrap();
+        let mut told = |glimpse: &Glimpse| {
+            publishing.since_report = None;
+            publishing.step(glimpse, false, Instant::now());
+            let said = reports.recv(Duration::from_secs(5)).unwrap();
+            let said: Diagnostic = said.expect("a report").parse().unwrap();
+            said.level
+        };
+        let mut seen = glimpse(0);
+        let is = seen.positions[0];
+        assert_eq!(told(&seen), Level::Ok);
+        seen.eased = [1, 0, 0];
+        seen.wanted[0] = is - 60;
+        assert_eq!(told(&seen), Level::Warn, "held short of where it is wanted");
+        seen.wanted[0] = is + crate::HAND_MOVED;
+        assert_eq!(told(&seen), Level::Ok, "nothing asks it to move");
+        // Wanted elsewhere again it sets out anew, and is said once it meets something anew.
+        seen.wanted[0] = is - 60;
+        assert_eq!(told(&seen), Level::Ok);
+        seen.eased = [2, 0, 0];
+        assert_eq!(told(&seen), Level::Warn);
+        // Its own weight keeps the pitch up to 50 counts under what it was lifted to (15:43 on 30 December: 37, told for 28 s), and no other joint, nor
+        // the pitch above its goal.
+        for (joint, wanted, level) in [
+            (0, is - 37, Level::Ok),
+            (0, is + 37, Level::Warn),
+            (1, seen.positions[1] - 37, Level::Warn),
+        ] {
+            let mut one = glimpse(0);
+            one.eased = seen.eased;
+            one.wanted = one.positions;
+            assert_eq!(told(&one), Level::Ok);
+            one.wanted[joint] = wanted;
+            one.eased[joint] += 1;
+            assert_eq!(told(&one), level, "{joint} {wanted}");
+            seen.eased = one.eased;
+        }
+        seen.wanted = seen.positions;
+        assert_eq!(told(&seen), Level::Ok);
+        // Blocked where its pose has it, in a nod that comes to nothing: said while the nod wants it elsewhere.
+        seen.wanted[0] = is;
+        assert_eq!(told(&seen), Level::Ok);
+        seen.moving[0] = Some(is + 60);
+        seen.eased[0] += 1;
+        assert_eq!(told(&seen), Level::Warn, "a nod that comes to nothing");
+        seen.moving[0] = None;
+        assert_eq!(told(&seen), Level::Ok);
+        drop(publishing);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// The strain guard's warnings (#4390, #4501): seated first, then a
@@ -1652,7 +1879,7 @@ mod tests {
     #[test]
     fn the_strain_guards_warnings_name_the_joint_and_what_it_did() {
         let said = |glimpse: &Glimpse| {
-            let report = health(glimpse, 0, 69);
+            let report = health(glimpse, 0, None, 69);
             assert_eq!(report.level, Level::Warn);
             report.message
         };
@@ -1891,16 +2118,17 @@ mod tests {
                 ("nod", GestureState::Began, None)
             ]
         );
-        // A nod let go as it played (a joint could not keep up): over, not
-        // dropped, since it began.
+        // A nod let go as it played (a joint could not keep up): dropped with
+        // why, never over, as one the arm's own way ended is.
         let mut let_go = glimpse(2);
-        let_go
-            .gesture_fates
-            .push(("nod", "dropped: a joint could not keep up with it"));
+        let_go.gesture_fates.push(("nod", LET_GO));
         let mut playing = GestureSaid::default();
         seen.gesture_fates = Default::default();
         playing.step(&seen);
-        assert_eq!(playing.step(&let_go), [("nod", GestureState::Over, None)]);
+        assert_eq!(
+            playing.step(&let_go),
+            [("nod", GestureState::Dropped, Some(LET_GO))]
+        );
         // Another ask of the same clip, dropped in the step the first ends
         // (the reviewer's probe, 12:46 on #1230): the second says
         // `dropped`, the first `over`.
@@ -1943,7 +2171,7 @@ mod tests {
     /// second began (a skill waiting for the second's end needs its `began`).
     /// A fate for another name, or a refused ask, says no `began`.
     #[test]
-    fn a_dance_handed_on_to_its_own_second_says_dropped_then_began() {
+    fn a_move_handed_on_to_one_of_its_own_name_says_dropped_then_began() {
         let mut said = GestureSaid::default();
         let mut first = glimpse(1);
         first.gesture = Some("dance_groove");
@@ -2179,7 +2407,7 @@ mod tests {
         // A round in which the host held the publishing thread a second or
         // more is begun again, three rounds at most: its step's hand was
         // rightly not said (`BusOut::hands_aged`), which says nothing of the
-        // hand (#9674: ARM64 run 48379396448, a pai-voice push on 10 Dec,
+        // hand (#9674: ARM64 run 48379396448, a lamp-voice push on 10 Dec,
         // "a hand"). A hand missing with none aged fails at once.
         for round in 1..=3 {
             let root =
@@ -2276,7 +2504,7 @@ mod tests {
             "it lasts only what is left of its second: {lasts} ms"
         );
         let hand: Hand = said.parse().unwrap();
-        assert!(hand.pushed);
+        assert!(hand.pushed && !hand.wanted);
         // A live step: said at once, for its whole second less only what
         // the step itself took (a loaded runner took over 10 ms).
         let live = Instant::now();

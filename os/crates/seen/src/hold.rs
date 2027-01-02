@@ -8,7 +8,7 @@
 //! so posture was said once in seven and a half minutes. The rule:
 //!
 //! - **Begins** only when the gate is open as it always is
-//!   ([`crate::gate`]): the opt-in on and said, the privacy open, the lamp
+//!   ([`crate::gate`]): the opt-in on, the privacy open, the lamp
 //!   awake, and someone at the desk with a face in view. There is no
 //!   stranger check (the owner's word on #6543, "just remove it
 //!   completely"): whose face it is is never asked.
@@ -21,7 +21,7 @@
 //!   person is forgiven; the second in a row ends it ([`FAR_IN_ROW`]).
 //!   Posture keeps its one frame every 30 s, even on a hot board
 //!   ([`crate::heat::Pace::holding`]), and activity its bursts, each
-//!   behind the ring's mark as ever; the opt-in, the said-back line, the
+//!   behind the gate as ever; the opt-in, the
 //!   privacy and sleep must still hold (a lease or a state not known closes
 //!   that step, and the hold stays).
 //! - **Ends** (the gate closed as today, then [`crate::keep`]'s 120 s keep
@@ -66,6 +66,7 @@
 //! Without posture (`PAI_SEEN_POSTURE` off) no pose answer ever comes, so
 //! a hold ends when the face is lost, with no wait, and nothing changes.
 use crate::gate::{self, Closed, Inputs};
+use crate::watch::{Again, OnTrack};
 use crate::wire::Joint;
 
 /// The switch: `on` exactly holds the sitting; anything else and
@@ -119,7 +120,7 @@ pub enum End {
     NoAnswerYet,
     StoodUp,
     Forgot,
-    /// The gate's opt-in, said-back, privacy or sleep rule (its word).
+    /// The gate's opt-in, privacy or sleep rule (its word).
     Gate(Closed),
     /// [`MOST_US`] since the gate was last open on a face.
     TooLong,
@@ -203,6 +204,8 @@ pub struct Now<'a> {
     /// ([`crate::watch::Readings::on_track`]); `None` for no face, two, or
     /// not known.
     pub face: Option<&'a str>,
+    /// Whose the faces in view are, by the world.
+    pub seen: &'a OnTrack,
 }
 
 struct Held {
@@ -221,11 +224,27 @@ struct Held {
     /// open on one (in memory only, never said), as [`crate::keep::Away`]
     /// keeps it.
     face: Option<String>,
+    /// The world's number for them, if it had one.
+    whose: Option<String>,
     /// The gate's presence rule has not held since that step.
     away: bool,
     /// While away, an answer showed no close person: the chair may have
     /// emptied.
     far_while_away: bool,
+}
+
+impl Held {
+    /// Whether it is another in the chair than whoever it is held for: the world took their number back, or after a loss in which
+    /// the chair may have emptied a face is in view that isn't theirs, by the number or, without one, by the passing id.
+    fn somebody_else(&self, now: &Now<'_>) -> bool {
+        let (face, whose) = (self.face.as_deref(), self.whose.as_deref());
+        let other = || now.face.is_some_and(|new| face != Some(new));
+        now.seen.taken_back(face, whose)
+            || self.away
+                && self.far_while_away
+                && other()
+                && matches!(now.seen.again(whose), Again::No | Again::ByIdAlone)
+    }
 }
 
 /// The hold's state.
@@ -288,18 +307,11 @@ impl Hold {
             Some(End::StoodUp)
         } else if !inputs.opted_in {
             Some(End::Gate(Closed::NoOptIn))
-        } else if !inputs.said_on {
-            Some(End::Gate(Closed::NotSaidYet))
         } else if inputs.privacy_open == Some(false) {
             Some(End::Gate(Closed::PrivacyClosed))
         } else if inputs.asleep == Some(true) {
             Some(End::Gate(Closed::Asleep))
-        } else if held.away
-            && held.far_while_away
-            && now
-                .face
-                .is_some_and(|face| held.face.as_deref() != Some(face))
-        {
+        } else if held.somebody_else(now) {
             Some(End::OtherFace)
         } else if open {
             None
@@ -326,7 +338,13 @@ impl Hold {
             self.notes.push(Note::Ended(end));
         }
         if open {
-            let face = now.face.map(str::to_owned);
+            // Beside somebody else too, whoever it is held for is known by their number.
+            let whose = self.held.as_ref().and_then(|held| held.whose.as_deref());
+            let theirs = || Some(now.seen.theirs(whose?)?.id.as_str());
+            let face = now.face.or_else(theirs);
+            let number = face.and_then(|face| now.seen.number(face));
+            let face = face.map(str::to_owned);
+            let number = number.map(str::to_owned);
             match self.held.as_mut() {
                 Some(held) => {
                     held.recognised_us = now.now_us;
@@ -334,7 +352,14 @@ impl Hold {
                     // Back on one face (the same id, or a new one with a
                     // close person in every answer: them looking back
                     // up); with two in view, nothing to match yet.
-                    if face.is_some() {
+                    // Nor while the world hasn't said whose the new one is.
+                    let same = held.face == face;
+                    if face.is_some()
+                        && (same || now.seen.again(held.whose.as_deref()) != Again::NotYet)
+                    {
+                        if number.is_some() || !same {
+                            held.whose = number;
+                        }
                         held.face = face;
                         held.away = false;
                         held.far_while_away = false;
@@ -349,6 +374,7 @@ impl Hold {
                         share: None,
                         opening: false,
                         face,
+                        whose: number,
                         away: false,
                         far_while_away: false,
                     });

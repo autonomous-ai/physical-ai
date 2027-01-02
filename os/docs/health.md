@@ -29,32 +29,11 @@ a part reports whether or not anybody listens. The skill Not feeling well
 `robot/health` has said nothing for its 15 s. It comes with the product
 since its lamp check, row 8 on lamp-52e6 (20 Oct; `install::PRODUCT_SKILLS`).
 
-The voice can say which part is unwell, when asked (#1681). Behind
-`PAI_HEALTH_FACTS=on` in the voice's unit (off unless set;
-`crates/voice/src/health_told.rs`), the provider worker reads
-`robot/health`'s kept value every 5 s, outside any turn, and tells the
-model one short line beside what a person is saying to the lamp:
-"(For you to know, not to answer: not working right in you now: camera,
-arm and head. Say so only if someone asks how you are or what's wrong,
-and then name each of them; never bring it up yourself.)" "and then name
-each of them" is there only with more than one part: told two, "how are
-you?" named only the first. The parts are named by `show::known_as`
-(below), and those the self-test found failed by its own names
-(`parts::part_known_as`, "the SD card" said as "SD card", a possessive
-name keeping its "the": `voice_route` is "the voice's connection"); at
-most four, then "and N more". A part counts when it has been `error` for 30 s, or
-`stale` for 5 minutes while `quiet_ms` is 5 minutes or more. It is told
-once a session for each set of parts; when the set empties after it was
-told, the session is told "all your parts are working again". Nothing is
-told when all is well, and nothing when no `robot/health` newer than 15 s
-is kept (not knowing is not well): the 30 s starts again. A turn never
-waits for it: the note comes from the last read, and is queued with the
-turn's input. On the second route (`PAI_VOICE_SECOND_CONFIG`), whose
-turns each start with nothing, a thread of its own reads `robot/health`
-every 5 s (`health_told::watch`) and the same line, without "all well
-again", is in every turn's system message while a part counts; the turn
-reads only what that thread keeps. Whether the model keeps quiet unasked
-has not been measured.
+Asked how it is, the lamp answers from `world/state` ([world.md](world.md)), whose `self.health` is this
+topic's level with the worst part's name, and whose `self.unwell` has each part that isn't well in its
+own words. So a part's message is read by the lamp's own mind: a plain sentence, with nothing of a
+person in it. Until 24 Dec 2026 the voice told its
+own chat of it (`PAI_HEALTH_FACTS`); both are gone.
 
 ## The commands
 
@@ -76,7 +55,7 @@ has not been measured.
 | `--run` | Where the clock's state is read | `/run` |
 | `--disk` | Any path on the disk whose free room is watched | `/` |
 | `--clock` | Who says whether the clock is set: `timesync`, systemd-timesyncd's marker under `--run`; or `kernel`, the kernel's own answer (`adjtimex`, as `timedatectl`'s `NTPSynchronized`), which any time client sets, with the marker still believed first (#830, [offline.md](offline.md)) | `timesync` |
-| `--online` | `on` to publish `robot/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, a voice not reporting or stale, or saying `closed` while it waits with its microphones off (#1371), is unknown), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
+| `--online` | `on` to publish `robot/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, with none reporting, or one saying `closed` while it waits with its microphones off (#1371), what the probe found), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
 | `--reach-probe` | With `--online on`, test TCP connectivity every 30 seconds and retry every 5 seconds after failure. Each probe has a four-second deadline. Health publishes the verdict on `robot/online`, including between conversations ([offline.md](offline.md)). | `off` outside the product unit |
 
 At startup, if `/etc/pai/robot.toml` exists, `serve` checks the part markers
@@ -84,8 +63,10 @@ under `/etc/pai/parts/` before applying `--expect`. Voice, ears, eyes, body,
 light, air, expression and controls each need their own marker. The name
 listener shares the voice marker because it uses the voice microphone.
 For example, on a robot with no eyes marker, a silent camera cannot cause
-a missing report. With no markers, the product still checks board, policy,
-actions, memory, schedule and tasks. The Harness check for tasks still applies.
+a missing report. With no markers, the product still checks board, actions,
+memory, schedule, tasks and the programs of Brain v3 that need no part: gate,
+world, call (the mind), thought, act, attention, learn, posture and setup (the
+yeses and the settings). The Harness check for tasks still applies.
 Actual reports are always considered. Older lamps without a robot file keep
 every expectation. If checking the files fails with a permissions error,
 `serve` logs the error and exits with 1.
@@ -156,6 +137,14 @@ time go in, a `Health` comes out):
 
 - **A part that has reported** has the level and the message it gave, and
   `age_ms`, how long ago its newest report came.
+- **Keeps falling.** Most programs are started again for as long as it takes
+  ([keeper.md](keeper.md), "Restart limits"), so one that falls again and
+  again still says that it is well in between. Its reports then come from
+  another process each time, and systemd says that it started it after a fall
+  (`NRestarts`; a start or a restart somebody asks for is none). From the
+  second fall on it is `warn` at least, `keeps falling, started again N
+  times`, until its present run has outlived the longest of those between its
+  falls. How long it had run before the first doesn't count. One that falls before it can say anything is stale or missing.
 - **Stale.** A part that was well and is not heard from for longer than
   the stale time (more than 5000 ms, to the millisecond) is `stale`, and
   its message is `not heard from for N s`, in whole seconds, not rounded
@@ -182,7 +171,8 @@ time go in, a `Health` comes out):
   (`parts::mark_stopped`). A part not expected is forgotten as above. Who says it: the
   voice, for `voice-keys`, when own keys are turned off (the second
   worker's start with `PAI_OWN_KEYS` off) and when it drops the second
-  worker (#960) with the switch on ([own-keys.md](own-keys.md)); and the
+  worker (#960) with the switch on ([own-keys.md](own-keys.md)); the mind,
+  for `mind-model`, when the person has no model key of their own; and the
   body, in its last report as it stops (`pai_body::bus_out::stopped`). A
   body asked to stop says it at `warn` and is forgotten like any stop on
   purpose. A body stopped on a fault (too warm, pushed against, servos not
@@ -204,12 +194,6 @@ time go in, a `Health` comes out):
   its start. `warn` when none does ("the head reads no touch") or while a pad
   touched since the start is left out (controls.md, "Said when no pad is
   there").
-- **The dev monitor** is its own item, `dev monitor`, sent by pai-cloud
-  only while the owner's dev monitor is on (#7432, cloud.md, "The dev
-  monitor"): `ok`, "on since 3 h 12 min ago, off by itself in 20 h 48 min".
-  Off, pai-cloud says it stopped on purpose (above), so the item goes,
-  also once as it starts with the dev monitor off; it
-  turns itself off a day after it was turned on.
 - **The lamp's level** is the worst item's, and `stale` at least when a
   part is missing.
 - **The lamp's message** is empty when the level is ok. Otherwise it is
@@ -315,8 +299,7 @@ goes on with what it had, making the subscription again each second.
 Memory opts in with `--bus-root ABSOLUTE_DIR` on its existing command, in
 either JSONL or `--memory-days` mode, and Health expects it with
 `--expect memory`. The product's units have both since 15 Oct
-(`deploy/product/pai-memory.service` and `pai-health.service`); the
-templates under `deploy/units/` do not.
+(`deploy/product/pai-memory.service` and `pai-health.service`).
 
 Memory reports `name: "memory"` on `diagnostics` once per second. Its values
 include retained exchange/kept counts, their snapshot age, and the slowest
@@ -454,7 +437,7 @@ person knows it by, `--expect actions`, a stale time of two seconds:
       warn   computer           the processor is at 66 °C: the board slows itself down from 70
       quiet  camera             not heard from for 2 s
       ok     what it remembers
-      not running: volume and light commands
+      not running: light commands
 
     computer  hottest 66 °C  memory 44% used  disk 14% free  up 2 d 10 h
 
@@ -480,10 +463,13 @@ the load is left out; `--json` keeps both.
 (`show::known_as`): body is "arm and head", eyes "camera", ears "room
 microphone", name "hearing its name", controls "button and touch",
 expression "light and moods", air "air sensor", schedule "reminders",
-memory "what it remembers", actions "volume and light commands", policy
+memory "what it remembers", actions "light commands", policy
 "when to speak", board "computer", selftest "self-test", tasks "work for
-your computer", keeper "parts keeper". A part not in
-that list keeps its own name. `--json` keeps the programs' names.
+your computer", keeper "parts keeper", sound "microphone and speaker", hear "hearing words", speak
+"speaking", stop "hearing "stop"", gate "mute and sleep", call "telling who is meant", world "knowing
+the room", thought "its own thoughts", act "carrying out acts", attention "whom it looks at", learn
+"learning about people", posture "how it stands", light "resting light", setup "setting up". Every part
+that `pai-health.service` waits for is in it. A part not in that list keeps its own name. `--json` keeps the programs' names.
 
 **Ages.** No part's age is shown: a part not heard from says for how long
 in its own message. A last line, "written … ago", says how old the picture
@@ -565,11 +551,11 @@ On lamp-4ace since 03:16 on 2026-10-14, as `pai-health.service` under
 the lamp's ordinary user, with the command also at
 `/usr/local/bin/pai-health`:
 
-    pai-health serve --bus-root /run/pai-bus --expect board --expect body --expect policy --judge-zone cpu --judge-zone skin
+    pai-health serve --bus-root /run/pai-bus --expect board --expect body --judge-zone cpu --judge-zone skin
 
-Three parts report: the board (this program), the body
-([body.md](body.md), "On the bus") and the policy
-([policy.md](policy.md)). The voice, the eyes, the memory and the actions
+Two parts report: the board (this program) and the body
+([body.md](body.md), "On the bus"); the policy did too until `pai-policy`
+was removed (20 Dec 2026, [policy.md](policy.md)). The voice, the eyes, the memory and the actions
 program do not report yet and are not expected, so their silence is not
 in the lamp's health.
 
@@ -692,9 +678,6 @@ Not exercised:
   cannot be published was played with a file in its way. A root that
   cannot be subscribed to at the start was played and ends the program.
 - **SIGTERM.** The built program was killed with SIGKILL.
-- **Memory reporting in a template unit.** The templates under
-  `deploy/units/` do not enable Memory's report by themselves; the
-  product's units do (above, "Memory reports").
 
 ## Evaluation recovery: current voice input evidence
 

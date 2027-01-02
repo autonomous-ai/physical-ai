@@ -1,6 +1,6 @@
 //! `pai-services [--enable] [--store DIR] [--run DIR] [--run-calls]`: the person's linked
 //! services, on the admin socket (`<run>/admin.sock`, pai-cloud only) and
-//! the voice's tools folder (`<run>/tools/`, pai-voice only). Off unless
+//! the tools folder (`<run>/tools/`, restricted per caller). Off unless
 //! `PAI_SERVICES=on` (a drop-in on its unit, as in pai-cloud's and the
 //! voice's) or `--enable`: off, it opens no socket and exits at once, so its
 //! unit stays inactive. `pai-services --pdf-text` is the service's own
@@ -13,11 +13,11 @@
 //! content, for the voice's `run_calls_since` (`run_calls`, the linked-service memory plan,
 //! slice 4); off without it.
 use pai_services::{
-    ENVIRONMENT, SKILL_READS_ENVIRONMENT,
+    ENVIRONMENT, SKILL_READS_ENVIRONMENT, linked_asked,
     mail::{self, Gmail},
     mcp_server,
     net::Https,
-    on,
+    on, read_asked,
     refresh::Backend,
     run_calls, serve, skill_secrets, skill_writes, store, tools,
 };
@@ -71,6 +71,8 @@ fn main() -> ExitCode {
             }
         };
     }
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let mut enable = on(pai_env::var(ENVIRONMENT).ok().as_deref());
     let mut store = PathBuf::from(store::DIR);
     let mut run = PathBuf::from("/run/pai-services");
@@ -132,10 +134,12 @@ fn main() -> ExitCode {
     if run_calls_on {
         say("skill runs' calls kept: the last 64 across all runs, no content, for the voice alone");
     }
+    let private_room = on(pai_env::var(linked_asked::PRIVATE_ROOM).ok().as_deref());
     let services = serve::Services::new(store::Store(store), Https, Gmail, backend)
         .with_skill_reads(skill_reads)
         .with_skill_writes(skill_writes)
         .with_skill_secrets(skill_secrets)
+        .in_private_room(private_room)
         .with_run_calls(run_calls_on);
     let tools_dir = run.join("tools");
     let opened = (|| -> io::Result<(UnixListener, UnixListener)> {
@@ -155,6 +159,8 @@ fn main() -> ExitCode {
     };
     let services = Arc::new(services);
     say(&format!("serving {}", run.display()));
+    linked_asked::start(services.clone(), private_room);
+    read_asked::start(services.clone(), private_room);
     let admin_services = services.clone();
     std::thread::spawn(move || serve::serve(admin, admin_services, serve::Door::Admin));
     serve::serve(calls, services, serve::Door::Tools);

@@ -115,6 +115,19 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # pai-eyes-camera-helper.service's root helper, asked after three failed opens, at most once a minute,\n\
          # on the bus's private call camera/reauthorize (#10152; its socket is gone).\n",
     ),
+    // Contract 0.324: the eyes say whom they see, and pai-world adds who was heard.
+    (
+        "product/pai-eyes.service",
+        "# Whether anyone is at the lamp, on room/presence (presence.md): a face seen, or a voice said to the\n\
+         # lamp (addressed, so chatter at the next desk never counts), within 20 s. Read by skills made on the\n\
+         # lamp (\"when I come back to my desk\"); Light out stays off until its own check (the first builder, 2 Nov).\n\
+         Environment=PAI_PRESENCE=on\n\
+         Environment=PAI_PRESENCE_VOICE=addressed\n",
+        "# Whether anyone is at the lamp, on room/presence (presence.md): a face seen within 20 s. pai-world adds\n\
+         # who said something to the lamp from out of its sight. Read by skills made on the lamp (\"when I come\n\
+         # back to my desk\"); Light out stays off until its own check (the first builder, 2 Nov).\n\
+         Environment=PAI_PRESENCE=on\n",
+    ),
     (
         "product/pai-eyes.service",
         " --camera-helper /run/pai-eyes-camera/camera.sock ",
@@ -149,6 +162,28 @@ const CHANGED: &[(&str, &str, &str)] = &[
          # ReadWritePaths= (as the body's and the voice's sockets).\n",
         "# `pose` (#7415, docs/npu.md): asked of pai-npu on the bus's private call npu/app (#10152), the app's JPEG\n\
          # attached as a sealed memory file; the bus root is already writable here (--bus-root).\n",
+    ),
+    (
+        "product/pai-control.service",
+        "--bus-root /run/pai-bus\n",
+        "--bus-root /run/pai-bus\n\
+         # The app's Connect SDK switch: the owner's setting is read again, and the network's door shut or opened, with no other\n\
+         # socket touched and no restart, so the robot's own agent keeps its body (docs/control.md, \"The owner's developer\n\
+         # setting\"). It ends well only once the door is as the setting says.\n\
+         ExecReload=/opt/pai/control/current/pai-control reread --admin-socket /run/pai-control/admin.sock\n",
+    ),
+    // The sign-in said aloud is the talk's (contract 0.235): the voice has no switch for it.
+    (
+        "product/pai-cloud.service",
+        "# never on the broker. The same switch as pai-voice.service's, with PAI_TASKS_SIGN_IN there.\n",
+        "# never on the broker.\n",
+    ),
+    (
+        "product/pai-tasks.service",
+        "by voice (PAI_TASKS_SIGN_IN in\n\
+         # pai-voice.service, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in both,\n",
+        "by voice (contract\n\
+         # 0.235, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in pai-cloud.service,\n",
     ),
     // #11536 (#10751): with no setup account (a robot set up on the network it
     // is already on), pai-cloud runs the agents' forwarder alone with the
@@ -205,6 +240,39 @@ const CHANGED: &[(&str, &str, &str)] = &[
         "# PAI_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of pai-npu on the bus's private\n\
          # call npu/look (#10152), the CPU's for any look, face or check the NPU fails; on, the same line here and in\n",
     ),
+    // #10709: the skills' manage helper says the skills folder on the bus's
+    // skills/folder after each request, so the bus is writable to it.
+    (
+        "product/pai-skills-manage@.service",
+        "# the folder's mode. ProtectSystem=strict still limits its writes to the two paths below.\n\
+         # It answers one line and exits. Only the skills folder and that state folder are writable; /etc\n\
+         # is read-only, the key with it.\n",
+        "# the folder's mode. ProtectSystem=strict still limits its writes to the paths below.\n\
+         # It answers one line and exits. Only the skills folders, that state folder, the voice's made\n\
+         # skills and the bus (skills/folder, #10709) are writable; /etc is read-only, the key with it.\n",
+    ),
+    (
+        "product/pai-skills-manage@.service",
+        "ReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills\n",
+        "# The bus, to say the skills folder after each request (skills/folder, #10709; docs/skills.md).\n\
+         ReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills -/run/pai-bus\n",
+    ),
+    (
+        "product/pai-skills-manage@.service",
+        "User=root\nGroup=root\n",
+        "User=root\n\
+         Group=root\n\
+         # In the bus's group (skills/folder, #10709): a folder it makes on the bus keeps the parent's set-group-ID\n\
+         # bit (chmod clears it for a caller outside the folder's group without CAP_FSETID), so its kept value is\n\
+         # root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.\n\
+         SupplementaryGroups=pai\n",
+    ),
+    // #12964: every hearing of the name is told with how sure it is, on one topic (contract 0.342).
+    (
+        "product/pai-name.service",
+        " --least 0.9 --step-ms 10 --near 0.5 ",
+        " --least 0.5 --step-ms 10 ",
+    ),
 ];
 
 // Replay the reviewed name map on the historical inputs only. The updater
@@ -236,7 +304,7 @@ for path in root.rglob('*.fixture'):
     if folder.startswith('skills-'):
         mapped = True
     elif folder:
-        mapped = folder in ('product', 'lamp-4ace', 'lamp-52e6') and not leaf.startswith('lamp-update')
+        mapped = folder == 'product' and not leaf.startswith('lamp-update')
     else:
         mapped = leaf in ('lampos.conf', 'exit-note.conf', 'sysstat.conf',
                           'lamp-skill-start-dir.service', 'codex', 'claude', 'hermes-run-env.sh')
@@ -285,6 +353,78 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-eyes-camera-helper.service" => {
             Some("9bf57fb9d6859d4081587df246d17aaca1417948006de035477daa18f8307523")
         }
+        // Brain v3's new parts, on `first/brain-v3` only: added units no
+        // lamp has (`migration::catalog::ADDED`), pinned as read.
+        "product/pai-posture.service" => {
+            Some("94b00ce48dc96a2a1060965b530685043ecd781d1338c755a5f08c225c68142a")
+        }
+        // It no longer waits for `pai-mood.service`, retired (#12577).
+        "product/pai-gate.service" => {
+            Some("941fd0cbb0e2a4396674076ba9579c41dab2e3c3a1a71a02c4f4e67926f09e9f")
+        }
+        "product/pai-attention.service" => {
+            Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
+        }
+        "product/pai-light.service" => {
+            Some("bfd432a0605b26c288169922907c8999fdb574f104d939449a367f624898e8d1")
+        }
+        "product/pai-learn.service" => {
+            Some("6db5bc32537c2eb81b5879bea0428e5bc002b86e1cc157941b8a9747d3e3dc4d")
+        }
+        "product/pai-act.service" => {
+            Some("f2be29c53371be117ecef03a1e8466579c2b1b0fe51aae704929e145e91dee8f")
+        }
+        // One act of the library's, in a unit of its own (contract 0.197).
+        "product/pai-act-run@.service" => {
+            Some("7ebd0282bde2b821acee3e0b3783fd1f30864ee07fff4bd2e9c9b4cb804c31df")
+        }
+        "product/pai-act-run.socket" => {
+            Some("25cf4134d35b5a5ffa9ad74b14a8765afa887f21f41fa2cc5f18f43549d1cbcb")
+        }
+        // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
+        // product, as the B arm ran it. It judges each line too.
+        "product/pai-mind.service" => {
+            Some("b295e520f35f651b6ce8817a1550276ccf622b9ecd465b3b56c8b2d293daf092")
+        }
+        "product/pai-thought.service" => {
+            Some("b20106768bc19b5ffb0f21d206ba6cc8c6970a45c5c6fe06d8c9a955db5f820c")
+        }
+        // The mind's web look-ups, from its crate's folder (#12578).
+        "product/pai-search.service" => {
+            Some("8ba59b1b8a14816ef2d2734f9817e1c4028bd08187c8e6c61ac4369e885ea519")
+        }
+        // #10709's A41: setup's one-shot that publishes the owner's
+        // language on the bus at each start of the lamp, added as Brain
+        // v3's parts are.
+        "product/pai-setup-language.service" => {
+            Some("1a5f297bd51485a5dcd142fa63f0436bc30c354124965ca7950352a65975cfd3")
+        }
+        // What a new lamp has met (contract 0.212).
+        "product/pai-setup-meeting.service" => {
+            Some("9f39302f5d4ea2b391f063274c205521e56f626848daa4b757f7f509dd7360c0")
+        }
+        // The lamp's yeses and the settings asked for out loud.
+        "product/pai-setup-settings.service" => {
+            Some("cba735c3f4866ea74d13172a6b3e733a4bc3e0d2f956f8f121a369871943ad03")
+        }
+        // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
+        // into it, and the stop word.
+        "product/pai-sound.service" => {
+            Some("c8f25aa73195dc995c222aeeb6e5d1403a4daf10a8d64bbacd367a5e62b5e7fa")
+        }
+        "product/pai-hear.service" => {
+            Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
+        }
+        "product/pai-speak.service" => {
+            Some("95110cb8a7d61f56172394b556cb006368e62358d7242b37ef2e72459fbfdf47")
+        }
+        "product/pai-stop.service" => {
+            Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
+        }
+        // Whose voice said a line, a child of the old voice's until now.
+        "product/pai-same-voice.service" => {
+            Some("187684e9f9d3e5396cf94d39f6eb46ab5043e904a2cf0770ff9ab56c5e3c53cd")
+        }
         _ => None,
     }
 }
@@ -308,21 +448,46 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // day-lines switches from the product unit; the lamp-4ace unit is
         // unchanged. #10529 group 5 (#11513) drops `PAI_MEMORY_OVERALL_SPAN`,
         // product only.
+        // #10152's last units step sets PAI_EYES_WHO_SOCKET to `eyes/who`, the
+        // service it names, no path, with its comment, product only.
+        // #10529 (#11323's redo) drops PAI_MEMORY_HITS_WITHIN_MS and its
+        // comment, product only.
+        // Ruling 1 of 23 Dec 2026 sets `PAI_SECOND_CHAT=agent` and
+        // `PAI_SECOND_AGENT_URL=bus:voice/say` with their comment, product only:
+        // the mind answers every line.
+        // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
+        // which only its worker read, and the comments naming Live.
+        // #12831: the mind has a due reminder said, so `PAI_SCHEDULE_SPEAK`,
+        // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go. So does
+        // `PAI_DESK_TIME`: the mind knows the sitting from `world/state`.
+        // The settings that nothing reads since the voice's own chat went are
+        // out too.
+        // 0.174 gives it the speaker's volume: its card and control, and the folder
+        // of the kept level and the night's limits, pai-actions' until then.
+        // The spoken setup is out, and so are the switches of a face kept or
+        // renamed by the voice: no line of either is left.
+        // 0.235 takes out its own sign-in, `PAI_TASKS_SIGN_IN`: the talk has it.
+        // Its own functions for the settings are out (`pai-act` has `set_setting`),
+        // and with them `PAI_REPORTS` and `PAI_SLEEP_ASKED` and their comments.
+        // Ended work is told by the mind (0.261): `PAI_TASK_NEWS` and `PAI_TASK_NEWS_AT_PAUSE` are out.
+        // The five switches of the rules that joined and held a line are out
+        // (contract 0.255), and the session person is the eyes' alone. So are the four
+        // of who a line was said to: `pai-call` says that.
+        // The question about a face from a photo is the brain's (0.300): `PAI_PHOTO_FACES` is out.
+        // The night is `pai-learn`'s (0.295): the five switches of the voice's are out.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "b23b145500b8f348c795afabe67ea014484875e8e2d754b6e20a80410d506b0a",
+            "cfbbad7a2a98e830a8659355fec4ea267cd1996a33f48aa8549df181e6c69fd5",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
-        // trust the eyes' who.sock once gave, as that socket is gone. Pin the
-        // mapped 21233 unit and its replacement.
+        // trust the eyes' who.sock once gave, as that socket is gone. #10709's
+        // A42 gives it the owner's name credential, pai-skills' until then, and
+        // `--owner-file %d/owner` for `memory/person`. Pin the mapped 21233
+        // unit and its replacement.
         "product/pai-memory.service" => Some((
             "4154624237f75c48190be71e36c5e065ed90178b132a976f4212988d13bc8881",
-            "f2b2caa3376108ac0199ad15c2eaa39bb7e7691743f7dee1ff2b49dca4300ec7",
-        )),
-        "lamp-4ace/pai-voice.service" => Some((
-            "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "b03988188812be499a15aa9f1a9be0d7f4b876db1b19e5338d04356559aca0f0",
+            "21a2a67d480a1187f22ca9ed9ddaf5bbe70b264d2add97575e1caaee09b22ade",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -334,9 +499,54 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
+        // The PM's 11:49 on #11876 (Brain v3): with `PAI_SKILLS_ASK` gone,
+        // welcome-back's SKILL.md and the comments of welcome-back,
+        // watch-you-leave and smoky-air's skill.toml say the choice weighs
+        // what a skill starts by itself. Text and comments only: no key or
+        // value changes, so an update or a rollback runs every skill as before.
+        // #12537 (Brain v3): night-sleep's SKILL.md says `pai-thought` holds the
+        // lamp's sleep now. Text only: no key or value changes.
+        // #12713 (Brain v3): pose has no "okay" of its own: its say step and
+        // `speak = true` are gone, so the stand is asked at once.
+        // #12831: night-sleep is no product skill now, and faq's knowledge
+        // doesn't name it. The mind says when the lamp sleeps, and its rest was
+        // refused already, so no lamp does anything else. Nor is reminders one:
+        // the mind has a due reminder said. faq's knowledge no longer names
+        // a search setting the voice had; a comment only.
+        // Nor is light-show: the shows are acts of pai-act's library, and faq's
+        // knowledge says "stop" ends one.
+        // #12831: act-it-out, a skill the agent does by its page, is new.
+        // Contract 0.311: so is calendar.
+        // Contract 0.212: head-pat and head-pat-wiggle answer a pet in a new lamp's first talk too.
+        // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
+        // Contract 0.261: task-news is no product skill now, the mind tells what came of a person's work.
+        // faq's knowledge says which agent and model it runs on are read with the talk's `status`. Text only.
+        // welcome-back, watch-you-leave, music-sway, head-pat and head-pat-wiggle are out: the thinking says
+        // hello, looks after somebody, sways and answers a hand by its own acts (contract 0.326).
+        // What a skill says holds no old trigger's condition any more; `did_ms` tells when it was last done.
+        // 0.326: each skill says in one line (`when`) when it fits, and the thinking picks by it.
+        // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
+        // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
+        // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
+        // #13006: company-lean and company-look are out, nothing asked for them.
+        // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
+        // #13006: the droop can be switched off. The unplug skill waits for proof before asking.
+        // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
+        // written entries and pictures are kept.
+        // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
+        // #13006: bedtime-morning holds the light at two fifths of the day's.
+        // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
+        // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
+        // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
+        // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
+        // #13110: stuffy-air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165).
+        // #13392: not-feeling-well has a name for its one step, and the fact of the world that says when (contract 0.614).
+        // #13392: posture is asked about leaning in only while the eyes say that they do.
+        // #13294: point-light is for aiming and lighting up as well, where they know where the thing is.
+        // #13452: mail says how to count, and the pose and posture pages each say they are not the other.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "e4f15d987b14b676d1ad2987090698c169aa841155814dc003236a75d67d767f",
+            "bdbaebfdb5254c454e5f1767b08ea6764d50dec120f7c72ea869b3a4a15b8469",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -344,12 +554,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11854: keep_connected(app=True) reconnects an installed app through pai-control's restart.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "8f15b2d0597abdd5e80b259ce5aa9ed5b5daf4597934a6451a6d442a892c7692",
+            "1ea0e70415d63079aeb65ac21c572bb34f55012676aaf05088cd2e6e514a6265",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
             "9f71d4456cfa66af6446902392557e79ba4ea7726ba17a50a84a2f5365b3d948",
-            "2a45ebff2e4f7d9918317623abdb2d0c2f6b818db7112d8c460424ee915c7e15",
+            "f29c7bbf6e56ca429e924fae923300e97c322ea17ab9884ed25a35f5e323b0a5",
         )),
         // Prefer PAI_HOME.
         "sdk-python/lampos/keys.py" => Some((
@@ -363,10 +573,23 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         // #10971 synchronized the title across the three schema copies, and #11606
         // names the settings its descriptions give by their new names, with the
-        // gone summary and sooner switches no longer named. Text only.
+        // gone summary and sooner switches no longer named. Text only. Brain v3
+        // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
+        // #12018 adds `own_move` to the core permissions' names. #12831 takes out
+        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them,
+        // and `[reminder]` and `from = "schedule"`: only reminders did.
+        // #12831: `page`, a skill an agent does by its page alone.
+        // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
+        // Contract 0.261 takes out `[news]` and `from = "tasks"`: only task-news did.
+        // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
+        // Contract 0.383: each linked service by its one name.
+        // Contract 0.328: a skill done by its page may have `"write"` in an account.
+        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each. Contract 0.523
+        // takes out `[startle]` and its grant: only that skill used them.
+        // #13038: a watch asks for no words any more, only that somebody asked aloud, and says how it stands; a record of the room says where it begins.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "88c0426492d8bd7aada7c8b818d952b17d5164cab3baae064290f3551b887ef3",
+            "2ee4822dc82f39564c63e56673e3558b9a405a6021767f799c2d30b36d0ed48e",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -374,7 +597,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11854: FakeLamp.restart_app_socket() restarts the fake's app socket for reconnect tests.
         "sdk-python/lampos/testing.py" => Some((
             "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
-            "ecfc84c360cdf30615d49caa8f07925a57a0cd8ac8b1a3d09fc8855b139dbe10",
+            "bf29c3b6b3c03f13e5aaf4537a1fac415df7742b2bc23280d8ad72f2bde2d8be",
         )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((
@@ -386,7 +609,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `testing.py` above moved with it. Text only.
         "sdk-python/lampos/app.py" => Some((
             "5e9a11c7eed9bf31a48a268d8bca595c8d77c1a1ba82378fbd32a7daa09bed4b",
-            "b99fd41e19656905f9c712b02142eea355d0d9f9f1429a33b100474289571f97",
+            "bab50a193cff07038b4db38adc4f25fba24644f6324a44ab03ec7cf4f5fc05ae",
         )),
         "sdk-python/lampos/cli.py" => Some((
             "df10a4e74c075f76e80bb463868830c6143ee8865a3040e4f4ddff28b94aaa21",
@@ -409,9 +632,15 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // model name the new settings, paths and `pai_msgs` (#9961); the
         // gone app tools switch is no longer named. Text only.
         // #11312: the control schema names the grokbot service.
+        // #12831: the door of an agent at its work.
+        // One connection carries all of an agent's work.
+        // Contract 0.383: each linked service by its one name.
+        // Retiring the old voice removes the unavailable turns.finished event.
+        // A clip may be as loud as the lamp's own sounds, and hello says how loud (`app.py`, `client.py`, `debug.py`
+        // and `testing.py` above with it).
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "af2bd0a8d26a031772f8ee1affe7fffaeb4e56907134d550ee585b983e980a13",
+            "454fef3dcd8e18e2e69a32d6fad6d284650ccd99bcee27f8735832df72206419",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
@@ -440,6 +669,222 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // #12192: HAT v2's room microphone has its gain set at each start, by its
+    // card's name.
+    (
+        "product/pai-ears.service",
+        "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4\n",
+        "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4\n\
+         # HAT v2's room microphone is on the board's own codec (sndi2s4), its gain 10 (3 dB a step). The board maker's\n\
+         # start script sets it by card number, so where the camera's sound part came up first it stayed 0 and the room was heard\n\
+         # 30 dB too low: on 2 of 5 lamps read (#12192). By the card's name here, both sides, at each start; HAT v1 has the codec\n\
+         # and doesn't use it.\n\
+         ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset \"name='ADCL PGA Volume'\" 10\n\
+         ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset \"name='ADCR PGA Volume'\" 10\n",
+    ),
+    // `pai-peek` retired (#12964): nothing starts after it, reads an agent's steps for it, or removes
+    // what it kept.
+    (
+        "product/pai-bridge.service",
+        "pai-npu.service pai-peek.service pai-services.service",
+        "pai-npu.service pai-services.service",
+    ),
+    (
+        "product/pai-bridge.service",
+        " -/run/pai-npu -/run/pai-peek -/run/pai-phonon",
+        " -/run/pai-npu -/run/pai-phonon",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# The owner's dev monitor from the app (#5883, #6401; cloud.md \"The dev monitor\"): monitor.set/get/link in `can`, so the\n\
+         # app shows its switch. The monitor itself stays off until the owner turns it on in the app. On for every lamp: the lead's call (16 Nov).\n",
+        "",
+    ),
+    (
+        "product/pai-tasks.service",
+        "# An OpenClaw task's own steps on the bus (#7267, docs/tasks.md \"An agent's steps\"): each tool call, its result's first\n\
+         # 120 bytes, the agent's reply and an error, read from its session in OpenClaw's SQLite every second (read-only),\n\
+         # nothing written. Read while pai-peek is in monitor mode (#9211: the words go only to its socket, the bus\n\
+         # copy has none).\n",
+        "",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "only from pai-cloud; the\n\
+         # dev monitor's kept turns (#9211, pai-peek's StateDirectory), removed at the owner's Off once pai-peek stopped.\n",
+        "only from pai-cloud.\n",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        " -/var/lib/pai/light -/var/lib/pai-peek\n",
+        " -/var/lib/pai/light\n",
+    ),
+    // What the person says to the last word of an agent that ended goes to that agent (docs/switches.md, #12992).
+    (
+        "product/pai-tasks.service",
+        " --close-told --reply-named",
+        " --close-told --answer-ended --reply-named",
+    ),
+    // 0.174: two comments that named pai-actions for the volume and the recordings.
+    (
+        "product/pai-control.service",
+        "the voice's say socket, pai-actions' call socket (`volume`),\n",
+        "the voice's say socket, pai-act's `act/ask` on the bus (`volume`),\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "# The same line in pai-voice, pai-skills and pai-actions; played on",
+        "# The same line in pai-voice; played on",
+    ),
+    // pai-actions has nothing left to do (25 Dec 2026): no unit waits for it or is told where it is.
+    (
+        "product/pai-control.service",
+        " pai-actions.service pai-skills-manage.socket",
+        " pai-skills-manage.socket",
+    ),
+    (
+        "product/pai-control.service",
+        " --actions-socket /run/pai-actions/call.sock",
+        "",
+    ),
+    (
+        "product/pai-skills.service",
+        "pai-body.service pai-actions.service\n",
+        "pai-body.service\n",
+    ),
+    (
+        "product/pai-skills.service",
+        " --actions-socket /run/pai-actions/call.sock",
+        "",
+    ),
+    ("product/pai-health.service", " --expect actions", ""),
+    (
+        "product/pai-cloud.service",
+        "ReadWritePaths=/run/pai-bus /run/pai-actions ",
+        "ReadWritePaths=/run/pai-bus ",
+    ),
+    // Brain v3 (contract 0.191): which accounts are linked, by name alone,
+    // answered to pai-mind on the bus, for whoever speaks in the private room.
+    (
+        "product/pai-services.service",
+        "Environment=PAI_SKILL_SECRETS=on\n",
+        "Environment=PAI_SKILL_SECRETS=on\n\
+         # Which accounts are linked, and a read in one for the lamp's agent, answered on the bus (docs/contract/0.191.md, 0.311.md).\n\
+         # In the private room whoever asks is the owner, as in pai-voice.service.\n\
+         Environment=PAI_PRIVATE_ROOM=on\n",
+    ),
+    (
+        "product/pai-services.service",
+        "ProtectSystem=strict\n",
+        "ProtectSystem=strict\n\
+         # The bus, for services/linked, services/read and services/change.\n\
+         ReadWritePaths=-/run/pai-bus\n",
+    ),
+    (
+        "product/pai-services.service",
+        "RestrictSUIDSGID=yes\n",
+        "# No RestrictSUIDSGID here: every folder of the bus carries its group's bit on, so with it this program could open\n\
+         # none of its own there, and no account could be read or changed (docs/bus.md). It is root with no capability.\n",
+    ),
+    // `PAI_DESK_TIME` is out: the mind knows the sitting from `world/state` (contract 0.170, 0.326).
+    (
+        "product/pai-skills.service",
+        "# PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.\nEnvironment=PAI_DESK_TIME=on\n",
+        "",
+    ),
+    // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
+    // mute, closed to the bridge as every part's is.
+    // The mind's own folder has a socket for a line typed on the lamp, root's alone (contract 0.272).
+    (
+        "product/pai-bridge.service",
+        "peek's, seen's, the linked services',\n",
+        "seen's, the mind's, the linked services',\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-services -/run/pai-voice",
+        "InaccessiblePaths=-/run/pai-mind -/run/pai-services -/run/pai-voice",
+    ),
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n",
+        "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n\
+         # A person's mute, kept by the gate (brain-v3-contract.md 0.19).\n\
+         InaccessiblePaths=-/var/lib/pai-gate\n\
+         # The day's descriptions of what the lamp saw (thought.md).\n\
+         InaccessiblePaths=-/var/lib/pai-thought\n",
+    ),
+    // ACTS (contract 0.197): the socket that starts one act of the library is pai-act's alone.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-apps-manage\n",
+        "InaccessiblePaths=-/run/pai-apps-manage\n\
+         # One act of the library under way: pai-act alone starts one (contract 0.197). The acts added on the lamp.\n\
+         InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
+    ),
+    // The pictures the lamp's agent was given, in memory (#12831).
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
+        "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
+         # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
+         InaccessiblePaths=-/run/pai-hermes-pictures\n\
+         InaccessiblePaths=-/run/pai-amp-mute-line\n",
+    ),
+    // The lamp's own lines as pai-speak keeps their sound, closed to the bridge as every part's state is.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/var/lib/pai-thought\n",
+        "InaccessiblePaths=-/var/lib/pai-thought\n\
+         # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).\n\
+         InaccessiblePaths=-/var/lib/pai-speak -/run/pai-speak\n",
+    ),
+    // pai-cloud's state folder closed to pai-skills, which asks the relay's
+    // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
+    (
+        "product/pai-skills.service",
+        "InaccessiblePaths=-/var/lib/pai/consent\n",
+        "InaccessiblePaths=-/var/lib/pai/consent\n\
+         # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
+         InaccessiblePaths=-/var/lib/pai-cloud\n",
+    ),
+    // So are its pose and its look (contract 0.194): it sends nothing on the body's own sockets.
+    (
+        "product/pai-skills.service",
+        " --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock",
+        "",
+    ),
+    // A skill's light is asked of pai-act alone (contract 0.194), so the switch that sent it to the
+    // ring is gone.
+    (
+        "product/pai-skills.service",
+        "# A skill's light is asked of the ring (#1132): the ring's half is the voice's PAI_LIGHT_REQUESTS (17 Oct).\n\
+         Environment=PAI_LIGHT_REQUESTS=on\n",
+        "",
+    ),
+    // #10709, B1, B3, B4 and B7: pai-cloud asks pai-skills on `skills/state`
+    // for its off file, the camera's and seen_more's yeses and the runs
+    // counted, and no longer sees pai-skills' state folder.
+    (
+        "product/pai-cloud.service",
+        "InaccessiblePaths=-/run/pai-eyes-image\n",
+        "InaccessiblePaths=-/run/pai-eyes-image\n\
+         # pai-skills' state folder: the page and the reports ask pai-skills on `skills/state` for the skills\n\
+         # turned off, the owner's camera and seen_more yeses and the runs counted (#10709), never read it here.\n\
+         InaccessiblePaths=-/var/lib/pai-skills-state\n",
+    ),
+    // #10709, E3: the skills page, its remove and files checks, Share and
+    // the reports ask pai-skills on `skills/catalog` for the skills there
+    // are, and load none in pai-cloud; the four switches stay for Share's
+    // packer, which still loads the skill it packs.
+    (
+        "product/pai-cloud.service",
+        "# So the skills page loads skills as pai-skills does: its list loads each skill in this process\n\
+         # (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's\n",
+        "# So Share packs a skill as pai-skills loads it: its packer loads the skill in this process\n\
+         # (pai_skills::package::pack), and these four of pai-skills' switches change what loads (the skills\n\
+         # page loads none here: it asks pai-skills on `skills/catalog`, #10709). A connector's\n",
+    ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
     // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is
@@ -450,10 +895,74 @@ const EDITED: &[(&str, &str, &str)] = &[
         " --known-file /run/pai-eyes/known",
         "",
     ),
+    // The head's aim is `pai-attention`'s alone, on `body/gaze_command`
+    // (#12761): the eyes send the body no aim, so their line names no body
+    // socket. pai-eyes takes an old line's --body-socket once and ignores it.
     (
-        "lamp-4ace/pai-eyes.service",
-        " --known-file /run/pai-eyes/known",
+        "product/pai-eyes.service",
+        " --body-socket /run/pai-body/gaze.sock",
         "",
+    ),
+    // Who is speaking is read from the eyes' own ears alone: `voice/activity`
+    // was the old voice's, and went with it (#12964).
+    (
+        "product/pai-eyes.service",
+        "# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio\n\
+         # joined with the voice's speech marks (SPEECH_OWN, HEARD_ACTIVITY), the one near face speaking while that line is\n",
+        "# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio\n\
+         # (SPEECH_OWN) and no other program's word, the one near face speaking while that line is\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "Environment=PAI_EYES_HEARD_ACTIVITY=on\n",
+        "",
+    ),
+    // The eyes do not read how a face seems (#12464, the PM's ruling of 24
+    // Dec 2026): their line names no Blendshape V2 model, and neither unit
+    // asks for the expression model. pai-eyes takes an old line's
+    // --seems-blendshapes and `,expression` and ignores them.
+    (
+        "product/pai-eyes.service",
+        "# `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its\n\
+         # answer (#1671; the owner approved AffectNet-trained mood models on 15 Dec, as relayed on #10529: https://github.com/autonomous-ai/physical-ai/issues/10529#issuecomment-7726443908).\n",
+        "",
+    ),
+    (
+        "product/pai-eyes.service",
+        "asd,gaze,expression,activity\n",
+        "asd,gaze,activity\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "# How the near face seems, on humans/seems for Mood (#1671, #2799): Google's\n\
+         # Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)\n\
+         # never runs here: its training pictures are for research only. Nothing is read without the\n\
+         # lamp's yes, for everyone it sees, on consent/state, taken from the voice's service alone (privacy-switch.md). The mesh\n\
+         # runs on the look, one a look, so the speaking read above reads the lips, and the read takes its\n\
+         # points on its own thread, off the look (eyes.md).\n",
+        "# The face mesh (--mouth-model, placed by install, models.json) runs on the look, one a look, so the speaking\n\
+         # read above reads the lips (eyes.md).\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        " --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx",
+        "",
+    ),
+    (
+        "product/pai-npu.service",
+        "# `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the\n\
+         # op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.\n",
+        "",
+    ),
+    (
+        "product/pai-npu.service",
+        "npu/look, npu/asd, npu/body, npu/expression and npu/activity (#10152",
+        "npu/look, npu/asd, npu/body and npu/activity (#10152",
+    ),
+    (
+        "product/pai-npu.service",
+        "asd,gaze,expression,activity\n",
+        "asd,gaze,activity\n",
     ),
     (
         "product/pai-cloud.service",
@@ -478,10 +987,22 @@ const EDITED: &[(&str, &str, &str)] = &[
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
     ),
+    // #10709's A42: the owner's name is memory's private `memory/person`, so
+    // pai-skills' credential, its switch and their comment go; the credential
+    // is pai-memory's now (pinned below).
     (
         "product/pai-skills.service",
-        "# leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at\n",
-        "# leaves the old name, which fails closed: the eyes no longer name that person, so the read stops at\n",
+        "# The owner's typed setup name, for a made skill's read (#5288). A blank fallback when there is none, so the read\n\
+         # is skipped (\"no owner's face enrolled\"), never the unit refused (SetCredential= is LoadCredential='s default,\n\
+         # systemd 252). One newline, never empty: an empty SetCredential= in a unit file fails the start at CREDENTIALS\n\
+         # (\"Protocol error\", status 243) with the name file or its folder missing (lamp-75c9 and lamp-9adf, 5 Nov); the\n\
+         # name is read trimmed, so a newline is no name. Read at the unit's start, so a later rename or a forget-everything\n\
+         # leaves the old name, which fails closed: the eyes' known file no longer shows that name, so the read stops at\n\
+         # \"not the owner\".\n\
+         SetCredential=owner:\\n\n\
+         LoadCredential=owner:/etc/pai/person/name\n\
+         Environment=PAI_SKILLS_OWNER_FILE=%d/owner\n",
+        "",
     ),
     (
         "product/pai-eyes.service",
@@ -489,19 +1010,6 @@ const EDITED: &[(&str, &str, &str)] = &[
          # row 3);",
         "# One memory id per person, kept in people.json through a rename and given in the eyes' answer of who is known\n\
          # (`id`, #2176 row 3);",
-    ),
-    (
-        "lamp-4ace/pai-skills.service",
-        "# PAI_SKILLS_KNOWN_FILE: the eyes' known file, for the person a hello is asked for (one an hour\n\
-         # each), as the product unit; an older binary ignores it.\n",
-        "# PAI_EYES_WHO_SOCKET: as the product unit gave it (#10686); pai-skills no longer reads it, as it asks the eyes\n\
-         # on the bus (#10152), and the binary pinned below never did. The eyes answer pai-skills.service run as\n\
-         # pai alone, so here, as orangepi, they would refuse it and nobody is known.\n",
-    ),
-    (
-        "lamp-4ace/pai-skills.service",
-        "Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
-        "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
     ),
     // #10152, the app's photo of a person comes to the eyes in parts on the bus's
     // eyes/photo, held in their memory only: the folder pai-cloud and the eyes
@@ -546,8 +1054,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-cloud.service",
         "# The bus (the microphones, health and the light) and pai-actions' socket (the volume); the\n\
          # app's photos, for the eyes, with PAI_PHOTO_FACES=on (docs/cloud.md; made by pai.conf at boot);\n",
-        "# The bus (the microphones, health and the light, the app's photos for the eyes) and pai-actions'\n\
-         # socket (the volume);\n",
+        "# The bus (the microphones, health and the light, the app's photos for the eyes);\n",
     ),
     (
         "product/pai-cloud.service",
@@ -594,6 +1101,296 @@ const EDITED: &[(&str, &str, &str)] = &[
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
         "",
+    ),
+    // A build later, once the eyes that take and ignore it are in a promoted
+    // build (docs/updates.md, "one build apart"): pai-eyes' --who-socket goes
+    // too. The voice's PAI_EYES_WHO_SOCKET becomes `eyes/who`, the service it
+    // names, no path; the voice's unit is pinned by its digest above.
+    (
+        "product/pai-eyes.service",
+        " --who-socket /run/pai-eyes/who.sock",
+        "",
+    ),
+    // The old decision model removed (the owner's split, 20 Dec 2026): health
+    // no longer expects the `policy` part, which no build has now (Builder 4
+    // on #11999).
+    ("product/pai-health.service", " --expect policy", ""),
+    // #10709's A41: pai-skills reads the owner's language from setup's kept
+    // `setup/language`, so its unit no longer names the language file.
+    (
+        "product/pai-skills.service",
+        "# The owner's language, as the voice reads it (#4473): the turn-off's spoken yes is heard by English words only, so\n\
+         # an owner who speaks another language is never asked for one, and the lamp stays (#5777, unplug.md step 7).\n\
+         Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n",
+        "",
+    ),
+    // #10709's A41 (Mobile's P3 on #12150): pai-cloud reads the language from
+    // `setup/language`, so it starts after the one-shot that publishes it at
+    // boot, and a `system.info` as the lamp starts never says `en` before it.
+    (
+        "product/pai-cloud.service",
+        "After=network-online.target pai-actions.service\n",
+        "# After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's\n\
+         # A41), so the app's first system.info as the lamp starts never says `en` for want of it.\n\
+         After=network-online.target pai-setup-language.service\n",
+    ),
+    // Brain v3, the PM's 11:49 on #11876: what a skill starts by itself is
+    // raised as an impulse for the choice (pai-choice), so `PAI_SKILLS_ASK`
+    // and its comment go. A pai-skills from before reads the switch: under
+    // this unit, without it, such an older binary asks the old Policy of
+    // every skill it starts by itself, nothing answers `skills/ask`, and so
+    // it starts nothing by itself until updated again. A rollback is silent,
+    // never unweighed; a person's own asks (tools, the app) are unchanged.
+    (
+        "product/pai-skills.service",
+        "# PAI_SKILLS_ASK=skip acts without asking the Policy, but for Welcome back's hello: a skill whose\n\
+         # [ask] is the Policy's hello is asked still, on skills/ask (pai-policy --hello --act hello --gate),\n\
+         # for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the\n\
+         # launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked\n\
+         # about and refused, and nothing is done.\n",
+        "# A skill's trigger starts nothing by itself but a warning: the thinking (pai-thought) asks for a skill on\n\
+         # skills/run when its moment has come (docs/skills.md, \"The ask\").\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "Environment=PAI_SKILLS_ASK=skip\n",
+        "",
+    ),
+    // Keep the shipped pace and reach. Rest includes breathing and
+    // changes of posture, with timed shifts switched off (#12872).
+    (
+        "product/pai-body.service",
+        " --awake-seconds 90 --idle on ",
+        " --awake-seconds 90 --idle off ",
+    ),
+    (
+        "product/pai-body.service",
+        "# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its\n\
+         # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
+        "# While pai-act is there to ask it down, no time folds a standing lamp (#12872). With it gone, someone at the lamp\n\
+         # (world/state) keeps it up, never with a warm arm (#7301, body.md).\n\
+         # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
+         # it moves when something makes it move.\n",
+    ),
+    (
+        "product/pai-body.service",
+        "# --speed 300, Tuning::SPEED_CAP (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
+        "# The base speed leaves each energy level its own pace, from 300 to 800 counts/s.\n\
+         # --speed 300 at level 1. ",
+    ),
+    // The yeses are said by setup's settings program, which keeps the language and the voice asked for too.
+    (
+        "product/pai-setup-change.socket",
+        "Two other peers, by cgroup: pai-skills\n\
+         # for the turn-off alone, and pai-voice for the language or the voice asked out loud alone (not gated by\n\
+         # PAI_SETTINGS_CHANGE).\n",
+        "One other peer, by cgroup: pai-skills\n\
+         # for the turn-off alone (not gated by PAI_SETTINGS_CHANGE).\n",
+    ),
+    (
+        "product/pai-seen.service",
+        "# The owner's yes comes on consent/state, from the voice's service alone (pai_msgs::ConsentState, seen.md):\n",
+        "# The owner's yes comes on consent/state, from setup's settings program alone (pai_msgs::ConsentState, seen.md):\n",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "# follow them on consent/state, said by pai-voice (#11414). The",
+        "# follow them on consent/state, said by pai-setup-settings.service. The",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "# which pai-voice says on consent/state (#11414); the privacy",
+        "# which pai-setup-settings.service says on consent/state; the privacy",
+    ),
+    // The room's microphone opens by the gate's word, no longer by the voice's (contract 0.294).
+    (
+        "product/pai-ears.service",
+        "After=sound.target local-fs.target pai-voice.service\n",
+        "After=sound.target local-fs.target pai-gate.service\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "Voice leases the microphones from it and Ears captures only under that lease.",
+        "and Ears captures only while pai-gate says that the senses are open (gate/senses).",
+    ),
+    // The programs the lamp is deaf, blind or still without are never given up on, and expected by pai-health.
+    (
+        "product/pai-name.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody can call the lamp while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-expression.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): no feeling shows while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-controls.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): the slide can't be read while it is gone, so the gate stays shut.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-ears.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nothing is heard while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-world.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody knows who is here while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-world.service",
+        "RestartSec=10s\n",
+        "RestartSec=2s\n",
+    ),
+    // One that hangs is ended too (#13331).
+    (
+        "product/pai-world.service",
+        "Restart=on-failure\n",
+        "# One that hangs, there and silent, is ended and begun anew: it says each turn of its loop that it turns, as the body does.\n\
+         NotifyAccess=main\nWatchdogSec=5\nRestart=on-failure\n",
+    ),
+    (
+        "product/pai-health.service",
+        " --expect air",
+        " --expect air --expect gate --expect world --expect call --expect thought --expect act --expect attention --expect learn --expect posture --expect light --expect setup",
+    ),
+    // What started after the old voice starts after the program that speaks (#12964).
+    (
+        "product/pai-air.service",
+        "After=local-fs.target pai-voice.service\n",
+        "After=local-fs.target pai-speak.service\n",
+    ),
+    (
+        "product/pai-body.service",
+        "After=pai-voice.service\n",
+        "After=pai-speak.service\n",
+    ),
+    (
+        "product/pai-control.service",
+        "After=local-fs.target network-online.target pai-voice.service pai-body.service pai-skills-manage.socket pai-apps-manage.socket\n",
+        "After=local-fs.target network-online.target pai-speak.service pai-body.service pai-skills-manage.socket pai-apps-manage.socket\n",
+    ),
+    (
+        "product/pai-expression.service",
+        "After=pai-voice.service pai-body.service\n",
+        "After=pai-speak.service pai-body.service\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        "After=pai-voice.service pai-body.service\n",
+        "After=pai-speak.service pai-body.service\n",
+    ),
+    (
+        "product/pai-name.service",
+        "After=pai-voice.service\n",
+        "After=pai-speak.service\n",
+    ),
+    (
+        "product/pai-seen.service",
+        "After=local-fs.target network-online.target pai-voice.service\n",
+        "After=local-fs.target network-online.target pai-speak.service\n",
+    ),
+    (
+        "product/pai-skills.service",
+        "After=local-fs.target pai-voice.service pai-body.service\n",
+        "After=local-fs.target pai-speak.service pai-body.service\n",
+    ),
+    (
+        "product/pai-world.service",
+        "After=local-fs.target pai-voice.service\n",
+        "After=local-fs.target pai-speak.service\n",
+    ),
+    // Nobody makes a print of a voice in the product (#12964).
+    (
+        "product/pai-services.service",
+        concat!(
+            "# Reads on (the header), and sends: a \"send\" needs a voice print, which pai-voice.service now makes for\n",
+            "# the services alone (PAI_SAME_VOICE_MODEL, PAI_SAME_VOICE_FOR=services). Before it, on lamp-9adf on\n",
+            "# 4 Nov, every send was refused for its voice (services.md).\n",
+        ),
+        concat!(
+            "# Reads on (the header), and sends: a \"send\" needs to know its owner's voice (services.md). The old voice made a print of\n",
+            "# it, for the services alone. Nobody does now, so every send is refused for its voice.\n",
+        ),
+    ),
+    // The programs in the old voice's place (#12964).
+    (
+        "product/pai-health.service",
+        " --expect voice",
+        " --expect sound --expect hear --expect speak --expect stop",
+    ),
+    (
+        "product/pai-eyes.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody is seen while they are gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-schedule.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): no reminder comes while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): the app can't reach the lamp while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    (
+        "product/pai-health.service",
+        "StartLimitIntervalSec=600\nStartLimitBurst=5\n",
+        "# Started again for as long as it takes (docs/keeper.md, \"Restart limits\"): nobody says which part is down while it is gone.\nStartLimitIntervalSec=0\n",
+    ),
+    // That it sits is told in its own words, and it asks for no line (contract 0.325).
+    (
+        "product/pai-body.service",
+        "once an hour; a seat says one line (#7281).\n",
+        "once an hour (#7281).\n",
+    ),
+    // `pai-light` draws the ring now, and is shown the face's folder as it starts.
+    (
+        "product/pai-waking.service",
+        "from power-on until the\n\
+         # voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no\n\
+         # voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
+        "from power-on until\n\
+         # pai-light asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if it\n\
+         # hasn't asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
+    ),
+    (
+        "product/pai-waking.service",
+        "Description=lampOS: the waking face, the ring's light until the voice takes it\n",
+        "Description=lampOS: the waking face, the ring's light until pai-light takes it\n",
+    ),
+    (
+        "product/pai-waking.service",
+        "Type=simple\n\
+         # Root: the ring's device, as the voice opens it.\n",
+        "# exec: it has started once its folder is there. pai-light starts right after it and is shown that folder only as it\n\
+         # starts: without it, it could not ask for the ring, and the ring would stay with this face.\n\
+         Type=exec\n\
+         # Root: the ring's device is root's.\n",
+    ),
+    (
+        "product/pai-waking.service",
+        "# The release socket the voice asks on, /run/pai-waking/release.sock; gone when it ends.\n",
+        "# The release socket pai-light asks on, /run/pai-waking/release.sock; gone when it ends.\n",
+    ),
+    // The camera's picture for programs opens by the gate's word (contract 0.294).
+    (
+        "product/pai-bridge.service",
+        "#  (b) it honours the privacy slide as pai-control does: voice/privacy saying private, never heard, or its lease a second\n",
+        "#  (b) it honours the privacy slide as pai-control does: gate/senses saying shut, never heard, or 1.5 s\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  (c) the lamp is not muted (voice/mute), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+        "#  (c) the lamp is not muted (gate/muted), whatever muted it, in place of the ring's mark since the PM's c7962976286,\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
+        "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
     ),
 ];
 
@@ -832,7 +1629,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             ),
             1,
         ),
-        "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
         }
@@ -993,6 +1789,52 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             expected = expected.replacen(from, to, 1);
         }
     }
+    // #12831: the pictures the tools of the lamp's agent give it stay in
+    // memory. The folder is made at boot, the gateway's unit mounts a memory
+    // disk there and its script shows it in place of Hermes's own folder.
+    let (before, added, after) = match name.rsplit('/').next() {
+        Some("pai.conf") => (
+            "",
+            concat!(
+                "# The pictures the tools of the lamp's agent give it (docs/install.md, \"Hermes on the lamp\"): the gateway's unit mounts\n",
+                "# a memory disk of its own here. Made at boot, so it is there before pai-bridge, which hides it (\"-\" skips a folder\n",
+                "# that is missing), and pai-tasks sees the pictures without that disk too. tmpfs, so none outlives a reboot.\n",
+                "d /run/pai-hermes-pictures 0700 pai pai -\n",
+            ),
+            "# The eyes' runtime folder (pai-eyes.service:",
+        ),
+        Some("pai-hermes-gateway.service") => (
+            "",
+            concat!(
+                "# The pictures its tools give it: a memory disk of their own, bounded, which hermes-gateway-ns shows it in place of its\n",
+                "# folder on the disk. Kept past a stop: pai-tasks deletes each work's there. Without it (-) the gateway makes its own.\n",
+                "ExecStartPre=-+/bin/sh -c 'I=/run/pai-hermes-pictures; findmnt -n -M \"$$I\" >/dev/null || { mkdir -p \"$$I\" && mount -t tmpfs -o size=64m,mode=0700,uid=$$(id -u pai),gid=$$(id -g pai),nosuid,nodev,noexec none \"$$I\"; }'\n",
+            ),
+            "ExecStartPre=/bin/sh -c 'K=/var/lib/pai-hermes-gateway/api-key;",
+        ),
+        Some("hermes-gateway-ns") => (
+            "mount --bind \"$H\" \"$S/h\" || fail \"no $H\"\n",
+            concat!(
+                "# The pictures its tools give it, in memory: on the unit's own memory disk (pai-tasks deletes a work's there), or\n",
+                "# on one only the gateway sees. What an earlier build left on the disk goes; a link there is not followed.\n",
+                "[ ! -L /tmp/.lampos-ns/h/.hermes ] && rm -rf /tmp/.lampos-ns/h/.hermes/image_cache || fail \"its old pictures not deleted\"\n",
+                "J=/tmp/.lampos-ns/h/.hermes/image_cache\n",
+                "mkdir -p \"$J\" || fail \"no folder for its pictures\"\n",
+                "if [ -d /run/pai-hermes-pictures ] && [ -w /run/pai-hermes-pictures ]; then mount --bind /run/pai-hermes-pictures \"$J\"; else echo \"hermes-gateway-ns: no /run/pai-hermes-pictures: the pictures its tools give it stay in memory until it stops, whatever is forgotten\" >&2; mount -t tmpfs -o size=64m,mode=0700,nosuid,nodev,noexec none \"$J\"; fi || fail \"its pictures not in memory\"\n",
+                "unset J\n",
+            ),
+            "",
+        ),
+        _ => ("", "", ""),
+    };
+    if !added.is_empty() {
+        let was = format!("{before}{after}");
+        expected = once(
+            name,
+            &expected,
+            &[(&was, &format!("{before}{added}{after}"))],
+        );
+    }
     // The consent topic deliberately moves pai-seen's and pai-eyes' yes onto
     // `consent/state`: pai-seen's unit drops `--opt-in-folder` and both units'
     // comments say where the yes comes from. Keep the original fixtures and allow
@@ -1039,6 +1881,13 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                     "# and after a new room sounds yes pai-ears' try-restart under the same lock; the privacy light's look\n",
                     "# which pai-voice says on consent/state (#11414); the privacy light's look\n",
                 ),
+                // A new language or voice restarts nothing (#12831).
+                (
+                    "# after a new language (#4473) restarts pai-voice once it rests between turns (5 s, at most 45 s),\n\
+                     # holding the same lock. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n",
+                    "# after new character words (#5394) restarts pai-voice once it rests between turns (5 s, at most 45 s),\n\
+                     # holding the same lock; a new language or voice restarts nothing, pai-voice takes it at the next line. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n",
+                ),
             ],
         );
     }
@@ -1061,8 +1910,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             "InaccessiblePaths=-/run/pai-eyes-image\n",
         ),
     ];
-    // The product's units only: a lamp's own folder (lamp-4ace, lamp-52e6)
-    // keeps its units as they were.
     if let Some((_, line)) = after
         .iter()
         .find(|(unit, _)| name.strip_prefix("product/") == Some(*unit))
@@ -1096,7 +1943,18 @@ fn compare(name: &str, actual: &[u8]) {
 #[test]
 fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Both original updater slices survive alongside the renamed product ones.
-    assert_eq!(install::PRODUCT.len(), 66);
+    // Brain v3's six new parts on `first/brain-v3` (`added_digest`), and
+    // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
+    // #10709's A41: `pai-setup-language.service` (`added_digest`).
+    // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
+    // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
+    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
+    // its socket (contract 0.197).
+    // What a new lamp has met (contract 0.212).
+    // The settings program of setup.
+    // `pai-peek` retired (#12964).
+    // Retire the hourly records timer and its worker.
+    assert_eq!(install::PRODUCT.len(), 77);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1129,7 +1987,17 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
             &fs::read(out.path().join(unit.file_name())).unwrap(),
         );
     }
-    assert_eq!(build.units.len(), 82);
+    // With Brain v3's six new parts on `first/brain-v3` (`added_digest`),
+    // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
+    // and the owner's language one-shot
+    // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
+    // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
+    // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
+    // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
+    // What a new lamp has met (contract 0.212).
+    // The settings program of setup. `pai-peek` retired (#12964).
+    // The hourly pai-records timer and service leave with the old voice.
+    assert_eq!(build.units.len(), 65);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
@@ -1143,8 +2011,16 @@ fn the_staged_python_tree_keeps_its_paths_and_bytes() {
     fs::create_dir_all(dir.parent().unwrap()).unwrap();
     sdk_tree::write(root.path()).unwrap();
     assert!(sdk_tree::present(root.path()));
-    assert_eq!(sdk_tree::FILES.len(), 69);
-    for (name, _) in sdk_tree::FILES {
+    // `pai/`, the package the agents' tools run from (#12831), is written from the repository's own
+    // `sdk/python/src/pai`, and no release had it here: there is nothing of it to keep.
+    let (pai, kept): (Vec<_>, Vec<_>) =
+        (sdk_tree::FILES.iter()).partition(|(name, _)| name.starts_with("pai/"));
+    assert!(pai.iter().any(|(name, _)| *name == "pai/agent_tools.py"));
+    for (name, bytes) in pai {
+        assert_eq!(fs::read(dir.join(name)).unwrap(), *bytes, "{name}");
+    }
+    assert_eq!(kept.len(), 69);
+    for (name, _) in kept {
         compare(
             &format!("sdk-python/{name}"),
             &fs::read(dir.join(name)).unwrap(),

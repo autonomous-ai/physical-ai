@@ -1,0 +1,15 @@
+# A hello waits until they turn to the lamp (contract 0.288). Somebody comes in turned aside and turns to it 7 s later: the hello
+# comes then. Somebody else passes through and never turns: the thinking keeps a hello for them too, and it is let go. The third
+# comes in turned to the lamp, and the thinking has nothing for them: a hello said now would be the one that was let go.
+# Between them the room is empty for over 80 s: the world tells that they left only then, and until then it is one stay.
+# Run it with `pai-sim run DIR --brain --mind-script thought-hello-waits.model.json --thought-script thought-hello-waits.thought.json`.
+0:04 look away
+0:05 arrive
+0:12 look back
+0:20 leave
+2:03 look away
+2:05 arrive
+2:12 leave
+4:03 look back
+4:05 arrive
+4:13 end

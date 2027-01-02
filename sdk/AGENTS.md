@@ -166,7 +166,8 @@ Where the browser supports it, **Read aloud** speaks them too. No hardware moves
   `room/presence` published, exactly as given, every second. Play the room from a second shell
   with the venv active and the same `ROBOT`, after your program has started listening
   (an event sent before a program listens is lost). Have it print a line when it waits for
-  one, and send after that line shows:
+  one, and send after that line shows. Only the sim takes these; on a real lamp only the lamp itself
+  says them, and you publish under names of your own:
 
 ```sh
 pai topic pub room/presence '{"someone": false, "nobody_s": 90}'

@@ -41,6 +41,7 @@ struct Lamp {
     run: PathBuf,
     done: PathBuf,
     progress: PathBuf,
+    meeting: PathBuf,
     bin: PathBuf,
     called: PathBuf,
 }
@@ -56,6 +57,7 @@ impl Lamp {
             run: at("run/log/journal"),
             done: at("var/lib/pai-setup/done"),
             progress: at("var/lib/pai/voice/onboarding/progress.json"),
+            meeting: at("var/lib/pai-setup/meeting.json"),
             bin: at("bin"),
             called: at("called"),
             _root: root,
@@ -104,6 +106,16 @@ impl Lamp {
         .unwrap();
     }
 
+    /// Setup's own record of the lamp's first talk, as `pai-setup` keeps it.
+    fn met(&self, began_ms: Option<u64>, ended_ms: Option<u64>) {
+        let met = pai_msgs::SetupMeeting {
+            began_ms,
+            ended_ms,
+            ..Default::default()
+        };
+        fs::write(&self.meeting, serde_json::to_vec(&met).unwrap()).unwrap();
+    }
+
     /// One closed journal file of `size` bytes, closed `at_s` seconds from
     /// now (an archived name has "@").
     fn closed(&self, n: u64, size: usize, at_s: i64) -> String {
@@ -143,6 +155,7 @@ impl Lamp {
             .env("PAI_JOURNAL_RUN", &self.run)
             .env("PAI_JOURNAL_SETUP_DONE", &self.done)
             .env("PAI_JOURNAL_PROGRESS", &self.progress)
+            .env("PAI_JOURNAL_MEETING", &self.meeting)
             .env("PAI_JOURNAL_STATE", "running")
             .output()
             .unwrap();
@@ -487,6 +500,65 @@ fn the_setup_kept_is_deleted_after_72_hours() {
     assert!(started.exists());
     let dated = fs::metadata(&started).unwrap().modified().unwrap();
     assert!(dated > SystemTime::now() - Duration::from_secs(60));
+}
+
+/// A lamp without the old voice never has its onboarding file: there setup's own record says whether the first talk is
+/// over, and the hour after it is the last that is kept.
+#[test]
+fn without_the_old_voice_setups_own_record_ends_the_walk() {
+    // Outside os/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
+    let lamp = Lamp::new();
+    lamp.set_up();
+    lamp.met(None, None);
+    lamp.tick();
+    let first = lamp.closed(1, MB, 60);
+    lamp.tick();
+    lamp.met(Some(1), None);
+    let talk = lamp.closed(2, MB, 120);
+    lamp.tick();
+    assert_eq!(lamp.kept(), [first.as_str(), talk.as_str()]);
+    lamp.met(Some(1), Some(2));
+    for _ in 0..25 {
+        lamp.tick();
+    }
+    let end = lamp.closed(3, MB, 3_600);
+    lamp.tick();
+    lamp.closed(4, MB, 7_200);
+    lamp.tick();
+    assert_eq!(lamp.kept(), [first, talk, end]);
+    // One whose first talk was over before the keep ever ran keeps nothing.
+    let lamp = Lamp::new();
+    lamp.set_up();
+    lamp.met(Some(1), Some(2));
+    lamp.closed(1, MB, 60);
+    lamp.tick();
+    assert!(!lamp.keep.join("setup").exists());
+}
+
+/// Nobody has talked to it 72 hours on: what was kept goes, and its room isn't kept anew.
+#[test]
+fn a_walk_that_never_ends_is_kept_for_72_hours_and_not_again() {
+    // Outside os/: skipped in a lampOS-only copy (`repo_file`, #9220).
+    if crate::repo_file::path("robots/lamp/rootfs").is_none() {
+        return;
+    }
+    let lamp = Lamp::new();
+    lamp.set_up();
+    lamp.met(None, None);
+    lamp.tick();
+    lamp.closed(1, MB, 60);
+    lamp.tick();
+    assert_eq!(lamp.kept().len(), 1);
+    age(&lamp.keep.join("setup/.started"), 72 * 3600);
+    lamp.tick();
+    lamp.closed(2, MB, 120);
+    for _ in 0..3 {
+        lamp.tick();
+    }
+    assert_eq!(lamp.kept(), Vec::<String>::new());
 }
 
 /// The owner's "forget everything" (pai-voice's `setup_journal`) leaves

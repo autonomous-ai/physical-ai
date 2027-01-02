@@ -1,5 +1,11 @@
 # Setup for a home (#806)
 
+**Software V3 (our build).** Setup still writes settings under
+`/etc/pai/voice/`. The [voice path](voice-path.md) uses separate services.
+The voice and policy entries in the original setup table and the
+`/run/pai-voice` files in the reset inventory refer to Software V2
+(customer builds).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 A lamp in a home is set up by its person, with a phone and no engineer: the
@@ -92,16 +98,21 @@ the saved network every 2 minutes only while no phone is on it.
 
 ## What setup must write for pai
 
+For Software V3 the product units load `/etc/pai/voice/second.json`
+and `/etc/pai/voice/credential` through systemd. Check the
+[route files](selftest.md#how-each-part-is-checked) without displaying
+their contents.
+
 What lamp-4ace's units read today (`deploy/lamp-4ace/`):
 
 | Item | Today | What setup writes |
 |---|---|---|
 | Wi-Fi | V1's `wpa_supplicant-wlan0.conf` | The same file, mode 0600. |
-| The voice's service | `/etc/pai/voice/provider.json`, which names a credential file | The user's key, in that file and in the Policy's `/etc/pai/policy/jev.key` (#806, 16:13); `provider.json` comes with `install`. |
+| The voice service in Software V2 | `/etc/pai/voice/provider.json`, which names a credential file | The user's key, in that file and in the Policy's `/etc/pai/policy/jev.key` (#806, 16:13); `provider.json` comes with `install`. |
 | Update trust | `/etc/lampOS/update/key.pub` | Nothing: a trust root belongs in the image, not on a page anyone near the lamp can open. |
 | Time zone | Schedule takes `--zone Asia/Ho_Chi_Minh`; Memory, Expression and the policy take `--utc-offset-minutes 420` | `/etc/localtime` and `/etc/timezone`, and `/etc/pai/zone.env` again (#820). The product's memory, Expression and skills take `--zone system`, which follows `/etc/localtime` across daylight saving and without a restart; schedule (`PAI_ZONE`) reads `zone.env`. A zone the parts' own zone data lacks leaves `zone.env` as install wrote it, since schedule would not start on it. The voice reads `/etc/localtime` itself. |
 | The person's name | Read by the voice with `PAI_PERSON_NAME` (the product unit sets it, #806): told to the model after its character, and the hello's name when no face is known (`crates/voice/src/person.rs`). The instruction says the lamp belongs to the person who set it up and gives that name as the answer to "who owns this lamp?" when the name is available to the turn. If the file is absent, the character tells the model to say it cannot verify the owner rather than claiming it has none. With `PAI_PERSON_NAME_OWNER_ONLY=on` (#2602; on in the product since #4461) it is not in the character: a line is told it only when it is the owner's own known face (the face kept under the typed name, alone in view); never nobody in view, an unknown face, another known face or two faces. Beside it the voice always (#3884) tells a second-route reply the owner is most likely the one speaking unless someone else is seen or heard now, so the owner alone, or looking away within 8 s of the eyes knowing their face, is named right after setup too; nobody known in view is never named, the private room (`PAI_PRIVATE_ROOM`) included (B5186). The owner's own "forget everything about me" removes the file once their memory is emptied, and the second route reads it again for each reply, so the lamp names no one from the next (#4461, `person::forget_with_everything`, `memory.md`) | A private file, one line: `/etc/pai/person/name`. |
-| The owner's language (#4473) | Read by the voice at each start with `PAI_LANGUAGE_FILE` (the product unit sets it): `en`, `vi`, `ja`, `zh` or `ko`; no file, empty, `en` or unknown is English, as before ([second-voice.md](second-voice.md), "The owner's language"). Written by setup when the request names one (below) and by the app's `language.set` ("Changed after setup"); `pai-cloud` reads it back as `system.info`'s `host.language` | `/etc/pai/setup/language` (`language` in the settings), one line, root's, 0644. A reset keeps it, as the zone. |
+| The owner's language (#4473) | Read by the voice at each use with `PAI_LANGUAGE_FILE` (the product unit sets it): `en`, `vi`, `ja`, `zh` or `ko`; no file, empty, `en` or unknown is English, as before ([second-voice.md](second-voice.md), "The owner's language"). Written by setup when the request names one (below) and by the app's `language.set` ("Changed after setup"); `pai-cloud` reads it back as `system.info`'s `host.language` | `/etc/pai/setup/language` (`language` in the settings), one line, root's, 0644. A reset keeps it, as the zone. |
 | The backend's link | `pai-cloud`, on in the product (`PAI_CLOUD=on` in its unit, #1418, #1815) | `/etc/pai/setup/backend.json` (`backend` in the settings), root's, 0600, written after the zone and before the key. It holds the fields above when the request carries a whole link: an endpoint, a port (a number, or digits), both channels, each field at most 512 bytes with no space or control character (the password may hold spaces). A missing or broken link writes nothing; when the request named one (an `mqtt_endpoint`) the journal gets one line naming the fields that were missing or not valid, never their values. The device's id, the endpoint, the port and both channels are needed; the base, the username and the password may be empty. Neither a broken link nor one that cannot be written fails setup: the lamp joins the Wi-Fi and talks, and only its place in the app waits. The password never appears in a debug line, and a crashed write's temporary file is removed at start. |
 | The person's answer on health and crash reports | `pai-cloud`, with `PAI_REPORTS=on` (#1683, `cloud.md`, "Health and crash reports") | `/etc/pai/setup/reports.json` (`reports` in the settings), root's, **0644** so `pai-cloud` (as `pai`) reads it where it is: `{"share": bool, "asked": 1, "at": "<RFC 3339 UTC>"}`, written after the backend's link and before the key, at every setup that gives an answer, a no included. `share` is true only for the JSON `true` in the request's `share_reports`; `false`, `null`, `"true"`, `1` or anything else given is no. A request without `share_reports` (V1's page, an app that doesn't ask) gives no answer: nothing is written and a record already there stays, so a person's no outlasts a setup again; with no record, reports are on (`pai_msgs::consent::reports_by_default`, the product owner on 25 Nov 2026). This crate's own page always sends its box. `asked` is the question's wording, so a later wording asking for more starts at no. Best effort: a write that fails never fails setup, and what was kept before stands. |
 | Each Wi-Fi join's outcome, counted (#6256 F8) | `pai-cloud`, when counting is enabled and the person consents (`cloud.md`, "Report counters") | `/etc/pai/setup/wifi-setup.json`, root's, **0644**: running totals `{"attempts", "ok", "fail_password", "fail_no_ip", "fail_other"}` (`wrong_password` is `fail_password`, `no_dhcp` is `fail_no_ip`, any other reason `fail_other`). Setup skips the write after each join because `wifi_counts::on()` returns false. Numbers only, never a network's name or password. A write that fails is said in the journal and never fails setup. |
@@ -134,11 +145,14 @@ it; `tools/vision-session.sh`, #9325), tasks
 `/var/lib/pai-tasks/store` and their targets (`targets.json` beside it), the
 skills' state `/var/lib/pai-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/pai/skills-dev`, the
+acts added on the lamp `/var/lib/pai-acts`, the
 lasting light and volume limits `/var/lib/pai-output-caps`, schedule `/var/lib/pai-schedule/store`, voice sessions
-`/var/lib/pai/voice/sessions`, reminder delivery
-`/var/lib/pai/voice/schedule-delivery`, with each reminder's offline clip,
-its words as sound, inside it at `schedule-delivery/ring-clips`
-(`PAI_OFFLINE_RINGS`, #8708; no plan path of its own, #7771), the
+`/var/lib/pai/voice/sessions`, the old language marker `/var/lib/pai/voice/language-said`,
+daily counts `/var/lib/pai/voice/day-tally`, cached speech `/var/lib/pai/voice/tts-cache`,
+each reminder's clip,
+its words as sound, in
+`/var/lib/pai/voice/schedule-delivery/ring-clips` (#8708; the plan wipes
+`schedule-delivery`, #7771), the
 conversation thread
 `/run/pai-voice/thread.json`, the voice's first-output log
 `/var/lib/pai/voice/first-output`, what the voice has told of tasks
@@ -147,7 +161,9 @@ near rule's bar measured at setup `/var/lib/pai/voice/near-call.json`
 (#753), the
 skills made by voice and kept unconfirmed `/var/lib/pai/voice/made-skills`
 (`PAI_MAKE_SKILL`, #2011), the "that was weird" session copies
-`/var/lib/pai/voice/marked` (`PAI_MARK_WEIRD`, #7771), the ids of the
+`/var/lib/pai/voice/marked` (`PAI_MARK_WEIRD`, #7771), the sound of
+reminders in `/var/lib/pai/voice/ring-clips` (from before #8671; the old
+voice removed it as it started), the ids of the
 turns sent to the account `/var/lib/pai/voice/history-marks.json` (#7771;
 not `history-forget.json` beside it, #8125's record of the account's delete
 still owed, which holds no words and is how the voice notices a reset), the
@@ -157,7 +173,9 @@ person's light kept across a restart `/var/lib/pai/light` (emptied)
 `/var/lib/pai-journal`, a first-time setup's and the last two boots' (#5144,
 #5358, install.md), the
 voice's software mute and sleep from the head (`/var/lib/pai/voice/mute`,
-`--controls-mute`, #711), the
+`--controls-mute`, #711) and the same mute as the gate keeps it
+(`/var/lib/pai-gate`, brain-v3-contract.md 0.19), what the stream saw today, in
+words (`/var/lib/pai-thought`, [thought.md](thought.md#what-it-saw-today)), the
 policy's log `/var/lib/pai-policy`, the person's parts of Harness under
 the tasks part's home (`/var/lib/pai-tasks/.harness/` `auth`,
 `connections`, `computer-id`, `cli/data`, `agent-messages`, `hook-routes`
@@ -183,8 +201,8 @@ truncated in place, their rotated copies removed, and each folder of
 person's folder `/etc/pai/person`, emptied whole and kept with its owner
 and mode (the name, `/etc/pai/person/name`, the owner's place from the app,
 `/etc/pai/person/place`, #4333, and anything a write left beside them, one
-plan path, #7771, so the plan keeps within its bound, `reset::MOST_WIPES`), the lamp's name in the app given after setup (`/etc/pai/setup/display-name`, #1959), the owner's chosen voice and character words from the app (`/etc/pai/setup/voice` and `/etc/pai/setup/character`, #5394) and the energy kept with the words (`/etc/pai/setup/energy`, #6893), the backend's link (`/etc/pai/setup/backend.json`, with the broker's password, #1396) and `pai-cloud`'s rotated login (`/var/lib/pai-cloud`, the same), the developer-deployed apps (`/var/lib/pai-bridge`, Bridge's StateDirectory), pai-control's certificate and paired computers (`/var/lib/pai-control`) and the owner's developer setting, its drop-in (`/etc/systemd/system/pai-control.service.d/developer.conf`, `control.set`), and the owner's local agent switch, its drop-in (`/etc/systemd/system/pai-control.service.d/agent.conf`, `control.set_agent`), the owner's dev monitor, pai-peek's drop-in (`/etc/systemd/system/pai-peek.service.d/monitor.conf`, `monitor.set`, #5883), and the turns it kept with their words (`/var/lib/pai-peek`, its `StateDirectory`, #9211, peek.md), the owner's Auto update turned off (`/etc/lampOS/setup/auto-update-off`, `update.auto`, #8769: after a reset Auto update is on again), the owner's Loudness boost, the speaker unit's drop-in (`/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf`, `speaker_boost`: after a reset the speaker is at the image's or the factory's level again from the next boot), the owner's quiet hours (`/etc/pai/setup/quiet-hours`, `quiet.set`: after a reset they are off again), pai-seen's record of the opt-in said back (`/var/lib/pai-seen`, #6543), pai-npu's models fetched from the Store (`/var/lib/pai-npu`, #7415: a reset wipes the model with the service's state; the eyes' `faces` and `mesh` models, #8964, are kept there too), the person's linked services' tokens (`/var/lib/pai-services`, `pai-services`' store, Queue #4710), the answer on reports (`/etc/pai/setup/reports.json`), setup's Wi-Fi joins counted (`/etc/pai/setup/wifi-setup.json`, #6256 F8) and `pai-cloud`'s later record of it and its queue of reports (in `/var/lib/pai-cloud` too, #1683), the Wi-Fi configuration (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`) and
-the setup marker. Kept: the
+plan path, #7771, so the plan keeps within its bound, `reset::MOST_WIPES`), the lamp's name in the app given after setup (`/etc/pai/setup/display-name`, #1959), the speech speed chosen by voice (`/etc/pai/setup/speech-speed`), the owner's chosen voice and character words from the app (`/etc/pai/setup/voice` and `/etc/pai/setup/character`, #5394) and the energy kept with the words (`/etc/pai/setup/energy`, #6893), the backend's link (`/etc/pai/setup/backend.json`, with the broker's password, #1396) and `pai-cloud`'s rotated login (`/var/lib/pai-cloud`, the same), the developer-deployed apps (`/var/lib/pai-bridge`, Bridge's StateDirectory), pai-control's certificate and paired computers (`/var/lib/pai-control`) and the owner's developer setting, its drop-in (`/etc/systemd/system/pai-control.service.d/developer.conf`, `control.set`), and the owner's local agent switch, its drop-in (`/etc/systemd/system/pai-control.service.d/agent.conf`, `control.set_agent`), what the retired `pai-peek` may have left (its drop-in, `/etc/systemd/system/pai-peek.service.d/monitor.conf`, and `/var/lib/pai-peek`, the turns it kept with their words), the owner's Auto update turned off (`/etc/lampOS/setup/auto-update-off`, `update.auto`, #8769: after a reset Auto update is on again), the owner's Loudness boost, the speaker unit's drop-in (`/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf`, `speaker_boost`: after a reset the speaker is at the image's or the factory's level again from the next boot), the owner's quiet hours (`/etc/pai/setup/quiet-hours`, `quiet.set`: after a reset they are off again), the lamp's own few lines as `pai-speak` keeps their sound, in what may be the person's own voice (`/var/lib/pai-speak`, its `StateDirectory`, hear-and-speak.md), pai-seen's folder (`/var/lib/pai-seen`, #6543: an earlier build's record of the opt-in said back), pai-npu's models fetched from the Store (`/var/lib/pai-npu`, #7415: a reset wipes the model with the service's state; the eyes' `faces` and `mesh` models, #8964, are kept there too), the person's linked services' tokens (`/var/lib/pai-services`, `pai-services`' store, Queue #4710), the answer on reports (`/etc/pai/setup/reports.json`), setup's Wi-Fi joins counted (`/etc/pai/setup/wifi-setup.json`, #6256 F8) and `pai-cloud`'s later record of it and its queue of reports (in `/var/lib/pai-cloud` too, #1683), the Wi-Fi configuration (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`), what a
+new lamp has met (`/var/lib/pai-setup/meeting.json`) and the setup marker. Kept: the
 software, its releases, the update key, the touch calibration and other
 per-lamp facts (the servos' daily load and temperature peaks in
 `/var/lib/pai-body/peaks`, #4501, among them), Phonon's model and voices
@@ -192,20 +210,20 @@ per-lamp facts (the servos' daily load and temperature peaks in
 sha256, no person data; the chosen voice is in the keys the reset wipes,
 #7771), and physical privacy.
 
-Onboarding uses `/var/lib/pai/voice/onboarding/progress.json`; the privacy
-checkpoint and transient handoff files share its root-owned 0700 directory.
+The setup walk is gone; its file, `/var/lib/pai/voice/onboarding/progress.json`,
+stays: the voice keeps the owner in it, and on a lamp set up with the walk
+`pai-setup meeting` reads it once. Its root-owned 0700 directory holds nothing
+else of use.
 The room sounds yes (#1722 item 1) is `/var/lib/pai/consent/room-sounds.json`,
-0640 root:pai (pai-cloud reads it for the app; pai-ears takes it on `consent/state`
-from the voice, [onboarding.md](onboarding.md)), and the app or an earlier walk can have saved
+0640 root:pai (pai-cloud reads it for the app; pai-ears takes it on `consent/state`,
+[onboarding.md](onboarding.md)), and the app or an earlier walk can have saved
 face expression consent at `/var/lib/pai/consent/face-expressions.json`
 beside it, and pai-seen's opt-in (#6543, seen.md) is `seen-activity.json` there
 too, with the app's desk noticing mark beside it, `seen-activity-mark.json`
 (cloud.md, "Desk noticing from the app"); both reset plans wipe all four files.
-The product unit names that canonical file and turns `PAI_ONBOARDING` on.
 Both reset plans wipe the entire directory's contents, including pending writes,
 temporary files and mailbox descendants, retaining the empty private container.
-The installed core skill in `/var/lib/pai/skills/onboarding` is kept, as is
-every skill that comes with the lamp. A skill put on from a package, made by
+Every skill that comes with the lamp is kept. A skill put on from a package, made by
 voice or from the Store, is the person's: each folder in `/var/lib/pai/skills`
 holding `.package.json` goes, folder and all (`reset::remove_installed_skills`).
 The installer's `.install-NAME-PID` and `.removed-NAME-PID` folders go too,
@@ -270,12 +288,8 @@ pai-setup reset-now`). That unit, in this order:
    paths outside it (`reset::WRITERS`): `pai-setup.service`, which serves
    for 600 s after setup, its recovery, the loaded `pai-setup-change@`,
    `-keys@` and `-wifi@` instances, `pai-skills-manage@` instances,
-   `pai-records`, the updater with its apply, the boot's Wi-Fi
-   restore, and `pai-peek` (an office lamp's page or the owner's dev
-   monitor, #5883), which a reboot kept off by
-   its setup condition and which would otherwise keep port 80 from setup's
-   page after a start in place (#4574; not started again until the next
-   boot), and `pai`'s own systemd manager, `user@<uid>.service`, its uid
+   the old records service if still loaded, the updater with its apply, the boot's Wi-Fi
+   restore, and `pai`'s own systemd manager, `user@<uid>.service`, its uid
    read from `/etc/passwd` at the reset (`reset::agent_manager_unit`; no
    other user's manager is named, and a lamp without `pai` stops none
    and says so): on a product lamp it lingers, and it runs Harness's
@@ -285,7 +299,7 @@ pai-setup reset-now`). That unit, in this order:
    reboot, and the old Hermes kept writing its state (#6343). The manager,
    when it was running, is started again in place, before setup (step 5), so
    the daemon starts fresh on the wiped folders. What starts them
-   (`reset::STARTERS`: the helpers' and the skills' sockets, the records' timer, the updater's way back, its timer
+   (`reset::STARTERS`: the helpers' and the skills' sockets, any old records timer (never restarted), the updater's way back, its timer
    and a worker already running, which can restart the updater for a pending
    self-switch, and the keeper's restart socket) is stopped first, so none
    starts after they are listed, and they
@@ -501,11 +515,12 @@ pai-setup reset-now`). That unit, in this order:
    `/run/pai-apps` (the apps' socket folder),
    `/run/pai-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/pai-eyes-kept` (the eyes' sitting kept
-   across a restart, eyes.md) and `/run/pai-eyes-image`
-   (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
-   pai-controls', the eyes' and the camera helper's own folders
-   (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
-   the touch strip's device claim, the eyes'
+   across a restart, eyes.md), `/run/pai-eyes-image`
+   (`camera/image`'s newest frame, a picture of the room, eyes.md), `/run/pai-hermes-pictures`
+   (the pictures the lamp's agent was given, install.md), old reports in
+   `/run/pai-records` and `/run/lamp-records` even after their units are gone,
+   and the controls', eyes' and camera helper's preserved folders
+   (`RuntimeDirectoryPreserve=yes`: the touch strip's device claim, the eyes'
    frames, full look, known name and sockets, and the time the camera
    helper last re-authorized the camera; `/run/pai-eyes` is made at
    boot too and kept across the eyes' stop so pai-seen's and pai-npu's
@@ -574,7 +589,7 @@ paths; the name and Wi-Fi entries are where setup writes them, and the voice's
 key is not in it.
 
 The product plan is 65 paths, inside its bound: `reset::MOST_WIPES`, the
-most `check` takes (96 since pai-peek's kept turns, #9211, made it 65).
+most `check` takes (96).
 
 While the reset button is held, the voice's ring worker shows the hold
 counting (#5929, ring-choreography.md, "The reset's red"): nothing under 2 s,
@@ -586,8 +601,7 @@ pinhole's short press", below); the ring shows setup's white from 1 s to 4 s
 and the red only from 4 s, and a release from 4 s to under 5 s does nothing.
 Let go after, `reset-now` first says
 `pai_msgs::RESET_STARTING`, "Factory reset starting.", in the owner's
-language from the voice's speech cache (so with no network too), through the
-say service as the shutdown's last words (`reset::said_then_reset`,
+language, asked of `pai-act` as the shutdown's last words are (`reset::said_then_reset`,
 `shutdown::say_through`), waited for at most `reset::SAY_WITHIN` (6 s); only
 then the journal, the marker, the stop and the wipe. A line not said (no
 voice, the privacy switch, a pause, not in time) is journalled and the reset
@@ -613,10 +627,10 @@ follows the rule agreed on #2060, so a reset is all or nothing:
   journalled, the marker stays and nothing is wiped. `reset-now`,
   `resume-reset` and `check` exit 2 with the reason in the journal.
   `watch-reset` keeps watching instead: each 5 s hold is logged as refused and
-  the person is told "Nothing was wiped. Update me, then reset again." through
-  the voice's say service (skill `reset`, `docs/speaking-first.md`). That is
-  the reset's only line to the person: words for the voice's model, so said
-  only while the lamp has a network and `PAI_SAY=on`, with no recording.
+  the person is told "Nothing was wiped. Update me, then reset again.", asked
+  of `pai-act` (`from: part`, `part:reset`) and said as written. That is
+  the reset's only line to the person: its sound is made on the network, so it is
+  said only while the lamp has one, with no recording.
 - A bad known value, an empty `wipe`, or JSON that doesn't read is still
   refused (`reset::Refused::Bad`), as before.
 
@@ -768,8 +782,14 @@ config as its default site, and V1's page bundle.
 
 After the join, `runtime_phase` stays `preparing`. V1's page then keeps its
 "Preparing your robot's voice…" screen; at `ready` it would reload into its own
-settings, which need V1's server. The lamp's greeting, as in V1, is how the
-person learns it is done. V1's page takes the key from the account page's URL
+settings, which need V1's server. The built-in setup page shows that settings are saved and keeps polling.
+The status response can include `first_start` from a fresh `world/state` during
+the first meeting. Only the hearing state and active first update phase reach
+the page. It invites the person to say “Hey Lamp” when the lamp hears and can answer
+(`self.ready`, contract 0.442), the fact its own hello goes by; until then it waits.
+If the slide is shut or the microphone muted, the page explains what to do.
+Losing contact after setup was saved offers another status check without
+submitting the settings again. V1's page takes the key from the account page's URL
 (`?llm_api_key=…&device_id=…`) or, with `?debug=true`, in its AI step.
 `serve-own-page.json` answers on port 80 with
 `page: true`: this crate's own page (`src/page.html`, one step: network,
@@ -895,12 +915,12 @@ setup the app changes them through root's keys helper,
 
 The speaker's volume is the softvol control "Speaker" on the HDMI card
 (`allwinnerhdmi`, `device_speaker` in `/etc/asound.conf`, -30 to 0 dB over
-0 to 100), the one `pai-actions` changes for "louder", "quieter" and the
+0 to 100), the one `pai-sound` changes for "louder", "quieter" and the
 app's slider. Read from the code on 6 Nov, before this switch:
 
 - Nothing in lampOS sets or stores it. alsa-lib makes the control at the
   first open of `device_speaker` (`pai-cmedia-speaker.service`'s `aplay`)
-  at its loudest, 100 %, and `pai-actions` keeps no level of its own
+  at its loudest, 100 %, and the old `pai-voice` kept no level of its own
   (`crates/actions/src/sound.rs`). The only level kept across a boot is
   the image's ALSA state: `alsa-utils`' own `alsa-restore.service` stores
   every control at a clean shutdown and restores it at boot. So a level
@@ -944,22 +964,22 @@ With `PAI_FIRST_UPDATE=on` in `pai-setup`'s unit, setup writes
 `/var/lib/pai-setup/first-update` (`pai_msgs::FIRST_UPDATE_FILE`, 0644,
 `{"at_unix_ms": <ms>, "boot": {"id", "ms"}}`) just before its marker, after the first volume
 (`crates/setup/src/first_update.rs`). The marker starts the lamp as before;
-the file asks for one thing more: the lamp's first update, before the setup
-walk begins.
+the file asks for one thing more: the lamp's first update, before its first
+talk.
 
 - lamp-update, with the same switch, starts a round at once while the file
   is there and removes it when that round ends, whatever its outcome
   ([updates.md](updates.md), "The first update after setup").
-- The voice, with the same switch, holds the walk's beginning while it is
-  there, and says one line in the owner's language once a build with changes
-  is being fetched ([onboarding.md](onboarding.md), "Held for the first
-  update").
+- `setup/meeting` says `updating` while the check is owed. Only a fresh
+  `update/status` with an active round tells the minds what is happening.
+  A check can end without a restart
+  ([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 - pai-cloud tells the app when an update starts and ends
   ([cloud.md](cloud.md), `update.started`, `update.ended`).
 - The file counts as gone for every reader twenty minutes after `at_unix_ms`
   (`FIRST_UPDATE_WITHIN_MS`, the product's call on #6284: 10 min, raised to 20
   after a 0.17 MB/s office network on lamp-e82d), so a lamp-update
-  that never ran or died never holds the walk longer. Within the boot that
+  that never ran or died never holds anything longer. Within the boot that
   wrote it, the twenty minutes are counted on that boot's own clock (`boot`:
   `/proc/sys/kernel/random/boot_id` and `/proc/uptime` in ms), since a new
   lamp joins Wi-Fi on its last saved wall clock, often hours behind, and
@@ -990,7 +1010,7 @@ request itself, whoever connects: exactly one of `{"person_name": s}`,
 `{"display_name": s}`, `{"timezone": s}`, `{"language": s}`,
 `{"owner_place": …}` or `{"control": bool}` (the table below).
 Without `--enable` every request is refused, "changes after setup are off",
-and nothing is written. **`pai-cloud`, and two other peers by cgroup, may
+and nothing is written. **`pai-cloud`, and three other peers by cgroup, may
 ask:** the socket's group lets
 a `pai` process connect, and the helper then takes its peer's credentials
 (`SO_PEERCRED`) and refuses any peer outside `pai-cloud.service`'s cgroup,
@@ -1001,22 +1021,19 @@ helper does). The second peer is `pai-skills.service`, by its cgroup
 unplug.md step 7): its line is read, and only exactly `{"shutdown":"lamp"}`
 is taken (`change::turn_off_asker_may`); any other line from it, a restart
 or a setting included, gets the same refusal with nothing changed. The
-third is `pai-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
-language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
-from now on", "use Brian's voice": the voice's `change_language` and
-`change_voice`, `crates/voice/src/language_asked.rs`): its line is read, and
-only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
-(`change::voice_asker_may`), the value then checked again by `parse` as the
-app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
-it, two keys or the character included, gets the same refusal with nothing
-changed. `PAI_SETTINGS_CHANGE` does not gate
-the voice's asks: `change_language` is declared wherever this socket is (a
-set-up lamp), and `change_voice` only there with `PAI_CHOSEN_VOICE=on` too,
-as the app's `voice.set`. The voice sends at most 3 changes in 10 minutes, the language and the voice
-counted together (kept in
-`/var/lib/pai/voice/language-asked` across the restart each makes), far
-under `pai-voice.service`'s 10 starts in 600 s, and only for a line heard at
-the lamp, not a typed one or a skill's, and not during onboarding. Anyone
+third is `pai-mind.service`, by its cgroup (`keys::MIND_CGROUP`), for the
+person's "forget everything about me" (contract
+[0.297](contract/0.297.md)): only exactly `{"owner_place": null}` or
+`{"kept_logs": null}` is taken (`change::mind_asker_may`), so it can have the
+town cleared and set none, and the kept logs of
+[install.md](install.md) removed (`kept_logs.rs`; `pai-setup forget-journal`
+in a unit of its own, as this helper may not write there);
+`PAI_SETTINGS_CHANGE` does not gate it. A
+language or a voice asked out loud at the lamp ("Lamp, speak Spanish from now
+on", "use Brian's voice") does not come here: `pai-act` asks the settings
+program for it (below). Neither restarts anything, so a person may change
+either as often as they like, here or in the app, and the character's words
+as well. Anyone
 heard at the lamp may ask, as for the volume. The
 privacy light's two lines (#8696, below) are held tighter still: after its
 line is read, the helper takes them only from pai-cloud's own process, its
@@ -1028,6 +1045,99 @@ as before. `PAI_SETTINGS_CHANGE` decides whether `pai-cloud` asks. A
 refusal never holds the value asked, and the
 journal says what changed, never a name ("the person's name was changed (8
 characters)"); a zone is said.
+
+### The owner's language on the bus (#10709's A41)
+
+Setup publishes the owner's language as the kept `setup/language`
+(`pai_msgs::SetupLanguage`, `{"language": "vi"}`, or `null` when there is no
+language file or it names none of the 8 codes). The change helper publishes it
+after each new language, from the app or asked out loud, before it answers,
+so a reader asked right after `success` already has it. `pai-setup-language.service`, a one-shot in `pai.target`,
+publishes it again at each start of the lamp, because `/run/pai-bus` starts
+empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
+--enable`; without `--enable` it only prints the value).
+
+The time zone a person gave goes the same way, as `setup/zone`
+(`pai_msgs::SetupZone`, contract 0.190): at the same times, and after each new
+zone. It is `null` for the zone install wrote from the image's, which `zone.env`
+tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
+
+The area a person set in the app goes with them, as `setup/place`
+(`pai_msgs::SetupPlace`, contract 0.302): its name alone, never the position, and
+`null` while none is set. The change helper publishes it at once after a set or a
+clear. `pai-mind` reads it for a search about here ([owner-place.md](owner-place.md)).
+
+How a person wrote that they would like the lamp to be goes the same way, as
+`setup/character` (`pai_msgs::SetupCharacter`, contract 0.375), for `pai-mind` and
+`pai-thought` ([chosen-voice.md](chosen-voice.md)).
+Neither the journal nor what `language` prints has it.
+
+### The settings program (`pai-setup settings`)
+
+`pai-setup-settings.service`, in `pai.target` once setup is done, is the part of
+setup that stays running (`crates/setup/src/settings.rs`), as root:
+
+- **It says the lamp's yeses** on `consent/state`, each second and at each
+  change of the consent folder, whoever made it
+  ([onboarding.md](onboarding.md), "The yeses on the bus").
+- **It keeps a setting a person asked for**, on the private service `voice/set`,
+  from `pai-act` alone ([contract 0.167](contract/0.167.md)). `watching_desk`: a
+  yes or a no by voice for seen activity and face expressions both, a stop with
+  the app's mark raised under its lock, so no yes the app sent before it lands
+  after it. A spoken yes returns a `note` about what the lamp looks for and
+  that it keeps no pictures. A spoken no returns one too: it takes none by itself
+  now, one that a person asks for is still taken (contract 0.402), and the slide
+  or the mute shuts out every one. The talker can answer questions about storage.
+  The eyes give the disclosure after that reply, before opening the camera.
+  `language` and `voice`: by the change helper's own steps, checked by
+  the same `parse`, then published as below. It answers once the setting is
+  kept; a voice asked for while the person uses one of their own is refused.
+- **Speech speed** travels through the same service. The person can ask for
+  slower speech, faster speech or the usual pace. Setup saves `speech_speed`
+  as `slow`, `fast` or `normal` in `/etc/pai/setup/speech-speed` before
+  answering. For the next request, `pai-speak` reads the value and sends
+  0.8, 1.2 or 1.0 to the lamp’s speech service. Without a saved pace it
+  uses its startup speed. The selected voice, volume and language stay
+  the same. Recordings keep their original speed. Setup refuses the change
+  for a personal voice service that cannot apply it.
+- **Its quiet night** too, `quiet_at_night`: two times (`22:00-07:00`) or `off`, kept in `/etc/pai/setup/quiet-hours` by the
+  same step as the app's own setting. `off` is kept as a word: with no line at all nobody ever set a night, and the lamp then
+  has [one of its own](bedtime-morning.md).
+- **At its start** it makes the consent folder ready: the nos an earlier setup
+  kept, once, and the folder's revisions.
+
+It writes `/var/lib/pai/consent`, `/etc/pai/setup` and its topics, has no
+network, and is always started again after 3 s; while it is down every yes reads
+as no. The voice did all of this until 26 Dec 2026.
+
+What a new lamp has met goes as `setup/meeting` (`pai_msgs::SetupMeeting`,
+contract 0.212). Setup writes `/var/lib/pai-setup/meeting.json`, with nothing
+met, just before its marker. `pai-setup meeting --config FILE --bus-root
+/run/pai-bus --enable` reads `pai-world`, keeps each fact there the first time it
+is true, says it, and ends after the last. A lamp with no such file was set up
+before it, and goes once by the voice's old walk
+(`/var/lib/pai/voice/onboarding/progress.json`): one left half done keeps what
+its done steps say, one that never began is as new, and for one that was over
+nothing is said. A walk finished back on the old system, after the lamp had a
+file here, counts too: the file goes, and nothing is said.
+`pai-setup-meeting.service` runs it
+([brain-v3-first-talk.md](brain-v3-first-talk.md)).
+
+The voice the lamp speaks in goes with them, as `setup/voice`
+(`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
+or the person's own with its service in `own`. The change helper publishes it
+after each new language and each new voice, and the keys helper after each change of
+a person's own keys. `pai-mind` reads it for `status`, and the voice before it
+takes another, which would never be heard over a person's own.
+
+The value has no lifespan and nothing renews it. It stays until the next
+publish. `pai-skills` reads it for the
+turn-off's spoken yes, which is heard in English words only, `pai-control`
+for the welcome's and the hello's `lamp.language`, and `pai-cloud` for
+`system.info`'s `host.language`. With no value each takes English, as it did
+when there was no file. The voice still reads the language
+file. Each moves to this topic in its
+own pull request (the PM's ruling on #10709).
 
 **The app's restart and shutdown** (#2193, #3697) are asked on the same
 helper, as the lines `{"restart":"lamp"}` and `{"shutdown":"lamp"}`
@@ -1047,25 +1157,23 @@ own (a restart always, a shutdown with `PAI_SHUTDOWN`; cloud.md).
 
 | Change | Checked | Written | Who follows, and how |
 |---|---|---|---|
-| The person's name | trimmed, at most 64 characters, no control character, line or paragraph separator or direction mark (the voice's own rule); `""` removes it | `/etc/pai/person/name`, 600 root, as setup writes it; removed for `""` | the voice reads it again at each hello and each new session: nothing restarts. The second route's owner-only and by-default notes read it again for each reply (#4461). The Live route (`PAI_VOICE_ROUTE` other than `second`, not the product's) reads it once, at the voice's start, so there a change or the owner's forget holds only from the voice's next start (the Reviewer-lead's P3 on #4476) |
+| The person's name | trimmed, at most 64 characters, no control character, line or paragraph separator or direction mark (the voice's own rule); `""` removes it | `/etc/pai/person/name`, 600 root, as setup writes it; removed for `""` | the voice reads it again at each hello and each new session: nothing restarts. The second route's owner-only and by-default notes read it again for each reply (#4461). The Live route (`PAI_VOICE_ROUTE` other than `second`, not the product's) reads it once, at the voice's start, so there a change or the owner's forget holds only from the voice's next start (the Reviewer-lead's P3 on #4476). Memory's copy, which `pai-skills` asks on `memory/person` for a made skill's read, is taken at memory's start too, so a rename holds there from memory's next start, and the old name fails closed meanwhile (`memory.md` "The owner's name") |
 | The lamp's name in the app | the same, and not empty | `/etc/pai/setup/display-name`, 644 root (`display_name` in the settings), one line | `pai-cloud` reads it at each `system.info` as `host.device_name`. **It never changes what the lamp answers to: the wake word stays "Lamp"** |
 | The time zone | an IANA name the lamp's zone data has (`zone_known`, as setup) **and** the parts' bundled zone data has, else refused, so `zone.env` and `/etc/localtime` never disagree | `/etc/localtime`, `/etc/timezone` and `/etc/pai/zone.env`, as setup writes them | the voice, memory, Expression and skills follow `/etc/localtime` at each reading. `pai-schedule` takes `PAI_ZONE` at start, so after a zone that changed `zone.env` the helper waits for the lamp to be quiet, as an update does before it restarts the voice (`pai_update::quiet`: resting, nobody heard and nothing said for 45 s), then for no update at work, taking lamp-update's lock and holding it through `systemctl try-restart pai-schedule.service` (`change::quiet_and_unlocked`): a round puts its build back when a unit it restarted changes process in its watch (`updates.md` step 9), so the zone's restart never falls in one; while an update holds the lock it looks again 10 s later, after the quiet again. The zone's files are written before the wait, so a round running then reads the new `zone.env` at its own restart of `pai-schedule`, which is the person's zone, with no extra restart in its watch; and a round `serve` starts while the helper holds the lock (a few seconds, as for the app's restart and shutdown) ends `not-quiet` ("another lamp-update is at work"), as after no quiet moment, so neither the app's update page nor an update alert says it failed, and the next round tries again (Second's and Reviewer-two's P3s on #4490; `updates.md`). It waits at most 30 minutes in all; then schedule keeps the old zone until it next starts, and the journal says so. Reminders already set keep the zone they were set in (`schedule.md`) |
-| The owner's language (#4473, `language.set`) | exactly `en`, `vi`, `ja`, `zh` or `ko`, else refused, "language must be one of en, vi, ja, zh, ko", with the file untouched. lamp-update's lock is taken first, so no round's watch sees the voice restart: held (by the change before it, until the voice has restarted, or by an update), it is waited for, looked for every 1 s, at most 8 s (`change::CLOSE_LOCK_MOST`, under pai-cloud's 10 s wait), so a change made while the last one is still applying applies after it and the app hears `success` (#5394); still held then, refused, "the lamp is still applying a change; try again in a moment", and nothing written; otherwise held through the write and the voice's restart, and let go at once when the language is the same | `/etc/pai/setup/language`, 644 root, one line, staged and renamed into place as setup writes it, before the answer, so `host.language` reads it at once | the voice reads it at start (`PAI_LANGUAGE_FILE`), so after a language that changed the file the helper waits for the voice to rest between turns (5 s resting, nobody heard, nothing said; at most 45 s, then all the same, as the app's restart) and runs `systemctl try-restart pai-voice.service`. The same language again restarts nothing. `pai-cloud` keeps running, so `system.info`, `mic.get` and the link stay answered through it |
+| The owner's language (#4473, `language.set`) | exactly `en`, `vi`, `ja`, `zh` or `ko`, else refused, "language must be one of en, vi, ja, zh, ko", with the file untouched. | `/etc/pai/setup/language`, 644 root, one line, staged and renamed into place as setup writes it, before the answer, so `host.language` reads it at once | nothing restarts, and nothing waits for an update at work: the voice hears and speaks it from the next line on, and says so once in it ([second-voice.md](second-voice.md), "The owner's language") |
 | The owner's place (#4333, [owner-place.md](owner-place.md); a set sent by `pai-cloud` only with `PAI_OWNER_PLACE=on`, a clear whatever it is, #4356) | `{"owner_place": {"name", "lat", "lon", "set_at"}}`: rounded again here to about a kilometre (`pai_msgs::owner_place::fit`), the name as the person's name's rule, `set_at` ISO 8601 UTC; `{"owner_place": null}` clears it | `/etc/pai/person/place`, beside the name, 600 root, one JSON line; removed for `null`, and a clear with none kept is no error. The journal says only that it was set or cleared | the voice reads it again for each line that needs a place: nothing restarts |
 | The owner's developer setting (`control.set`, [control.md](control.md)) | `{"control": bool}`, a boolean only | On by default after setup. An explicit choice is stored in `/etc/systemd/system/pai-control.service.d/developer.conf`, owned by root with mode 0644. Off closes Bridge and the Control listener and clears the local-agent choice. Control retains local sockets. | On products with Bridge, the helper waits up to 8 seconds for the updater lock before changing anything. It completes the [shared transition](developer-kit-product.md) before returning success. Reset clears the choice. |
 | The owner's local agent switch (`control.set_agent`, [control.md](control.md), "The local agent") | `{"local_agent": bool}`, a boolean only; no user is ever named in a request | on: refused ("turn developer access on first: the local agent's socket is the developer door's") when Connect SDK is disabled, and, where the lamp has not had the installer's step (the group `lamp-agents` is not in the group file (`agent_group_file`, `/etc/group`), the user `lampagent` is not in the passwd file, or the socket's folder (`agent_folder`, `/run/pai-agent`) is not there), **made first by the owner's tap** (`change::answer_agent_on`, before the answer: under lamp-update's lock, `groupadd --system lamp-agents`, `useradd --create-home --shell /bin/bash --no-user-group --gid lamp-agents lampagent`, `install -d -m 0755 -o pai -g pai /run/pai-agent`, all from the constants of `pai_msgs::local_agent`, nothing from the request (each step is run by systemd as a transient unit, `systemd-run --wait --collect`, one fixed program with the constants' arguments, and not by the helper itself: the helper's own unit stays sandboxed, `ProtectSystem=strict` and `ProtectHome=yes` unchanged, so it never gets `/home` or `/run` to write); a step that fails is refused in words, "the agent's user could not be set up: ...", and no drop-in is written; `change::AGENT_NOT_READY` is only said where that step was not run): a unit naming either does not start, and the developer door goes down with it; else `/etc/systemd/system/pai-control.service.d/agent.conf` (`agent_dropin` in the settings), 644 root, exactly `pai_msgs::local_agent::DROPIN_TEXT` (`PAI_CONTROL_LOCAL_AGENT=lampagent`, `SupplementaryGroups=lamp-agents`, `ReadWritePaths=/run/pai-agent`: the user, the group and the folder are constants in the code), written beside and renamed into place; Off takes the lock before checking for the drop-in, even when absent. With the drop-in there, it is closed before the answer, as developer access is (`change::close_before_answer`): the lock first (every 1 s, at most 8 s; else refused, "an update is installing: try again in a few minutes", the drop-in kept), then the drop-in removed, `systemctl daemon-reload` and `systemctl restart pai-control.service`, and only then `{"done": {"on": false, "closed": true}}`; a restart that fails answers `"closed": false` with the note that the door may stay open until the lamp next restarts; with none there, a plain `{"done": {"on": false}}`. On waits up to 8 seconds for the updater lock even when the account is ready. It rechecks developer access and the account and publishes the flag under that single lock. The lock is released before the reply. On asks for the restart after the answer (the journal says "the local agent is on" or "off", "already" when nothing changed); the developer setting's drop-in stays when only the agent is turned off, the agent's switch is its own, but developer access off takes the agent's drop-in with it | on: as the developer setting's: lamp-update's lock, then `systemctl daemon-reload` and `systemctl restart pai-control.service`; the user, the group and the socket's folder are made by lamp-update's installer, not here |
-| The owner's dev monitor (`monitor.set`, #5883, [peek.md](peek.md); sent by `pai-cloud`) | `{"monitor": bool}`, a boolean only | on: `/etc/systemd/system/pai-peek.service.d/monitor.conf` (`monitor_dropin` in the settings), 644 root, exactly `[Service]` and `Environment=PAI_PEEK=monitor`, written as pai-control's; off: removed. The journal says "the dev monitor is on" or "off" (with "already" when nothing changed) | as the developer setting, for `pai-peek.service`: **on:** written and answered, then lamp-update's lock held through `daemon-reload` and `restart pai-peek.service` (`change::restart_peek_when_unlocked`); **off with the drop-in there:** the lock, the drop-in removed, `daemon-reload` and `stop pai-peek.service`, then, only once the stop succeeded, pai-peek's kept turns removed (`/var/lib/pai-peek/turns.jsonl` and a `.new` beside it, `monitor_kept` in the settings, #9211: never before the stop, which writes the last turns), and only then `{"done": {"on": false, "closed": true}}` (`change::close_before_answer`), so no page stays open and no word is kept once the app says off; a stop that fails answers `"closed": false` with a note that the page may stay open until the lamp next restarts, and leaves the kept turns to pai-peek's next start; a removal that fails answers `"closed": true` with the note `change::MONITOR_KEPT_STAYS`. A reset wipes the drop-in |
 | The owner's Auto update (`update.auto`, #8769, [updates.md](updates.md), "Auto update") | `{"auto_update": bool}`, a boolean only | off: `/etc/lampOS/setup/auto-update-off` (`auto_update_off` in the settings, `pai_msgs::AUTO_UPDATE_OFF`), 644 root, `off`; on: removed. The journal says "Auto update is on" or "off" (with "already" when nothing changed) | nothing restarts: lamp-update reads the mark at its next round. A reset wipes it, so Auto update is on again |
-| The setup helper's Loudness boost | `{"speaker_boost": bool}`, a boolean only | on: `/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf` (`speaker_boost_dropin` in the settings, `pai_msgs::speaker_boost::DROPIN`), 644 root, exactly `pai_msgs::speaker_boost::DROPIN_TEXT`: one more `ExecStart`, `amixer -q -c device_cmedia sset Speaker 100%` (0 dB, the card's top), after the image's pin (step 9, -28 dB) and its first open of the speaker, written as pai-peek's; off: removed. The image's `pai-cmedia-speaker.service` stays as it is, and updates never touch a drop-in (updates.md). It sorts after a factory lamp's `zz-factory-speaker.conf` (75 %, -9 dB), so its pin runs last there too: at the card's top it never makes a lamp quieter. The journal says "Loudness boost is on" or "off" (with "already" when nothing changed) | on or off, once changed and answered: lamp-update's lock, then `systemctl daemon-reload` and `systemctl start pai-cmedia-speaker.service` (a oneshot that does not stay active, so `start` runs its pins again), so the card's level changes at once (`change::follow_speaker_boost_when_unlocked`); the pins run again at each boot and each return of the card, so it is kept. The person's volume (the softvol "Speaker", 0 to 100) is untouched and works over its whole range above the new level. A reset wipes the drop-in |
+| The setup helper's Loudness boost | `{"speaker_boost": bool}`, a boolean only | on: `/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf` (`speaker_boost_dropin` in the settings, `pai_msgs::speaker_boost::DROPIN`), 644 root, exactly `pai_msgs::speaker_boost::DROPIN_TEXT`: one more `ExecStart`, `amixer -q -c device_cmedia sset Speaker 100%` (0 dB, the card's top), after the image's pin (step 9, -28 dB) and its first open of the speaker, written as developer access is; off: removed. The image's `pai-cmedia-speaker.service` stays as it is, and updates never touch a drop-in (updates.md). It sorts after a factory lamp's `zz-factory-speaker.conf` (75 %, -9 dB), so its pin runs last there too: at the card's top it never makes a lamp quieter. The journal says "Loudness boost is on" or "off" (with "already" when nothing changed) | on or off, once changed and answered: lamp-update's lock, then `systemctl daemon-reload` and `systemctl start pai-cmedia-speaker.service` (a oneshot that does not stay active, so `start` runs its pins again), so the card's level changes at once (`change::follow_speaker_boost_when_unlocked`); the pins run again at each boot and each return of the card, so it is kept. The person's volume (the softvol "Speaker", 0 to 100) is untouched and works over its whole range above the new level. A reset wipes the drop-in |
 | The owner's quiet hours (`quiet.set`) | `{"quiet_hours": "HH:MM-HH:MM"}` (two different times) or `{"quiet_hours": "off"}` | on: `/etc/pai/setup/quiet-hours` (`quiet_hours` in the settings, `pai_local_time::QUIET_HOURS_FILE`), 644 root, the window; off: removed. The journal says "quiet hours are 22:00 to 07:00 local" or "off" (with "already" when nothing changed) | nothing restarts: voice, control, body, skills and world read it at each check. A reset wipes it, so quiet hours are off again |
-| The owner's chosen voice and character words (#5394, [chosen-voice.md](chosen-voice.md); sent by `pai-cloud` only with `PAI_CHOSEN_VOICE=on`) | `{"voice": s}`: a name of `pai_msgs::chosen_voice::ELEVENLABS_VOICES`; `{"character": s}`: plain text on one line, at most 200 characters, no `<`, `>`, `[`, `]`, `{`, `}` or backticks (`pai_msgs::chosen_voice::fit_character`), or `{"character": {"text": s, "energy"?: 1..5}}` (#6893, `fit_energy`), or `{"character": {"energy": 1..5}}` alone (#7566: the energy file written as chosen, the words file left as it is, nothing restarted); `""` clears either. Anything else is refused with nothing written | `/etc/pai/setup/voice` and `/etc/pai/setup/character`, beside the language, 644 root, one line each, removed for `""`; with the words, `/etc/pai/setup/energy` (`N` and `chosen` or `derived`, the level given or `energy_of` the words, worked out once here; `pai-cloud` says the model's level for derived words instead, #7314), removed with them. The journal names the voice, and only the length of the words | the voice reads both at start: after a change that altered the file, restarted as for a new language (rested, under lamp-update's lock); the same value again restarts nothing, and so does a change of the energy alone |
-| The owner's two yeses from the app (#5500, [onboarding.md](onboarding.md) "The two yeses from the app"; sent by `pai-cloud`, room sounds only on a lamp with no slide) | `{"consent": {"face_expressions": bool}, "if": REV}`, `{"consent": {"room_sounds": bool}, "if": REV}` or `{"consent": {"seen_activity": bool}, "if": REV}` (#6543), exactly one key, a boolean only, and `if`, the key's revision the app saw (1 to 64 printable ASCII characters); anything else refused with nothing written | `/var/lib/pai/consent/face-expressions.json`, `room-sounds.json` and `seen-activity.json` (`consent` in the settings, the folder 0750 root:pai), a compare-and-set, the folder held by `flock` through it (`pai_msgs::consent::hold`): `if` unequal to the key's revision now (`pai_msgs::consent::rev`; a state file that is missing or can't be read is first replaced by a fresh boundary, which the helper also keeps on each connection) changes nothing and answers `{"stale": {KEY: bool}, "rev": {KEY: REV}}`. Equal: a fresh revision kept first in `app-revs.json` beside them (`{"version":1,"revs":{KEY:{"wrote":REV}}}`), then `{"version":1,KEY:"yes","at_unix_s":N,"by":"app","rev":REV}` written whole beside and renamed into place, 0640 and the folder's group (0600 where it is root's), or off removes it (with `PAI_NOTICING_BY_DEFAULT` on, or once the old nos are kept, keeps a no with the same revision in its place, #7767); the answer is `{"done": {KEY: bool}, "rev": {KEY: REV}}`. A yes already standing (a default's too) is left as it is; an off always renews the revision, even with nothing there. The journal says "the face expressions yes is on from the app" or "off" (with "already" when nothing changed), or "asked from an older view in the app: left as it is" | Nothing restarts: the voice says each change on `consent/state`, which pai-eyes, pai-ears, pai-seen and pai-skills follow with no restart, a no within a second and a yes within two. A reset wipes all three |
+| The owner's chosen voice and character words (#5394, [chosen-voice.md](chosen-voice.md); sent by `pai-cloud` only with `PAI_CHOSEN_VOICE=on`) | `{"voice": s}`: a name of `pai_msgs::chosen_voice::ELEVENLABS_VOICES`; `{"character": s}`: plain text on one line, at most 200 characters, no `<`, `>`, `[`, `]`, `{`, `}` or backticks (`pai_msgs::chosen_voice::fit_character`), or `{"character": {"text": s, "energy"?: 1..5}}` (#6893, `fit_energy`), or `{"character": {"energy": 1..5}}` alone (#7566: the energy file written as chosen, the words file left as it is, nothing restarted); `""` clears either. Anything else is refused with nothing written | `/etc/pai/setup/voice` and `/etc/pai/setup/character`, beside the language, 644 root, one line each, removed for `""`; with the words, `/etc/pai/setup/energy` (`N` and `chosen` or `derived`, the level given or `energy_of` the words, worked out once here; `pai-cloud` says the model's level for derived words instead, #7314), removed with them. The journal names the voice, and only the length of the words | a voice takes at the next line, and the words at the talk's next line and the thinking's next step (`setup/character`, contract 0.375); nothing restarts |
+| The owner's two yeses from the app (#5500, [onboarding.md](onboarding.md) "The two yeses from the app"; sent by `pai-cloud`, room sounds only on a lamp with no slide) | `{"consent": {"face_expressions": bool}, "if": REV}`, `{"consent": {"room_sounds": bool}, "if": REV}` or `{"consent": {"seen_activity": bool}, "if": REV}` (#6543), exactly one key, a boolean only, and `if`, the key's revision the app saw (1 to 64 printable ASCII characters); anything else refused with nothing written | `/var/lib/pai/consent/face-expressions.json`, `room-sounds.json` and `seen-activity.json` (`consent` in the settings, the folder 0750 root:pai), a compare-and-set, the folder held by `flock` through it (`pai_msgs::consent::hold`): `if` unequal to the key's revision now (`pai_msgs::consent::rev`; a state file that is missing or can't be read is first replaced by a fresh boundary, which the helper also keeps on each connection) changes nothing and answers `{"stale": {KEY: bool}, "rev": {KEY: REV}}`. Equal: a fresh revision kept first in `app-revs.json` beside them (`{"version":1,"revs":{KEY:{"wrote":REV}}}`), then `{"version":1,KEY:"yes","at_unix_s":N,"by":"app","rev":REV}` written whole beside and renamed into place, 0640 and the folder's group (0600 where it is root's), or off removes it (with `PAI_NOTICING_BY_DEFAULT` on, or once the old nos are kept, keeps a no with the same revision in its place, #7767); the answer is `{"done": {KEY: bool}, "rev": {KEY: REV}}`. A yes already standing (a default's too) is left as it is; an off always renews the revision, even with nothing there. The journal says "the face expressions yes is on from the app" or "off" (with "already" when nothing changed), or "asked from an older view in the app: left as it is" | Nothing restarts: the voice says each change on `consent/state`, which pai-eyes, pai-ears, pai-seen and pai-skills follow with no restart, a no within a second and a yes within two, as does pai-cloud's skills list for the desk-noticing yes (with `PAI_SEEN_MORE_DOINGS=on`, #10709). A reset wipes all three |
 | The privacy light's look (#8696, [ring-choreography.md](ring-choreography.md#the-persons-look-8696); sent by `pai-cloud` only with `PAI_PRIVACY_LIGHT=on` on a lamp with a slide, for `led.privacy.set` and `led.privacy.get`) | `{"privacy_light": "red"\|"dim"\|"off"}`, exactly one of the three names, else refused ("look must be red, dim or off") with the file untouched; `{"privacy_light_get": true}` reads it back, writing nothing. Taken only from pai-cloud's own process (above) | `/var/lib/pai/light/privacy.json` (`privacy_light` in the settings), `{"look":"dim"}` written whole beside and renamed into place, root's, 0600; the folder stays 0700 root (`pai.conf`) and is made 0700 if missing. Both answer `{"done": {"look": NAME}}` as the file then reads, red for none (`pai_msgs::privacy_light::read`). The journal says "the privacy light is now dim" | the voice's privacy ring worker looks at the file every 100 ms and paints by it with the slide closed: nothing restarts. A reset wipes the folder, so the look is red again |
 
 Tests (`crates/setup/tests/it/change.rs`): each change's files, modes and reply;
 a name removed; a rename to nothing refused; each language written and a
-bad one refused with the file untouched, the same one restarting nothing,
-and the voice's restart after the 5 s rest; a zone either zone data lacks,
+bad one refused with the file untouched; a zone either zone data lacks,
 or a path, refused with nothing changed; the same zone again restarting
 nothing; the switch off, nothing written; requests that are not exactly one
 change, refused without echoing them; the quiet wait (45 s resting, 45 s after
@@ -1185,10 +1293,9 @@ new network until a reboot. Nothing tried again. The lost line was silent
 because the `wifi_lost` clip is not rendered yet. Now it is said in plain words
 when the voice lacks the clip.
 
-**The lamp says what happened**, through the voice's say service (`PAI_SAY`,
-`speaking-first.md`) from the skill `wifi`, never the network's name or
-password. The two lines said while online go as `text`, words for the voice's
-model: "I'm on the new Wi-Fi now."; "I couldn't join that one, so I've gone
+**The lamp says what happened**, asked of `pai-act` as a part's own line
+(`from: part`, `part:wifi`, [brain-v3-contract.md](brain-v3-contract.md)), never the network's name or
+password. The two lines said while online are said as written: "I'm on the new Wi-Fi now."; "I couldn't join that one, so I've gone
 back to the old Wi-Fi.". With neither network back, "I can't reach any Wi-Fi.
 If you changed your Wi-Fi's name or password, push a paperclip into the hole
 marked reset on the back of my base and hold it for five seconds. That erases
@@ -1229,37 +1336,30 @@ no network the voice cannot reach its model, so this one line is never words
 for it. It is recorded once at build time in the lamp's own voice and played
 by the voice:
 
-- **Asked** as `{"skill":"wifi","recording":"wifi_lost","priority":7,"expires_in_ms":60000}`.
-  The say service takes only the names it knows (`wifi_lost` and
-  `wifi_recovering`), and only from
-  the Wi-Fi helper: the socket's peer must be root (`SO_PEERCRED`, read on
-  Linux), so a skill, under any name, is refused ("recording is asked by the
-  Wi-Fi helper only") and cannot say there is no Wi-Fi while the lamp is
-  online (`say::Caller`). Its samples are
-  played as a skill's sound is (`play_skill_sound`): a turn of the lamp's own,
-  on the head cue's speaker path at the recorded level, with the same gates
-  (not paused, muted, speaking, listening or owing an answer; 15 s after the
-  last turn; one sound in 30 s). Nothing goes to the provider.
-- **Where it lives:** the failure notice `wifi_lost` (`failure-notices.md`) in
-  `/opt/pai/voice/notices`, placed by `lamp-update install` from
-  `deploy/product/models.json` (#1844): `manifest.json` names `wifi-lost.en-US.wav`
-  with its SHA-256, frames, transcript, voice and approval, and the loader
-  refuses anything that does not match. `pai-voice.service` passes
-  `--failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US`.
-  It is read once at start; `failure_notice_capability` reports `wifi_lost`.
-- **Rendered** by `tools/render-wifi-line.sh PROVIDER.json NEW_FOLDER [production|test] [lost|recovering]`
+- **Asked** of `pai-act` as a `talk` with `args.file`, the recording's whole path
+  (`SayService::play_recording`). The recordings are in English. A lamp that speaks another
+  language has the words said in its own (`pai_msgs::setup_lines`), and plays the
+  recording only if they are not. `pai-act` takes a part's line only from set-up's
+  own units, run as root, so no skill can say there is no Wi-Fi while the lamp is
+  online. `pai-speak` plays it, from its own folders alone, in its turn as words
+  are. Nothing goes to the provider.
+- **Where it lives.** The installer places `wifi-lost.en-US.wav` and
+  its manifest under `/opt/pai/speak/notices` as listed in
+  [models.json](../deploy/product/models.json). The [speech unit](../deploy/product/pai-speak.service)
+  names that folder as its `--notices`: the lamp's own words, as loud as it speaks.
+- **Rendered** by `tools/render-wifi-line.sh SECOND.json NEW_FOLDER [production|test] [lost|recovering]`
   (`lost` by default; `recovering` is the recovery hotspot's line, below):
-  the voice's own route, model and voice (`gemini-3.8-live`, `Kore`), the line
-  as one written turn, as the say service's `text` is
-  (`crates/gemini/examples/render_line.rs`), kept as 24 kHz mono 16-bit with
-  the silence at either end cut. The example itself hashes it and writes the
-  manifest beside it (the kind, the words, the provider file's voice and
-  model, the approval, the SHA-256 and the frames); the script only calls it
-  and then checks the folder with `pai-audio notices`. It needs the voice's key in its credential file; it
+  the voice's own route, model and voice, the line as one request to that
+  voice (`crates/voice/examples/render_line_second.rs`), kept as 24 kHz mono
+  16-bit with the silence at either end cut. The example itself hashes it and
+  writes the manifest beside it (the kind, the words, the voice and model, the
+  approval, the SHA-256 and the frames); the script only calls it and then
+  checks the folder with `pai-audio notices`. Until 24 Dec 2026 it rendered in
+  Gemini Live's voice. It needs the voice's key in its credential file; it
   never prints it. `test` unless `production` is given, after a person has
   listened to it.
   **The product's copy** of `wifi_lost` and `wifi_recovering` is this tool's
-  `production` render in Kore, retimed to 1.25x after a person's listen
+  earlier `production` render in Live's Kore, retimed to 1.25x after a person's listen
   (#3743), and comes with the other three lines from the
   `notices-2026-11-03` release ([failure-notices.md](failure-notices.md),
   "The product's recordings", #1844).
@@ -1289,7 +1389,7 @@ untouched; the three lines, and the lost line at most once a minute and given
 up at its bound; the lost line always the recording, never words for the
 model, and the other two always words; a recording not there journalled with
 the voice's reason, and nothing said; the units, and the voice's unit loading
-the fixed folder. The voice's side (`crates/voice/src/say.rs`,
+the fixed folder. The earlier Software V2 checks (`crates/voice/src/say.rs`,
 `coordinator/notices.rs`): a recording asked by name reaches the voice as a
 sound, one not provisioned is refused with why, and only known names are taken.
 Not run on a lamp.
@@ -1365,17 +1465,19 @@ folder, the lock folders' modes).
 
 ## A lamp moved from V1 (the generic package, #2937)
 
+**No longer offered.** The package's unit templates (`deploy/units/`) were
+removed on 24 December 2026, and no package is made from this repository now.
+This section is kept for a lamp already moved.
+
 A V1 lamp moved to V2's generic lamp-os package (#2163, #2396) gets setup
 as a product lamp has it, so a person who changes router can join the new
 Wi-Fi without a put-back to V1:
 
 - **The units** (`deploy/units/`): `pai-setup.service` and
   `pai-setup-recover.service`, the product's twins with the same commands,
-  conditions and hardening; no reset unit (below). A test
-  (`the_generic_package_sets_up_and_resets_as_the_product_does`,
-  `crates/update/src/unit.rs`) holds them to the product's, and names
-  setup's product units a moved lamp does not get yet (the app's Wi-Fi,
-  settings and own-key changes after setup, and the marker's path unit).
+  conditions and hardening; no reset unit (below). A moved lamp does not get
+  the app's Wi-Fi, settings and own-key changes after setup, nor the marker's
+  path unit.
 - **The settings** (`pai-keeper prepare`, [keeper.md](keeper.md)): where
   missing, `serve-own-page.json` and `reset-plan-product.json`, the pair
   `install --setup on` writes, and, with the plan, setup's marker. A moved
@@ -1549,7 +1651,7 @@ its only way back once its package carries the unit.
   `"recovery": true` while it runs with its switch on, so the app names the
   hotspot only to a lamp that will open one (Fourteen's ecm-sds-mobile#50).
 - **Spoken** (#3743, the words agreed with Sixth): as the hotspot first opens
-  for a loss, `recover` asks the voice's say service for the recording
+  for a loss, `recover` asks `pai-act` to have the voice play the recording
   `wifi_recovering`, "I can't reach my Wi-Fi, so I've opened setup. I'll
   keep trying it, or set my Wi-Fi again in the app." (`recover::SAY_OPENED`).
   It names no control and sends nobody to the reset, and says that the lamp
@@ -1589,7 +1691,7 @@ and the voice back.
 ## Setting the Wi-Fi again: the pinhole's short press
 
 With `PAI_RESET_OPENS_SETUP=on` (on in the product's `pai-controls`,
-`pai-voice` and `pai-setup-reset` units) and recovery's `recover` running,
+`pai-light` and `pai-setup-reset` units) and recovery's `recover` running,
 the reset pinhole pressed 1 s and let go before 4 s opens setup's hotspot and
 page on a set-up lamp, nothing wiped, so the app sets a new network (a new
 router, a changed password). While it is held, the ring shows setup's soft
@@ -1648,20 +1750,22 @@ readlink /etc/localtime
 | `/etc/localtime` | a link to the phone's zone under `/usr/share/zoneinfo`, **when the request carried a zone the lamp's zone data has**; else as install left it | kept (decided on #806, 17 Oct 23:39) |
 | `/etc/timezone` | the phone's zone, on the same condition | kept |
 | `/etc/pai/zone.env` | `PAI_ZONE` and today's offset, 644, on the same condition and only for a zone the parts' own zone data has too; else as install wrote it | kept |
-| `/etc/pai/setup/language` (the owner's language, #4473) | one code, 644 root, when the request named one the lamp speaks; else absent (English) | kept, as the zone, and with it the voice's `/var/lib/pai/voice/language-said`, so the first start after a reset announces no change, and `/var/lib/pai/voice/language-asked` (the out-loud changes' send times, numbers only, #10737) |
+| `/etc/pai/setup/language` (the owner's language, #4473) | one code, 644 root, when the request named one the lamp speaks; else absent (English) | kept, as the zone, along with `/var/lib/pai/voice/language-asked` (the out-loud changes' send times, numbers only, #10737) |
 | `/etc/pai/setup/backend.json` (the app's link) | 600 root, **only when the app's request carried a whole link** | wiped |
 | `/etc/pai/setup/reports.json` (the answer on reports, #1683) | 644 root, at every setup, a no included, unless the write failed | wiped |
 | `/etc/pai/setup/wifi-setup.json` (Wi-Fi joins counted, #6256 F8) | 644 root if present. Setup currently skips this write | wiped |
 | `/etc/pai/setup/display-name` (the lamp's name in the app, #1959) | not written by setup; 644 root after a `device.rename` from the app | wiped |
 | `/etc/pai/setup/voice`, `/etc/pai/setup/character` and `/etc/pai/setup/energy` (the owner's chosen voice, character words and their energy, #5394, #6893) | not written by setup; 644 root after the app's `voice.set` or `character.set` with `PAI_CHOSEN_VOICE=on` | wiped: the default voice and no character words again ([chosen-voice.md](chosen-voice.md)) |
+| `/etc/pai/setup/speech-speed` | 644 root after a spoken change of pace | wiped so the next owner hears the default pace |
 | `/etc/pai/voice/own` (the person's own keys, #2094) | absent; with `PAI_OWN_KEYS=on` (on in the product, #8367), a 700 root folder with each key that worked when checked, 600 | wiped |
 | `/etc/pai/voice/agents` (the reasoning agents' own model key, #10758) | absent until a keys helper instance first starts; from then an empty 700 root folder, made by its unit (`ConfigurationDirectory=`) at any request, `keys.get` too; with `PAI_OWN_KEYS=on`, once the app sets one (`agents.model.set`), that key and its model in it, 600; each engine's own (#10758 part 2) in a 700 root folder `<engine>/` inside it, made as its first key is kept | wiped |
 | `/etc/systemd/system/pai-control.service.d/developer.conf` (the owner's developer setting, `control.set`, docs/control.md) | absent by default (On), 644 root for an explicit choice | wiped |
 | `/etc/systemd/system/pai-control.service.d/agent.conf` (the owner's local agent switch, `control.set_agent`, docs/control.md) | absent; 644 root while the local agent is on in the app | wiped |
-| `/etc/systemd/system/pai-peek.service.d/monitor.conf` (the owner's dev monitor, `monitor.set`, #5883, docs/peek.md) | absent; 644 root while the dev monitor is on in the app | wiped |
+| `/etc/systemd/system/pai-peek.service.d/monitor.conf` (the retired dev monitor's) | absent | wiped |
 | `/etc/lampOS/setup/auto-update-off` (the owner's Auto update turned off, `update.auto`, #8769, docs/updates.md) | absent; 644 root while Auto update is off in the app | wiped |
 | `/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf` (the owner's Loudness boost, `speaker_boost`) | absent; 644 root while Loudness boost is on | wiped |
 | `/etc/pai/setup/quiet-hours` (the owner's quiet hours from the app, `quiet.set`) | absent (off); 644 root, `HH:MM-HH:MM`, while on | wiped |
+| `/var/lib/pai-setup/meeting.json` (what a new lamp has met, contract 0.212) | written with nothing met, just before the marker; 644 root | wiped |
 | `/etc/wpa_supplicant/wpa_supplicant-wlan0.conf` | 600 root | wiped |
 
 Setup saves them in this order: the name, the zone, the language, the backend's link, the
@@ -1690,7 +1794,7 @@ add-ons, air and its clock, body, cloud, controls, ears, expression, eyes,
 health, memory, mood, name, policy, schedule, the self-test's timer, the
 reset's watcher, skills, tasks and voice, and the change, keys and Wi-Fi
 helpers' sockets. `pai-setup` itself stops being started once the
-marker is there; `lamp-update` and `pai-records` don't wait for it.
+marker is there; `lamp-update` does not wait for it.
 
 **The parts a target already up leaves behind (`pai_setup::parts`).** When
 `pai.target` is already active as the marker comes, the path's start of
@@ -1721,7 +1825,8 @@ and nothing more is done. The two reads are bounded at 5 s each, and each
 start returns once systemd has the job (5 s at most). None of it fails setup.
 
 ```sh
-systemctl is-active pai.target pai-voice pai-setup-reset pai-policy
+systemctl is-active pai.target pai-setup-reset
+systemctl show -p Id -p ActiveState -p SubState pai-sound.service pai-hear.service pai-mind.service pai-speak.service
 systemctl is-active pai-setup        # active for up to 10 minutes after setup, so the page can follow the lamp; inactive after that
 systemctl status pai-cloud --no-pager -n 3
 ```
@@ -1751,11 +1856,10 @@ live):
 | The run ended | `pai-setup: run N ended Connected`, or `… ended Failed: …` with the reason |
 | Already set up, at a later boot | no line from `pai-setup`: systemd skips its start for `ConditionPathExists=!/var/lib/pai-setup/done`, and `journalctl -u pai-setup -b` shows only systemd's own line saying so. (`this lamp is already set up; nothing to serve` is printed only when it is run by hand.) |
 
-Then the voice, once the target is up: `journalctl -u pai-voice -b | grep
-"person's name"` gives `the person's name from /etc/pai/person/name is used
-(N characters)`, or `the person's name is not used: …` when the file can't be
-read. With no name typed there is no file, and the voice says nothing of it.
-It never prints the name.
+Read each unit's state separately. A running target alone does not verify
+that the lamp hears and answers. The former name check in the journal
+of `pai-voice` applied to Software V2. Keep the person's name and setup
+files private when sharing diagnostics.
 
 ## Units
 
@@ -1763,7 +1867,9 @@ It never prints the name.
 keeper's release to carry; `BUILD` stands for the build's directory.
 `pai-setup.service` is started by the keeper alone, when the marker is
 missing, and is never part of `pai.target`. `pai-setup-reset.service` is
-part of `pai.target`: it watches for the reset while the lamp runs. Both run
+part of `pai.target`: it watches for the reset while the lamp runs. `pai-setup-language.service`
+(`deploy/product/`) is part of `pai.target` too: it publishes the owner's
+language on the bus at each start, and writes only under `/run/pai-bus`. Both run
 as root: the radio scripts, wpa_supplicant's file, `/etc/localtime` and nginx
 for the first; the person's stores, which belong to several parts, the keeper's
 stop and the reboot for the second.

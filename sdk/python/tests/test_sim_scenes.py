@@ -89,13 +89,11 @@ def test_visitor_speech_presence_and_pose(room):
     p.advance(13.2)
     assert b.kept["world/state"]["people_in_view"] == 2
     assert b.kept["room/state"]["another_voice"]
-    assert not [v for k, v in events if k == "attention/addressed"][-1]["addressed"]
     p.advance(14)
     words = [v for k, v in events if k == "voice/heard"]
     assert words[0]["finished"] is False
     assert words[-1]["finished"] and words[-1]["text"] == "Hey, got a minute?"
     p.advance(20)
-    assert [v for k, v in events if k == "attention/addressed"][-1]["addressed"]
     p.advance(28)
     assert b.kept["room/activity"]["for_s"] == 868
     p.play({"moment": "desk-greeter"})
@@ -511,3 +509,41 @@ def test_fast_playback_advances_the_whole_motion(room, monkeypatch):
                 [body.after / speed, (body.after + seconds) / speed])
         assert samples[0] == pytest.approx(samples[1])
         assert samples[0] != testing.STANDING["position"]
+
+
+def test_somebody_is_here_for_a_minute_past_the_last_sign_and_one_stay_keeps_its_since(room):
+    b, p = room
+
+    def here(at, away):
+        for who in p.people.values():
+            who["away"] = away
+        p.advance(at, force=True)
+        return b.kept["world/state"]["here"], b.kept["world/state"]["people_in_view"] > 0
+
+    p.scene({"scene": "open-office"})
+    came, seen = here(1, False)
+    assert came["someone"] is True and seen
+    assert here(2, True) == (came, False), "no face, and still here"
+    assert here(30, False) == (came, True), "the same stay"
+    assert here(85, True) == (came, False)
+    gone, _ = here(95, True)
+    assert gone["someone"] is False and gone["since_us"] > came["since_us"]
+    again, _ = here(96, False)
+    assert again["someone"] is True and again["since_us"] > gone["since_us"]
+
+
+def test_people_sent_away_by_hand_are_gone_at_once_and_come_as_a_new_stay(room):
+    b, p = room
+    p.scene({"scene": "open-office"})
+    p.set_people(True)
+    there = b.kept["world/state"]["here"]
+    said = []
+    b.on_emit.append(lambda topic, value: said.append(value["here"]) if topic == "world/state" else None)
+    p.set_people(True)
+    assert said and all(here == there for here in said), "the same stay"
+    said.clear()
+    p.set_people(False)
+    assert [here for here in said if here["someone"] and here != there] == [], "nobody came as they went"
+    assert said[-1]["someone"] is False
+    p.set_people(True)
+    assert said[-1]["someone"] is True and said[-1]["since_us"] > there["since_us"]

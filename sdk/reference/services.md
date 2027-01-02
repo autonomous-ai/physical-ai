@@ -16,7 +16,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 | [`voice/say`](#topic-voice-say) | Say something. | `/run/pai-say/say.sock` |
 | [`body/mood`](#topic-body-mood) | Ask the body for a gesture, a mood or a move, as one datagram. | `/run/pai-body/mood.sock` |
 | [`body/gaze`](#topic-body-gaze) | Tell the body where a face is, as the eyes do: the body looks there while it may. | `/run/pai-body/gaze.sock` |
-| [`actions/call`](#topic-actions-call) | Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. | `/run/pai-actions` |
+| [`actions/call`](#topic-actions-call) | Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. | `/run/pai-actions` |
 | [`actions/tools`](#topic-actions-tools) | The executive's functions now, from its `tools.json`. | `/run/pai-actions` |
 | [`skills/call`](#topic-skills-call) | Call an installed skill's tool, as the voice does. | `/run/pai-skills` |
 | [`skills/tools`](#topic-skills-tools) | The installed skills' tools now, from their `tools.json`. | `/run/pai-skills` |
@@ -42,21 +42,22 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 ## `voice/say`
 
-Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.
+Say something. `text` is said exactly as written, straight to speech with no model; the call answers when it is over. The bridge asks `pai-act` for it, in the program's name: the words come in the order of the lamp's own talk, and are taken back when the caller leaves before they begin. Only words are said: a sound, a clip or a note is refused, with why. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.
 
 Socket: `/run/pai-say/say.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
 | `text` | string | The words: nonblank, at most 900 UTF-8 bytes, with no control characters. |
-| `exact` | boolean | `true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority). |
-| `priority` | integer 0 to 9 | 5 unless given; from 8 up a say needs only 1 s of quiet. |
+| `exact` | boolean | Changes nothing: the words are said as written either way. |
+| `priority` | integer 0 to 9 | Changes nothing: when the words are said is the lamp's to decide. |
 | `expires_in_ms` | integer | How long the say may wait to begin: 30,000 unless given, from 1 to 3,600,000. |
-| `quiet` | boolean | With exact words: wait for the quiet a model's say waits for. |
+| `quiet` | boolean | Changes nothing, as `priority`. |
 | `skill` | string | Who asks: `bridge` unless given. |
-| `cue` | string | In place of words: `hum`, the lamp's short hum. |
+| `cue` | string | Refused, with why: a lamp has no hum any more. |
+| `voice` | string | A line cannot be asked in another of the lamp's voices: it is said in the usual one, and the answer of a line said, whole or in part, has `voice`: `usual` and `asked`: what you asked. Empty, or none, is the voice in use. |
 
-Response: The voice's outcome: `{"outcome":"spoken"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted); `unsaid` (with `why`).
+Response: The voice's outcome: `{"outcome":"spoken"}` once played whole; `dropped` (with `why`) when begun and not finished; `expired`; `refused` (with `why`) when it cannot be said now (paused, muted, or held while the lamp says nothing by itself, as while it sleeps); `unsaid` (with `why`).
 
 ```python
 pai.call("voice/say", {"text": "Hello"})
@@ -69,7 +70,7 @@ pai.call("voice/say", {"text": "Hello", "priority": 9})
 
 ## `body/mood`
 
-Ask the body for a gesture, a mood or a move, as one datagram. Choose one request form. Gesture and move outcomes come on `body/gesture`; setting a mood has no completion receipt there. [The body contract](../../os/docs/body.md) gives the move format, bounds and caller restrictions.
+Ask the body for a gesture, a mood or a move, as one datagram. Choose one request form. Gesture and move outcomes come on `body/gesture`; setting a mood has no completion receipt there. [The body contract](../../os/docs/body.md) gives the move format, bounds and caller restrictions. On a lamp the body takes the datagram because the bridge's unit, `pai-bridge.service`, is one it lets in: a mood, a named gesture and a whole move all pass.
 
 Socket: `/run/pai-body/mood.sock`
 
@@ -110,7 +111,7 @@ pai.call("body/gaze", {"face": {"x": 0.0, "y": -0.2, "size": 0.2, "turned": 0.0}
 
 ## `actions/call`
 
-Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. `actions/tools` lists them.
+Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. `actions/tools` lists them.
 
 Socket: `/run/pai-actions` (with `call.sock` and `tools.json` in it)
 
@@ -184,13 +185,15 @@ pai.call("skills/tools", {})
 
 ## `schedule/call`
 
-Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not.
+Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not. `call` does one of the voice's own reminder functions, with no guard.
 
 Socket: `/run/pai-schedule/call.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `op` | string | `status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack` or `noticed`. |
+| `op` | string | `status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack`, `noticed` or `call`. |
+| `name` | string | With `call`: `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`, `cancel_reminder`, `snooze_reminder` or `move_reminder`. |
+| `args` | object | With `call`: its arguments, such as `{"text": "tea", "seconds": 60}`. |
 | `…` | — | The op's own fields ([schedule contract](../../os/docs/schedule.md)). |
 
 Response: The schedule's answer as it gives it.

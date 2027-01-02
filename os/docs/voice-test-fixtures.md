@@ -1,5 +1,7 @@
 # Voice fixtures on a loaded development host
 
+> **Version note.** Reproduce these `pai-voice` checks only on the revision they describe. See [current virtual lamp checks](brain-v3-try.md).
+
 Task [#739](https://github.com/autonomous-ai/physical-ai/issues/739) concerns host
 tests, not a change to the lamp's timing policy. `scenario_clock` and the
 fixture helpers are compiled only under `cfg(test)`. There is no runtime
@@ -671,31 +673,6 @@ require a joined error or explicit cancellation, rather than a detached
 panic or an EOF standing in for cancellation. Host overruns fail those
 controls; no product timeout or readiness policy changes.
 
-## Timed light calls beside disk flushes
-
-`light_call::twenty_light_calls_are_each_answered_once_the_ring_says_it_shows_them`
-keeps its 25 ms median for a light call (#1806). On macOS it failed in full
-runs of Voice's `it` binary and passed alone (#3315): its calls took about
-19, 38, 57 ... 164 ms. That is a whole number of `F_FULLFSYNC`s, which
-`File::sync_all` and `sync_data` are on macOS, about 19 ms each on the office
-Mac. The bus writes and renames each topic's `latest` file. Under `/tmp` on
-the Mac's disk, those writes wait for a flush running beside them. Paired with
-each module of the binary in turn, only `diagnostics` (the recorder syncs its
-files) and `news_told` (the tasks part syncs its store) slowed it. Sixteen
-busy processes did not. An outside process doing nothing but `F_FULLFSYNC`
-slowed it the same way, and a plain `fsync` (0.1 ms) did not. A lamp's bus is
-on tmpfs (`/run/pai-bus`), and Linux has no `F_FULLFSYNC`.
-
-So those tests take turns (`tests/it/disk_flush.rs`). `diagnostics`'
-`Private` and `news_told`'s `Place` hold a shared `disk_flush::flushing()`
-for as long as they exist, so they still run beside each other and every
-other test. A thread takes the shared lock once however many it holds, so a
-test with two folders never waits behind itself. The light-call test holds
-`disk_flush::timing()` alone while it measures. The assertion, the 2 ms ring
-pass and the calls are unchanged. Under `cargo nextest` each test is its own
-process, and the lock orders nothing. A flush from outside the binary, such
-as another build on the same Mac, can still slow the timed calls.
-
 ## Closed reference peers beside started workers
 
 `reference_link::terminal_notice_survives_capture_closing_first_without_relaxing_live_sends`
@@ -721,11 +698,9 @@ and under `cargo nextest` each test is its own process.
 [#7772](https://github.com/autonomous-ai/physical-ai/issues/7772): a row on a lamp
 waits for the lamp; a replay of what a row kit already saved runs in seconds
 in CI. `crates/voice/src/replay.rs` (test only) reads every case in
-`crates/voice/tests/replay/*.json` and feeds it the way the second route's
-worker does (`Heeding::not_said_to_me`): the eyes' looks into a
-`SpeakingFaces`, `said_to_me::Line::with_eyes` over the line's window (the
-worker builds its own line through `with_eyes` too, so the replay runs the
-product's reads, not a copy), then `said_to_me::judge` inside
+`crates/voice/tests/replay/*.json` and feeds it through: the eyes' looks into a
+`SpeakingFaces`, `said_to_me::Line::with_eyes` over the line's window, then
+`said_to_me::judge` inside
 `said_to_me::awaiting_yes`. Run it with `cargo test -p pai-voice --lib replay`.
 It holds 38 cases: `said-to-me.json` 12 (#7442's rows, head down and facing),
 `short-yes.json` 14 (rows 7422c and 7422f, #7964), `read-back-yes.json` 10 and

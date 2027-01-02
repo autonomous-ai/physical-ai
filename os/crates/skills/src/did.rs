@@ -67,7 +67,6 @@ pub fn kinds(calls: &[Call]) -> Vec<DidWhat> {
             // cue or a clip.
             Call::Say(_)
             | Call::Words(_)
-            | Call::SayFrom(..)
             | Call::Text(_)
             | Call::ServiceRead(_)
             | Call::Sound { .. }
@@ -77,7 +76,8 @@ pub fn kinds(calls: &[Call]) -> Vec<DidWhat> {
             | Call::Relative { .. }
             | Call::Show { .. }
             | Call::Dim { .. }
-            | Call::Out { .. } => DidWhat::Lit,
+            | Call::Out { .. }
+            | Call::OutWhileAlone => DidWhat::Lit,
             Call::Gesture(_)
             | Call::Move(_)
             | Call::Mood { .. }
@@ -229,5 +229,150 @@ impl Teller {
     }
 }
 
+/// What happened to each outward part. A move that was stopped says
+/// nothing about the line that played with it. Only kinds and outcomes
+/// leave here, never a trigger, clip name or spoken text.
+pub fn parts(dids: &[LampDid], run: &crate::impulses::RunWent) -> Vec<(DidWhat, pai_msgs::Went)> {
+    use pai_msgs::Went;
+    dids.iter()
+        .map(|did| {
+            // The names of the steps in `act_name`, including the short names
+            // of a run that hides its details.
+            let step = run.undone.iter().find(|step| {
+                let verb = step.what.split('.').next().unwrap_or_default();
+                match did.what {
+                    DidWhat::Moved => matches!(verb, "move" | "act" | "mood" | "look" | "stand"),
+                    DidWhat::Lit => verb == "light",
+                    DidWhat::Spoke => matches!(verb, "say" | "sound"),
+                    DidWhat::StartedTask => verb == "task",
+                }
+            });
+            let outcome = if let Some(step) = step {
+                step.outcome
+            } else if did.what == DidWhat::Spoke
+                && let Some(spoken) = run.spoken
+            {
+                if spoken { Went::Did } else { Went::Cut }
+            } else if let Some(cut) = &run.cut {
+                cut.went
+            } else {
+                robot_outcome_of(did).1
+            };
+            (did.what, outcome)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;
+
+/// A did as Brain v3's `act/progress` names it (`docs/brain-v3-contract.md`):
+/// the act, `say`, `move`, `light` or `task`, and the skill that did it when
+/// its name is one (`say.sip-of-water`); a made skill, whose name may be
+/// anything, is `say.made`. Done is `did`, refused `dropped`, cut `cut`.
+pub fn robot_outcome_of(did: &LampDid) -> (String, pai_msgs::Went) {
+    let act = match did.what {
+        DidWhat::Spoke => "say",
+        DidWhat::Moved => "move",
+        DidWhat::Lit => "light",
+        DidWhat::StartedTask => "task",
+    };
+    let skill = did
+        .who
+        .strip_prefix("pai-skills:")
+        .filter(|skill| pai_msgs::is_skill(skill))
+        .unwrap_or("made");
+    let went = match did.outcome {
+        DidOutcome::Done => pai_msgs::Went::Did,
+        DidOutcome::Refused => pai_msgs::Went::Dropped,
+        DidOutcome::Cut => pai_msgs::Went::Cut,
+    };
+    // A skill's name may take all 64 characters an act's name has, so one
+    // that would not fit after its act is named by the act alone (Core
+    // Loop's P3 on #11829).
+    let what = format!("{act}.{skill}");
+    let what = if pai_msgs::is_name(&what) {
+        what
+    } else {
+        act.to_owned()
+    };
+    (what, went)
+}
+
+#[cfg(test)]
+mod outcome_tests {
+    use super::*;
+
+    fn did(who: &str, what: DidWhat, outcome: DidOutcome) -> LampDid {
+        LampDid {
+            who: who.into(),
+            what,
+            why: "it ran without a trigger's facts".into(),
+            at_us: 1,
+            outcome,
+        }
+    }
+
+    #[test]
+    fn speech_and_a_failed_light_are_kept_as_two_facts() {
+        use pai_msgs::Went;
+        let run = crate::impulses::RunWent {
+            begun: true,
+            spoken: Some(true),
+            undone: vec![pai_msgs::Undone {
+                what: "light".into(),
+                outcome: Went::Failed,
+                why: "not_reached".into(),
+                by: None,
+            }],
+            ..Default::default()
+        };
+        let steps = [
+            did("dance", DidWhat::Spoke, DidOutcome::Done),
+            did("dance", DidWhat::Lit, DidOutcome::Done),
+        ];
+        assert_eq!(run.ended().0, Went::Did);
+        assert_eq!(
+            parts(&steps, &run),
+            [(DidWhat::Spoke, Went::Did), (DidWhat::Lit, Went::Failed)]
+        );
+        assert!(parts(&[], &run).is_empty());
+    }
+
+    #[test]
+    fn a_did_is_named_by_its_act_and_skill_and_keeps_how_it_went() {
+        assert_eq!(
+            robot_outcome_of(&did(
+                "pai-skills:sip-of-water",
+                DidWhat::Spoke,
+                DidOutcome::Done
+            )),
+            ("say.sip-of-water".to_owned(), pai_msgs::Went::Did)
+        );
+        assert_eq!(
+            robot_outcome_of(&did("pai-skills:dance", DidWhat::Moved, DidOutcome::Cut)),
+            ("move.dance".to_owned(), pai_msgs::Went::Cut)
+        );
+        assert_eq!(
+            robot_outcome_of(&did(
+                "pai-skills:My Skill!",
+                DidWhat::Lit,
+                DidOutcome::Refused
+            )),
+            ("light.made".to_owned(), pai_msgs::Went::Dropped)
+        );
+        let long = "a".repeat(64);
+        assert_eq!(
+            robot_outcome_of(&did(
+                &format!("pai-skills:{long}"),
+                DidWhat::Spoke,
+                DidOutcome::Done
+            ))
+            .0,
+            "say"
+        );
+        let (what, _) =
+            robot_outcome_of(&did("pai-skills:x", DidWhat::StartedTask, DidOutcome::Done));
+        assert!(pai_msgs::is_name(&what), "{what}");
+    }
+}

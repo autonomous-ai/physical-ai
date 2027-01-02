@@ -321,9 +321,9 @@ class Brain(unittest.TestCase):
 
     def test_the_list_is_well_formed(self):
         rows = C.brain_rows(C.BRAIN.read_text(encoding="utf-8"))
-        self.assertEqual(len(rows), 88)
+        self.assertEqual(len(rows), 87)
         states = [r["state"] for r in rows]
-        self.assertEqual((states.count("bus"), states.count("not"), states.count("out")), (13, 70, 5))
+        self.assertEqual((states.count("bus"), states.count("not"), states.count("out")), (12, 70, 5))
         self.assertEqual(C.brain_rulings(), {"c7726772248", "c7728352461", "c7728591337"})
 
 

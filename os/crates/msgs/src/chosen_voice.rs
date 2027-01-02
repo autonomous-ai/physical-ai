@@ -4,8 +4,8 @@
 //! helper (`pai-setup change`), which writes the files, and by the voice,
 //! which speaks in the voice and tells the model the character.
 
-/// The switch, on `pai-cloud` and `pai-voice`: `on` takes the app's
-/// `voice.set` and `character.set` and uses what they kept.
+/// The switch, on `pai-cloud`: `on` takes the app's `voice.set` and
+/// `character.set`.
 pub const ENVIRONMENT: &str = "PAI_CHOSEN_VOICE";
 
 /// The chosen voice's name, one line, root's, 0644; wiped by the reset.
@@ -24,15 +24,16 @@ pub const CHARACTER_MOST: usize = 200;
 /// pick: all of them, each person choosing), and Spanish's 20 from the same
 /// library (#10549, Cloud backend's list). Every name in Backend2's
 /// `lamp-2-tts-catalog` is here, and each name and id is here once. The
-/// first is the default, as `DefaultElevenLabsVoiceForLang` gives in English.
+/// first is the default in English: Piper, the product owner's pick (23 Dec
+/// 2026), where V1's `DefaultElevenLabsVoiceForLang` gave Rachel.
 pub const ELEVENLABS_VOICES: &[(&str, &str)] = &[
+    ("Piper", "rzgrf9VyEb0LLa824k8Q"),
     ("Rachel", "21m00Tcm4TlvDq8ikWAM"),
     ("Sarah", "EXAVITQu4vr4xnSDxMaL"),
     ("Nicole", "piTKgcLEGmPE4e6mEKli"),
     ("Terra", "aFueGIISJUmscc05ZNfD"),
     ("Maria", "vZzlAds9NzvLsFSWp0qk"),
     ("Sophie", "AEW6JTgnyoPaoB9zlK3S"),
-    ("Piper", "rzgrf9VyEb0LLa824k8Q"),
     ("Mia", "052jzHJceQiZr7ltnY0C"),
     ("Kimmy", "TmK7x2BFDD7TOVlR69J2"),
     ("Brianna", "2NzqTfQARqdn4tcBKTSh"),
@@ -147,6 +148,19 @@ pub fn fit_voice(voice: &str) -> Result<Option<String>, &'static str> {
         .find(|(name, _)| *name == voice)
         .map(|(name, _)| Some((*name).to_owned()))
         .ok_or("voice must be one of the lamp's voices, such as Rachel")
+}
+
+/// The voice of [`ELEVENLABS_VOICES`] a language is spoken in until one is chosen, by setup's code;
+/// English's for any other.
+pub fn of_language(code: &str) -> &'static str {
+    match code {
+        "vi" => "Ngan",
+        "ja" => "Shizuka",
+        "zh" => "Amy",
+        "ko" => "Kanna",
+        "fr" | "da" | "es" => "Rachel",
+        _ => ELEVENLABS_VOICES[0].0,
+    }
 }
 
 /// Why a character text is refused.

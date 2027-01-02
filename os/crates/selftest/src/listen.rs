@@ -175,6 +175,21 @@ pub fn room_mic(heard: &Heard<RoomSound>, health: &Heard<Health>) -> PartResult 
         )
         .with(CLOSED, "on_purpose");
     }
+    // Shut by the gate with nobody asking: not this check's to judge, and nothing is taken back.
+    if let (Ok(Some(level)), Ok(Some(health))) = (heard, health)
+        && level.age > FAST_FRESH
+        && health.value.items.iter().any(|item| {
+            item.name == "ears"
+                && item.level == Level::Ok
+                && item.message == RoomSound::SHUT_BY_GATE
+        })
+    {
+        return PartResult::new(
+            part,
+            Verdict::NotChecked,
+            "the room microphone is closed: the gate keeps it shut, and nobody asked for that",
+        );
+    }
     let sound = match fresh(part, heard, RoomSound::TOPIC, "pai-ears", FAST_FRESH) {
         Ok(sound) => sound,
         Err(result) => return result,
@@ -573,6 +588,8 @@ mod tests {
         AirState {
             pm1_0: Some(3.0),
             pm2_5: Some(4.0),
+            pm2_5_times_dust_mark: pai_msgs::AirDust::times_mark(Some(4.0)),
+            dust: Some(pai_msgs::AirDust::NotElevated),
             pm4_0: Some(4.0),
             pm10: Some(4.0),
             humidity: Some(55.0),
@@ -611,6 +628,8 @@ mod tests {
         let empty = AirState {
             pm1_0: None,
             pm2_5: None,
+            pm2_5_times_dust_mark: None,
+            dust: None,
             pm4_0: None,
             pm10: None,
             humidity: None,
@@ -668,6 +687,10 @@ mod tests {
             health_of("eyes", Level::Ok, RoomSound::SHUT_ON_PURPOSE),
         );
         assert_eq!(room_mic(&old, &other).verdict, Verdict::Fail);
+        // The gate keeps it shut, nobody asked: not checked, and nothing to take back an earlier fail with.
+        let gate = room_mic(&old, &shut(RoomSound::SHUT_BY_GATE));
+        assert_eq!(gate.verdict, Verdict::NotChecked, "{}", gate.reason);
+        assert!(gate.values.iter().all(|value| value.key != CLOSED));
         // Open and silent.
         let silent = room_mic(&seen(50, sound(-120.0)), &shut(RoomSound::SHUT_ON_PURPOSE));
         assert_eq!(silent.verdict, Verdict::Fail);

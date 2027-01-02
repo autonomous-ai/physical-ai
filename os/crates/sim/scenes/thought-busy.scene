@@ -1,0 +1,26 @@
+# A busy office (the PM, #12464 c7972389981; since 30 December behind the page of #13196). Someone arrives and sits; then a line not for the lamp is heard every
+# 2 s for 40 s, as the PM counted on the main test lamp on 23 December (a line every 1 to 3 s). None of them names the lamp and nothing else happens: no thought
+# begins while they talk, each that had begun ends, and what they said is told with the next. An answer takes about a second (`thought-busy.thought.json`).
+0:05 arrive
+0:07 sit
+0:10 say Did you see the mail?
+0:12 say Not yet, later.
+0:14 say The meeting moved.
+0:16 say To when?
+0:18 say Three, I think.
+0:20 say Fine by me.
+0:22 say Coffee?
+0:24 say Yes please.
+0:26 say Milk?
+0:28 say A little.
+0:30 say Here you go.
+0:32 say The printer jammed.
+0:34 say Again?
+0:36 say Again.
+0:38 say I'll call them.
+0:40 say Good idea.
+0:42 say Lunch at one?
+0:44 say Sure.
+0:46 say Where?
+0:48 say The usual.
+1:00 end

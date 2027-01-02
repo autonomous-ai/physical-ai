@@ -1,0 +1,157 @@
+//! `status`: what is set up on this robot, read when a person asks about it (contract 0.188): the
+//! computer work goes to, the linked accounts, the health and crash reports, the settings. A read, as a search is: it
+//! changes nothing, so it is no act of the decision and has no outcome. Each part is told by the
+//! program that holds it, and one that doesn't answer is told as not known ([`told`]): the model
+//! never guesses it.
+//!
+//! - `usage_reports`: `pai-cloud`'s kept `reports/state`.
+//! - `settings`: the volume (`speaker/volume`, `pai-sound`), the language and the voice
+//!   (`setup/language`, `setup/voice`, setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
+//!   looking (`consent/state`, `pai-setup-settings`), each as what it allows.
+//! - `yourself` ([`runs_on`]): the model that answers this talk, which the mind knows itself, and the
+//!   agent its longer work goes to on the robot (`tasks/engines`, `pai-tasks`). Who asks what it is
+//!   doesn't ask for a setting: named among them, it looked for 11 of 22 (26 Dec).
+//! - `accounts`: asked of `pai-services` (`services/linked`), which keeps the links and says no when
+//!   nobody can tell that it is their owner who asks. For a person's line alone.
+//! - `computer`: asked of `pai-tasks` ([`COMPUTERS`]), which knows the sign-in and each computer.
+//!
+//! The facts alone go to the model, and it words them.
+pub use pai_msgs::status::*;
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// The function's name, as the model calls it.
+pub const NAME: &str = "status";
+/// What it runs on itself, which the mind alone can tell: beside [`OF`].
+pub const YOURSELF: &str = "yourself";
+/// The voices it can speak in: there are some eighty, so they are told to whoever asks and not with every line.
+pub const VOICES: &str = "voices";
+/// Read by the talk alone on a speaker's own line.
+pub const VISITS: &str = "visit_sharing";
+pub const PRIVATE: &str = "Only the person asking can hear their own permission, when you know who is speaking and they are alone.";
+/// The computer's whole wait: `pai-tasks` answers from what it holds.
+pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
+
+/// The function as the model is given it.
+pub fn tool() -> Value {
+    json!({"type": "function", "function": {
+        "name": NAME,
+        "description": "Read how you are set up, when asked.",
+        "parameters": {"type": "object", "properties": {"of": {"type": "string",
+                "enum": ([&OF[..], &[YOURSELF, VISITS, VOICES]].concat()),
+                "description": "accounts: mail, calendar, notes linked. computer: their computers and agents, which are on, where work goes. settings: those of set_setting, and what you may notice. voices: which there are. yourself: your language model and agent. visit_sharing: may you say they came by"}},
+            "required": ["of"]},
+    }})
+}
+
+/// What the model is told in place of a part nobody answered for. It read the code `away` as
+/// itself being away, or as something not allowed, and said so.
+const NOT_KNOWN: &str = "not known just now: the part of you that knows doesn't answer";
+
+/// `answer` as the model is told it: no answer in words, whichever way it failed to come.
+pub fn told(mut answer: Value) -> Value {
+    if matches!(
+        answer["why"].as_str(),
+        Some(why::AWAY | why::LATE | why::FAILED)
+    ) {
+        answer["why"] = json!(NOT_KNOWN);
+    }
+    answer
+}
+
+/// `voices`: their names, as `set_setting` takes them.
+pub fn voices() -> Value {
+    let voice = pai_msgs::SETTINGS
+        .iter()
+        .find(|one| one.name == pai_msgs::VOICE);
+    json!({"ok": true, "voices": voice.map(|one| one.words)})
+}
+
+/// Whoever asks which voices there are is told every one that `set_setting` takes.
+#[cfg(test)]
+#[test]
+fn every_voice_it_can_be_given_is_told() {
+    let told = voices();
+    let names = told["voices"].as_array().unwrap();
+    assert!(names.len() > 1);
+    for name in names {
+        let args = json!({"name": pai_msgs::VOICE, "value": name});
+        assert!(pai_msgs::Setting::asked(&args).is_some(), "{name}");
+    }
+}
+
+/// `yourself`: the `model` that would answer now, whether it is a person's own `by_their_key`, and the
+/// robot's own `agent`. One nobody can name is in `not_known_just_now`: the model named a wrong one with
+/// nothing to go by (#8729).
+pub fn runs_on(model: &str, by_their_key: bool, agent: Option<String>) -> Value {
+    let model = (!model.is_empty()).then(|| match by_their_key {
+        true => format!("{model}, with their own key"),
+        false => model.to_owned(),
+    });
+    let (mut told, mut away) = (json!({"ok": true}), Vec::new());
+    for (what, name) in [("language_model", model), (AGENT, agent)] {
+        match name {
+            Some(name) => told[what] = json!(name),
+            None => away.push(what),
+        }
+    }
+    if !away.is_empty() {
+        told["not_known_just_now"] = json!(away);
+    }
+    told
+}
+
+/// `computer` with the robot's own agent beside it: that is who has the work when it goes to `robot`.
+pub fn with_agent(mut computer: Value, agent: Option<String>) -> Value {
+    if computer["ok"] == true
+        && let Some(agent) = agent
+    {
+        computer[AGENT] = json!(agent);
+    }
+    computer
+}
+
+/// The robot's own agent, as the model is told it.
+const AGENT: &str = "agent_on_you";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_it_runs_on_is_named_or_told_as_not_known() {
+        assert_eq!(
+            runs_on("deepseek-flash", false, Some("hermes".into())),
+            json!({"ok": true, "language_model": "deepseek-flash", "agent_on_you": "hermes"})
+        );
+        assert_eq!(
+            runs_on("gpt-5-mini", true, None),
+            json!({"ok": true, "language_model": "gpt-5-mini, with their own key",
+                "not_known_just_now": ["agent_on_you"]})
+        );
+        assert_eq!(
+            runs_on("", false, None)["not_known_just_now"],
+            json!(["language_model", "agent_on_you"])
+        );
+        let computer = || json!({"ok": true, "work_goes_to": "robot"});
+        assert_eq!(
+            with_agent(computer(), Some("hermes".into())),
+            json!({"ok": true, "work_goes_to": "robot", "agent_on_you": "hermes"})
+        );
+        assert_eq!(with_agent(computer(), None), computer());
+        assert_eq!(
+            with_agent(none(why::AWAY), Some("hermes".into())),
+            none(why::AWAY)
+        );
+    }
+    /// The journal's codes never reach the model: it took `away` for itself.
+    #[test]
+    fn no_answer_is_told_in_words_and_every_other_answer_as_it_is() {
+        for why in [why::AWAY, why::LATE, why::FAILED] {
+            assert_eq!(told(none(why)), json!({"ok": false, "why": NOT_KNOWN}));
+        }
+        for answer in [none(why::UNKNOWN), json!({"ok": true, "sending": true})] {
+            assert_eq!(told(answer.clone()), answer);
+        }
+    }
+}

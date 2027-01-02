@@ -1,9 +1,10 @@
 //! One bounded JSON request and response per connection. Mutation guards belong
 //! to the local caller, never to the language model.
 use crate::time::When;
+pub use pai_msgs::ScheduleAsker as Asker;
 use serde::{Deserialize, Serialize};
 
-pub const MAX_LINE_BYTES: usize = 8192;
+pub const MAX_LINE_BYTES: usize = pai_msgs::Actor::SCHEDULE_CHANGE_MOST;
 pub const MAX_REPLY_BYTES: usize = 8192;
 pub const DEFAULT_PAGE_SIZE: u16 = 8;
 pub const MAX_PAGE_SIZE: u16 = 8;
@@ -21,38 +22,15 @@ pub struct Guard {
     pub request_id: String,
 }
 
-/// Who a voice line is, for whose reminders it hears and may change
-/// (Reviewer-three's after-merge P2 on #4527, the first builder's (a)): a
-/// reminder set by a person is theirs alone; one set with nobody sure (before
-/// this, or by an unknown face or the room) is the room's, heard and changed
-/// on every line (the first builder on #4710, 3 Nov 10:09: a guest, or an
-/// owner whose face never matches, set one and could not stop it). A request
-/// without one, the app's and the due reminder's own reads, sees every item,
-/// as before.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Asker {
-    /// The line's memory person id (`p-` and 16 hex digits), when its
-    /// reads are a person's: `None` is the room's.
-    #[serde(default)]
-    pub person: Option<String>,
-    /// The line is the owner's own.
-    #[serde(default)]
-    pub owner: bool,
-}
-
-impl Asker {
-    /// Whether this line hears of, and may change, a reminder `set_by`: a
-    /// person's only on their own line, the room's (set by no one) on all.
-    pub fn may_see(&self, set_by: Option<&str>) -> bool {
-        set_by.is_none_or(|person| self.person.as_deref() == Some(person))
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Status {},
+    /// Page times that did not fit. Names stay on the private read path.
+    UnscheduledSkills {
+        #[serde(default)]
+        after: Option<String>,
+    },
     List {
         #[serde(default)]
         after_id: u64,
@@ -93,16 +71,78 @@ pub enum Request {
     },
     /// `person`: who set it, a memory person id; none when nobody is sure.
     Set {
+        /// They asked the lamp to wake them. Older callers leave it out.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake: bool,
         guard: Guard,
         text: String,
         when: When,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
     },
+    /// A person's instruction to run a named skill at a time. Only the talker can set it.
+    SetSkill {
+        guard: Guard,
+        skill: String,
+        text: String,
+        cause: String,
+        when: When,
+        person: Option<String>,
+    },
+    /// What the talk is to do itself at a time, as a person asked it to. Only the talker can set it: from
+    /// anybody else these words would pass for a person's.
+    SetYours {
+        guard: Guard,
+        text: String,
+        when: When,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
+    },
+    /// Only pai-tasks can collect or acknowledge a due skill.
+    GetSkill {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+    },
+    /// A refused start stays due. Only the first refusal needs telling.
+    SkillBlocked {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+        why: String,
+    },
+    SkillNews {
+        store_id: String,
+        after_id: u64,
+    },
+    SkillTold {
+        store_id: String,
+        id: u64,
+        delivery: u64,
+    },
+    AckSkill {
+        guard: Guard,
+        id: u64,
+        delivery: u64,
+    },
     /// With `asker`, an item that line may not see is `not_found`.
     Cancel {
         guard: Guard,
         id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asker: Option<Asker>,
+    },
+    /// Omit one time or a range of local days without replacing the series.
+    Skip {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        restore: bool,
+        guard: Guard,
+        id: u64,
+        day: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        through: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        time: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         asker: Option<Asker>,
     },
@@ -128,6 +168,12 @@ pub enum Request {
     /// and nothing is set, cancelled or said by it. An older build refuses
     /// it as `bad_request`, and its late reminders were never kept.
     Noticed {},
+    /// The scheduled sound played without speech. A reminder still owes its words.
+    Rung {
+        guard: Guard,
+        id: u64,
+        delivery: u64,
+    },
     // Saved exactly in the delivery ledger: a new field needs a `delivery::SCHEMA`
     // bump, or an older build refuses the whole ledger instead of setting it aside.
     Ack {
@@ -145,25 +191,54 @@ impl Request {
     pub fn guard(&self) -> Option<&Guard> {
         match self {
             Self::Set { guard, .. }
+            | Self::SetSkill { guard, .. }
+            | Self::SetYours { guard, .. }
+            | Self::AckSkill { guard, .. }
             | Self::Cancel { guard, .. }
+            | Self::Skip { guard, .. }
             | Self::Snooze { guard, .. }
             | Self::Forget { guard, .. }
+            | Self::Rung { guard, .. }
             | Self::Ack { guard, .. } => Some(guard),
             _ => None,
         }
     }
 
+    /// Whether it only tells what is set.
+    pub fn reads(&self) -> bool {
+        matches!(
+            self.name(),
+            "status"
+                | "unscheduled_skills"
+                | "list"
+                | "list_set"
+                | "get"
+                | "get_skill"
+                | "skill_news"
+        )
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Self::Status {} => "status",
+            Self::UnscheduledSkills { .. } => "unscheduled_skills",
             Self::List { .. } => "list",
             Self::ListSet { .. } => "list_set",
             Self::Get { .. } => "get",
             Self::Set { .. } => "set",
+            Self::SetSkill { .. } => "set_skill",
+            Self::SetYours { .. } => "set_yours",
+            Self::GetSkill { .. } => "get_skill",
+            Self::SkillBlocked { .. } => "skill_blocked",
+            Self::SkillNews { .. } => "skill_news",
+            Self::SkillTold { .. } => "skill_told",
+            Self::AckSkill { .. } => "ack_skill",
             Self::Cancel { .. } => "cancel",
+            Self::Skip { .. } => "skip",
             Self::Snooze { .. } => "snooze",
             Self::Forget { .. } => "forget",
             Self::Noticed {} => "noticed",
+            Self::Rung { .. } => "rung",
             Self::Ack { .. } => "ack",
         }
     }

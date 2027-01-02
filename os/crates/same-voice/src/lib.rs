@@ -1,7 +1,7 @@
 //! Whether two things said are the same voice (#829).
 //!
 //! A speaker embedding of each utterance, and the cosine between two. The
-//! model is CAM++ from 3D-Speaker (Apache-2.0), as sherpa-onnx exports it:
+//! model is CAM++ from 3D-Speaker (Apache-2.0), learnt on two languages, as sherpa-onnx exports it:
 //! 80 Kaldi filter banks a frame in, one vector out. The filter banks are
 //! computed here as Kaldi computes them (25 ms frames every 10 ms, the
 //! Povey window, pre-emphasis 0.97, the DC offset removed, a 512-point FFT,
@@ -14,6 +14,9 @@
 //! same. The voice runs it as a child of its own (`pai-same-voice serve`,
 //! [`serve`]) with `PAI_SAME_VOICE_MODEL` set, and nothing else on the
 //! lamp runs it.
+pub mod lately;
+pub mod whose;
+
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use std::{
     io::{self, Read, Write},

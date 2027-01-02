@@ -48,7 +48,7 @@
       "voice/heard":"Words the robot heard",
       "voice/said":"Words the robot spoke",
       "voice/state":"What the voice program is doing",
-      "voice/privacy":"Which voice inputs are private",
+      "voice/privacy":"Legacy privacy signal. The split lamp has no publisher for it.",
       "room/presence":"Whether someone is nearby",
       "humans/faces/tracked":"Faces the robot can follow",
       "health/state":"How the robot is running",
@@ -56,7 +56,6 @@
       "diagnostics":"Status reports from robot programs",
       "schedule/next":"The next scheduled task",
       "ears/classes":"Kinds of sound detected in the room",
-      "lamp/did":"The last thing the robot did",
       "tasks/status":"Progress of current tasks"
     }
   }

@@ -1,0 +1,17 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": ": sudden_sound",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: a knock\nthe people: one, alone\nthe mood: playful\nawareness: something knocked\nthought: that had a beat\nhabits: nothing\naction selection: dance to it\nlearning: nothing\nactions:\n- act: music_groove"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

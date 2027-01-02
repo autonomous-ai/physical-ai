@@ -83,7 +83,7 @@
 use crate::{
     agent_ns, harness_install,
     install::{self, Runner, USER},
-    records::write_whole,
+    records::{Flocked, write_whole},
     world::Systemd,
 };
 use serde::{Deserialize, Serialize};
@@ -2551,13 +2551,13 @@ impl Drop for InstallerFile {
 }
 
 /// [`LOCK`], held while this install runs; one held already is refused.
-fn lock(records: &Path) -> Result<fs::File, String> {
+fn lock(records: &Path) -> Result<Flocked, String> {
     lock_named(records, LOCK, "Hermes")
 }
 
 /// The lock file `name` in `records`, held while `engine`'s install runs
 /// (Hermes's [`LOCK`], OpenClaw's own, #6226); one held already is refused.
-pub(crate) fn lock_named(records: &Path, name: &str, engine: &str) -> Result<fs::File, String> {
+pub(crate) fn lock_named(records: &Path, name: &str, engine: &str) -> Result<Flocked, String> {
     fs::create_dir_all(records).map_err(|error| format!("{}: {error}", records.display()))?;
     let file = fs::OpenOptions::new()
         .write(true)
@@ -2575,7 +2575,7 @@ pub(crate) fn lock_named(records: &Path, name: &str, engine: &str) -> Result<fs:
             .to_string()
         },
     )?;
-    Ok(file)
+    Ok(Flocked::held(file))
 }
 
 mod cutover;

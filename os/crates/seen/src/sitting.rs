@@ -45,11 +45,11 @@
 //!   rate); a burst without desk work ends the
 //!   run. A number only, wiped with the sitting.
 use crate::{
-    activity::Finished,
+    activity::{Finished, WATCHED_US},
     burst::Outcome,
     wire::{ActionAnswer, group},
 };
-use pai_msgs::{DeskWork, Doing, DoingSeen, HumanDoing, HumanDoingMore};
+use pai_msgs::{DeskWork, Doing, DoingSeen, DoingsSeen, HumanDoing, HumanDoingMore};
 
 /// The switch for tiredness, desk work and celebrating on
 /// `humans/doing_more`: `on` exactly; anything else and that topic is
@@ -207,6 +207,11 @@ pub struct Sitting {
     /// The kinds the last burst that answered saw, so a kind seen in two
     /// bursts in a row is one sighting.
     last_burst: [bool; 3],
+    /// When the first burst of this count was answered: before that nobody looked, so nothing unseen
+    /// is told.
+    looked_us: Option<u64>,
+    /// For how long its eyes were on them since then: the bursts that were answered.
+    watched_us: u64,
     /// [`BREAK_IS_STANDING`] on: a stretch is not taken as a break.
     break_is_standing: bool,
     /// How many times a drink and eating were newly seen this sitting:
@@ -254,7 +259,7 @@ fn seconds(from_us: u64, now_us: u64) -> u32 {
     u32::try_from(now_us.saturating_sub(from_us) / 1_000_000).unwrap_or(u32::MAX)
 }
 
-/// When a sitting begun now counts from: `room/activity`'s arrival
+/// When a sitting begun now counts from: the arrival the world has
 /// (`arrived_us`, a gap under two minutes forgiven, whoever's face), but
 /// never before the chair last emptied (`emptied_us`,
 /// [`crate::keep::chair_emptied`]), so someone sitting down after another
@@ -275,6 +280,8 @@ impl Sitting {
             last: Doing::Nothing,
             confidence: 0.0,
             last_burst: [false; 3],
+            looked_us: None,
+            watched_us: 0,
             break_is_standing: false,
             drank_seen: 0,
             ate_seen: 0,
@@ -416,6 +423,8 @@ impl Sitting {
     /// Take one burst's sightings at `now_us`; returns those newly seen
     /// (not seen in the burst before), for `humans/doing_seen`.
     pub fn saw(&mut self, seen: &[DoingSeen], now_us: u64) -> Vec<DoingSeen> {
+        self.looked_us.get_or_insert(now_us);
+        self.watched_us = self.watched_us.saturating_add(WATCHED_US);
         let mut this_burst = [false; 3];
         let mut newly = Vec::new();
         for sighting in seen {
@@ -450,17 +459,17 @@ impl Sitting {
     }
 
     /// Take a burst that ended at `now_us`: what it saw ([`Sitting::saw`],
-    /// returned), and with `more_said` its tiredness, desk work and
+    /// returned), and with `more` its tiredness, desk work and
     /// celebrating ([`Sitting::saw_more`]). Only a burst that answered is
     /// taken: one busy or failed saw nothing, so it is no burst between two
     /// that saw the same sip, bite, yawn or cheer, and that one move, caught
     /// either side of it, counts once (the owner's call on #7401, 19 Nov).
-    pub fn took(&mut self, finished: &Finished, more_said: bool, now_us: u64) -> Vec<DoingSeen> {
+    pub fn took(&mut self, finished: &Finished, more: bool, now_us: u64) -> Vec<DoingSeen> {
         if finished.outcome != Outcome::Answered {
             return Vec::new();
         }
         let newly = self.saw(&finished.seen, now_us);
-        if more_said {
+        if more {
             self.saw_more(&finished.more, now_us);
         }
         newly
@@ -480,6 +489,11 @@ impl Sitting {
         ]
     }
 
+    /// A late comparison corrected the arrival. Keep what was seen since.
+    pub(crate) fn arrived_after(&mut self, at_us: u64) {
+        self.arrived_us = self.arrived_us.max(at_us);
+    }
+
     /// The timers at `now_us`: each from its last sighting, else from the
     /// arrival.
     pub fn doing(&self, now_us: u64) -> HumanDoing {
@@ -490,6 +504,13 @@ impl Sitting {
             break_s_ago: since(self.break_us),
             last: self.last,
             confidence: self.confidence,
+            seen: self.looked_us.map(|from| DoingsSeen {
+                looked_s: seconds(from, now_us),
+                watched_s: Some(seconds(0, self.watched_us)),
+                drank: self.drank_us.is_some(),
+                ate: self.ate_us.is_some(),
+                broke: self.break_us.is_some(),
+            }),
         }
     }
 
@@ -584,6 +605,7 @@ mod tests {
         );
         assert_eq!(doing.last, Doing::Nothing);
         assert_eq!(doing.confidence, 0.0);
+        assert_eq!(doing.seen, None, "nobody looked yet");
         doing.check().unwrap();
         // Before the arrival (a clock read early): 0, never wrapped.
         assert_eq!(sitting.doing(0).drank_s_ago, 0);
@@ -601,12 +623,24 @@ mod tests {
         let doing = sitting.doing(660 * S);
         assert_eq!(doing.drank_s_ago, 60);
         assert_eq!(doing.ate_s_ago, 660, "eating not seen: from the arrival");
+        let seen = doing.seen.unwrap();
+        assert_eq!((seen.looked_s, seen.watched_s), (60, Some(8)), "one look");
+        assert_eq!((seen.drank, seen.ate, seen.broke), (true, false, false));
         assert_eq!(doing.last, Doing::Drinking);
         assert!((doing.confidence - 0.7).abs() < 1e-6);
         doing.check().unwrap();
         // Seen in the next burst too: the timer restarts, not a new sighting.
         assert!(sitting.saw(&[drink], 660 * S).is_empty());
         assert_eq!(sitting.doing(660 * S).drank_s_ago, 0);
+        // One that saw nothing says so of a sitting it looked at.
+        let mut idle = Sitting::new(0);
+        assert!(idle.saw(&[], 60 * S).is_empty());
+        let nothing = DoingsSeen {
+            looked_s: 30,
+            watched_s: Some(8),
+            ..Default::default()
+        };
+        assert_eq!(idle.doing(90 * S).seen, Some(nothing));
         // A burst without it, then it again: new again.
         assert!(sitting.saw(&[], 720 * S).is_empty());
         assert_eq!(sitting.doing(720 * S).last, Doing::Drinking, "kept");
@@ -638,6 +672,8 @@ mod tests {
                 last: Doing::Nothing,
                 confidence: 0.0,
                 last_burst: [false; 3],
+                looked_us: None,
+                watched_us: 0,
                 break_is_standing: false,
                 drank_seen: 0,
                 ate_seen: 0,
@@ -1031,7 +1067,7 @@ mod tests {
         assert_eq!(sitting.counts(), [0, 0, 0, 0, 0, 1]);
         sitting.took(&cheer, true, 115 * S);
         assert_eq!(sitting.counts(), [0, 0, 0, 0, 0, 1], "the same cheer");
-        // Without `more_said`, only what `humans/doing` says is taken.
+        // Without `more`, only what `humans/doing` says is taken.
         let mut sitting = Sitting::with_more(0, true);
         sitting.took(&answered, false, 100 * S);
         let more = sitting.doing_more(100 * S).unwrap();

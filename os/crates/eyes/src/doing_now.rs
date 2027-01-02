@@ -22,9 +22,6 @@
 //!   [`KEPT`] (20 s at one each 5 s) averaged and made of length one again;
 //!   the head's seven shares ([`shares`]); the largest named at
 //!   [`NAMED_FROM`] or more, else `none` ([`named`]).
-//! - **The call cue ([`CallCue`]):** one face in view, read speaking for at
-//!   least [`CUE_SPEAKING_S`] of the last 20 s, and the voice not answering
-//!   in them: `on_a_call`, whatever the head says.
 //! - **No answer, no read:** there is no CPU model; with pai-npu refusing,
 //!   late, or its breaker open, nothing is said.
 //! - **Nothing is kept:** after no face for [`FORGET_AFTER`], or with the
@@ -77,21 +74,30 @@ pub const SPAN: Duration = Duration::from_millis(5_250 * (KEPT as u64 + 1));
 /// embedding: 90.2% and 8% at 0.35). Leave one subject out on MSR (4-frame
 /// means, the middle square), the six read 88% at 0.35.
 pub const NAMED_FROM: f32 = 0.35;
-/// The call cue's window, and how much of it the face must be read
-/// speaking (lamp-vision-evals `tools/activity/call_cue.py`).
-pub const CUE_WINDOW_US: u64 = 20_000_000;
-pub const CUE_SPEAKING_S: usize = 10;
+/// The eyes' subscriber's name on `consent/state` (`pai_msgs::ConsentState`),
+/// taken from the voice's service alone (`pai_msgs::ConsentFollow`), never
+/// from the consent folder.
+pub const CONSENT_SUBSCRIBER: &str = "eyes_consent";
 
-/// [`crate::seems::Due`] for the activity read last offered (or last
-/// asked) at `read_at`: the gate at the offer. `yes`, the owner's
-/// seen-activity yes as `consent/state` holds it now
-/// (`pai_msgs::ConsentFollow::allowed` with `consent::SEEN_ACTIVITY`, one
-/// atomic read of the eyes' one follower, `crate::seems::CONSENT_SUBSCRIBER`,
-/// taken from the voice's service alone, never from the consent folder), is
-/// asked only once the time has come. No picture is offered without it: none
-/// heard, the last run out, or a no are all [`crate::seems::Due::NoYes`].
-pub fn due(read_at: Option<Instant>, yes: impl FnOnce() -> bool) -> crate::seems::Due {
-    use crate::seems::Due;
+/// Whether the activity read is offered the look's picture now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Due {
+    /// Less than [`READ_EVERY`] since its last offer, or its last ask.
+    NotYet,
+    /// Due, but no yes holds on `consent/state` (none heard, the last run
+    /// out, or a no): no read, asked again after [`READ_EVERY`].
+    NoYes,
+    /// Due, with the yes: offered.
+    Now,
+}
+
+/// [`Due`] for the activity read last offered (or last asked) at `read_at`:
+/// the gate at the offer. `yes`, the owner's seen-activity yes as
+/// `consent/state` holds it now (`pai_msgs::ConsentFollow::allowed` with
+/// `consent::SEEN_ACTIVITY`, one atomic read of the eyes' one follower,
+/// [`CONSENT_SUBSCRIBER`]), is asked only once the time has come. No picture
+/// is offered without it.
+pub fn due(read_at: Option<Instant>, yes: impl FnOnce() -> bool) -> Due {
     if read_at.is_some_and(|at| at.elapsed() < READ_EVERY) {
         Due::NotYet
     } else if yes() {
@@ -466,103 +472,6 @@ pub fn said_with_yes(window: &mut Window, read: HumanDoingNow, yes: bool) -> Opt
     }
 }
 
-/// One look as the call cue counts it.
-#[derive(Clone, Copy, Debug)]
-struct CueLook {
-    at_us: u64,
-    /// Exactly one face in it.
-    one: bool,
-    /// That one face read speaking.
-    speaking: bool,
-    /// The voice saying something (`voice/state` `speaking`).
-    answering: bool,
-}
-
-/// "Speaking, and not to the lamp, is on a call" (lamp-vision-evals
-/// `tools/activity/call_cue.py`): over the last 20 s of looks, one face in
-/// view in at least half of them, that face read speaking in at least
-/// [`CUE_SPEAKING_S`] of its seconds (a second reads speaking when half its
-/// looks do), and the voice saying nothing in them. From the eyes' own
-/// speaking read (any `yes` on `humans/faces/tracked`) and the `voice/state`
-/// they read for the answer's turn, so it needs `PAI_EYES_SPEAKING=on`;
-/// without either, it never holds. Times only, in memory, for 20 s.
-#[derive(Debug, Default)]
-pub struct CallCue {
-    looks: VecDeque<CueLook>,
-}
-
-impl CallCue {
-    /// Drops every look kept: the camera closed, so its 20 s of looks are
-    /// no longer the person's now.
-    pub fn forget(&mut self) {
-        self.looks.clear();
-    }
-
-    /// How many looks are kept.
-    pub fn len(&self) -> usize {
-        self.looks.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.looks.is_empty()
-    }
-
-    /// One look at `at_us`: its faces, how many of them read speaking, and
-    /// whether the voice was saying something.
-    pub fn looked(&mut self, at_us: u64, faces: usize, speaking: usize, answering: bool) {
-        while self
-            .looks
-            .front()
-            .is_some_and(|look| at_us.saturating_sub(look.at_us) >= CUE_WINDOW_US)
-        {
-            self.looks.pop_front();
-        }
-        self.looks.push_back(CueLook {
-            at_us,
-            one: faces == 1,
-            speaking: faces == 1 && speaking >= 1,
-            answering,
-        });
-    }
-
-    /// When the cue holds at `now_us`, the share of the 20 s read speaking.
-    pub fn holds(&self, now_us: u64) -> Option<f32> {
-        const SECONDS: usize = (CUE_WINDOW_US / 1_000_000) as usize;
-        let mut bins = [(0usize, 0usize); SECONDS];
-        let (mut looks, mut one, mut answering) = (0usize, 0usize, false);
-        for look in &self.looks {
-            let ago = now_us.saturating_sub(look.at_us);
-            if ago >= CUE_WINDOW_US || look.at_us > now_us {
-                continue;
-            }
-            let bin = &mut bins[(ago / 1_000_000) as usize];
-            bin.0 += 1;
-            bin.1 += usize::from(look.speaking);
-            looks += 1;
-            one += usize::from(look.one);
-            answering |= look.answering;
-        }
-        let speaking = bins
-            .iter()
-            .filter(|(looks, speaking)| *looks > 0 && speaking * 2 >= *looks)
-            .count();
-        (looks > 0 && one * 2 >= looks && speaking >= CUE_SPEAKING_S && !answering)
-            .then(|| speaking as f32 / SECONDS as f32)
-    }
-
-    /// `read` as said at `now_us`: `on_a_call` at the speaking share while
-    /// the cue holds, else as the head named it.
-    pub fn over(&self, read: HumanDoingNow, now_us: u64) -> HumanDoingNow {
-        match self.holds(now_us) {
-            Some(share) => HumanDoingNow {
-                doing: DoingNow::OnACall,
-                confidence: share,
-            },
-            None => read,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -881,23 +790,6 @@ mod tests {
     }
 
     #[test]
-    fn the_call_cue_forgets_its_looks_with_the_camera() {
-        let mut cue = CallCue::default();
-        for second in 0..20u64 {
-            cue.looked(second * 1_000_000, 1, 1, false);
-        }
-        assert_eq!(cue.len(), 20);
-        cue.forget();
-        assert!(cue.is_empty());
-        let read = HumanDoingNow {
-            doing: DoingNow::Working,
-            confidence: 0.6,
-        };
-        // With no looks kept, the cue says nothing over the head's read.
-        assert_eq!(cue.over(read, 20_000_000), read);
-    }
-
-    #[test]
     fn the_head_names_the_file_it_was_made_from() {
         // head.rs's header records its JSON's SHA-256; `head::SOURCE`, which
         // the journal names when the read starts, carries the same file's.
@@ -942,7 +834,6 @@ mod tests {
     /// yes, and the yes is asked only once the read is due.
     #[test]
     fn the_read_is_offered_only_with_the_seen_activity_yes() {
-        use crate::seems::Due;
         assert_eq!(due(None, || false), Due::NoYes);
         assert_eq!(due(None, || true), Due::Now);
         assert_eq!(due(Some(Instant::now()), || panic!("asked")), Due::NotYet);
@@ -965,7 +856,6 @@ mod tests {
     /// offers nothing.
     #[test]
     fn the_read_is_offered_only_with_the_seen_activity_yes_on_the_topic() {
-        use crate::seems::Due;
         use pai_msgs::{Consent, ConsentFollow, ConsentState, consent};
         let root = std::env::temp_dir().join(format!("doing-now-consent-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -973,12 +863,8 @@ mod tests {
             .unwrap()
             .boot_id(Some("consent-test"));
         let follow = ConsentFollow::hear(
-            bus.subscribe_typed(
-                ConsentState::TOPIC,
-                crate::seems::CONSENT_SUBSCRIBER,
-                ConsentState::TYPE,
-            )
-            .unwrap(),
+            bus.subscribe_typed(ConsentState::TOPIC, CONSENT_SUBSCRIBER, ConsentState::TYPE)
+                .unwrap(),
         )
         .unwrap();
         let yes = || follow.allowed(consent::SEEN_ACTIVITY);
@@ -1030,67 +916,5 @@ mod tests {
         };
         until(Due::NoYes, &no, &mut out);
         let _ = std::fs::remove_dir_all(root);
-    }
-
-    /// Four looks a second for `seconds` from `from_s`.
-    fn looks(
-        cue: &mut CallCue,
-        from_s: u64,
-        seconds: u64,
-        faces: usize,
-        speaking: usize,
-        answering: bool,
-    ) {
-        for quarter in 0..seconds * 4 {
-            cue.looked(
-                from_s * 1_000_000 + quarter * 250_000,
-                faces,
-                speaking,
-                answering,
-            );
-        }
-    }
-
-    #[test]
-    fn the_call_cue_holds_for_one_face_speaking_half_of_20_s_the_voice_quiet() {
-        let read = HumanDoingNow {
-            doing: DoingNow::Working,
-            confidence: 0.9,
-        };
-        let mut cue = CallCue::default();
-        // 12 s quiet, then 8 s speaking: not yet.
-        looks(&mut cue, 0, 12, 1, 0, false);
-        looks(&mut cue, 12, 8, 1, 1, false);
-        let now = 20_000_000 - 1;
-        assert_eq!(cue.holds(now), None);
-        assert_eq!(cue.over(read, now), read);
-        // Two more seconds: 10 of the last 20 s.
-        looks(&mut cue, 20, 2, 1, 1, false);
-        let now = 22_000_000 - 1;
-        let share = cue.holds(now).unwrap();
-        assert!((share - 0.5).abs() < 1e-6, "{share}");
-        assert_eq!(
-            cue.over(read, now),
-            HumanDoingNow {
-                doing: DoingNow::OnACall,
-                confidence: share
-            }
-        );
-        // The voice saying something in the window: the person may be
-        // talking to the lamp.
-        let mut answered = CallCue::default();
-        looks(&mut answered, 0, 19, 1, 1, false);
-        looks(&mut answered, 19, 1, 1, 1, true);
-        assert_eq!(answered.holds(20_000_000 - 1), None);
-        // ...until it is 20 s behind.
-        looks(&mut answered, 20, 20, 1, 1, false);
-        assert!(answered.holds(40_000_000 - 1).is_some());
-        // Two faces in view: a conversation in the room, not a call.
-        let mut two = CallCue::default();
-        looks(&mut two, 0, 20, 2, 2, false);
-        assert_eq!(two.holds(20_000_000 - 1), None);
-        // Nobody: no looks at all, or none in the last 20 s.
-        assert_eq!(CallCue::default().holds(1_000_000), None);
-        assert_eq!(cue.holds(100_000_000), None);
     }
 }

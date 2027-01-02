@@ -139,7 +139,7 @@ def preview(head, old, onto):
     if len(bases) != 1:
         raise ValueError("expected a unique merge base")
     base, = bases
-    if not git("ls-tree", onto, "--", "os/deploy/product/pai-voice.service"):
+    if not git("ls-tree", onto, "--", "os/crates/voice/pai-voice.service"):
         raise ValueError("target does not contain the installed-name change")
     paths = git("diff", "--no-renames", "--name-only", "-z", base, head).decode().split("\0")[:-1]
     if not paths:

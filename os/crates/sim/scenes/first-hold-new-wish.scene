@@ -1,0 +1,10 @@
+# A new wish right after a stop (hear-m2's hard case 8, 26 Dec): while the lamp answers a long question somebody says "stop",
+# and 0.6 s later asks for something else. The story ends, and the wish is answered at once: what is held after a stop is
+# the lamp's own, never what a person asks. Run it with `pai-sim run DIR --brain --mind-script first-stop.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me about the history of lamps.
+0:22 speak 0:22.8 stop
+0:22.4 stop sound
+0:23.4 say Hey Lamp, what time is it?
+0:45 end

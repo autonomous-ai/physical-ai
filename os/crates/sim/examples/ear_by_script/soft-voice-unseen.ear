@@ -1,0 +1,13 @@
+# Somebody out of view asks it something, and the ear is only 80 of 100 sure of them. The model goes by the words: they are answered, and are there.
+model lamp what day it is
+empty
+sure 80
+wait 1500
+line a
+wait 900
+pause Can you tell me what day it is?
+wait 700
+over Can you tell me what day it is?
+wait 3000
+expect answers 1
+expect somebody yes

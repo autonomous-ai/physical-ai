@@ -1,21 +1,10 @@
-# The units lamp-4ace runs
+# lamp-4ace's own files
 
-These units use the renamed programs and paths for the lamp-4ace office
-prototype. The original voice, body and eyes units date from 13 October 2026.
-The controls unit dates from 14 October and watches only. The device names,
-host condition (`ConditionHost=lamp-4ace`) and measured poses belong to this
-lamp. The voice unit refers to a private credential file.
+The lamp runs the product's units ([`../product/`](../product/README.md)). Its own, from its days as
+the October 2026 prototype, were removed on 24 December 2026; git keeps them.
 
 Run `sh tools-test.sh` to check the cloud and body dry runs. On Linux it also
 samples a local process with a simulated eyes journal. No lamp is required.
-
-`pai-selftest.service` is the self-test, a oneshot started only by hand
-(`sudo systemctl start pai-selftest`), never at boot, with `CAP_SYSLOG` for
-its storage part ([selftest.md](../../docs/selftest.md)).
-
-The long hexadecimal directories in `ExecStart` are the SHA-256 of the binary
-installed there. The character file the voice unit's configuration names is
-[`../character/lamp.txt`](../character/lamp.txt).
 
 `controls.json` and `controls-pins.json` are the hand controls' settings and
 the board's wiring ([controls.md](../../docs/controls.md)). On the lamp they

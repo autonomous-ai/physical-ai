@@ -2,21 +2,25 @@
 //! Tasks never opens an output device or implements Harness authentication:
 //! it only runs Harness's own sign-in, and passes the person's answer on
 //! ([`sign_in`]).
-pub mod brain_bus;
+pub mod agent_steps;
 pub mod direct;
 pub mod egress;
 pub mod engine;
 pub mod follow;
+pub mod forgets;
 pub mod gateway;
+pub mod handover;
 pub mod harness;
 pub mod hermes_config;
 pub mod hold;
 pub mod make_try;
 pub mod moved_home;
 pub mod net_bridge;
+pub mod night_routines;
 pub mod now;
 pub mod one_session;
 pub mod openclaw_config;
+pub mod person_asks;
 pub mod progress;
 pub mod protocol;
 pub mod readiness;
@@ -28,11 +32,11 @@ pub mod sign_in;
 pub mod skill_call;
 pub mod skill_keys;
 pub mod skill_make;
+pub mod skill_page;
 pub mod skill_run;
 pub mod skill_start;
 pub mod skill_task;
 pub mod start_check;
-pub mod steps;
 pub mod store;
 pub mod think;
 pub mod watch_judge;

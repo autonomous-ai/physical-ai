@@ -14,6 +14,45 @@ measurement. The product's
 without them publishes `invalid_model`. Without the privacy route Ears publishes levels and sudden changes,
 not music or laughter.
 
+## `ears/somebody`: is there a voice in this sound?
+
+The same model answers one private call ([contract 0.306](contract/0.306.md)),
+on a thread of its own, so that a long line never holds up the room's sounds.
+`pai-hear` attaches a line's sound from `mic2/audio`. It is heard a second at a
+time, a patch each half second and the last one at its end. A sound shorter than
+a patch (982 ms) is heard three times, at the end, in the middle and at the
+begin of a second of silence. The answer is the surest of Speech,
+Child speech, Conversation, Narration and Whispering in the surest patch.
+
+`ears/somebody` lifts just its own copy of what is quiet to 64 RMS in signed
+16-bit samples (about −54 dBFS), however soft it is, up to the headroom of the
+loudest sample: each patch by its own loudness, and a sound shorter than a patch
+by its own, before the silence around it. Silence and louder patches keep their
+level. The model hears how loud a sound is and not only what it is: with 6 dB of
+lift at most, as it was until 29 Dec 2026, people's sentences at −65 dBFS were a
+noise to it in 74 of 80, and lifted as here in 5. It changes
+neither the transcription, nor the room scores, nor the number of passes.
+Speech from a television is speech too. This score cannot say who called the lamp.
+
+The call is made at each pause with the whole line so far. Of a line that goes
+on, only what is new is heard: `pai-ears` keeps, of the last line asked, the
+surest of the patches that stay where they are as it grows and a SHA-256 of the
+sound they heard (never the sound), and hears the rest and the last patch. The
+answer is the same, to the bit, as hearing the line whole. A line that begins
+otherwise is heard whole again. The microphones shutting drops what is kept, within a second
+and with no call, and nothing kept in one opening is gone on from in another.
+
+It is answered only while the microphones are open. It needs no yes to room
+sounds (the PM on #12964, 26 Dec): what it is given is a line the hearing had
+already taken, never the room. The sound is overwritten with the answer, best
+effort as for a patch.
+
+**Counted** on 26 Dec through `examples/somebody_in.rs`, on lines the hearing had
+taken on one lamp, each from 300 ms before it begins: 52 of people, four of them
+too soft for microphone 1, have 0.95 to 1.00; 15 of the lamp's own motors 0.00 to
+0.37; 12 of the lamp's own voice 0.00 to 0.99. The recordings are of a room and
+stay on the builders' own computers.
+
 ## Purpose and boundaries
 
 Classify the existing room microphone (mic1, 16 kHz mono) locally. The
@@ -73,8 +112,28 @@ results. Neither checks privacy authority, clock identity or current capture
 epoch: those remain required at the publisher/consumer boundary. Unknown JSON
 fields are refused, so an unavailable message cannot hide stale scores.
 `door` and `footsteps` were added to version 1 (#2562): a message without
-them, from an older `pai-ears`, reads both as 0, no door and no footsteps. The
+them, from an older `pai-ears`, reads both as 0, no door and no footsteps.
+`styles` was added to version 1 too: beside `scores`, the four styles of music
+the lamp has a dance for that the model can name (`classical`, `hip_hop`,
+`jazz`, `rock`), likeliest first. It is an order, not a sureness: on 160 songs
+the top style scored under 0.1 on 122 of them. There is an order for music that is none
+of the four too, and none for a waltz, which the model has no class for. It is
+made from the last 20 s of music (patches scoring `music` 0.5 or more, without
+the lamp's own voice), left out until 5 s were heard, and begun again after
+5 s without. Since unknown fields are refused, a `pai-ears` that says `styles`
+needs its readers (`pai-world`, `pai-skills`) from the same build. The
 only publisher is Ears behind its switch, below.
+
+`kinds` was added to version 1 the same way (contract 0.251): the likeliest
+kinds of sound in the window of all 521 the model knows, by AudioSet's own
+names, at most five, surest first, each `{"name": "Dog", "score": 0.93}`. No
+bar is put on them, so a quiet room has some too, all with scores near 0; the
+reader weighs the score. A cough, a sneeze and laughter are among them while the
+lamp is being built (the PM, 25 Dec 2026, #12964); whether a customer's lamp may
+tell them is the product owner's to settle before any customer has this. Left
+out, whatever it scores: what the model says of the place and not of a sound
+(Silence, Inside, Outside, Echo; `named.rs`). The names are `named_kinds.txt`,
+the order of YAMNet's class map.
 
 There is no `safe_to_act` field. Consumer gates also require fresh voice state,
 no active conversation/input, no hand/pause fence, and the relevant skill's
@@ -162,12 +221,8 @@ ever held two windows in a row over 0.3. In 16.8 minutes of people talking
 0.09. So Laugh glance takes **one window over 0.3**, no longer two over 0.5:
 5 of the 9 laughs, and none of the talk (the tables are on #1669).
 
-**Parked (21 Oct):** no skill reads `scores.laughter` now: the owner never
-asked to listen for other people laughing, so the laugh glance is off and
-kept (`skills/laugh-glance`, held out of the product by
-`install::NOT_PRODUCT_SKILLS`). The score is still published. Install never
-removes a skill, so a copy already put on a lamp by hand (#2399's trial) stays
-and still acts until its folder is removed.
+**No skill reads the scores now.** `pai-world` tells the thinking of a laugh and of music, and it decides
+what to do ([thought.md](thought.md#what-happens-at-the-desk)).
 
 **Through a lamp's microphone** (lamp-52e6, #2399, 21 Oct, `tools/joys-scores.sh`
 with `KEEP_DIR`, from a speaker beside the lamp in a talking office): laughs
@@ -180,20 +235,11 @@ on a jazz vocal (60 s and 22 s in), never on the empty office, and not on an
 upbeat track whose 60 s held under the bar too often. Each skill keeps one
 case made of that run's own scores.
 
-The first of them, the music sway (`skills/music-sway`, #2834), is on in
-the product since #5770. `pai-ears` scores the classes in the
-product since 9 Nov (#5748), with YAMNet's two files from our own
-conversion (below) in `models.json`. Music sway reads
-`scores.music` and does nothing without this topic. It never sways to the
-lamp's own music (#2833): a requested recording (#1757) plays while
-`voice/state` is `listening`, which its `resting` condition holds back, and
-that condition must have held 2 s, past the ears' last window of the music.
+`pai-ears` scores the classes in the product since 9 Nov (#5748), with YAMNet's two files from our own
+conversion (below) in `models.json`.
 
-Only after this evidence do the `kind = "core"` skills use the topic: a small
-rare music sway, and following a departing person with Nine's presence
-contract (#1677). A glance at laughter was dropped (the lead on #1711, 21 Oct:
-never asked for); `skills/laugh-glance` stays parked and off. None acts over the lamp's speech or a
-person addressing it. Departure is not inferred from sound classification.
+Until 26 December 2026 a music sway, a glance at a laugh and a look after whoever left were skills with
+triggers of their own. Departure is not inferred from sound classification.
 
 The offline voice-eval exporter recognizes `ears/classes` in its omitted-topic
 counts. It does not export score payloads or make them behavioral evidence.
@@ -233,8 +279,10 @@ repeat.
 above. Its display names are AudioSet's ontology, which Google publishes under
 [CC BY-SA 4.0](https://research.google.com/audioset/download.html). The
 AudioSet labels and segments themselves are CC BY 4.0. The lamp ships no
-label file. It ships five class indices and their names in the code and in
-this document (Speech, Music, Laughter, Walk/footsteps, and the door group).
+label file. It ships the indices of the classes it uses and their names in the
+code and in this document (Speech, Music, Laughter, Walk/footsteps, the door
+group, and the four music styles': Classical music, Opera, Hip hop music, Jazz,
+Swing music, and Rock music with its six kinds).
 
 **Recommended: we convert it ourselves, from Google's file.**
 - **Steps:** run torch_audioset's `convert_yamnet.py` at `daed697ddc` on
@@ -317,8 +365,9 @@ yes to room sounds holds on `consent/state` (asked every 100 ms,
 second and a later yes starts it again;
 [privacy-switch.md](privacy-switch.md)). With privacy
 controls off, one journal line says no classifier runs, and none does: no
-queue, thread or model. With `no-slide` and no yes the thread waits: no
-model is loaded and no block is taken (`Intake::admit`).
+queue, thread or model. With `no-slide` and no yes the thread waits and
+no block is taken (`Intake::admit`); the model is loaded all the same, for
+`ears/somebody` above.
 
 **Model.** `PAI_EARS_CLASSES_MODEL` is the absolute path to `yamnet.onnx`,
 with `yamnet.data` beside it. Both are pinned in the code by size and
@@ -333,13 +382,15 @@ inference run on their own thread (`ears-classes`), never on capture or the
 Bus pump. Scores are independent sigmoids of the logits for Speech (0),
 Music (132) and Laughter (13), and Walk, footsteps (48) and a door for
 guard mode (#2562).
-A patch none of whose 20 ms blocks rose 6 dB over the room's quiet (the
-level floor of `ears/level`, once it is known) is not run through the
-model: it is published as scored with every score 0, on time, as YAMNet
-scores silence. A silent room then costs the classifier nothing
-(lamp-52e6, #5770: 14.8 % of a core with classes on at rest, 6.5 % off);
-music sway's 5 s gap and its 5 minutes under 0.3 to rearm read those zeros
-as before. `door` is the highest of the door group: Door (348), Sliding door (351),
+The model hears every patch, however quiet. Until 26 December 2026 one that
+never rose 6 dB over the room's quiet got five zeros and was never put to the
+model, to save time: a quiet knock was not heard and a silent room was told as
+if it had been scored. What that saved: on lamp-52e6 (#5770) 14.8 % of a core
+with classes on at rest against 6.5 % off. A silent room scores
+under 0.02 in all five (20 made rooms of a minute), so music sway's 5 s gap and
+its 5 minutes under 0.3 to rearm read it as before.
+
+`door` is the highest of the door group: Door (348), Sliding door (351),
 Slam (352) and Knock (353), since a knock on a door is AudioSet's Knock, not
 Door. Tap (354) is left out: desk taps and typing raise it all day. The
 indices are `yamnet_class_map.csv`'s, the same in qai-hub-models v0.59.0's
@@ -353,7 +404,7 @@ patches take 15,712 real samples. A window's `start_us`/`end_us` are whole
 20 ms blocks on the capture clock (read-completion time minus 20 ms, and the
 last block's read completion), so they cover the patch's full FFT extent.
 `own_voice` is `present` for a window with a block captured while the
-voice said, freshly, that the lamp was speaking (ears' speaking flag, the
+lamp itself sounded (`speaker/played`), or its voice said, freshly, that it was speaking (ears' speaking flag, the
 one its sudden sounds use), so Laugh glance's and Music sway's `own_voice`
 guards hold at the lamp's own voice (#1757's read, 22 Oct). Otherwise it is `unknown`, never
 `clear`: the flag turns a stale voice state into "not speaking", which is

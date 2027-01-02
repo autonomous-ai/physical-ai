@@ -19,6 +19,17 @@ observation, so the software mute alone closes the microphones; `serve`
 refuses to start without `--controls-mute`, and the wait never starts the
 muted indicator ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)).
 
+On either Controls route the voice also reads `gate/senses`, from
+`pai-gate.service` alone (`crate::gate_senses`, contract 0.29): the wait
+opens a cycle only when its own yes (the slide and the software mute, as
+above) **and** a fresh `open` from the gate both hold, and a cycle that
+finds the gate shut, unheard for 1.5 s or not the gate's ends with a
+`GateShut` token by the mute's own revocation (`voice/privacy` says no at
+once, the eyes told no), records `service_cycle_muted` with `reason`
+`gate_shut`, and waits again after verified cleanup. A gate shut never
+touches the mute record or `voice/mute`. With the route unset nothing is
+asked of the gate.
+
 During that mode's quiescent wait, a separate optional ring process starts only
 after a validated muted observation and may show a dark-red physical-mute
 breath. It reads the shared validated privacy lease,
@@ -194,7 +205,7 @@ reported a fault (#960): the latch is then written as it was, muted only if
 it was muted. Crash/fault recovery consequently requires another explicit
 hold even if no mute was acknowledged before the fault; a requested stop does
 not. Since #9961 the next start releases a crash's guard too, its marker
-naming it, so a crash never mutes; since #9036 a tap, a short press, the app's `mic.set` or a replug clears a person's own mute too, and only the privacy switch stays. See [controls](controls.md#voice-and-physical-privacy) for the switches,
+naming it, so a crash never mutes; since #9036 a short press or the app's `mic.set` clears a person's own mute too, and the privacy switch stays. `pai-gate` keeps the mute today, through a power cut as well. See [controls](controls.md#voice-and-physical-privacy) for the switches,
 durability protocol, clear fences and physical acceptance procedure.
 
 Unmute creates fresh controller/worker/provider identities. Old PCM, prospective
@@ -203,25 +214,25 @@ of Gemini conversational memory across physical mute is claimed. There is no
 periodic context reset or timer-based reopen. A later stable unmute must satisfy
 the new runtime's ordinary readiness checks again.
 
-**Which service hears a line.** By default each admitted line's audio goes
-to Gemini Live (through the company relay on the lamps); with
-`PAI_VOICE_SECOND_CONFIG` the second route hears a line only when it takes
-one over ([second-voice.md](second-voice.md)). With `PAI_VOICE_ROUTE=second`
-it hears every one: on every turn, each admitted line's audio goes to speech
+**Which service hears a line.** The second route
+([second-voice.md](second-voice.md)) hears every one, the only route since
+Gemini Live was removed: on every turn, each admitted line's audio goes to speech
 to text (the relay's `/ws/audio/transcriptions`, or Deepgram directly with
-`deepgram_credential_file`), its words to the text model (the relay's chat,
-or with `PAI_SECOND_CHAT` Google's Gemini API, OpenRouter, and the provider
-it routes to, or DeepSeek's own API, whose data is processed in China), a
-look's picture with them unless the model takes none, and the answer's text
-to speech (ElevenLabs or OpenAI's voice, or Google's with
-`PAI_SECOND_SPEECH=gemini`); with `PAI_SECOND_SEARCH` the model's queries
+`deepgram_credential_file`). Its words go to `pai-mind` on the lamp, never from the
+voice to a text model: the mind asks the lamp's model through the relay, or the
+provider of a person's own key ([mind.md](mind.md), "The model"). The answer's text
+goes from the voice to speech (ElevenLabs or OpenAI's voice, or Google's with
+`PAI_SECOND_SPEECH=gemini`); the model's search queries
 go to DeepSeek's search, OpenRouter's (Exa), or the service `search_url`
-names, and a page it asks to read to DeepSeek's fetch. With `PAI_MEMORY_OBSERVE=on`
-(#1693 (2), off unless set), at the end of each conversation its exchanges'
-text (what was heard and said, up to 32 KiB, with their ids and earlier
-observations; no audio or picture) go once more to the same DeepSeek model,
-on the relay or DeepSeek's own API as the route has it, for the memory's
-observation pass ([memory.md](memory.md)). A mute or a privacy change ends a line there
+names, and a page it asks to read to DeepSeek's fetch. With `PAI_MEMORY_NIGHTLY=on`
+(the product), a day's talk of each person the lamp knows (text only) goes once to
+the same DeepSeek model through the relay, for the memory's nightly pass
+([memory.md](memory.md)). Beside all this `pai-thought` sends the lamp's other
+model through the relay what was heard and the newest camera pictures, and in a small
+look of its own the newest one beside the last it has kept of the same place, also of
+somebody who sat there before ([whose picture beside whose](thought.md#what-it-saw-today)), each time it
+thinks: when something is new, somebody comes or goes, or something it waited for has
+come, also while nobody speaks to it ([thought.md](thought.md)). A mute or a privacy change ends a line there
 too: an authority with no owner retires the request, which closes its
 speech-to-text socket (the reviewer on #1686).
 
@@ -297,25 +308,6 @@ are selected host fixture results, not a full-suite, Linux, device or original
 failure-clearance result. This result paragraph was added after execution and
 is not a compiled or runtime input to these cases.
 
-## The weather's DNS-over-HTTPS lookup (`PAI_WEATHER_DOH`)
-
-The weather (always on the second route) can ask one more service besides
-Open-Meteo: Google's public DNS-over-HTTPS resolver, `https://8.8.8.8/resolve`
-(Google Public DNS, `dns.google`), reached by its address over TLS with the
-lamp's verified roots (`net::public::ELSEWHERE`, #7593, #7700). It runs only
-with `PAI_WEATHER_DOH=on` exactly; unset or any other value is off, and no
-product unit sets it, so a product lamp never asks it. Even with the switch on,
-it is asked only when an Open-Meteo request's connection has not opened: once
-1.5 s have passed from its first try with none open (`ELSEWHERE_AFTER`), or
-once a try to every address the lamp's own resolver gave has failed outright;
-a healthy open never asks it. What goes to it is the Open-Meteo host name being
-looked up (`geocoding-api.open-meteo.com` or `api.open-meteo.com`) and the
-record type (`A`, `AAAA`), the same name the lamp's own resolver is asked;
-never the place, its coordinates, the country code, anything the person said
-or who asked. Only the global unicast addresses of its answer are used
-(`net::public::global`), and each is reached as the same named host over TLS,
-so an address it gives can't stand in for another service.
-
 ## Faces kept with nothing asked
 
 A face kept with nothing asked (`PAI_FACE_NO_ASK=on`, off unless set) is biometric: at the lamp it is kept only with
@@ -324,22 +316,9 @@ asked"); from the app's photo, only a photo of one face, never added to someone 
 A face the lamp already knows that gives another name ("Call me Jay.") is no new face: it still goes to the eyes'
 rename and that person's yes.
 
-## The weather's backup service
+## What the weather asks
 
-The weather can ask one more service for a forecast: MET Norway's
-Locationforecast 2.0 at `https://api.met.no/weatherapi/locationforecast/2.0/compact`
-(the Norwegian Meteorological Institute; no key, no account), over TLS with
-the lamp's verified roots and the same raced connection as Open-Meteo's
-(`net::public::get_public_json_as`, `net::weather::met`, #7593, #7732). It
-is part of the built-in weather skill. It runs only on a weather request
-when Open-Meteo could not supply the forecast because no
-connection to it opened, its name wasn't found or a step timed out, or it
-answered only with a server error (HTTP 500 to 599); never after a forecast
-Open-Meteo gave, nor for a 4xx or an answer it couldn't read
-(`pai_weather_skill::backs_up`). What goes to it is the place's latitude and longitude, to
-4 decimals (about 11 m), and a `User-Agent` naming the program, as MET's
-terms ask (`os/<version> (+https://github.com/autonomous-ai/physical-ai)`,
-`met::USER_AGENT`): never the place's name, which only Open-Meteo's
-geocoding looks up, nor the country code, anything the person said, who
-asked, or anything else about them. The journal says only that the forecast
-came from the backup service and after how long, never the place.
+Since 24 Dec 2026 the lamp calls no weather service itself: `pai-mind` looks
+the weather up through `pai-search`, as anything else ([programs/pai-search.md](programs/pai-search.md)).
+Open-Meteo, its DNS-over-HTTPS lookup and the backup service, MET Norway, went
+with the voice's own chat.

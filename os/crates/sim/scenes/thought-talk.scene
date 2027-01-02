@@ -1,0 +1,6 @@
+# The Dec 22 design, piece 5: the stream's talk is worded by `pai-mind`. Run it with `pai-sim run DIR --brain
+# --thought-script thought-talk.thought.json`: the arrival's record holds `- talk: greet him, one word`, pai-choice asks the
+# talker by `mind/moment`, the talker words it (one `mind/decision`, its model asked with the talk) and the voice says it.
+0:05 arrive
+0:08 sit
+0:30 end

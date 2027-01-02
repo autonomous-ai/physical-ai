@@ -13,7 +13,7 @@
 //! - [`head`]: the head's small move, at rest, through `expression/body`.
 //! - [`report`]: where a run is kept, and what a person reads.
 //! - [`quiet`]: a passive run waits for the voice to be out of a turn.
-//! - [`voice_route`]: the files the voice needs on the second route.
+//! - [`voice_route`]: the files `pai-hear` and `pai-speak` need to start.
 
 // Nothing in this library prints; the program prints what it is given.
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]

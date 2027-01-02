@@ -1,0 +1,5 @@
+# The first minute: Hey Lamp gives words. The line is answered, spoken within 3 s. Run it with `pai-sim run DIR --brain`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, what time is it?
+0:30 end

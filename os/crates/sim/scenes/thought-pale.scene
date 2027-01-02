@@ -1,0 +1,15 @@
+# A part of the lamp fails while somebody is at the desk. Until then nothing has failed, so nobody is asked whether it feels ill. Then the picker, which is scripted to
+# name the skill whenever it is on offer, names it once: the lamp droops, and that part is told. People talk on, one goes and comes back, and it isn't on offer
+# again while the same part is still broken (contract 0.614).
+0:04 arrive
+0:07 sit
+0:09 look away
+0:16 talk 0:18.5
+0:18 say I think the printer is out of paper.
+0:30 part camera failed
+1:06 talk 1:08.5
+1:08 say There is more of it in the cupboard.
+1:20 leave
+2:00 arrive
+2:03 sit
+2:20 end

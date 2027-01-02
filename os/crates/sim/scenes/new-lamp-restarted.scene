@@ -1,0 +1,8 @@
+# The power went in the middle of a new lamp's first talk (contract 0.212, docs/brain-v3-first-talk.md). What it had kept by then is
+# in new-lamp-restarted.met.json: seen and called by its name, the talk begun and not over. That talk is over when it starts again,
+# and the next line's mind is told only what is still open. Run it with `pai-sim run DIR --brain --new --met FILE`.
+0:04 camera open
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, are you still there?
+0:35 end

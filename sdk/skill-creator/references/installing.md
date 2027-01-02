@@ -60,8 +60,12 @@ them, but a clean folder is the one to install.)
 
 The runtime looks at the folder every two seconds and loads every skill again
 when a file other than a test changed; cooldowns are kept across a reload.
-Until the Policy's gate is built (#939), a lamp runs `pai-skills` with
-`PAI_SKILLS_ASK=skip` or nothing a skill starts is done.
+On Brain v3 a trigger starts nothing by itself: it tells the lamp when the
+skill could fit, and the lamp's thinking (`pai-thought`) decides each time
+whether the moment is good. There is no switch to set. A set time of day,
+with nothing else to wait for, is the exception: then the skill runs at that
+time, and nobody weighs it. With a `[[while]]`, a second trigger or a window
+longer than a minute, the lamp weighs it too.
 
 Then check it loaded: the runtime writes what it loaded, and why it refused
 a skill (a key it does not know, a topic that does not exist), to its journal.

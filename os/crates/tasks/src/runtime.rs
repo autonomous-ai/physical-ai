@@ -25,8 +25,8 @@ use pai_ipc::{
     caller::Caller,
 };
 use pai_msgs::{
-    ActionOutcome, ActionReason, ActionServer, BrainEvent, Diagnostic, Level, TaskEngines,
-    TaskStatus, TaskStep,
+    ActionOutcome, ActionReason, ActionServer, Diagnostic, Level, TaskEngines, TaskStatus,
+    TasksProgress,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::Deserialize;
@@ -89,6 +89,95 @@ impl Drop for StopReply {
 /// a person's stop waits for its engine's confirmation
 /// ([`STOP_REQUEST_DEADLINE`]); every other op its usual
 /// [`REQUEST_DEADLINE`].
+/// What `work` asks of the questions agents have for the person: none when it is of none, and then
+/// the engine's.
+fn asked_of_person(
+    asks: &mut crate::person_asks::Asks,
+    work: &Work,
+    engine: &mut Engine<Store>,
+    clock: impl FnOnce() -> io::Result<ClockSample>,
+    stops: &BTreeSet<u64>,
+    forgotten: Option<&crate::works::Forgotten>,
+) -> io::Result<Option<Result<Value, &'static str>>> {
+    // Whose question it is and whose answer, the route says (`bus_tasks`).
+    let trusted = work.route == Route::Voice;
+    Ok(match &work.request {
+        Request::AskPerson { .. } | Request::Asked { .. } | Request::AnswerAsk { .. }
+            if !trusted =>
+        {
+            Some(Err("untrusted"))
+        }
+        Request::GetTask { id, person } => asks.task(*id, person.as_deref()).map(Ok),
+        Request::AskPerson {
+            id,
+            run,
+            skill,
+            until_us,
+            question,
+            say,
+        } => {
+            let now = clock()?;
+            let work = engine.progress(&now, stops, forgotten);
+            Some(match (id, run, skill, until_us) {
+                (Some(id), None, None, None) => {
+                    asks.ask(&work, *id, (question, say), pai_bus::monotonic_us())
+                }
+                (None, Some(run), Some(skill), Some(until)) => {
+                    asks.ask_run(work, run, skill, *until, (question, say), || {
+                        engine.question_id(&now).map_err(|e| e.code)
+                    })
+                }
+                _ => Err("bad_request"),
+            })
+        }
+        Request::Asked {
+            id,
+            word,
+            run,
+            finish,
+            result,
+        } => {
+            let now = clock()?;
+            asks.follow(&engine.progress(&now, stops, forgotten));
+            if let Some(result) = result {
+                let (true, Some(run)) = (*finish, run) else {
+                    return Ok(Some(Err("bad_request")));
+                };
+                let receipt = asks
+                    .receipt(*id, *word, run, result)
+                    .and_then(|work| engine.skill_receipt(work, &now).map_err(|e| e.code));
+                if let Err(code) = receipt {
+                    return Ok(Some(Err(code)));
+                }
+            }
+            Some(asks.read_for(*id, *word, run.as_deref(), *finish))
+        }
+        Request::Stop { id, guard, .. }
+            if trusted
+                && guard.store_id == engine.store_id()
+                && guard.revision == engine.revision()
+                && asks.stop_run(*id) =>
+        {
+            Some(Ok(json!({"id":id,"stop":"stopped"})))
+        }
+        Request::AnswerAsk {
+            id,
+            word,
+            words,
+            yes,
+            line_us,
+        } => {
+            asks.follow(&engine.progress(&clock()?, stops, forgotten));
+            Some(asks.answer((*id, *word), (words, *yes), *line_us))
+        }
+        Request::WorkTold { id, word, .. } if trusted => {
+            (asks.told(*id, *word)).then(|| Ok(json!({"id": id, "word": word, "told": true})))
+        }
+        Request::GetObservation { id, observation_id } => asks.whole(*id, *observation_id).map(Ok),
+        _ => None,
+    })
+}
+
 fn request_bound(request: &Request) -> Duration {
     if matches!(request, Request::Stop { .. }) {
         STOP_REQUEST_DEADLINE
@@ -174,17 +263,7 @@ impl SystemClock {
 }
 impl Clock for SystemClock {
     fn sample(&self) -> io::Result<ClockSample> {
-        #[cfg(target_os = "linux")]
-        let id = rustix::time::ClockId::Boottime;
-        #[cfg(not(target_os = "linux"))]
-        let id = rustix::time::ClockId::Monotonic;
-        let now = rustix::time::clock_gettime(id);
-        let seconds = u64::try_from(now.tv_sec).map_err(|_| invalid("negative boot clock"))?;
-        let nanos = u64::try_from(now.tv_nsec).map_err(|_| invalid("negative boot clock"))?;
-        let monotonic_ms = seconds
-            .checked_mul(1000)
-            .and_then(|s| s.checked_add(nanos / 1_000_000))
-            .ok_or_else(|| invalid("boot clock overflow"))?;
+        let monotonic_ms = pai_msgs::task_boot_ms().ok_or_else(|| invalid("invalid boot clock"))?;
         Ok(ClockSample {
             boot_id: self.boot_id.clone(),
             monotonic_ms,
@@ -217,6 +296,9 @@ pub struct Config {
     /// read just before finds it idle on that turn (`serve --close-told`,
     /// #1390). Off unless set.
     pub close_told: bool,
+    /// What the person says to the last word of ended work on a computer goes to its agent, which is
+    /// kept open a while for it (`serve --answer-ended`).
+    pub answer_ended: bool,
     /// The task targets were written for a newer build, with this
     /// `version` ([`read_targets_or_newer`]): the part runs with hand-overs
     /// off and says so, rather than stopping and saying nothing (#1505).
@@ -1405,8 +1487,33 @@ impl SessionLane for NoSessions {
     }
 }
 
+/// A task handed over; a skill's with its page before the words, asked of
+/// `pai-skills` (`skills`) now, as its run starts ([`crate::skill_page`]).
+pub(crate) fn launch_skill(
+    adapter: &impl Adapter,
+    skills: impl FnOnce() -> io::Result<pai_bus::service::Client>,
+    job: &LaunchJob,
+) -> LaunchOutcome {
+    let Some(skill) = &job.skill else {
+        return adapter.launch_work(job.task_id, &job.launch);
+    };
+    match crate::skill_page::open(skills(), job.task_id, skill) {
+        Ok(opened) => {
+            let mut launch = job.launch.clone();
+            launch.prompt = crate::skill_page::prompt(skill, &opened, &launch.prompt);
+            adapter.launch_work(job.task_id, &launch)
+        }
+        Err(code) => LaunchOutcome::NotSent { code },
+    }
+}
+
 pub trait Adapter: Send + 'static {
     fn launch(&self, launch: &Launch) -> LaunchOutcome;
+    /// [`Self::launch`] of the store's task `work`.
+    fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
+        let _ = work;
+        self.launch(launch)
+    }
     /// The lamp's OpenClaw Gateway (#6226), started before an OpenClaw
     /// launch and stopped once idle; none when the adapter has none.
     fn openclaw_gateway(&self) -> Option<crate::gateway::Gateway> {
@@ -1471,6 +1578,17 @@ pub trait Adapter: Send + 'static {
     ) -> Result<Closed, String> {
         let _ = within;
         self.close(machine_id, agent_id)
+    }
+    /// Close a harness this lamp started though it is at work, as a person stopped it: closed, or
+    /// gone already. An adapter without it says so, and nothing is closed.
+    fn close_now(
+        &self,
+        machine_id: &str,
+        agent_id: &str,
+        within: Duration,
+    ) -> Result<Closed, String> {
+        let _ = (machine_id, agent_id, within);
+        Err("unsupported".into())
     }
     /// Whether Harness is signed in to the person's account (`serve
     /// --set-up-later`). An adapter without it says so.
@@ -1555,7 +1673,7 @@ impl Adapter for Cli {
         }
     }
     fn launch(&self, launch: &Launch) -> LaunchOutcome {
-        Cli::launch(self, launch)
+        Cli::launch_prepared(self, launch)
     }
     fn openclaw_gateway(&self) -> Option<crate::gateway::Gateway> {
         Cli::openclaw_gateway(self)
@@ -1582,6 +1700,17 @@ impl Adapter for Cli {
         within: Duration,
     ) -> Result<Closed, String> {
         Cli::close_within(self, machine_id, agent_id, within)
+    }
+    fn close_now(
+        &self,
+        machine_id: &str,
+        agent_id: &str,
+        within: Duration,
+    ) -> Result<Closed, String> {
+        match self.close_pane_now(machine_id, agent_id, within) {
+            Err(code) if code == crate::harness::CLOSE_UNKNOWN_HARNESS => Ok(Closed::Gone),
+            closed => closed,
+        }
     }
     fn signed_in(&self) -> Result<SignIn, String> {
         Cli::signed_in(self)
@@ -1634,6 +1763,14 @@ impl Production {
             })
     }
 }
+/// The lamp's adapter with these direct sessions alone, the first innermost.
+#[cfg(test)]
+pub(crate) fn around(directs: Vec<Arc<crate::direct::Direct>>) -> impl Adapter {
+    let inside = Production::Absent;
+    directs.into_iter().fold(inside, |inside, direct| {
+        Production::Direct(direct, Box::new(inside))
+    })
+}
 impl Adapter for Production {
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         match self {
@@ -1682,7 +1819,7 @@ impl Adapter for Production {
             Self::Cli(cli) => crate::one_session::LAMP
                 .get()
                 .and_then(|one| crate::one_session::spoken_launch(one, &**cli, launch))
-                .unwrap_or_else(|| cli.launch(launch)),
+                .unwrap_or_else(|| cli.launch_prepared(launch)),
             Self::Absent => LaunchOutcome::NotSent {
                 code: "no_harness".into(),
             },
@@ -1691,6 +1828,14 @@ impl Adapter for Production {
             Self::Direct(direct, harness) => direct
                 .spoken_launch(launch)
                 .unwrap_or_else(|| harness.launch(launch)),
+        }
+    }
+    fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
+        match self {
+            Self::Direct(direct, harness) => direct
+                .launch_work(Some(work), launch)
+                .unwrap_or_else(|| harness.launch_work(work, launch)),
+            _ => self.launch(launch),
         }
     }
     fn observe(&self, machine_id: &str, agent_id: &str) -> Result<Observation, String> {
@@ -1767,6 +1912,20 @@ impl Adapter for Production {
                 Ok(Closed::Gone)
             }
             Self::Direct(_, harness) => harness.close_within(machine_id, agent_id, within),
+        }
+    }
+    fn close_now(
+        &self,
+        machine_id: &str,
+        agent_id: &str,
+        within: Duration,
+    ) -> Result<Closed, String> {
+        match self {
+            Self::Cli(cli) => Adapter::close_now(&**cli, machine_id, agent_id, within),
+            Self::Absent => Err("no_harness".into()),
+            Self::Direct(_, harness) => {
+                Adapter::close_now(&**harness, machine_id, agent_id, within)
+            }
         }
     }
     fn signed_in(&self) -> Result<SignIn, String> {
@@ -1846,7 +2005,12 @@ impl Adapter for Production {
 /// #5689), found by the read or by Harness refusing the close, is not done:
 /// `observe_background_commands` or `close_background_commands`, tried
 /// again the same way without counting as a try.
+///
+/// One a person stopped is closed as it is: at work or not, it is that very agent.
 fn close_told(adapter: &impl Adapter, job: &CloseJob) -> Result<Closed, String> {
+    if job.stop {
+        return adapter.close_now(&job.machine_id, &job.agent_id, CLOSE_BUDGET);
+    }
     // A direct OpenClaw task whose run is gone here has no harness: never
     // asked of Harness (`show`, `close`). One still here is the adapter's
     // (cancelled on the gateway, no Harness either).
@@ -2027,6 +2191,7 @@ fn refused_caller(caller: Option<&Caller>) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Route {
     Public,
+    Scheduled,
     Voice,
     App,
     /// lamp-update's read of the lamp's default engine on the app's socket
@@ -2054,7 +2219,7 @@ impl Work {
 
 #[derive(Clone)]
 struct Report {
-    actions: BTreeMap<u64, (&'static str, Option<u64>)>,
+    actions: BTreeMap<u64, crate::engine::ActionState>,
     updated: Instant,
     summary: Value,
     requests: u64,
@@ -2065,15 +2230,8 @@ struct Report {
     reads: Option<Reads>,
     /// With `serve --set-up-later`: what was last found.
     set_up: Option<SetUp>,
-    /// The tasks watched now, for their steps ([`crate::steps::wanted`]:
-    /// pai-peek in monitor mode).
-    watched: Vec<Watched>,
-    /// Their prompts as handed over, by task number, for each one's step 0
-    /// (#9211); empty while steps are not read.
-    prompts: BTreeMap<u64, String>,
-    /// Each task's hand-over and newest result, without words, for
-    /// `brain/events` (#10724 step 2, [`Engine::brain_events`]).
-    brain: Vec<BrainEvent>,
+    /// How far the newest sign-in has come (`tasks/sign_in`).
+    sign_in: pai_msgs::TaskSignIn,
 }
 /// What `serve --set-up-later` last found.
 #[derive(Clone, Copy, Default)]
@@ -2144,7 +2302,33 @@ impl Drop for OwnerGate {
         self.gate.starting(&mut self.marked, false);
     }
 }
+/// The readiness wait runs off the owner thread, with the task still
+/// queued and stoppable. Only this owner can commit a dispatch attempt.
+fn launch_after_check(
+    engine: &mut Engine<Store>,
+    forgotten: Option<&crate::works::Forgotten>,
+    now: &ClockSample,
+    checked: Option<(u64, Option<LaunchOutcome>)>,
+) -> Result<Option<Job>, EngineError> {
+    engine.tick(now)?;
+    let Some((id, launch)) = engine.next_launch() else {
+        return Ok(None);
+    };
+    let Some((_, refusal)) = checked.filter(|(checked, _)| *checked == id) else {
+        return Ok(Some(Job::CheckAgent(id, launch.clone())));
+    };
+    let Some(job) = engine.begin_launch_with(now, forgotten)? else {
+        return Ok(None);
+    };
+    if let Some(refused) = refusal {
+        engine.finish_launch(job.task_id, refused, now)?;
+        return Ok(None);
+    }
+    Ok(Some(Job::Launch(job)))
+}
+
 enum Job {
+    CheckAgent(u64, Launch),
     Launch(LaunchJob),
     Observe(ObservationJob),
     Status(String),
@@ -2193,6 +2377,7 @@ fn observe_line(job: &ObservationJob, result: Result<&str, &str>, took_ms: u128)
 }
 
 enum Outcome {
+    AgentChecked(u64, Option<LaunchOutcome>),
     /// A launch's task id, its label, and how it went.
     Launch(u64, String, LaunchOutcome),
     /// A read, how it went, and how long `show` took in ms.
@@ -2447,12 +2632,44 @@ impl Looks {
     }
 }
 
+/// A missing, stale or incomplete view cannot tell us anyone is absent.
+fn people_here(bus: &Bus) -> Option<BTreeSet<String>> {
+    use pai_msgs::{WorldState, WorldView};
+    let message = bus.latest(WorldState::TOPIC).ok()??;
+    if message.expired
+        || message.header.source != WorldState::SOURCE
+        || pai_bus::monotonic_us().saturating_sub(message.header.at_us)
+            > WorldState::LASTS.as_micros() as u64
+    {
+        return None;
+    }
+    let view = message.parse::<WorldView>().ok()?;
+    // An unseen speaker or hand, or one whom only a look saw, can still be beside the faces in view.
+    // With no faces, only a positive sighting of an empty room counts.
+    if view.people.len() < usize::from(view.state.people_in_view)
+        || view
+            .here
+            .as_ref()
+            .is_some_and(|here| here.heard_us.or(here.felt_us).or(here.looked_us).is_some())
+        || (view.people.is_empty() && view.here.is_none_or(|here| !here.seen_empty))
+    {
+        return None;
+    }
+    view.people.into_iter().map(|one| one.person).collect()
+}
+
 fn owner<C: Clock>(
     mut engine: Engine<Store>,
     clock: C,
     incoming: Receiver<Work>,
     (jobs, outcomes): (SyncSender<Job>, Receiver<Outcome>),
-    current: Arc<Mutex<Report>>,
+    // The report, and `tasks/progress`, with `--progress`.
+    (current, mut work_out, mut forgets, page_results): (
+        Arc<Mutex<Report>>,
+        Option<Publisher>,
+        Option<crate::forgets::Forgets>,
+        Receiver<crate::skill_make::pages::Update>,
+    ),
     // When to stop, and the file keeping the newest sign-in id (#5198).
     // And the index of the sessions the lamp started (#6274), and the
     // app's choice of the lamp's default engine (#6492).
@@ -2477,6 +2694,14 @@ fn owner<C: Clock>(
     ): Switches,
 ) -> io::Result<()> {
     let mut looks = Looks::new(session_lane);
+    let mut work_said: Option<(TasksProgress, Instant)> = None;
+    let began_us = pai_bus::monotonic_us();
+    // What agents at their work ask the person.
+    let mut person_asks = crate::person_asks::Asks::default();
+    // A direct job loses permission to act at the ask. Its engine says when it ends.
+    let mut stop_asked: BTreeSet<u64> = BTreeSet::new();
+    let mut stops_awaited: Vec<StopAwaited> = Vec::new();
+    let mut work_errors = 0u64;
     // The direct tasks whose person's stop is under way, by task id: one
     // stop per task in flight (the Reviewer-lead's P2 on #8996).
     let stopping: Arc<Mutex<BTreeSet<u64>>> = Arc::new(Mutex::new(BTreeSet::new()));
@@ -2522,6 +2747,7 @@ fn owner<C: Clock>(
     }
     let mut requests = 0u64;
     let mut busy = false;
+    let mut agent_checked = None;
     // The spoken task for the lamp's pane handed to the worker (#7246):
     // its id and launch name, until its launch is answered.
     let mut pane_launch: Option<(u64, String, Instant)> = None;
@@ -2605,6 +2831,7 @@ fn owner<C: Clock>(
     let mut relooked: Option<Instant> = None;
     // `serve --sign-in-by-code`: the sign-in open, or the last one, done.
     let mut sign_in: Option<SignInSession> = None;
+    let mut sign_in_stands = pai_msgs::TaskSignIn::default();
     // A sign-in by code succeeded: Harness's daemon is started, and when a
     // start fails, tried again later, with the tries made so far. A
     // hand-over waits while a try is due.
@@ -2785,6 +3012,10 @@ fn owner<C: Clock>(
             moved = true;
             let now = clock.sample()?;
             match outcome {
+                Outcome::AgentChecked(id, refusal) => {
+                    agent_checked = Some((id, refusal));
+                    Ok(())
+                }
                 // No Harness daemon on this computer (`harness_not_running`):
                 // nothing started, so the daemon is started now and the
                 // task handed over once more, first in the queue, after it
@@ -2970,7 +3201,14 @@ fn owner<C: Clock>(
                                 }
                                 said
                             }
-                            Err(code) => format!("Harness's machines not read: {code}"),
+                            Err(code) => {
+                                // Not answered (the daemon starting again
+                                // after an install): read at the next look,
+                                // not five looks on, so the lamp's own target
+                                // is not gone for five minutes.
+                                machines_due = Instant::now() + later.every;
+                                format!("Harness's machines not read: {code}")
+                            }
                         };
                         if said != machines_said {
                             eprintln!("tasks: {said}");
@@ -3155,6 +3393,7 @@ fn owner<C: Clock>(
             .map_err(io::Error::other)?;
             busy = false;
         }
+        stops_awaited = answer_stops(stops_awaited, &mut engine, &clock.sample()?)?;
         match incoming.recv_timeout(TICK) {
             Ok(work) => {
                 // "How far along is it?": a direct task's progress read from
@@ -3262,6 +3501,7 @@ fn owner<C: Clock>(
                             | Request::SignInTakeCode { .. }
                             | Request::SignInAsked { .. }
                             | Request::SignInAnswer { .. }
+                            | Request::SignInConfirm { .. }
                     ),
                 ) {
                     let before = sign_ins;
@@ -3305,7 +3545,11 @@ fn owner<C: Clock>(
                 } else if let (Request::TasksNow {}, Some(tracker), Some(record)) =
                     (&work.request, tracker.as_ref(), tasks_now.as_mut())
                 {
-                    record.refresh(&engine.recent(&clock.sample()?), tracker, unix_ms());
+                    record.refresh(
+                        &person_asks.for_stop(engine.for_stop(&clock.sample()?)),
+                        tracker,
+                        unix_ms(),
+                    );
                     let answer = engine.identified(record.body(unix_ms()));
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
@@ -3323,6 +3567,43 @@ fn owner<C: Clock>(
                             code: "no_such_work",
                             message: "No work with that id is on the lamp's records.",
                         }),
+                    };
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
+                } else if let Request::Read {
+                    store_id,
+                    id,
+                    step_for,
+                } = &work.request
+                {
+                    // What a person had forgotten and what they stopped are known here.
+                    let answer = if work.route != Route::Voice {
+                        Err(EngineError {
+                            code: "untrusted",
+                            message: "This operation requires the trusted Voice route.",
+                        })
+                    } else if let Some(person) = step_for {
+                        let mut now =
+                            engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
+                        engine.waits_at_its_agent(&mut now, crate::direct::lamp_queue);
+                        tracker
+                            .as_ref()
+                            .and_then(|seen| seen.step(&now, store_id, *id, person))
+                            .ok_or(EngineError {
+                                code: "no_step",
+                                message: "No progress step is available.",
+                            })
+                            .and_then(|step| engine.identified(json!(step)))
+                    } else {
+                        engine
+                            .read(
+                                store_id,
+                                *id,
+                                &clock.sample()?,
+                                &stop_asked,
+                                forgotten.as_ref(),
+                            )
+                            .and_then(|words| engine.identified(json!(words)))
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
@@ -3370,6 +3651,9 @@ fn owner<C: Clock>(
                         // The kept session too: closed, its conversation
                         // deleted, and a new one opened (openharness#4393).
                         crate::one_session::forgotten();
+                        for direct in crate::direct::lamps() {
+                            direct.forget();
+                        }
                         // The work records too, with the person's words
                         // and the agents' answers in them (#7930): every
                         // task the store holds now, on the records yet or
@@ -3377,9 +3661,19 @@ fn owner<C: Clock>(
                         let mark = engine.forget_mark();
                         let kept = mark.save(&forgotten_file);
                         forgotten = Some(mark);
+                        person_asks.forget_runs();
                         crate::works::forget_all();
                         let index = crate::session_index::forget(&session_index);
-                        match kept.and(index) {
+                        let hermes = crate::hermes_config::forget(
+                            Path::new(HERMES_HOME),
+                            Path::new(pai_agent_gateway::hermes::PICTURES_IN_MEMORY),
+                        );
+                        // The files Codex's and Claude Code's turns kept in
+                        // their work roots, a file job's output (#13400).
+                        let turns = forget_turn_files();
+                        match kept.and(index).and_then(|index| {
+                            hermes.and_then(|hermes| turns.map(|turns| index || hermes || turns))
+                        }) {
                             Ok(any) => {
                                 if any {
                                     eprintln!(
@@ -3405,6 +3699,43 @@ fn owner<C: Clock>(
                             message: "This operation requires the trusted Voice route.",
                         })
                     };
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
+                } else if let Request::AnswerAsk {
+                    id,
+                    word,
+                    words,
+                    line_us,
+                    ..
+                } = &work.request
+                    && work.route == Route::Voice
+                    && !person_asks.has(*id, *word)
+                {
+                    // The last word of work that ended, whose agent can still be answered.
+                    moved = true;
+                    let answer = engine.answer_ended(
+                        (*id, *word),
+                        words,
+                        *line_us,
+                        &clock.sample()?,
+                        forgotten.as_ref(),
+                    );
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
+                } else if let Some(said) = asked_of_person(
+                    &mut person_asks,
+                    &work,
+                    &mut engine,
+                    || clock.sample(),
+                    &stop_asked,
+                    forgotten.as_ref(),
+                )? {
+                    let answer = said
+                        .map_err(|code| EngineError {
+                            code,
+                            message: "The question to the person was not taken.",
+                        })
+                        .and_then(|body| engine.identified(body));
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
                 } else if let Request::Session {
@@ -3434,8 +3765,16 @@ fn owner<C: Clock>(
                     if let Some(side) = lamp.as_ref() {
                         engine.set_lamp_engines(lamp_order(side), lamp_default(side));
                     }
-                    let answer =
-                        engine.handle(&work.request, &clock.sample()?, work.route == Route::Voice);
+                    let answer = if work.route == Route::Scheduled {
+                        engine.scheduled(&work.request, &clock.sample()?, forgotten.as_ref())
+                    } else {
+                        engine.handle_with(
+                            &work.request,
+                            &clock.sample()?,
+                            work.route == Route::Voice,
+                            forgotten.as_ref(),
+                        )
+                    };
                     let answer = with_sign_in(
                         &work.request,
                         answer,
@@ -3443,8 +3782,11 @@ fn owner<C: Clock>(
                     );
                     // The voice told this task's news: kept for "tasks now",
                     // also when nothing is written (without `--close-told`).
-                    if let (Request::Told { id, .. }, Ok(_), Some(record)) =
-                        (&work.request, &answer, tasks_now.as_mut())
+                    if let (
+                        Request::Told { id, .. } | Request::WorkTold { id, .. },
+                        Ok(_),
+                        Some(record),
+                    ) = (&work.request, &answer, tasks_now.as_mut())
                     {
                         record.told(*id, unix_ms());
                     }
@@ -3463,7 +3805,22 @@ fn owner<C: Clock>(
                         machines_due = Instant::now();
                     }
                     requests = requests.saturating_add(1);
+                    // On a computer: this store's own, over once it is closed there.
+                    let there = |body: &Value| {
+                        body["stop"] == crate::direct::STOPPING && body["agent"].is_null()
+                    };
+                    if let Ok(body) = &answer
+                        && body["stop"] == crate::direct::STOPPING
+                        && !there(body)
+                    {
+                        stop_asked.extend(body["id"].as_u64());
+                    }
                     match answer {
+                        Ok(body) if there(&body) => stops_awaited.push(StopAwaited {
+                            until: Instant::now() + stop_wait(&work.request),
+                            body,
+                            response: work.response.clone(),
+                        }),
                         // A person's stop of a direct task at work: the
                         // wait for its engine's confirmation (up to
                         // `direct::STOP_CONFIRM_MOST`) runs on a thread of
@@ -3513,10 +3870,26 @@ fn owner<C: Clock>(
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
+        // Memory forgot something: the work lets go of its words, before any of them is told below.
+        for what in forgets.iter_mut().flat_map(crate::forgets::Forgets::take) {
+            let mark = engine.forgets(&what, forgotten.as_ref());
+            if let Err(error) = mark.save(&forgotten_file) {
+                eprintln!("tasks: a forget could not be kept: {}", error.kind());
+            }
+            forgotten = Some(mark);
+            // What is under way is opened again from the store, below.
+            person_asks.forget_runs();
+            crate::works::forget_all();
+            works_due = Instant::now();
+        }
         // "Tasks now" takes each task's line before the watch can let the
         // task go, below.
         if let (Some(record), Some(tracker)) = (tasks_now.as_mut(), tracker.as_ref()) {
-            record.refresh(&engine.recent(&clock.sample()?), tracker, unix_ms());
+            record.refresh(
+                &person_asks.for_stop(engine.for_stop(&clock.sample()?)),
+                tracker,
+                unix_ms(),
+            );
         }
         // The work records too, before the watch lets a task's line go.
         if works_due <= Instant::now() {
@@ -3536,6 +3909,30 @@ fn owner<C: Clock>(
             && engine.launch_queued()
         {
             flag.store(true, Ordering::Release);
+        }
+        // Work is told before it is handed over, below: whoever takes its
+        // acts knows it by then.
+        if let Ok(page) = page_results.try_recv()
+            && let Err(error) = engine.page_update(page, &clock.sample()?)
+        {
+            eprintln!("pai-tasks: could not keep the page result: {}", error.code);
+        }
+        if let Some(out) = work_out.as_mut() {
+            let mut now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
+            now.since_us = Some(began_us);
+            person_asks.tell(&mut now);
+            engine.waits_at_its_agent(&mut now, crate::direct::lamp_queue);
+            // Said again as it stands: a reader that takes it from this part alone, and begins to listen
+            // later, has it too.
+            let said = work_said.as_ref();
+            if said.is_none_or(|(said, at)| *said != now || at.elapsed() >= REPORT_EVERY) {
+                let before = work_errors;
+                publish(out, &now, &mut work_errors);
+                // Kept only once published: a failed one is tried again.
+                if work_errors == before {
+                    work_said = Some((now, Instant::now()));
+                }
+            }
         }
         if !busy && !stop.load(Ordering::Acquire) {
             let now = clock.sample()?;
@@ -3563,6 +3960,13 @@ fn owner<C: Clock>(
             // (#5978): the daemon is started again once, never while a task
             // is busy (watched), since a task's harness is the daemon's; a
             // start due goes first.
+            // What a person stopped on a computer goes before anything new starts.
+            let daemon = match daemon {
+                Some(job) => Some(job),
+                None => (engine.begin_stop(&now))
+                    .map_err(io::Error::other)?
+                    .map(Job::Close),
+            };
             let daemon = match daemon {
                 Some(job) => Some(job),
                 None if restart_due
@@ -3635,6 +4039,9 @@ fn owner<C: Clock>(
                     )
                     .map_err(io::Error::other)?;
             }
+            // A check applies to this turn only. Recheck after a daemon
+            // restart, a different task, or another hold.
+            let readiness = agent_checked.take();
             let launch = match daemon {
                 Some(job) => Some(job),
                 None if start_daemon_due.is_some() => None,
@@ -3654,10 +4061,8 @@ fn owner<C: Clock>(
                 {
                     None
                 }
-                None => engine
-                    .begin_launch(&now)
-                    .map_err(io::Error::other)?
-                    .map(Job::Launch),
+                None => launch_after_check(&mut engine, forgotten.as_ref(), &now, readiness)
+                    .map_err(io::Error::other)?,
             };
             let next = match launch {
                 Some(job) => Some(job),
@@ -3812,15 +4217,9 @@ fn owner<C: Clock>(
             let number = status.as_ref().map_or(1, |(number, _)| number + 1);
             status = Some((number, Arc::new(fresh)));
         }
-        // For the steps' reader, while pai-peek is in monitor mode
-        // (one `lstat` a pass) (#9211): else
-        // nothing is read. Their prompts too.
-        let watched = if crate::steps::wanted() {
-            engine.watched(&clock.sample()?)
-        } else {
-            Vec::new()
-        };
-        let prompts = engine.prompts(&watched, pai_msgs::TASK_STEP_MOST_ANSWER_BYTES);
+        if let Some(session) = &sign_in {
+            sign_in_stands = session.stands(&sign_in_stands, pai_bus::monotonic_us());
+        }
         *current
             .lock()
             .map_err(|_| io::Error::other("Tasks report lock poisoned"))? = Report {
@@ -3832,9 +4231,7 @@ fn owner<C: Clock>(
             status: status.clone(),
             reads: tracker.as_ref().map(Tracker::reads),
             set_up,
-            watched,
-            prompts,
-            brain: engine.brain_events(),
+            sign_in: sign_in_stands.clone(),
         };
     }
     Ok(())
@@ -3940,7 +4337,7 @@ fn sign_in_operation(
                 }),
             }
         }
-        Request::SignInAnswer { answer, request } => {
+        Request::SignInAnswer { answer, .. } | Request::SignInConfirm { answer, .. } => {
             let session = sign_in.as_mut().ok_or(EngineError {
                 code: "not_asking",
                 message: "No sign-in is asking for an answer.",
@@ -3949,7 +4346,13 @@ fn sign_in_operation(
                 eprintln!("tasks: sign-in {}: {said}", session.id());
             }
             let said = if *answer == Answer::Yes { "yes" } else { "no" };
-            match session.answer(*answer == Answer::Yes, *request, now) {
+            let yes = *answer == Answer::Yes;
+            let taken = match request {
+                Request::SignInConfirm { id, .. } => session.confirm(*id, yes, now),
+                Request::SignInAnswer { request, .. } => session.answer(yes, *request, now),
+                _ => Err("not_asking"),
+            };
+            match taken {
                 Ok(()) => {
                     eprintln!("tasks: sign-in {}: answered {said}", session.id());
                     Ok(session.view(now))
@@ -4923,17 +5326,6 @@ fn keep_engines(targets: &Path, known: &Known, said: &mut String, targets_due: &
             Ok(written) => {
                 if written.changed {
                     *targets_due = Instant::now();
-                    // The computers' engines, read from the machines: said
-                    // on `brain/calls` with the file's size (#10724 step 6).
-                    let bytes = std::fs::metadata(engines_path(targets)).map_or(0, |m| m.len());
-                    crate::brain_bus::call(
-                        pai_msgs::BrainCallKind::HarnessEngines,
-                        "tasks",
-                        "written",
-                        0,
-                        bytes as usize,
-                        Duration::ZERO,
-                    );
                 }
                 written.said
             }
@@ -5374,7 +5766,7 @@ fn works_refresh(
     }
 }
 
-fn unix_ms() -> u64 {
+pub(crate) fn unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
@@ -5544,6 +5936,50 @@ fn end_stop(stopping: &Mutex<BTreeSet<u64>>, id: Option<u64>) {
     }
 }
 
+/// A person's stop of work on a computer, whose answer is waited for.
+struct StopAwaited {
+    until: Instant,
+    body: Value,
+    response: SyncSender<Result<Value, EngineError>>,
+}
+
+/// How long whoever asked `request` waits for a stop's answer.
+fn stop_wait(request: &Request) -> Duration {
+    let most = crate::direct::STOP_CONFIRM_MOST;
+    match request {
+        Request::Stop {
+            wait_ms: Some(ms), ..
+        } => Duration::from_millis(*ms).min(most),
+        _ => most,
+    }
+}
+
+/// Each of `stops` whose outcome is known, or whose asker can wait no longer, answered; the others
+/// are given back. One that came out after its asker was gone is news to them.
+fn answer_stops<P: crate::engine::Persistence>(
+    stops: Vec<StopAwaited>,
+    engine: &mut Engine<P>,
+    now: &ClockSample,
+) -> io::Result<Vec<StopAwaited>> {
+    let mut waiting = Vec::new();
+    for mut stop in stops {
+        let id = stop.body["id"].as_u64().unwrap_or_default();
+        let known = engine.stop_outcome(id);
+        if known.is_none() && Instant::now() < stop.until {
+            waiting.push(stop);
+            continue;
+        }
+        let said = known.unwrap_or("unconfirmed");
+        stop.body["stop"] = said.into();
+        stop.body["data"]["stop"] = said.into();
+        let heard = stop.response.try_send(Ok(stop.body)).is_ok();
+        if known.is_none() || !heard {
+            engine.stop_is_late(id, now).map_err(io::Error::other)?;
+        }
+    }
+    Ok(waiting)
+}
+
 /// The task id a `stop` request names.
 fn work_stop_id(request: &Request) -> Option<u64> {
     match request {
@@ -5564,6 +6000,12 @@ fn stop_in_flight(mut body: Value) -> Value {
     body
 }
 
+/// The requests that are acts (Brain v3: each ends with one
+/// `act/progress`): starting work, confirming it, cancelling and stopping a
+/// task. The outcome is the ask's own: a `work` that was taken is `did`;
+/// how the task itself goes is its news on `tasks/status`.
+pub const TASK_ACTS: [&str; 4] = ["work", "confirm", "cancel", "stop"];
+
 fn serve_client(
     mut stream: UnixStream,
     accepted: Instant,
@@ -5578,10 +6020,14 @@ fn serve_client(
     }
     // The reply's write bound: past a `stop`'s longer wait too.
     let mut write_by = accepted + CLIENT_DEADLINE;
+    let mut act = None;
     let reply = match read_line(&mut stream, MAX_LINE_BYTES, accepted + READ_DEADLINE) {
         Ok(line) => match Request::parse(&line) {
             Ok(request) => {
                 call.operation(request.name());
+                if TASK_ACTS.contains(&request.name()) {
+                    act = Some(pai_ipc::robot_outcome::begin(request.name(), None, None));
+                }
                 // A person's stop may wait 32 s for its engine: its reply
                 // is awaited on a thread of its own, so this worker serves
                 // the next client at once (the Reviewer-lead's P2 on #8996).
@@ -5606,14 +6052,26 @@ fn serve_client(
                             if let Some(slot) = slot {
                                 // A thread that cannot start drops the
                                 // stream: the client reads no answer, which
-                                // it takes as a stop not confirmed.
-                                let _ = thread::Builder::new()
+                                // it takes as a stop not confirmed. The
+                                // stop is with the owner already, so its
+                                // act still ends, `failed` as `uncertain`
+                                // ([`stop_unanswered`]).
+                                let parked = Arc::new(Mutex::new(Some((call, act))));
+                                let theirs = Arc::clone(&parked);
+                                let spawned = thread::Builder::new()
                                     .name("tasks-stop-reply".into())
                                     .spawn(move || {
                                         let reply = awaited(&rx, deadline);
-                                        write_reply(&mut stream, &reply, write_by, call);
+                                        if let Some((call, act)) = take_parked(&theirs) {
+                                            write_reply(&mut stream, &reply, write_by, call, act);
+                                        }
                                         drop(slot);
                                     });
+                                if spawned.is_err()
+                                    && let Some((call, act)) = take_parked(&parked)
+                                {
+                                    stop_unanswered(call, act);
+                                }
                                 return;
                             }
                             awaited(&rx, deadline)
@@ -5642,7 +6100,30 @@ fn serve_client(
             "A complete request did not arrive within 300 ms.",
         ),
     };
-    write_reply(&mut stream, &reply, write_by, call);
+    write_reply(&mut stream, &reply, write_by, call, act);
+}
+
+/// A stop's call and act, parked for the thread that answers it.
+type Parked = Arc<Mutex<Option<(Call, Option<pai_ipc::robot_outcome::Act>)>>>;
+
+/// The parked call and act, taken once: by the stop's thread, or, when that
+/// thread could not start, by [`stop_unanswered`].
+fn take_parked(parked: &Parked) -> Option<(Call, Option<pai_ipc::robot_outcome::Act>)> {
+    parked
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
+}
+
+/// A stop the owner took whose answer no thread could wait for: its
+/// receipt and its end on `act/progress` end `failed`, `uncertain`, as a stop
+/// whose answer did not come in time does (Brain v3: every act ends with one
+/// outcome).
+fn stop_unanswered(call: Call, act: Option<pai_ipc::robot_outcome::Act>) {
+    if let Some(act) = act {
+        act.end(pai_msgs::Went::Failed, Some("uncertain"), None);
+    }
+    call.finish(ActionOutcome::Failed, Some(ActionReason::Uncertain));
 }
 
 /// The owner's answer on `rx`, waited for until `deadline`.
@@ -5658,8 +6139,15 @@ fn awaited(rx: &mpsc::Receiver<Result<Value, EngineError>>, deadline: Instant) -
 }
 
 /// Writes `reply` on `stream` as one bounded line, by `write_by`, and
-/// finishes `call` with its outcome.
-fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: Call) {
+/// finishes `call` with its outcome, and `act`, if the request was one,
+/// with its end on `act/progress`.
+fn write_reply(
+    stream: &mut UnixStream,
+    reply: &Value,
+    write_by: Instant,
+    call: Call,
+    act: Option<pai_ipc::robot_outcome::Act>,
+) {
     let (mut outcome, mut reason) = action_result(reply);
     if let Ok(mut bytes) = serde_json::to_vec(reply) {
         if bytes.len() > MAX_REPLY_BYTES {
@@ -5675,6 +6163,17 @@ fn write_reply(stream: &mut UnixStream, reply: &Value, write_by: Instant, call: 
     } else {
         outcome = ActionOutcome::Failed;
         reason = Some(ActionReason::Internal);
+    }
+    if let Some(act) = act {
+        let went = match outcome {
+            ActionOutcome::Done => pai_msgs::Went::Did,
+            ActionOutcome::Refused => pai_msgs::Went::Dropped,
+            ActionOutcome::Failed => pai_msgs::Went::Failed,
+        };
+        let why = reason
+            .and_then(|reason| serde_json::to_value(reason).ok())
+            .and_then(|value| value.as_str().map(str::to_owned));
+        act.end(went, why.as_deref(), None);
     }
     call.finish(outcome, reason);
 }
@@ -5718,29 +6217,6 @@ fn random_id() -> io::Result<String> {
 /// published only on a change.
 pub const ENGINES_LOOK_EVERY: Duration = Duration::from_millis(250);
 
-/// Publishes on `brain/events` each task in `now` whose revision is not the
-/// one `said` last published (#10724 step 2), and keeps `said` to the tasks
-/// in `now`. One that failed to publish is tried again at a later pass.
-fn publish_brain_events(
-    out: &mut Publisher,
-    now: &[BrainEvent],
-    said: &mut BTreeMap<(String, u64), u64>,
-    errors: &mut u64,
-) {
-    let mut kept = BTreeMap::new();
-    for event in now {
-        let key = (event.store_id.clone(), event.task);
-        let before = *errors;
-        if said.get(&key) != Some(&event.revision) {
-            publish(out, event, errors);
-        }
-        if *errors == before {
-            kept.insert(key, event.revision);
-        }
-    }
-    *said = kept;
-}
-
 pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
     let at_us = (now.tv_sec.max(0) as u64)
@@ -5749,6 +6225,24 @@ pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, error
     if out.publish_json(at_us, value).is_err() {
         *errors = errors.saturating_add(1);
     }
+}
+
+/// The owner's "forget everything" (`forget_sessions`) of what the agents
+/// with no gateway of their own kept (#13400): every turn's folder in
+/// Codex's and Claude Code's work roots, with its files
+/// ([`pai_agent_gateway::process::forget`]). Whether there was any; every
+/// root is tried, the first error said.
+fn forget_turn_files() -> io::Result<bool> {
+    use pai_agent_gateway::{claude, codex, process};
+    let mut any = Ok(false);
+    for name in [codex::NAME, claude::NAME] {
+        let forgot = process::forget(&process::work_of(name));
+        any = match (any, forgot) {
+            (Ok(any), Ok(forgot)) => Ok(any || forgot),
+            (Err(error), _) | (Ok(_), Err(error)) => Err(error),
+        };
+    }
+    any
 }
 
 /// Settings for the production Harness adapter.
@@ -5951,6 +6445,7 @@ pub fn serve<C: Clock>(
     // the lamp's default agent can be read.
     let no_harness: crate::skill_task::NoHarnessSlot = Arc::default();
     // Joined at the stop, so a skill's run is ended before the process exits.
+    let (page_sender, page_results) = std::sync::mpsc::sync_channel(1);
     let mut skill_port = None;
     let mut skill_served: Option<thread::JoinHandle<()>> = None;
     let skill_stop = stop.clone();
@@ -6039,7 +6534,7 @@ pub fn serve<C: Clock>(
             // namespace as a skill's run (#6643, the first
             // builder's guard).
             match crate::skill_make::MakeHandOvers::lamp(&home, skill_harness.clone())
-                .start(stop.clone())
+                .start_reporting(stop.clone(), Some(page_sender))
             {
                 Ok(_) => eprintln!(
                     "tasks: a voice make's runs are taken on {}",
@@ -6154,9 +6649,10 @@ pub fn serve<C: Clock>(
             });
         });
     }
-    let served = serve_with_port(config, clock, stop, skill_port, move |session| {
+    let ports = (skill_port, page_results);
+    let served = serve_with_port(config, clock, stop, ports, move |session| {
         // The update hold (#5229): held, or lifted on a lamp following the
-        // pai-voice feed, the canary (#6300), decided once for every
+        // lamp-voice feed, the canary (#6300), decided once for every
         // writer below.
         let hold =
             pai_msgs::harness_hold::harness_hold(crate::hold::lamp_update_exec_start().as_deref());
@@ -6209,7 +6705,7 @@ pub fn serve<C: Clock>(
                 }
                 if hold == pai_msgs::harness_hold::HarnessHold::Lifted {
                     eprintln!(
-                        "tasks: Harness's own updates not held: this lamp follows the pai-voice feed, the canary for Harness's releases (#6300)"
+                        "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
                     );
                 }
                 // The health line after each start, held or lifted.
@@ -6329,14 +6825,23 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
     stop: Arc<AtomicBool>,
     make_adapter: impl FnOnce(&str) -> io::Result<A>,
 ) -> io::Result<()> {
-    serve_with_port(config, clock, stop, None, make_adapter)
+    serve_with_port(
+        config,
+        clock,
+        stop,
+        (None, std::sync::mpsc::channel().1),
+        make_adapter,
+    )
 }
 
 fn serve_with_port<C: Clock, A: Adapter>(
     config: Config,
     clock: C,
     stop: Arc<AtomicBool>,
-    port: Option<crate::skill_task::SkillPort>,
+    (port, page_results): (
+        Option<crate::skill_task::SkillPort>,
+        Receiver<crate::skill_make::pages::Update>,
+    ),
     make_adapter: impl FnOnce(&str) -> io::Result<A>,
 ) -> io::Result<()> {
     if !config.enabled {
@@ -6365,6 +6870,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     )
     .map_err(io::Error::other)?;
     engine.close_told(config.close_told);
+    engine.answers_ended(config.answer_ended);
     // #7600, as `serve` opened it.
     engine.keep_untold(crate::one_session::LAMP.get().is_some());
     engine.hermes_on_lamp(
@@ -6426,6 +6932,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None
     };
     let session_lane = adapter.session_lane();
+    let open = engine.asks_open();
     let current = Arc::new(Mutex::new(Report {
         updated: Instant::now(),
         summary: engine.summary(),
@@ -6435,9 +6942,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
         status: None,
         reads: None,
         set_up: None,
-        watched: Vec::new(),
-        prompts: BTreeMap::new(),
-        brain: Vec::new(),
+        sign_in: pai_msgs::TaskSignIn::default(),
     }));
     let (public, _public_binding) = bind(&config.socket)?;
     let (trusted, _trusted_binding) = bind(&config.voice_socket)?;
@@ -6454,32 +6959,37 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // Read before anything here can tell an end: the work of what the last run was asked may go on.
+    let list = pai_ipc::act_ends::Holds::on(&bus, "tasks")
+        .inspect_err(|error| eprintln!("tasks: what was asked before isn't known: {error}"))
+        .ok();
+    // Brain v3: each act asked of the tasks ends with this actor's own
+    // act/progress (`serve_client`, `TASK_ACTS`).
+    if let Err(error) = pai_ipc::robot_outcome::start(&bus, pai_msgs::Actor::Tasks, "tasks") {
+        eprintln!("tasks: act/progress is not said: {error}");
+    }
     // The brain's hops mirrored on the bus (#10724 step 3), off every
     // turn's path: a failure here leaves them off, never the part.
-    if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
-        eprintln!("tasks: brain mirrors off: {error}");
+    // The night's tidy: the owner's routines found in their pages once a day, when nobody
+    // is around (`night_routines`). A failure here leaves it off, never the part.
+    if let Err(error) = crate::night_routines::start(&bus, &config.dir) {
+        eprintln!("[pai-tasks] the night's tidy is off: {error}");
+    }
+    if let Err(error) = crate::agent_steps::start(&bus, engine.store_id()) {
+        eprintln!("tasks: the agents' steps aren't said: {error}");
     }
     let mut diagnostic =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "tasks")?;
     // The brain's data on the bus (#10724), with `--progress` as
     // `tasks/status`: the lamp's own engines' health, readiness and the
-    // engine choice, on each change (step 1); each task's hand-over and
-    // newest result, the voice's cue to read its news at once (step 2).
-    // Ids, numbers and fixed lists only, never words.
+    // engine choice, on each change (step 1). Ids, numbers and fixed lists only, never words.
     let mut engines_out = if config.progress {
         Some(bus.publisher_declared(TaskEngines::TOPIC, &TaskEngines::declaration(), "tasks")?)
     } else {
         None
     };
-    let mut brain_out = if config.progress {
-        Some(bus.publisher_declared(BrainEvent::TOPIC, &BrainEvent::declaration(), "tasks")?)
-    } else {
-        None
-    };
     let mut engines_said: Option<TaskEngines> = None;
     let mut engines_looked: Option<Instant> = None;
-    let mut brain_said: BTreeMap<(String, u64), u64> = BTreeMap::new();
-    let mut brain_retry_at: Option<Instant> = None;
     // Without `--progress` the topic is not touched at all.
     let mut status_out = if config.progress {
         // A skill's runs beside it (#7873): `tasks/status` lists only the
@@ -6494,70 +7004,21 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None
     };
     let mut status_published = 0u64;
-    // An OpenClaw task's own steps (#7267), on a thread of their own, never
-    // on this accept loop: read while pai-peek is in monitor mode
-    // (#9211); else nothing is read and a work
-    // record's step stays empty, its tools from `harness show` alone. While
-    // read, each tool call's number and name also go to its task's work
-    // record (#7930).
-    let reader = crate::steps::Steps::new(crate::steps::roots(
-        pai_env::var(crate::steps::STATE_SETTING).ok().as_deref(),
-    ));
-    // `tasks/step` is declared at its first step, so a lamp whose steps are
-    // never read outside monitor mode.
-    let step_bus = bus.clone();
-    let mut out: Option<Publisher> = None;
-    let report = current.clone();
-    let prompted = current.clone();
-    let mut errors = 0u64;
-    let _steps = crate::steps::spawn(
-        reader,
-        move || {
-            report
-                .lock()
-                .map(|report| report.watched.clone())
-                .unwrap_or_default()
-        },
-        move |task| {
-            prompted
-                .lock()
-                .ok()
-                .and_then(|report| report.prompts.get(&task).cloned())
-        },
-        move |step| {
-            let mut record = |task: u64, n: u64, tool: &str| {
-                let at = unix_ms();
-                crate::works::with(|board| board.step(task, n, tool, at));
-            };
-            // The bus gets the step with no words; its words go
-            // only to pai-peek's words socket, while it is in monitor mode (#9211).
-            crate::steps::deliver(
-                step,
-                &mut record,
-                &mut |step: &TaskStep| {
-                    if out.is_none() {
-                        out = step_bus
-                            .publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")
-                            .ok();
-                    }
-                    match out.as_mut() {
-                        Some(out) => publish(out, step, &mut errors),
-                        None => errors = errors.saturating_add(1),
-                    }
-                },
-                &mut |step: &TaskStep| {
-                    pai_ipc::monitor::send_words(TaskStep::TOPIC, || {
-                        serde_json::to_value(step).ok()
-                    });
-                },
-            );
-        },
-        stop.clone(),
-    )?;
+    let mut sign_in_out = if config.sign_in_by_code {
+        Some(bus.publisher_declared(
+            pai_msgs::TaskSignIn::TOPIC,
+            &pai_msgs::TaskSignIn::declaration(),
+            "tasks",
+        )?)
+    } else {
+        None
+    };
+    let mut sign_in_said: Option<pai_msgs::TaskSignIn> = None;
     let _stopping = StopOnDrop(stop.clone());
     let (jobs_tx, jobs_rx) = mpsc::sync_channel(1);
     let (outcomes_tx, outcomes_rx) = mpsc::sync_channel(1);
     let cli_stop = stop.clone();
+    let skills_bus = bus.clone();
     let cli = thread::Builder::new()
         .name("tasks-harness".into())
         .spawn(move || {
@@ -6565,8 +7026,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
             // Only while lamp-update asks, that is with its switch on
             // (Twelve's P1 on #8223): with it off, no `ps` is ever run.
             let mut panes_last: Option<Instant> = None;
-            while !cli_stop.load(Ordering::Acquire) {
-                if crate::gateway::panes_due(panes_last) {
+            // The store owner is the sole sender. Stop can come between
+            // its durable write and the handoff. Keep receiving until the
+            // owner drops the sender, including that last committed job.
+            loop {
+                if !cli_stop.load(Ordering::Acquire) && crate::gateway::panes_due(panes_last) {
                     panes_last = Some(Instant::now());
                     if let Some(lamp) = lamp_panes() {
                         // pai-tasks' own kept pane is not a person's: idle,
@@ -6583,29 +7047,29 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 match jobs_rx.recv_timeout(TICK) {
                     Ok(job) => {
                         let result = match job {
-                            Job::Launch(job) => Outcome::Launch(
-                                job.task_id,
-                                job.launch.name.clone(),
-                                // A direct Hermes task waits on its own
-                                // session's readiness; OpenClaw's on the
-                                // Gateway wait, as Harness's.
-                                // OpenClaw not the lamp's default:
-                                // refused at once, never its Gateway's
-                                // 60 s wait for a gateway not run.
-                                crate::direct::not_default_for(&job.launch)
+                            Job::CheckAgent(id, launch) => Outcome::AgentChecked(
+                                id,
+                                crate::direct::not_default_for(&launch)
                                     .or_else(|| {
                                         crate::direct::not_ready_for(
-                                            &job.launch,
+                                            &launch,
                                             crate::gateway::READY_WITHIN,
                                         )
                                     })
-                                    .unwrap_or_else(|| {
-                                        crate::gateway::launch_with(
-                                            gateway.as_mut(),
-                                            &job.launch,
-                                            || adapter.launch(&job.launch),
-                                        )
+                                    .or_else(|| {
+                                        crate::gateway::not_ready_for(gateway.as_mut(), &launch)
                                     }),
+                            ),
+                            Job::Launch(job) => Outcome::Launch(
+                                job.task_id,
+                                job.launch.name.clone(),
+                                crate::agent_steps::of_task(job.task_id, || {
+                                    launch_skill(
+                                        &adapter,
+                                        || crate::skill_page::client(&skills_bus),
+                                        &job,
+                                    )
+                                }),
                             ),
                             Job::Observe(job) => {
                                 // A direct task: its gateway run's look,
@@ -6624,7 +7088,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                 Outcome::Status(machine, result)
                             }
                             Job::Close(job) => {
-                                let result = close_told(&adapter, &job);
+                                let result = crate::agent_steps::of_task(job.task_id, || {
+                                    close_told(&adapter, &job)
+                                });
                                 Outcome::Close(job, result)
                             }
                             Job::Check(job, cancel) => {
@@ -6665,6 +7131,20 @@ fn serve_with_port<C: Clock, A: Adapter>(
         .join(SIGN_IN_ID_FILE);
     let session_index = config.dir.join(SESSION_INDEX_FILE);
     let engine_default = config.dir.join(ENGINE_DEFAULT_FILE);
+    let work_out = if config.progress {
+        Some(bus.publisher_declared(
+            TasksProgress::TOPIC,
+            &TasksProgress::declaration(),
+            "tasks",
+        )?)
+    } else {
+        None
+    };
+    let room = bus.clone();
+    engine.company = Box::new(move || people_here(&room));
+    let forgets = crate::forgets::Forgets::on(&bus)
+        .inspect_err(|error| eprintln!("tasks: no forget of memory's reaches the work: {error}"))
+        .ok();
     let owner = thread::Builder::new()
         .name("tasks-store".into())
         .spawn(move || {
@@ -6673,7 +7153,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 clock,
                 owner_rx,
                 (jobs_tx, outcomes_rx),
-                report,
+                (report, work_out, forgets, page_results),
                 (owner_stop, sign_in_ids, session_index, engine_default),
                 (
                     switches.0,
@@ -6728,6 +7208,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
             .name("tasks-bus".into())
             .spawn(move || -> io::Result<()> {
                 let mut bridge = bus_tasks::Bridge::bind(&bus, app_enabled, watch, port)?;
+                let (_list, left) = list.unzip();
+                bridge.take_up(open, left.unwrap_or_default());
                 while !stopped.load(Ordering::Acquire) {
                     bridge.tick(&sender, &report);
                     thread::sleep(TICK);
@@ -6802,6 +7284,12 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 publish(out, status.as_ref(), &mut errors);
                 status_published = *number;
             }
+            if let Some(out) = sign_in_out.as_mut()
+                && sign_in_said.as_ref() != Some(&report.sign_in)
+            {
+                publish(out, &report.sign_in, &mut errors);
+                sign_in_said = Some(report.sign_in.clone());
+            }
             if let Some(out) = engines_out.as_mut()
                 && engines_looked.is_none_or(|at| at.elapsed() >= ENGINES_LOOK_EVERY)
             {
@@ -6815,15 +7303,6 @@ fn serve_with_port<C: Clock, A: Adapter>(
                         engines_said = Some(now);
                     }
                 }
-            }
-            // A failed publish is tried again, but not before
-            // `ENGINES_LOOK_EVERY`: never at each 5 ms pass.
-            if let Some(out) = brain_out.as_mut()
-                && brain_retry_at.is_none_or(|at| Instant::now() >= at)
-            {
-                let before = errors;
-                publish_brain_events(out, &report.brain, &mut brain_said, &mut errors);
-                brain_retry_at = (errors != before).then(|| Instant::now() + ENGINES_LOOK_EVERY);
             }
             let ready = report.updated.elapsed() <= STALE_AFTER
                 && !owner.is_finished()
@@ -6855,7 +7334,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     } else if report.summary["targets"] == 0 {
                         Some(("no_computer", "No computer to hand tasks to yet: the task targets are missing or empty"))
                     } else if found.sign_in == Some(SignIn::Out) && found.here {
-                        Some(("computers_need_sign_in", "Harness is not signed in: tasks go to the lamp's own agent; sign in to hand tasks to your computers"))
+                        Some(("computers_need_sign_in", "Harness is not signed in; only the person's computers need it: the lamp's own work goes to its own agent"))
                     } else if found.sign_in == Some(SignIn::Out) {
                         Some(("not_signed_in", "Harness is not signed in to the person's account; hand-overs fail until it is"))
                     } else {
@@ -6887,8 +7366,6 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     "Tasks has bus publication failures"
                 } else if let Some(message) = newer_message.as_deref() {
                     message
-                } else if let Some((_, message)) = off {
-                    message
                 } else if targets_invalid {
                     "The task targets file changed and is not valid; the targets before it are kept"
                 } else if set_aside.is_some() {
@@ -6897,6 +7374,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     "Tasks kept stored tasks from a newer build that this build can't read; they are not followed"
                 } else if handover_failed {
                     "Tasks could not hand the last task over"
+                // Said only when nothing else is wrong: a warning keeps its own cause in view.
+                } else if let Some((_, message)) = off {
+                    message
                 } else {
                     ""
                 };
@@ -6958,14 +7438,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 {
                     errors = errors.saturating_add(1);
                 }
-                // So do the brain's (#10724).
-                for out in [engines_out.as_mut(), brain_out.as_mut()]
-                    .into_iter()
-                    .flatten()
-                {
-                    if out.alive().is_err() {
-                        errors = errors.saturating_add(1);
-                    }
+                // So do the engines' (#10724).
+                if engines_out.as_mut().is_some_and(|out| out.alive().is_err()) {
+                    errors = errors.saturating_add(1);
                 }
                 last_publish = Some(Instant::now());
                 last_ready = Some(ready);
@@ -7048,6 +7523,68 @@ mod actions_done_tests;
 #[cfg(test)]
 mod tests {
     use super::code_handed;
+
+    #[test]
+    fn people_here_requires_a_fresh_view_with_every_person_identified() {
+        use super::people_here;
+        use pai_msgs::WorldState;
+        use serde_json::json;
+        let root = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        assert!(people_here(&bus).is_none());
+        let mut worlds = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap();
+        let mut say = |person: Option<&str>, at_us, here: serde_json::Value, visible: bool| {
+            let mut world = json!({
+                "people_in_view": 1, "known_in_view": u8::from(person.is_some()), "facing_lamp": 0,
+                "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": at_us / 1000, "seq": 1,
+                "people":[{"track":"a","person":person,"known":person.is_some(),"near":false,"facing":false,"speaking":false,"here_s":1}]
+            });
+            world["here"] = here;
+            if !visible {
+                world["people_in_view"] = json!(0);
+                world["people"] = json!([]);
+            }
+            worlds.publish_json(at_us, &world).unwrap();
+        };
+        let now = pai_bus::monotonic_us();
+        let one = "p-0123456789abcdef";
+        say(Some(one), now.saturating_sub(10_000_000), json!(null), true);
+        assert!(people_here(&bus).is_none());
+        say(None, now, json!(null), true);
+        assert!(people_here(&bus).is_none());
+        for sign in ["heard_us", "felt_us", "looked_us"] {
+            say(
+                Some(one),
+                now,
+                json!({"someone":true,"since_us":1,(sign):now}),
+                true,
+            );
+            assert!(people_here(&bus).is_none(), "{sign}");
+        }
+        say(None, now, json!({"someone":false,"since_us":1}), false);
+        assert!(people_here(&bus).is_none());
+        say(
+            None,
+            now,
+            json!({"someone":false,"since_us":1,"seen_empty":true}),
+            false,
+        );
+        assert!(people_here(&bus).unwrap().is_empty());
+        say(Some(one), now, json!({"someone":true,"since_us":1}), true);
+        assert_eq!(
+            people_here(&bus).unwrap(),
+            std::collections::BTreeSet::from([one.to_owned()])
+        );
+    }
 
     /// #8170, the first builder's 04:16 ruling on #8240: a start that timed
     /// out is looked for by its own name for 15 minutes from its end, and
@@ -7136,15 +7673,6 @@ mod tests {
                 })
             );
         }
-    }
-
-    #[test]
-    fn no_steps_read_outside_monitor_mode() {
-        assert!(
-            !pai_ipc::monitor::on(),
-            "a test machine has no pai-peek in monitor mode"
-        );
-        assert!(!crate::steps::wanted());
     }
 
     /// #5488: `status` says Harness's sign-in once it was read, and nothing
@@ -7280,6 +7808,7 @@ mod tests {
         let stop = Request::Stop {
             guard: guard.clone(),
             id: 1,
+            wait_ms: None,
         };
         assert_eq!(request_bound(&stop), STOP_REQUEST_DEADLINE);
         for other in [
@@ -7537,6 +8066,7 @@ mod tests {
             engine: EngineKind::Claude,
             answer: "A poem about coffee.".into(),
             asked: Some("Write a poem".into()),
+            stop: false,
             tries: 1,
         };
         let result = close_told(&adapter, &job);
@@ -7583,6 +8113,56 @@ mod tests {
         }
     }
 
+    /// Work a person stopped is closed as it is, with no look at whether it is idle.
+    #[test]
+    fn a_stop_closes_that_agent_at_work() {
+        struct Now(Mutex<Vec<(String, String)>>);
+        impl Adapter for Now {
+            fn launch(&self, _: &Launch) -> LaunchOutcome {
+                panic!("launch while stopping")
+            }
+            fn observe(&self, _: &str, _: &str) -> Result<Observation, String> {
+                panic!("a look before a stop")
+            }
+            fn close_now(
+                &self,
+                machine: &str,
+                agent: &str,
+                within: Duration,
+            ) -> Result<Closed, String> {
+                assert_eq!(within, CLOSE_BUDGET);
+                self.0.lock().unwrap().push((machine.into(), agent.into()));
+                Ok(Closed::Closed)
+            }
+        }
+        let job = CloseJob {
+            task_id: 7,
+            machine_id: "0123456789abcdef0123456789abcdef".into(),
+            agent_id: "11111111-1111-4111-8111-111111111111".into(),
+            engine: EngineKind::Claude,
+            answer: String::new(),
+            asked: None,
+            stop: true,
+            tries: 1,
+        };
+        let adapter = Now(Mutex::default());
+        assert_eq!(close_told(&adapter, &job), Ok(Closed::Closed));
+        assert_eq!(*adapter.0.lock().unwrap(), [(job.machine_id, job.agent_id)]);
+    }
+
+    /// Whoever asks for a stop says how long they can wait, never longer than a stop may take.
+    #[test]
+    fn a_stop_is_waited_for_as_long_as_its_asker_can() {
+        let ask = |wait: &str| {
+            let guard = r#"{"store_id":"s","revision":0,"request_id":"r"}"#;
+            let ask = format!(r#"{{"op":"stop","guard":{guard},"id":1{wait}}}"#);
+            stop_wait(&Request::parse(ask.as_bytes()).unwrap())
+        };
+        assert_eq!(ask(r#","wait_ms":3000"#), Duration::from_secs(3));
+        assert_eq!(ask(""), crate::direct::STOP_CONFIRM_MOST);
+        assert_eq!(ask(r#","wait_ms":99000"#), crate::direct::STOP_CONFIRM_MOST);
+    }
+
     /// Each close is one journal line naming its try; the last failed try
     /// says the harness is left open, given up.
     #[test]
@@ -7594,6 +8174,7 @@ mod tests {
             engine: EngineKind::Claude,
             answer: String::new(),
             asked: None,
+            stop: false,
             tries: 1,
         };
         let failed = Err("observe_timeout".to_string());
@@ -8025,6 +8606,7 @@ mod tests {
             progress: false,
             push_wait: false,
             close_told: false,
+            answer_ended: false,
             targets_newer: None,
             set_up_later: None,
             sign_in_by_code: false,
@@ -9245,7 +9827,13 @@ mod tests {
         // skill of the agent's own written or patched.
         assert_eq!(
             config["tools"]["deny"],
-            json!(["ask_user", "secrets", "suggest_task", "skill_workshop"])
+            json!([
+                "ask_user",
+                "secrets",
+                "suggest_task",
+                "skill_workshop",
+                "automations"
+            ])
         );
         // pai-cloud's search token there: `web_search` through it, the
         // token never in the file, only its variable.
@@ -9770,6 +10358,9 @@ mod tests {
                     session: None,
                     no_news: false,
                     engine: None,
+                    cause: None,
+                    claim: None,
+                    person: None,
                 },
                 &clock(0),
                 false,
@@ -9781,6 +10372,11 @@ mod tests {
             id,
             prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
             session_id: engine.session_id().into(),
+            ask: None,
+            cause: None,
+            claim: None,
+            line_us: None,
+            person: None,
         };
         engine.handle(&confirm, &clock(0), true).unwrap();
         let job = engine.begin_launch(&clock(0)).unwrap().unwrap();
@@ -9873,6 +10469,9 @@ mod tests {
                         session: None,
                         no_news,
                         engine: None,
+                        cause: None,
+                        claim: None,
+                        person: None,
                     },
                     &clock(at),
                     false,
@@ -9884,6 +10483,11 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                ask: None,
+                cause: None,
+                claim: None,
+                line_us: None,
+                person: None,
             };
             engine.handle(&confirm, &clock(at), true).unwrap();
             id
@@ -9968,7 +10572,14 @@ mod tests {
             // The kit answer is kept, still readable as the bridge reads it
             // (an idle observation with its words), after that join.
             let kept = engine
-                .handle(&Request::GetTask { id: first }, &clock(10_004), false)
+                .handle(
+                    &Request::GetTask {
+                        id: first,
+                        person: None,
+                    },
+                    &clock(10_004),
+                    false,
+                )
                 .unwrap();
             let observation_id = kept["observations"][0]["id"].as_u64().unwrap();
             let read = engine
@@ -10419,6 +11030,81 @@ mod tests {
         assert!(!shared.busy());
     }
 
+    #[test]
+    fn waiting_for_the_agent_keeps_the_task_visible_and_stoppable() {
+        use pai_msgs::{WaitsFor, WorkStatus};
+        let root = tempfile::tempdir().unwrap();
+        let (mut engine, ids) = queued_many_for_the_lamp(root.path(), 2);
+        let (first, second) = (ids[0], ids[1]);
+        assert!(
+            matches!(launch_after_check(&mut engine,None,&boot(1),None).unwrap(),
+            Some(Job::CheckAgent(id,_)) if id==first)
+        );
+        let progress = engine.progress(&boot(2), &BTreeSet::new(), None);
+        progress.check().unwrap();
+        assert_eq!(progress.tasks.len(), 2);
+        for task in progress.tasks {
+            assert_eq!(
+                (task.status, task.waits_for),
+                (WorkStatus::Started, Some(WaitsFor::Turn))
+            );
+        }
+        let stop = Request::Stop {
+            guard: crate::protocol::Guard {
+                store_id: engine.store_id().into(),
+                revision: engine.revision(),
+                request_id: "stop-first".into(),
+            },
+            id: first,
+            wait_ms: None,
+        };
+        assert_eq!(
+            engine.handle(&stop, &boot(3), true).unwrap()["stop"],
+            "not_started"
+        );
+        // A late answer neither revives the first job nor releases the second.
+        assert!(
+            matches!(launch_after_check(&mut engine,None,&boot(4),Some((first,None))).unwrap(),
+            Some(Job::CheckAgent(id,_)) if id==second)
+        );
+        assert_eq!(dispatch_of(&mut engine, first, 4).0, "cancelled");
+        assert_eq!(dispatch_of(&mut engine, second, 4).0, "queued");
+        assert!(
+            matches!(launch_after_check(&mut engine,None,&boot(5),Some((second,None))).unwrap(),
+            Some(Job::Launch(job)) if job.task_id==second)
+        );
+        let progress = engine.progress(&boot(6), &BTreeSet::new(), None);
+        progress.check().unwrap();
+        // Handed over, it still waits: its agent alone confirms the start.
+        let started = progress.tasks.iter().find(|t| t.id == second).unwrap();
+        assert_eq!(
+            (started.status, started.waits_for),
+            (WorkStatus::Started, Some(WaitsFor::Turn))
+        );
+    }
+
+    #[test]
+    fn waiting_for_the_agent_refusal_sends_no_launch() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut engine, id) = queued_for_the_lamp(root.path());
+        assert!(matches!(
+            launch_after_check(&mut engine, None, &boot(1), None).unwrap(),
+            Some(Job::CheckAgent(..))
+        ));
+        let refused = LaunchOutcome::NotSent {
+            code: crate::gateway::NOT_READY.into(),
+        };
+        assert!(
+            launch_after_check(&mut engine, None, &boot(2), Some((id, Some(refused))))
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            dispatch_of(&mut engine, id, 3),
+            ("not_sent".into(), Some(crate::gateway::NOT_READY.into()))
+        );
+    }
+
     /// A store with one spoken OpenClaw task for the lamp, prepared and
     /// confirmed at 0 ms on the boot clock (#8601).
     fn queued_for_the_lamp(root: &Path) -> (Engine<Store>, u64) {
@@ -10467,6 +11153,9 @@ mod tests {
                         session: None,
                         no_news: false,
                         engine: None,
+                        cause: None,
+                        claim: None,
+                        person: None,
                     },
                     &boot(0),
                     false,
@@ -10478,6 +11167,11 @@ mod tests {
                 id,
                 prepared_digest: prepared["prepared_digest"].as_str().unwrap().into(),
                 session_id: engine.session_id().into(),
+                ask: None,
+                cause: None,
+                claim: None,
+                line_us: None,
+                person: None,
             };
             engine.handle(&confirm, &boot(0), true).unwrap();
             ids.push(id);
@@ -10495,7 +11189,7 @@ mod tests {
     /// The task's dispatch state and code, as the voice reads them.
     fn dispatch_of(engine: &mut Engine<Store>, id: u64, at: u64) -> (String, Option<String>) {
         let got = engine
-            .handle(&Request::GetTask { id }, &boot(at), true)
+            .handle(&Request::GetTask { id, person: None }, &boot(at), true)
             .unwrap();
         let dispatch = &got["task"]["dispatch"];
         (
@@ -10610,8 +11304,7 @@ mod tests {
     /// `not_sent` `openclaw_gateway_not_ready` and the fourth passes its
     /// queued life ([`crate::engine::QUEUED_MS`]) and ends `invalidated`
     /// `expired`, said yes to. Each ends once, none left queued; task news
-    /// tells each once (`pai_voice::task_news`'s
-    /// `an_expired_hand_over_said_yes_to_is_told_once`).
+    /// tells each once.
     #[test]
     fn four_tasks_behind_a_gateway_that_never_answers_each_end_once() {
         let root = tempfile::tempdir().unwrap();
@@ -10671,7 +11364,14 @@ mod tests {
             "the fourth passes its queued life"
         );
         let got = engine
-            .handle(&Request::GetTask { id: ids[3] }, &boot(end * 1000), true)
+            .handle(
+                &Request::GetTask {
+                    id: ids[3],
+                    person: None,
+                },
+                &boot(end * 1000),
+                true,
+            )
             .unwrap();
         assert!(
             !got["task"]["dispatch"]["confirmed"].is_null(),

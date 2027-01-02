@@ -9,6 +9,7 @@ name: lampOS old names
 
 on:
   pull_request:
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
     branches: [lamp-voice, main]
   push:
     branches: [lamp-voice, main]

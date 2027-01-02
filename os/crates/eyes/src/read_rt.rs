@@ -33,8 +33,7 @@
 //! The other way tried, the eyes' main thread kept on lamp-6baf's two fast
 //! cores (6 and 7) by CPU affinity, gave 19 stalls in the same 8 minutes:
 //! they are the cores pai-name is kept on at Nice=5
-//! (`deploy/units/pai-name.service`, `CPUAffinity=@FAST_CPUS@`). It is not
-//! kept.
+//! (`CPUAffinity=6 7`, in a unit since removed). It is not kept.
 
 use std::io;
 

@@ -965,11 +965,11 @@ mod tests {
     }
 
     /// #12862, R16b: `manifest --parts-image` carries each part's own files
-    /// and nothing else of the image; the build asks updater 20, so a lamp
-    /// on 19 reads it as too new and climbs to the lamp-update it carries
+    /// and nothing else of the image; the build asks the renamed product's
+    /// updater, which knows them (20 and newer), so a lamp on 19 reads it as too new and climbs to the lamp-update it carries
     /// before anything of it is written.
     #[test]
-    fn the_parts_files_alone_ask_updater_20_so_a_lamp_on_19_climbs_first() {
+    fn the_parts_files_alone_ask_an_updater_that_knows_them_so_a_lamp_on_19_climbs_first() {
         let folder = tempfile::tempdir().unwrap();
         let out = folder.path().join("out");
         let deploy = folder.path().join("deploy");
@@ -1006,12 +1006,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(made.image, image);
-        assert_eq!(made.min_updater, Some(manifest::PARTS_UPDATER));
+        let needed = crate::rollout::LEVEL;
+        assert_eq!(made.min_updater, Some(needed));
         let written = fs::read(out.join("manifest.json")).unwrap();
         let too_old = manifest::too_old(&written, manifest::PARTS_UPDATER - 1).unwrap();
-        assert_eq!(too_old.needed, manifest::PARTS_UPDATER);
+        assert_eq!(too_old.needed, needed);
         assert_eq!(too_old.carried.unwrap().name, "lamp-update");
-        assert!(manifest::too_old(&written, manifest::PARTS_UPDATER).is_none());
+        assert!(manifest::too_old(&written, needed).is_none());
     }
 
     /// Every unit a build carries for a dev lamp by name (`deploy/lamp-*/`
@@ -1051,13 +1052,11 @@ mod tests {
             .filter(|unit| unit.lamp == manifest::PRODUCT_LAMP)
             .map(|unit| (unit.unit.as_str(), text(unit)))
             .collect();
-        let mut hosts = BTreeMap::<&str, usize>::new();
         for unit in made
             .units
             .iter()
             .filter(|unit| unit.lamp != manifest::PRODUCT_LAMP)
         {
-            *hosts.entry(unit.lamp.as_str()).or_default() += 1;
             let own = text(unit);
             let theirs = product
                 .get(unit.unit.as_str())
@@ -1073,9 +1072,8 @@ mod tests {
                 unit::linked(&own)
             );
         }
-        // The two dev lamps whose units moved 52e6 back on 27 Oct are read.
-        assert_eq!(hosts.get("lamp-52e6"), Some(&12), "{hosts:?}");
-        assert_eq!(hosts.get("lamp-4ace"), Some(&16), "{hosts:?}");
+        // No dev lamp has units of its own now: every one runs the product's.
+        assert_eq!(made.units.len(), product.len());
     }
 
     /// Every unit a build carries, made from the repository's own folders,
@@ -1114,7 +1112,7 @@ mod tests {
             manifest::MOST_UNIT_BYTES
         );
         assert!(made.units.iter().any(|unit| {
-            unit.lamp == manifest::PRODUCT_LAMP && unit.unit == "pai-voice.service"
+            unit.lamp == manifest::PRODUCT_LAMP && unit.unit == "pai-speak.service"
         }));
     }
 }

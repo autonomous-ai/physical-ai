@@ -3,15 +3,10 @@
 //! sitting, said on `humans/posture`.
 //!
 //! - **Only through the frames' rules**: [`Pose`] is a [`Sink`] behind the
-//!   ring's mark ([`crate::mark::Marked`]), so a frame reaches it only while
-//!   the gate is open and the ring drew the mark for it. It is ready for one
+//!   gate, so a frame reaches it only while the gate is open. It is ready for one
 //!   only every [`EVERY_US`] (V1's `POSE_SAMPLE_INTERVAL_S`), with no
 //!   request running and the retreat not holding it back; not ready,
 //!   no mark is asked and no frame is taken.
-//! - **Only once posture was said**: its gate ([`gate`]) is the frames'
-//!   gate, closed `not_said_yet` too until an on line naming posture
-//!   ([`crate::said_back::POSTURE_ON_LINE`]) has begun for the kept yes.
-//!   Activity's line alone opens activity's gate, not posture's.
 //! - **Only the camera's own JPEG** ([`crate::activity`]'s rule: MJPG, at
 //!   least 320×240), **sent at 320×240** ([`crate::scale`]:
 //!   a larger frame is decoded, scaled down and encoded again, every
@@ -81,17 +76,6 @@ pub const ENVIRONMENT: &str = "PAI_SEEN_POSTURE";
 
 /// One frame at most this often (V1's `POSE_SAMPLE_INTERVAL_S`).
 pub const EVERY_US: u64 = 30_000_000;
-
-/// Posture's gate: the frames' gate, and closed `not_said_yet` until an on
-/// line naming posture has begun for the kept yes
-/// ([`crate::said_back::SaidBack::said_posture`]).
-pub fn gate(frames: Result<(), Closed>, said_posture: bool) -> Result<(), Closed> {
-    frames.and(if said_posture {
-        Ok(())
-    } else {
-        Err(Closed::NotSaidYet)
-    })
-}
 
 fn us(duration: Duration) -> u64 {
     u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)

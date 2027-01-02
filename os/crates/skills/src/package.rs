@@ -3,8 +3,9 @@
 //! `lamp-update install` writes it and nothing here removes or replaces it.
 //! An installable one is its owner's to put on and take off a running lamp,
 //! from a folder or from a package, the `.tar` the Skills Store will carry.
-//! Nothing else is restarted: the running `pai-skills` looks at its folder
-//! every two seconds and loads what changed.
+//! Nothing else is restarted: the folder is said on the bus's
+//! `skills/folder` once it changed (#10709), and the running `pai-skills`,
+//! which looks at what that says every two seconds, loads what changed.
 //!
 //! A package is a tar of one skill's folder and a manifest, `lamp-skill.json`,
 //! naming the format, the skill, its version and every file with its size
@@ -16,6 +17,9 @@
 //! installed only when it is signed with the Store's key ([`store_keys`]:
 //! the build's [`BUILD_STORE_KEY`], else the factory's [`STORE_KEY`]),
 //! checked before anything is written.
+mod page_counts;
+mod pages;
+pub(crate) mod speech;
 use super::{Skill, SkillKind, load, load_each, plain_name, version_ok};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use pai_update::fetch::Channel;
@@ -570,7 +574,7 @@ pub fn pack_signed(
 }
 
 /// How [`pack`]'s refusal of a skill a trigger starts whose code would speak
-/// on its own begins (#8610, `pai_voice::made_skill::told_only`): the one
+/// on its own begins (#8610, `package::speech::check`): the one
 /// marker a caller that is no agent, the Store's share and preview, tells it
 /// by ([`refused_told_only`]), never by the repair text after it.
 pub const TOLD_ONLY_REFUSED: &str = "not packed: told_only: ";
@@ -596,24 +600,11 @@ pub fn pack_signed_by(
     if let Some(why) = skill.made_refuses() {
         return Err(format!("not packed: {why}"));
     }
-    // #8610: a skill a trigger starts tells the person only through the
-    // lamp's told answer, by the voice's own rule at its keep
-    // (`pai_voice::made_skill::told_only`), so the agent's check mid-make
-    // learns the shape before the keep refuses it.
+    // Enforce the same speech restrictions here as on kit input.
     let toml = fs::read_to_string(dir.join("skill.toml"))
         .map_err(|error| format!("not packed: skill.toml: {error}"))?;
-    if let Err(refused) = pai_voice::made_skill::told_only(&toml) {
-        return Err(format!(
-            "{TOLD_ONLY_REFUSED}{}: {}",
-            refused.0,
-            // A fixed say with a number or a date (#8651) is told its own
-            // repair, a task step that computes the line; any other, the
-            // told answer's form.
-            match refused.1.as_deref() {
-                Some(repair) if repair == pai_voice::made_skill::CHANGING_SAY_REPAIR => repair,
-                _ => pai_voice::made_skill::TOLD_ONLY_SHAPE,
-            }
-        ));
+    if let Err(why) = speech::check(&toml) {
+        return Err(format!("{TOLD_ONLY_REFUSED}{why}"));
     }
     if skill.kind == SkillKind::Core {
         return Err(format!(
@@ -1185,192 +1176,6 @@ pub fn install(skills: &Path, state: Option<&Path>, from: &Path) -> Result<Strin
     )
 }
 
-/// A skill made on this lamp by voice or in the app
-/// (`pai_voice::made_skill`, #1685), put on as soon as the voice kept and
-/// checked it, with no spoken yes (the owner, 10 Nov: a made skill goes on
-/// with no spoken yes; the app's MAKE IT and the voice ask are the ask, #5977),
-/// bound to its package's SHA-256: the voice asks with that hash alone.
-/// The package is the one the voice's made-skills folder `made` names with
-/// that hash in its index; its bytes are read once and hashed, and those
-/// same bytes are then read as a package, so what goes on is what was
-/// kept and checked. Its `skill.toml` is held again to a made skill's
-/// cap (`pai_voice::made_skill::capped`: light, body, two topics), or a
-/// skill written in the app's (`pai_voice::made_skill::written_capped`:
-/// one function whose answer is the person's instructions), and its
-/// `SKILL.md` must say `made: here`. Then it is installed as any package
-/// is, the folder waited for at most `wait`.
-pub fn install_made(
-    skills: &Path,
-    state: Option<&Path>,
-    made: &Path,
-    sha256: &str,
-    wait: Duration,
-) -> Result<String, String> {
-    let now_unix_ms = std::time::SystemTime::now()
-        .duration_since(std::time::SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
-    install_made_at(skills, state, made, sha256, wait, now_unix_ms)
-}
-
-/// [`install_made`] at `now_unix_ms`: only a made skill the voice marked
-/// to go on (`pai_voice::made_skill::goes_on`, its narrow "put on as made"
-/// entry, written right before it asks) within
-/// `pai_voice::made_skill::GOES_ON_WITHIN` and not yet on (the first
-/// builder on #2602, 22 Oct 10:1x, kept for the mark). A kept SHA-256 asked
-/// for later, or one never marked, puts nothing on, whoever asks. The time
-/// is the helper's, never the asker's.
-pub fn install_made_at(
-    skills: &Path,
-    state: Option<&Path>,
-    made: &Path,
-    sha256: &str,
-    wait: Duration,
-    now_unix_ms: u64,
-) -> Result<String, String> {
-    if sha256.len() != 64
-        || !sha256
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    {
-        return Err(
-            "not installed: a made skill is asked for by its SHA-256, 64 lowercase hex".into(),
-        );
-    }
-    let index: Vec<serde_json::Value> = fs::read(made.join(pai_voice::made_skill::INDEX))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    let Some(file) = index
-        .iter()
-        .find(|entry| entry["sha256"] == sha256)
-        .and_then(|entry| entry["package"].as_str())
-        .filter(|file| !file.is_empty() && !file.contains('/') && !file.starts_with('.'))
-    else {
-        return Err("not installed: no made skill is kept with that SHA-256".into());
-    };
-    if pai_voice::made_skill::going_on(made, sha256, now_unix_ms).is_none() {
-        return Err(format!(
-            "not installed: the lamp didn't mark that made skill to go on, within {} s",
-            pai_voice::made_skill::GOES_ON_WITHIN.as_secs()
-        ));
-    }
-    let path = made.join(file);
-    let meta =
-        fs::symlink_metadata(&path).map_err(|error| format!("not installed: {file}: {error}"))?;
-    if !meta.is_file() || meta.len() > MOST_PACKAGE_BYTES {
-        return Err(format!("not installed: {file} is not a package"));
-    }
-    let mut bytes = Vec::new();
-    open_plain(&path, &meta)
-        .and_then(|opened| {
-            opened
-                .take(MOST_PACKAGE_BYTES + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|error| error.to_string())
-        })
-        .map_err(|why| format!("not installed: {file}: {why}"))?;
-    if sha256_hex(&bytes) != sha256 {
-        return Err(format!(
-            "not installed: {file} is not what was said: its SHA-256 has changed"
-        ));
-    }
-    let mut package =
-        read_package_bytes(&bytes, None).map_err(|why| format!("not installed: {file}: {why}"))?;
-    let card = |name: &str| {
-        package
-            .files
-            .get(name)
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-            .unwrap_or_default()
-    };
-    // A skill added from a file (`pai_voice::upload_skill`) is held to its
-    // own cap: asked for only, never started on its own. A written or made
-    // one to its own (`put_on_cap`).
-    let added = added_from_file(&card("SKILL.md"));
-    // An agent skill added from a file (`PAI_UPLOAD_TO_AGENT` on here):
-    // its own cap, and its file and nothing else beside its two.
-    if added
-        && pai_voice::upload_agent::on()
-        && pai_voice::upload_agent::is_agent_card(&card("SKILL.md"))
-    {
-        pai_voice::upload_agent::capped_with(&card("skill.toml"), crate::task::agent_services_on())
-            .and_then(|_| {
-                pai_voice::upload_agent::package_files_ok(
-                    package
-                        .files
-                        .iter()
-                        .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
-                )
-            })
-    } else if added {
-        pai_voice::made_skill::capped_added(&card("skill.toml")).map(|_| ())
-    } else {
-        // Its code too, as it was taken (#6307): its count, sizes and
-        // endings, and its task step's file among them.
-        pai_voice::made_skill::put_on_cap(&card("skill.toml")).and_then(|(_, uses)| {
-            pai_voice::made_skill::put_on_scripts(
-                &card("skill.toml"),
-                &uses,
-                package
-                    .files
-                    .iter()
-                    .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
-            )
-        })
-    }
-    .map_err(|refused| format!("not installed: {}", refused.0))?;
-    if !made_here(&card("SKILL.md")) {
-        return Err("not installed: its SKILL.md doesn't say it was made here".into());
-    }
-    if !fs::metadata(skills).is_ok_and(|meta| meta.is_dir()) {
-        return Err(format!("no skills folder at {}", skills.display()));
-    }
-    let name = package.manifest.name.clone();
-    if !skill_name_ok(&name) {
-        return Err(format!("not installed: {name:?} is not a skill's name"));
-    }
-    let _held = locked_within(skills, wait)?;
-    // A person's own made skill never takes the place of a skill they put
-    // on another way (Guard mode, Look for my keys, one from
-    // a store) without a word (the reviewer's P3 on #2414): only one made
-    // here is replaced, and the one in the way is named.
-    let there = skills.join(&name);
-    // One added from a file never takes any skill's place, a made one's
-    // neither: a name the lamp holds is refused, never replaced.
-    if added && fs::symlink_metadata(&there).is_ok() {
-        return Err(format!(
-            "not installed: {name} is already on the lamp, and a skill added from a file never takes its place"
-        ));
-    }
-    if there.exists()
-        && !fs::read_to_string(there.join("SKILL.md")).is_ok_and(|card| made_here(&card))
-    {
-        return Err(format!(
-            "not installed: {name} is already on the lamp, put on another way, and a skill made here doesn't take its place"
-        ));
-    }
-    let swept = swept(skills);
-    let files = std::mem::take(&mut package.files);
-    // What binds these bytes is their SHA-256, kept and checked here, not a
-    // signature (the reviewer's P3 on #2414).
-    put_in(
-        skills,
-        &swept,
-        &name,
-        &files,
-        Some(&package),
-        state,
-        false,
-        &[],
-    )
-    .map(|said| {
-        said.replace(
-            NO_SIGNATURE,
-            &format!("made here and bound by its SHA-256, {}", &sha256[..12]),
-        )
-    })
-}
-
 /// Where `pai-control` keeps the one push in flight on the lamp
 /// (`docs/control.md`, "Skills pushed from a computer"): its state folder's
 /// `push/`, [`PUSH_INDEX`] beside [`PUSH_PACKAGE`].
@@ -1507,8 +1312,8 @@ pub fn grants_asked(skill: &Skill) -> Vec<(&'static str, &'static str)> {
     // with every grant its script would reach.
     .chain(skill.grants.iter().filter_map(|grant| {
         Some((
-            pai_voice::skill_task_yes::grant_named(grant)?,
-            pai_voice::skill_task_yes::grant_words(grant)?,
+            crate::grants::grant_named(grant)?,
+            crate::grants::grant_words(grant)?,
         ))
     }))
     .fold(Vec::new(), |mut asked, grant| {
@@ -1521,15 +1326,22 @@ pub fn grants_asked(skill: &Skill) -> Vec<(&'static str, &'static str)> {
 
 /// The pushed skill of `push`'s one push in flight, put into the developer
 /// folder `dev` (`docs/skills.md`, "Skills pushed from a computer"),
-/// shaped as [`install_made`]: only the push `pai-control` took last,
+/// only the push `pai-control` took last,
 /// within [`PUSH_WITHIN_MS`], its bytes read once and hashed, loaded with
 /// every check, held to the protocol's grants and to the computer's own,
 /// never in the place of a skill in `skills` or of another computer's.
+///
+/// `said` is the push `pai-control` said it kept on the bus's
+/// `skills/push_kept` (#10709, [`push_said`]): said for `push`, a push of
+/// another SHA-256 is refused before a file is read. A value said for
+/// another folder is passed over, never read; with none (a `pai-control`
+/// from before the topic) the kept files alone say it, as before.
 #[allow(clippy::too_many_arguments)]
 pub fn install_pushed_at(
     skills: &Path,
     dev: &Path,
     push: &Path,
+    said: Option<&pai_msgs::SkillPush>,
     store_key_file: &Path,
     sha256: &str,
     wait: Duration,
@@ -1541,6 +1353,12 @@ pub fn install_pushed_at(
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     {
         return Err("not installed: a push is asked for by its SHA-256, 64 lowercase hex".into());
+    }
+    if said.is_some_and(|said| Path::new(&said.folder) == push && said.sha256 != sha256) {
+        return Err(format!(
+            "not installed: the push said on {} is not that SHA-256",
+            pai_msgs::SkillPush::TOPIC
+        ));
     }
     let index = read_small(&push.join(PUSH_INDEX), ASKED_MOST)
         .map_err(|why| format!("not installed: no push is kept: {why}"))?;
@@ -1696,7 +1514,7 @@ pub fn install_pushed_at(
     if let Some(grant) = skill
         .grants
         .iter()
-        .find(|grant| pai_voice::made_skill::service_grant(grant).is_some())
+        .find(|grant| crate::grants::service_grant(grant).is_some())
     {
         return Err(format!(
             "not installed: it asks {grant}, a linked service's grant (a skill run's alone), which this computer was not granted"
@@ -2091,12 +1909,11 @@ pub struct Pushes<'a> {
 /// Which part asked the manage helper, by its unit ([`asker_of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
+    /// The agent can add and remove personal pages and tally its final receipts.
+    Tasks,
     /// `pai-cloud` (the owner's app): the Store's requests and the app's
     /// off and on.
     App,
-    /// The voice: what `App` asks, and made skills. The person's yes to a
-    /// skill's task (#6305) is recorded by pai-control, never here.
-    Voice,
     /// `pai-control`, a paired computer's door: the pushed requests only.
     Control,
     /// `pai-bridge`, the developer kit (`docs/developer-kit-product.md`):
@@ -2249,6 +2066,29 @@ fn pushed_by_client(dev: &Path, client: &str) -> Vec<(String, PushedFrom)> {
     found
 }
 
+/// The push `pai-control` said it kept, the latest on the bus's
+/// `skills/push_kept` (#10709; `PAI_BUS_ROOT`, the lamp's by default):
+/// none when nothing is said. A bus that can't be read, or a value that
+/// isn't a `SkillPush`, is none too, the kept files alone then saying
+/// which push it is, and the journal says so.
+pub fn push_said() -> Option<pai_msgs::SkillPush> {
+    let topic = pai_msgs::SkillPush::TOPIC;
+    let read = pai_bus::Bus::from_environment().and_then(|bus| bus.latest(topic));
+    match read {
+        Ok(None) => None,
+        Ok(Some(message)) => message
+            .parse::<pai_msgs::SkillPush>()
+            .map_err(|error| {
+                eprintln!("pai-skills: asked: {topic} not read, the kept files used: {error}");
+            })
+            .ok(),
+        Err(error) => {
+            eprintln!("pai-skills: asked: {topic} not read, the kept files used: {error}");
+            None
+        }
+    }
+}
+
 fn pushed_request(
     skills: &Path,
     state: &Path,
@@ -2273,6 +2113,7 @@ fn pushed_request(
                 skills,
                 pushes.dev,
                 pushes.push,
+                push_said().as_ref(),
                 pushes.key_file,
                 sha256,
                 wait,
@@ -2586,15 +2427,8 @@ pub fn kit_check_in(skills: &Path, dev: Option<&Path>, dir: &Path) -> Result<Ski
         .get("skill.toml")
         .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
         .ok_or("it has no skill.toml")?;
-    if let Err(refused) = pai_voice::made_skill::told_only(&toml) {
-        return Err(format!(
-            "told_only: {}: {}",
-            refused.0,
-            match refused.1.as_deref() {
-                Some(repair) if repair == pai_voice::made_skill::CHANGING_SAY_REPAIR => repair,
-                _ => pai_voice::made_skill::TOLD_ONLY_SHAPE,
-            }
-        ));
+    if let Err(why) = speech::check(&toml) {
+        return Err(format!("told_only: {why}"));
     }
     // A hidden place of this check's own, in the system's temporary folder:
     // two checks in one process (a test's threads) never share one.
@@ -2627,6 +2461,7 @@ pub fn kit_check_in(skills: &Path, dev: Option<&Path>, dir: &Path) -> Result<Ski
 /// it may use and how it starts, in plain words.
 pub fn kit_said(skill: &Skill) -> String {
     let start = match (&skill.tool, skill.triggers.is_empty()) {
+        _ if skill.page => "The lamp's agent does it by its page, when someone asks.".to_owned(),
         (Some(tool), true) => {
             format!("The voice's model may call it in a conversation, as its function {tool}.")
         }
@@ -2953,16 +2788,9 @@ fn kit_request(
 const NO_SIGNATURE: &str = "it carries no signature: a package installed by hand from a file";
 
 /// Whether a skill's `SKILL.md` says it was made on this lamp by voice
-/// (`made: here` in its front matter, `pai_voice::made_skill`).
+/// (`made: here` in its front matter).
 fn made_here(card: &str) -> bool {
     card.lines().any(|line| line.trim() == "made: here")
-}
-
-/// Whether a `SKILL.md` says it was added from a file
-/// (`pai_voice::made_skill::ADDED_FROM_FILE`).
-fn added_from_file(card: &str) -> bool {
-    card.lines()
-        .any(|line| line.trim() == pai_voice::made_skill::ADDED_FROM_FILE)
 }
 
 /// The skill `name` of these `files` put together beside the live skills,
@@ -3048,6 +2876,33 @@ fn put_in(
             )
         })
     }
+}
+
+/// A kind that comes with an update to a skill somebody had turned off, and wasn't on the lamp before, begins as that skill
+/// stands: off. In the list of what is off alone "off, and the stretch kept" and "off, and there was no stretch" look the same; which it
+/// was shows now, by whether the old skill's folder is there. One that was there keeps its own switch.
+fn new_kinds_stay_off(
+    skills: &Path,
+    target: &Path,
+    state: Option<&Path>,
+    skill: &Skill,
+) -> Result<(), String> {
+    let had = load(target).map(|old| old.was).unwrap_or_default();
+    let new: Vec<&String> = (skill.was.values())
+        .filter(|old| **old != skill.name && !had.values().any(|had| had == *old))
+        .filter(|old| !super::task::lamp_has_skill_named(skills, old.as_str()))
+        .collect();
+    let Some(state) = state.filter(|_| !new.is_empty()) else {
+        return Ok(());
+    };
+    let file = state.join(super::OFF_FILE);
+    let failed = |error: io::Error| format!("not installed: {}: {error}", file.display());
+    let mut off = super::read_names(&file).map_err(failed)?;
+    if off.contains(&skill.name) {
+        off.extend(new.into_iter().cloned());
+        super::keep_names(&file, &off).map_err(failed)?;
+    }
+    Ok(())
 }
 
 /// The skill put together in `folder` loaded, checked against what it
@@ -3161,12 +3016,17 @@ fn moved_in(
             forget_seen_more(state, name).map_err(|why| format!("not installed: {why}"))?;
         }
     }
+    if replaced.is_some() {
+        new_kinds_stay_off(skills, &target, state, &skill)?;
+    }
     let failed = |error: io::Error| format!("not installed: {}: {error}", target.display());
     match &replaced {
         None => fs::rename(folder, &target).map_err(failed)?,
         Some(_) => {
             // The old out of the way, the new in its place, at once: the
-            // program looks every 2 s, and between the two it may see none.
+            // program reads the folder again when it is said changed (or
+            // every 2 s while nothing is said), and between the two it may
+            // see none.
             let old = hidden_place(skills, "removed", name);
             if old.exists() {
                 fs::remove_dir_all(&old).map_err(failed)?;
@@ -3335,9 +3195,8 @@ fn forget_seen_more(state: &Path, name: &str) -> Result<(), String> {
 }
 
 /// Why the skill `name`, granted `permissions`, can't be turned off, or
-/// nothing: one granted a core operation ([`super::CORE_GRANTS`]: night
-/// sleep, onboarding, prepare-to-unplug, the startle) is part of the lamp itself. The
-/// one rule, for the app's page and for [`turn`].
+/// nothing: one granted a core operation ([`super::CORE_GRANTS`]:
+/// prepare-to-unplug) is part of the lamp itself. The one rule, for the app's page and for [`turn`].
 pub fn cannot_turn_off(name: &str, permissions: &super::Permissions) -> Option<String> {
     (!permissions.core.is_empty())
         .then(|| format!("{name} is part of how the lamp itself works, so it can't be turned off"))
@@ -3372,7 +3231,19 @@ pub fn turn(
         .ok_or_else(|| format!("no skill {name} on this lamp"))?
         .1
         .map_err(|why| format!("{name} does not load, so it can't be turned off or on: {why}"))?;
+    // In the app a skill is one switch: each of its kinds goes with it.
+    let mut switches: BTreeSet<String> = skill.was.values().cloned().collect();
+    switches.insert(name.to_owned());
     let failed = |path: &Path, error: io::Error| format!("{}: {error}", path.display());
+    if !off
+        && skills
+            .join(name)
+            .join(pages::WAITING)
+            .try_exists()
+            .map_err(|why| why.to_string())?
+    {
+        return Err(pages::WHY.into());
+    }
     let off_file = state.join(super::OFF_FILE);
     let on_file = state.join(super::ON_FILE);
     let toml = skills.join(name).join("skill.toml");
@@ -3393,12 +3264,16 @@ pub fn turn(
             }
             super::keep_names(&on_file, &ons).map_err(|error| failed(&on_file, error))?;
         }
-        if offs.insert(name.to_owned()) {
+        let before = offs.len();
+        offs.extend(switches);
+        if offs.len() != before {
             super::keep_names(&off_file, &offs).map_err(|error| failed(&off_file, error))?;
         }
         return Ok(format!("turned {name} off"));
     }
-    if offs.remove(name) {
+    let before = offs.len();
+    offs.retain(|off| !switches.contains(off));
+    if offs.len() != before {
         super::keep_names(&off_file, &offs).map_err(|error| failed(&off_file, error))?;
     }
     // Every turn-on of a core skill is the person's, kept in `on` even when
@@ -3537,10 +3412,7 @@ fn taken_off_held(
         // keeps it, so it is asked to take it back. pai-control off or not
         // reached removes the skill still (no task runs without it), and
         // the journal says the yes may stay.
-        if let Err(why) = pai_voice::skill_task_yes::forget_by(
-            Path::new(pai_voice::skill_task_yes::CONTROL_SOCKET),
-            name,
-        ) {
+        if let Err(why) = crate::grants::forget_by(Path::new(crate::grants::CONTROL_SOCKET), name) {
             eprintln!(
                 "pai-skills: {name}: its task's yes, if any, was not taken back from pai-control: {why}"
             );
@@ -3850,25 +3722,16 @@ pub struct Store<'a> {
 /// its standard input and output ([`asked`]).
 pub const MANAGE_SOCKET: &str = "/run/pai-skills-manage/manage.sock";
 
-/// The units that may ask the manage helper, where the system's manager
-/// puts them (each one's `Slice=` in its product unit): `pai-cloud`, for
-/// the app's remove and a Store install, and `pai-voice`, for a made
-/// skill put on once kept (#1685). Any other part in the group `lampos` may
-/// connect, but is refused before its line is read (the reviewer's P3 on
-/// #2429), as the keys helper does (`pai_setup::keys`, #2167).
-pub const ASKERS: [&str; 3] = [APP_LINK, VOICE_LINK, CONTROL];
-/// `pai-voice`, where the system's manager puts it: also the only peer
-/// whose requested-audio contexts and private audio ops pai-skills' call
-/// socket takes (#6128, `watch::from_the_voice`).
-pub const VOICE_LINK: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
+/// The app link and control may ask the manage helper. The kit and
+/// tasks have separate, narrower entry points.
+pub const ASKERS: [&str; 2] = [APP_LINK, CONTROL];
 /// `pai-cloud`, the owner's app's link, where the system's manager puts
 /// it: also the only peer whose `guard.on` and `guard.off` pai-skills'
 /// call socket takes (#2562, `watch::from_the_app`).
 pub const APP_LINK: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
 
 /// The refusal to any other peer.
-pub const NOT_AN_ASKER: &str =
-    "only the app's link, the voice and pai-control may change the lamp's skills";
+pub const NOT_AN_ASKER: &str = "only the app's link and pai-control may change the lamp's skills";
 
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in one of
 /// [`ASKERS`] (or a cgroup under one): the unified hierarchy's line
@@ -3881,13 +3744,13 @@ pub fn from_an_asker(cgroup: &str) -> bool {
 /// if any: pai-control's own requests are not the app's, and the voice's
 /// yes to a skill's task is the voice's alone.
 pub fn asker_of(cgroup: &str) -> Option<Asker> {
-    if from_one_of(cgroup, &[CONTROL]) {
+    if from_one_of(cgroup, &["/pai.slice/pai-parts.slice/pai-tasks.service"]) {
+        Some(Asker::Tasks)
+    } else if from_one_of(cgroup, &[CONTROL]) {
         Some(Asker::Control)
     } else if from_one_of(cgroup, &[BRIDGE]) {
         // Asked only while the kit is on: the caller checks it (`kit_folder`).
         Some(Asker::Bridge)
-    } else if from_one_of(cgroup, &[VOICE_LINK]) {
-        Some(Asker::Voice)
     } else {
         from_one_of(cgroup, &[APP_LINK]).then_some(Asker::App)
     }
@@ -3942,13 +3805,15 @@ pub fn peer_asker() -> Option<Asker> {
     None
 }
 
-/// [`asked`]'s `forget_counts`: both files deleted, or why not; both locks
+/// [`asked`]'s `forget_counts`: run and page totals deleted, or why not. All locks
 /// waited for within one `lock_wait` in all, so the answer comes while
 /// `pai-cloud` still waits for it.
 fn forget_counts(state: &Path, made: &Path, lock_wait: Duration) -> Result<String, String> {
     let until = Instant::now() + lock_wait;
     crate::usage::forget(state, lock_wait).map_err(|error| format!("the runs counted: {error}"))?;
-    pai_voice::made_counts::forget(made, until.saturating_duration_since(Instant::now()))
+    page_counts::forget(state, until.saturating_duration_since(Instant::now()))
+        .map_err(|error| format!("the page receipts counted: {error}"))?;
+    crate::installed::forget(made, until.saturating_duration_since(Instant::now()))
         .map_err(|error| format!("the made skills counted: {error}"))?;
     Ok("the skills' counts are deleted".to_owned())
 }
@@ -3969,7 +3834,7 @@ pub fn start_of_stat(stat: &str) -> Option<u64> {
 /// What the manage helper says of a line that is no request.
 pub const NOT_A_REQUEST: &str = "a request is one line, {\"remove\": NAME}, \
     {\"install\": {\"url\": URL, \"sha256\": HASH, \"name\": NAME, \"version\": VERSION}}, all but url optional, \
-    {\"install_made\": SHA256}, {\"off\": NAME}, {\"on\": NAME}, {\"camera\": NAME}, {\"camera_off\": NAME}, \
+    {\"off\": NAME}, {\"on\": NAME}, {\"camera\": NAME}, {\"camera_off\": NAME}, \
     {\"seen_more\": NAME}, {\"seen_more_off\": NAME}, {\"task_asks\": NAME} or {\"forget_counts\": {}}";
 
 /// The folder of the skill `name`: the skills folder's, else, with `dev`,
@@ -3991,7 +3856,7 @@ fn task_folder(skills: &Path, dev: Option<&Path>, name: &str) -> Option<(PathBuf
 /// "package", "tool"}`, its folder hashed now ([`crate::task::folder_sha256`]),
 /// where its script came from and the SHA-256 of the package it went on as
 /// ([`installed_from`], null for none). Whether the owner agreed is pai-control's to say,
-/// never this helper's (`pai_voice::skill_task_yes::agreed_by`).
+/// never this helper's (`crate::grants::agreed_by`).
 /// `{"task": null}` for a skill with no `do.task`, or none of that name.
 /// Refused for a skill that may not carry one ([`crate::task::origin_refuses`]).
 pub fn task_asks(
@@ -4033,11 +3898,11 @@ pub fn task_asks(
         let card = fs::read_to_string(folder.join("SKILL.md")).unwrap_or_default();
         if card
             .lines()
-            .any(|line| line.trim() == pai_voice::make_no_cannot::ASKED_MARK)
+            .any(|line| line.trim() == crate::installed::ASKED_MARK)
         {
-            pai_voice::make_no_cannot::FROM.to_owned()
+            crate::installed::FROM.to_owned()
         } else {
-            pai_voice::upload_agent::FROM.to_owned()
+            crate::agent_file::FROM.to_owned()
         }
     } else {
         "the Skills Store".to_owned()
@@ -4070,9 +3935,6 @@ pub fn task_asks(
 ///   [`install_from_url`]: only
 ///   over https, only signed with the Store's key, never core.
 ///   Without a `store`, refused;
-/// - `{"install_made": SHA256}`, a skill made here put on from the
-///   voice's made-skills folder `made` as soon as the voice kept it and
-///   marked it to go on, with no spoken yes ([`install_made`]);
 /// - `{"off": NAME}` or `{"on": NAME}`, the app's off and on (#2815), kept
 ///   in `state` (the running program's `--state-dir`) by [`turn`]: a skill
 ///   that is part of the lamp itself is refused with why;
@@ -4083,10 +3945,12 @@ pub fn task_asks(
 /// - `{"seen_more": NAME}` or `{"seen_more_off": NAME}`, the owner's yes to
 ///   the skill hearing `humans/doing_more` given or taken back in the app
 ///   (#6543), kept in `state` by [`seen_more`];
+/// - `count_page` from pai-tasks, one terminal outcome and its origin.
+///   Only the app can read the totals with `page_counts` for its health report.
 /// - `{"forget_counts": {}}`, the person's no to reports (`pai-cloud`'s
 ///   health report, "Skills, counted"): the skills' run totals in `state`
 ///   ([`crate::usage::forget`]) and the voice's made-skill counts in `made`
-///   (`pai_voice::made_counts::forget`) deleted, each under its writers'
+///   (`crate::installed::forget`) deleted, each under its writers'
 ///   lock.
 ///
 /// Each waits at most `lock_wait` ([`ASKED_LOCK_WAIT`] on the lamp,
@@ -4126,7 +3990,14 @@ pub fn asked(
     }
     let mut line = String::new();
     // A request past its bound, or not UTF-8, is no request.
-    let _ = io::BufReader::new(input.take(ASKED_MOST)).read_line(&mut line);
+    let page_peer =
+        pushes.is_some_and(|p| matches!(p.asker, Asker::Tasks | Asker::App | Asker::Any));
+    let limit = if page_peer {
+        pages::LINE_BYTES
+    } else {
+        ASKED_MOST
+    };
+    let _ = io::BufReader::new(input.take(limit)).read_line(&mut line);
     let request: Option<serde_json::Value> = serde_json::from_str(line.trim_end()).ok();
     let only = |key: &str| {
         request
@@ -4144,6 +4015,31 @@ pub fn asked(
         .find_map(|key| only(key).map(|value| (*key, value)));
     let bridge = pushes.is_some_and(|pushes| pushes.asker == Asker::Bridge);
     let done: Result<serde_json::Value, String> = match pushed_asked {
+        _ if pushes.is_some_and(|p| p.asker == Asker::Tasks)
+            && let Some(receipt) = only("count_page") =>
+        {
+            page_counts::record(state, lock_wait, receipt)
+        }
+        _ if pushes.is_some_and(|p| p.asker == Asker::App)
+            && only("page_counts").is_some_and(|q| q.as_object().is_some_and(|o| o.is_empty())) =>
+        {
+            page_counts::report(state)
+        }
+        _ if page_peer && (only("keep_page").is_some() || only("remove_page").is_some()) => {
+            let dev = pushes.as_ref().unwrap().dev;
+            pages::change(
+                skills,
+                state,
+                dev,
+                lock_wait,
+                only("keep_page"),
+                only("remove_page"),
+                pushes.is_some_and(|p| matches!(p.asker, Asker::App | Asker::Any)),
+            )
+        }
+        _ if pushes.is_some_and(|p| p.asker == Asker::Tasks) || line.len() as u64 > ASKED_MOST => {
+            Err(NOT_A_REQUEST.into())
+        }
         // The developer kit's own skills (pai-bridge), only in developer
         // mode: the caller gives `kit` then alone.
         _ if kit_asked.is_some() => kit_answer(skills, state, pushes, kit_asked, lock_wait),
@@ -4151,9 +4047,7 @@ pub fn asked(
         _ if bridge => Err(NOT_THE_KITS.to_owned()),
         // Skills pushed from a computer (#3869), asked by pai-control.
         Some((key, value)) => match pushes {
-            Some(pushes) if matches!(pushes.asker, Asker::App | Asker::Voice) => {
-                Err(NOT_ITS_REQUEST.to_owned())
-            }
+            Some(pushes) if matches!(pushes.asker, Asker::App) => Err(NOT_ITS_REQUEST.to_owned()),
             Some(pushes) => pushed_request(skills, state, pushes, key, value, lock_wait),
             None => Err(PUSH_OFF.to_owned()),
         },
@@ -4168,12 +4062,6 @@ pub fn asked(
             _ => Err(NOT_A_REQUEST.to_owned()),
         },
         None => match (only("remove"), install) {
-            _ if only("install_made").is_some() => match only("install_made") {
-                Some(serde_json::Value::String(sha256)) => {
-                    install_made(skills, Some(state), made, sha256, lock_wait)
-                }
-                _ => Err("a made skill is asked for as {\"install_made\": SHA256}".to_owned()),
-            },
             // The app's off and on (#2815), kept where a `[stop]`'s are. A
             // pushed skill's are its own folder's: its on is also the
             // owner's yes to the picture, for that computer and those bytes.
@@ -4269,7 +4157,12 @@ pub fn asked(
         }
         Err(why) => serde_json::json!({ "refused": why }),
     };
-    eprintln!("pai-skills: asked: {answer}");
+    if ["keep_page", "remove_page", "count_page", "page_counts"]
+        .iter()
+        .all(|key| only(key).is_none())
+    {
+        eprintln!("pai-skills: asked: {answer}");
+    }
     writeln!(output, "{answer}")?;
     output.flush()?;
     Ok(done.is_ok())
@@ -4337,7 +4230,11 @@ pub(super) fn list_with_parts(skills: &Path, parts: &super::Parts) -> Result<Str
         "VERSION".to_owned(),
         "MAY USE".to_owned(),
     ]];
-    for (folder, skill) in load_each(skills) {
+    let mut pages = load_each(skills);
+    pages.sort_by_key(|(_, skill)| {
+        pai_msgs::SkillSection::position(skill.as_ref().ok().and_then(|s| s.section.as_ref()))
+    });
+    for (folder, skill) in pages {
         let name = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -4520,7 +4417,7 @@ mod tests {
             fs::create_dir_all(dir).unwrap();
         }
         let runs = state.join(crate::usage::RUNS_FILE);
-        let counts = made.join(pai_voice::made_counts::FILE);
+        let counts = made.join(crate::installed::FILE);
         fs::write(&runs, r#"{"version":1,"core":4}"#).unwrap();
         fs::write(&counts, r#"{"kept":2}"#).unwrap();
         let mut answer = Vec::new();
@@ -4604,8 +4501,8 @@ mod tests {
                 include_str!("../../../deploy/product/pai-cloud.service"),
             ),
             (
-                "pai-voice.service",
-                include_str!("../../../deploy/product/pai-voice.service"),
+                "pai-control.service",
+                include_str!("../../../deploy/product/pai-control.service"),
             ),
         ] {
             let slice = text
@@ -4625,15 +4522,15 @@ mod tests {
         }
     }
 
-    /// #2429: only pai-cloud and the voice, at the system's place for each,
+    /// #2429: only pai-cloud and pai-control, at the system's place for each,
     /// may ask the manage helper; another part, or a same-named unit a user's
     /// manager made, may not.
     #[test]
-    fn only_lamp_cloud_and_the_voice_may_ask_the_manage_helper() {
+    fn only_lamp_cloud_and_control_may_ask_the_manage_helper() {
         assert!(from_an_asker(
             "0::/pai.slice/pai-parts.slice/pai-cloud.service\n"
         ));
-        assert!(from_an_asker(
+        assert!(!from_an_asker(
             "0::/pai.slice/pai-voice.slice/pai-voice.service/worker\n"
         ));
         assert!(from_an_asker(

@@ -859,3 +859,48 @@ fn the_phrases_left_out_reach_the_apps_answer_only_when_said() {
     let told = run("asks-not-list", answer);
     assert!(told.get("asks_left_out").is_none(), "{told}");
 }
+
+#[test]
+fn the_paired_app_hands_a_page_to_the_installer_once() {
+    let dir = folder("direct-page");
+    let upload_id = id(CARD.as_bytes());
+    let (base, _headers) = backend(
+        &format!("{KIND_PREFIX}{upload_id}"),
+        data(CARD.as_bytes(), "skill_md"),
+    );
+    let (socket, seen) = voice(
+        "direct-page",
+        vec![json!({"done":{"state":"on","name":"tea-tip","sha256":"a".repeat(64)}})],
+    );
+    let mut uploads = uploads(&dir, &base, Path::new("/absent"));
+    Arc::get_mut(&mut uploads).unwrap().pages = Some(socket);
+    let (result, _) = uploads.run(&upload_id);
+    let told = uploads.settle(result.unwrap()).unwrap().unwrap();
+    assert_eq!(told["state"], "on");
+    assert_eq!(seen.recv().unwrap(), json!({"keep_page":CARD}));
+}
+
+#[test]
+fn the_paired_app_is_told_a_page_waits_for_a_key_without_asking_voice() {
+    let dir = folder("waiting-page");
+    let upload_id = id(CARD.as_bytes());
+    let (base, _headers) = backend(
+        &format!("{KIND_PREFIX}{upload_id}"),
+        data(CARD.as_bytes(), "skill_md"),
+    );
+    let (socket, seen) = voice(
+        "waiting-page",
+        vec![
+            json!({"done":{"state":"off","waiting_for":"key","secrets":["TEA_API_KEY"],"why":"Saved but off.","name":"tea-tip","sha256":"a".repeat(64)}}),
+        ],
+    );
+    let mut uploads = uploads(&dir, &base, Path::new("/absent"));
+    Arc::get_mut(&mut uploads).unwrap().pages = Some(socket);
+    let (result, _) = uploads.run(&upload_id);
+    let told = uploads.settle(result.unwrap()).unwrap().unwrap();
+    assert_eq!(told["state"], "off");
+    assert_eq!(told["waiting_for"], "key");
+    assert_eq!(told["secrets"][0], "TEA_API_KEY");
+    assert_eq!(told["why"], "Saved but off.");
+    assert_eq!(seen.recv().unwrap(), json!({"keep_page":CARD}));
+}

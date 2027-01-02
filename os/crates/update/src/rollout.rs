@@ -18,10 +18,14 @@ use serde::{Deserialize, Serialize};
 /// 20 (#12862): the hardware parts' image files
 /// ([`manifest::PARTS_UPDATER`]); an updater at 19 or older refuses their
 /// paths, so it climbs first.
-pub const LEVEL: u64 = 20;
+/// 21 (#13392): a round takes off the parts its build doesn't carry
+/// (crate::left_behind). An updater at 20 or older leaves them running beside
+/// the build's own until the next look, two programs on one store, so it
+/// climbs first.
+pub const LEVEL: u64 = 21;
 /// The level whose updaters know authenticated rollout: the least a staged
 /// release may ask ([`check_policy`]). Kept apart from [`LEVEL`], so an
-/// updater at 20 still reads a release that asks 17.
+/// updater at 21 still reads a release that asks 17.
 pub const ROLLOUT_LEVEL: u64 = 17;
 pub const FIRST_WAVE: u16 = 1000;
 pub const ALL: u16 = 10000;

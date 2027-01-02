@@ -89,7 +89,7 @@ SHOWN = frozenset({
     # and hello's limits for them: names, sizes and lengths, never the bytes; a
     # pushed skill's whole hash and each part's number (`skill.push`).
     "sound", "sounds", "removed", "moves", "kept", "left_out", "ms", "sha256", "part", "rate_hz", "clip_max_ms",
-    "clip_max_bytes", "part_max_chars", "parts_max", "clips_max", "store_max_bytes",
+    "clip_max_bytes", "loudest_dbfs", "peak_dbfs", "part_max_chars", "parts_max", "clips_max", "store_max_bytes",
     # `light`'s own colours (the ring, pixel by pixel) and hello's ring.
     "brightness", "fade_ms", "pixels", "rgb", "ring",
     # The `volume` op, its `get` state and `volume.changed`.

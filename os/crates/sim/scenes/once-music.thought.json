@@ -1,0 +1,26 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "first": "to do something once, as soon as something else happens",
+      "when": "Music was playing here, and stopped",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "1: the music, it was playing and stopped: yes"
+    },
+    {
+      "first": "to do something once, as soon as something else happens",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "1: the music, nothing says that it stopped: not yet"
+    },
+    {
+      "again": true,
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: the desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

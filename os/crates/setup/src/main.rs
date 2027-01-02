@@ -12,7 +12,7 @@ use std::{
     io::{self, Read},
     path::{Path, PathBuf},
     process::ExitCode,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -36,6 +36,21 @@ usage: pai-setup COMMAND [OPTIONS]
       softvol \"Speaker\" at 70%, stored, once per setup.
   check --plan FILE
       Check a reset plan and print it. Touches nothing.
+  language --config FILE [--bus-root PATH] [--enable]
+      The owner's language on the bus (setup/language, kept): the code the
+      configuration's language file names, or none. Run at each start of the
+      lamp (pai-setup-language.service). Without --enable, only printed.
+  settings --config FILE [--bus-root PATH] [--enable]
+      Stays running (pai-setup-settings.service): says the lamp's yeses
+      (consent/state) as the consent folder holds them, and keeps a setting
+      a person asked for (voice/set, from pai-act): whether the lamp looks at
+      them, its language, its voice. Without --enable, only printed.
+  meeting --config FILE [--bus-root PATH] [--seconds N] [--clock-file FILE --boot-id ID] [--enable]
+      What a new lamp has met (setup/meeting, kept): read from pai-world,
+      kept beside the setup marker, and ended once all of it has come true.
+      Nothing on a lamp set up before there was a file. Without --enable,
+      only printed. With --clock-file and --boot-id: on the virtual lamp's
+      scene clock (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene).
   watch-reset --plan FILE [--bus-root PATH] [--clock-id ID] [--seconds N] [--enable]
       Watch controls/touch for the reset button held 5 s and released (and,
       with PAI_RESET_OPENS_SETUP=on, pressed 1 to 4 s: recover is asked for
@@ -64,6 +79,10 @@ usage: pai-setup COMMAND [OPTIONS]
       update installs: answered first, then pai.target is restarted once
       the voice rests (45 s at most), or `shutdown` is started.
       Without --enable every request is refused.
+  forget-journal
+      Remove the logs the image keeps past a restart, with their links, and
+      keep nothing of this boot. What `change` starts, in a unit of its own,
+      once a person asked the lamp to forget everything about them.
   wifi --config FILE [--enable]
       Root's helper for the Wi-Fi changed after setup (#1959): one request
       line on standard input from pai-cloud, the new network and the broker
@@ -145,6 +164,8 @@ fn options(
             "--clock-id",
             "--seconds",
             "--folder",
+            "--clock-file",
+            "--boot-id",
         ]
         .contains(&key.as_str())
         {
@@ -257,6 +278,15 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
     if command == "change" {
         return change(given);
     }
+    if command == "language" {
+        return publish_language(given);
+    }
+    if command == "settings" {
+        return settings(given);
+    }
+    if command == "meeting" {
+        return meeting(given);
+    }
     if command == "wifi" {
         return wifi_change(given);
     }
@@ -274,6 +304,20 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
         } else {
             shutdown_now(dry_run)
         };
+    }
+    if command == "forget-journal" {
+        use pai_setup::kept_logs;
+        if given.next().is_some() {
+            return Err("forget-journal takes no options".into());
+        }
+        let kept = pai_env::kept_journal(Path::new("/"));
+        let any = kept_logs::forget(
+            &kept,
+            Path::new(kept_logs::LINKS),
+            Path::new(kept_logs::BOOT_ID),
+        )?;
+        eprintln!("pai-setup: the kept logs are gone (there were any: {any})");
+        return Ok(true);
     }
     if command == "wifi-restore" {
         let boot = match given.next().as_deref() {
@@ -419,11 +463,11 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
                 return Ok(true);
             }
             // The line first, while the voice still runs (#5929).
-            let socket = pai_setup::wifi_change::SayService::product().socket;
+            let voice = pai_setup::wifi_change::SayService::product();
             let steps = reset::said_then_reset(
                 &plan,
                 &mut System,
-                |line, within| pai_setup::shutdown::say_through(&socket, line, within),
+                |line, within| voice.say_through(line, within),
                 |line| eprintln!("pai-setup: reset: {line}"),
             )?;
             println!("{}", serde_json::json!({"enabled": true, "steps": steps}));
@@ -721,13 +765,13 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     }
     let config = serve_config(&config_path)?;
     // Only pai-cloud may ask on the socket, as for the keys, pai-skills
-    // for the unplug's turn-off alone (#5747), and pai-voice for the
-    // language or the voice asked out loud alone: any other peer is refused
-    // before its line is read.
+    // for the unplug's turn-off alone (#5747), and pai-mind for the
+    // person's town and the kept logs gone alone (contract 0.297): any other peer is
+    // refused before its line is read.
     let not_the_cloud = pai_setup::keys::socket_peer_refused();
     let turn_off_only = not_the_cloud && pai_setup::keys::peer_is_turn_off_asker();
-    let voice_only = not_the_cloud && !turn_off_only && pai_setup::keys::peer_is_voice_asker();
-    if not_the_cloud && !turn_off_only && !voice_only {
+    let mind_only = not_the_cloud && !turn_off_only && pai_setup::keys::peer_is_mind_asker();
+    if not_the_cloud && !turn_off_only && !mind_only {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
@@ -752,14 +796,26 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         );
         return Ok(true);
     }
-    if voice_only && !change::voice_asker_may(&line) {
+    if mind_only && !change::mind_asker_may(&line) {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
         eprintln!(
-            "pai-setup: change refused: {} may ask the language or the voice only",
-            pai_setup::keys::VOICE_UNIT
+            "pai-setup: change refused: {} may only have the person's town and the kept logs gone",
+            pai_setup::keys::MIND_UNIT
         );
+        return Ok(true);
+    }
+    if mind_only && pai_setup::kept_logs::asked(&line) {
+        let gone = match enabled {
+            true => change::forget_journal(),
+            false => Err("off".to_owned()),
+        };
+        if let Err(why) = &gone {
+            eprintln!("pai-setup: change: the kept logs are not gone: {why}");
+        }
+        let reply = pai_setup::kept_logs::answer(gone);
+        change::reply_sent(&mut io::stdout().lock(), &reply);
         return Ok(true);
     }
     // The privacy light's look (#8696, the first builder's rule): its set
@@ -828,11 +884,8 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     // answer_holding serializes Local Agent enablement and any account
     // creation with migration, releasing the lock before Control restarts.
     // Developer access changes select kit/legacy behavior under the updater
-    // lock and finish service operations before replying. The dev monitor
-    // turned off also closes before its reply. Every other change is answered first, and a new
-    // language, voice or character waits for lamp-update's lock (at most
-    // 8 s) and holds it through the voice's restart.
-    let (reply, done, _lock) = match change::close_before_answer(
+    // lock and finish service operations before replying. Every other change is answered first.
+    let (reply, done) = match change::close_before_answer(
         &line,
         &config,
         enabled,
@@ -840,7 +893,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         &mut change::Clock::default(),
         &mut change::Systemctl,
     ) {
-        Some((reply, done)) => (reply, done, None),
+        Some((reply, done)) => (reply, done),
         None => change::answer_holding(
             &line,
             &config,
@@ -849,6 +902,31 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             &mut change::Clock::default(),
         ),
     };
+    // A language, a voice, a time zone or a place set (#10709's A41): published on the bus, kept, before the
+    // reply, so a reader asked right after `success` (cloud's `host.language`,
+    // control's next hello) already has it, and before any restart waits for
+    // the lamp's rest or an update's lock. A failure is only said:
+    // the boot's publish (`pai-setup-language.service`) puts it right at the
+    // lamp's next start, and until then a reader keeps the last one.
+    if done.as_ref().is_some_and(|done| done.publish) {
+        let published = match &bus_root {
+            Some(root) => Bus::new(root),
+            None => Bus::from_environment(),
+        }
+        .and_then(|bus| pai_setup::language_topic::publish_all(&bus, &config));
+        match published {
+            Ok((language, zone)) => eprintln!(
+                "pai-setup: change: published on the bus: the language {}, the time zone {}",
+                language.language.as_deref().unwrap_or("none"),
+                zone.zone.as_deref().unwrap_or("none")
+            ),
+            Err(error) => {
+                eprintln!(
+                    "pai-setup: change: the place, language, voice, character and time zone not published: {error}"
+                );
+            }
+        }
+    }
     // A caller gone before the reply (it timed out, or its link dropped)
     // never stops what follows: a change written still gets its restart.
     if !change::reply_sent(&mut io::stdout().lock(), &reply) {
@@ -872,15 +950,6 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         );
         eprintln!("pai-setup: change: {said}");
     }
-    // The dev monitor turned on (#5883): as pai-control, no quiet.
-    if done.as_ref().is_some_and(|done| done.restart_peek) {
-        let said = change::restart_peek_when_unlocked(
-            &mut change::Clock::default(),
-            &records,
-            &mut change::Systemctl,
-        );
-        eprintln!("pai-setup: change: {said}");
-    }
     // The Loudness boost turned on or off: the speaker's pins run again,
     // no quiet, only no update at work, as pai-control.
     if done.as_ref().is_some_and(|done| done.restart_speaker) {
@@ -891,30 +960,14 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         );
         eprintln!("pai-setup: change: {said}");
     }
-    let Some(done) = done.filter(|done| done.restart_schedule || done.restart_voice) else {
+    if !done.is_some_and(|done| done.restart_schedule) {
         return Ok(true);
-    };
+    }
     let bus = match bus_root {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
     let mut ears = change::BusEars::new(&bus, &mut |line| eprintln!("pai-setup: change: {line}"));
-    // A new language (#4473): the voice reads it at start, so it restarts
-    // once it rests between turns, as the app's restart waits.
-    if done.restart_voice {
-        let said = change::when_rested(&mut ears, pai_setup::keys::VOICE_UNIT, || {
-            match std::process::Command::new("/usr/bin/systemctl")
-                .args(["try-restart", pai_setup::keys::VOICE_UNIT])
-                .status()
-            {
-                Ok(status) if status.success() => Ok(()),
-                Ok(status) => Err(status.to_string()),
-                Err(error) => Err(error.to_string()),
-            }
-        });
-        eprintln!("pai-setup: change: {said}");
-        return Ok(true);
-    }
     // Quiet, and no update at work: held to the end, so no round's watch
     // sees pai-schedule change process and puts its build back.
     match change::quiet_and_unlocked(
@@ -989,10 +1042,25 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
         .read_line(&mut line)?;
     let (reply, done) = keys::answer(
         &line,
-        &keys::Store(folder),
+        &keys::Store(folder.clone()),
         &mut keys::HttpCheck::default(),
         enabled,
     );
+    // Which voice it speaks in, said again before the reply: a person's own may have been set or
+    // removed. A failure is only said; the lamp's next start puts it right.
+    if done.is_some() {
+        let said = match &bus_root {
+            Some(root) => Bus::new(root),
+            None => Bus::from_environment(),
+        }
+        .and_then(|bus| {
+            let language = Path::new(pai_msgs::chosen_voice::VOICE_FILE).with_file_name("language");
+            pai_setup::voice_topic::publish(&bus, &language, &folder)
+        });
+        if let Err(error) = said {
+            eprintln!("pai-setup: keys: the voice not published: {error}");
+        }
+    }
     // What the kept change owes is published before the reply is written:
     // an asker gone mid-reply must not leave the change kept and nothing
     // owed for it. The reply still goes out before any restart.
@@ -1108,6 +1176,68 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
     Ok(true)
 }
 
+/// `language`: the owner's language and the time zone a person gave, on the bus, kept
+/// (`setup/language`, #10709's A41; `setup/zone`), the area it stands in (`setup/place`, never printed), and the voice it speaks in
+/// (`setup/voice`), from the files the configuration names. Run at
+/// each start of the lamp by `pai-setup-language.service`, since the bus
+/// folder starts empty at boot; the change helper publishes it itself after
+/// a new language. Without `--enable`, only what would be published.
+fn publish_language(
+    given: impl Iterator<Item = String>,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let (mut options, enabled) = options(given)?;
+    let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
+    let bus_root = options.remove("--bus-root");
+    if !options.is_empty() {
+        return Err("language takes --config, --bus-root and --enable".into());
+    }
+    let config = serve_config(&config_path)?;
+    if !enabled {
+        let language = pai_setup::language_topic::read(&config.language);
+        println!(
+            "{}",
+            serde_json::json!({"enabled": false, "language": language.language,
+                "zone": pai_setup::zone_topic::read(&config).zone})
+        );
+        return Ok(true);
+    }
+    let bus = match bus_root {
+        Some(root) => Bus::new(root)?,
+        None => Bus::from_environment()?,
+    };
+    let (language, zone) = pai_setup::language_topic::publish_all(&bus, &config)?;
+    println!(
+        "{}",
+        serde_json::json!({"enabled": true, "language": language.language, "zone": zone.zone})
+    );
+    Ok(true)
+}
+
+/// `settings`: the part of setup that stays running
+/// (`pai-setup-settings.service`, [`pai_setup::settings`]), until the bus ends.
+/// Without `--enable`, only the yeses as they would be said.
+fn settings(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
+    let (mut options, enabled) = options(given)?;
+    let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
+    let bus_root = options.remove("--bus-root");
+    if !options.is_empty() {
+        return Err("settings takes --config, --bus-root and --enable".into());
+    }
+    let config = serve_config(&config_path)?;
+    let by_default = pai_msgs::consent::noticing_by_default();
+    if !enabled {
+        let yeses = pai_msgs::ConsentState::read(&config.consent, by_default);
+        println!("{}", serde_json::json!({"enabled": false, "yeses": yeses}));
+        return Ok(true);
+    }
+    let bus = match bus_root {
+        Some(root) => Bus::new(root)?,
+        None => Bus::from_environment()?,
+    };
+    pai_setup::settings::run(&bus, &config, by_default)?;
+    Ok(true)
+}
+
 /// `watch-reset`'s own options: the bus, this boot's clock and how long.
 fn watch_options(
     options: &mut BTreeMap<String, String>,
@@ -1133,6 +1263,66 @@ fn watch_options(
         return Err("watch-reset does not take that option".into());
     }
     Ok((bus, clock, until))
+}
+
+/// `meeting`: `setup/meeting`, until nothing is left to come true. Without `--enable`, only what the
+/// file says.
+fn meeting(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
+    let (mut options, enabled) = options(given)?;
+    let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
+    let config = serve_config(&config_path)?;
+    if !enabled {
+        let met = pai_setup::meeting::read(&pai_setup::meeting::beside(&config.marker))?;
+        println!("{}", serde_json::json!({"enabled": false, "meeting": met}));
+        return Ok(true);
+    }
+    let until = match options.remove("--seconds") {
+        Some(seconds) => Some(Instant::now() + Duration::from_secs(seconds.parse()?)),
+        None => None,
+    };
+    let bus = match options.remove("--bus-root") {
+        Some(root) => Bus::new(root)?,
+        None => Bus::from_environment()?,
+    };
+    let bus = match (options.remove("--clock-file"), options.remove("--boot-id")) {
+        (None, None) => bus,
+        (Some(file), Some(boot)) => on_scene_clock(bus, file.into(), &boot)?,
+        _ => return Err("--clock-file and --boot-id go together".into()),
+    };
+    if !options.is_empty() {
+        return Err(
+            "meeting takes --config, --bus-root, --seconds, --clock-file, --boot-id and --enable"
+                .into(),
+        );
+    }
+    let walk = std::path::Path::new(pai_setup::meeting::WALK);
+    let ended = pai_setup::meeting::run(&bus, &config.marker, walk, until)?;
+    println!(
+        "{}",
+        serde_json::json!({"enabled": true, "ended": format!("{ended:?}")})
+    );
+    Ok(true)
+}
+
+/// `bus` on a scene's clock, the two numbers "MONOTONIC_US WALL_MS" in `file`, read at each use. Its last
+/// good reading is kept: a file gone or half there mid-run holds the time where it was.
+fn on_scene_clock(bus: Bus, file: PathBuf, boot: &str) -> Result<Bus, String> {
+    let read = move || -> Option<(u64, u64)> {
+        let text = std::fs::read_to_string(&file).ok()?;
+        let mut words = text.split_whitespace();
+        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+    };
+    let first = read().ok_or("--clock-file is not a clock: two numbers, MONOTONIC_US WALL_MS")?;
+    let last = Mutex::new(first);
+    let now = Arc::new(move || {
+        let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+        *last = read().unwrap_or(*last);
+        *last
+    });
+    let wall = Arc::clone(&now);
+    Ok(bus
+        .clocks(move || wall().1, move || now().0)
+        .boot_id(Some(boot)))
 }
 
 /// `watch-reset` with a plan this build refuses (#2060): each valid reset is
@@ -1229,9 +1419,8 @@ fn setup_press<'a>(open: &'a mut dyn FnMut() -> io::Result<()>) -> pai_setup::Se
 fn ask_for_setup() -> io::Result<()> {
     let asked = System.run(&pai_setup::recover::ask_argv());
     if asked.is_ok() {
-        let socket = pai_setup::wifi_change::SayService::product().socket;
-        match pai_setup::shutdown::say_through(&socket, pai_msgs::SETUP_OPENED, SETUP_OPENED_WITHIN)
-        {
+        let voice = pai_setup::wifi_change::SayService::product();
+        match voice.say_through(pai_msgs::SETUP_OPENED, SETUP_OPENED_WITHIN) {
             Ok(()) => eprintln!("pai-setup: said: {}", pai_msgs::SETUP_OPENED),
             Err(why) => eprintln!("pai-setup: the setup line was not said ({why})"),
         }
@@ -1330,10 +1519,8 @@ struct Shutdown {
 }
 
 impl pai_setup::shutdown::Host for Shutdown {
-    /// The voice's say service, at the socket setup's other lines use.
     fn say_aloud(&mut self, line: &str, within: Duration) -> Result<(), String> {
-        let socket = pai_setup::wifi_change::SayService::product().socket;
-        pai_setup::shutdown::say_through(&socket, line, within)
+        pai_setup::wifi_change::SayService::product().say_through(line, within)
     }
     fn now(&self) -> Duration {
         self.started.elapsed()
@@ -1361,10 +1548,8 @@ impl pai_setup::shutdown::Host for Shutdown {
             .map(|state| state.position)
     }
     fn stop(&mut self) -> io::Result<()> {
-        // The voice first, while the switch it reads is still there; one
-        // that will not stop is left to the target's stop below.
-        if let Err(why) = System.run(&pai_setup::shutdown::VOICE_FIRST.map(str::to_owned)) {
-            eprintln!("pai-setup: shutdown: the voice did not stop first ({why}); stopping all");
+        if let Err(why) = System.run(&pai_setup::shutdown::TARGET_PATH_FIRST.map(str::to_owned)) {
+            eprintln!("pai-setup: shutdown: the set-up path did not stop ({why}); stopping all");
         }
         reset::stop_and_wait(&pai_setup::shutdown::STOP.map(str::to_owned), &mut System)
     }

@@ -430,7 +430,7 @@ Each line says what was tried (2 Dec, on the virtual lamp) and what is read from
 - Autonomous: `campaign-api.autonomous.ai` (the relay: chat, search, speech), `cdn.autonomous.ai` (updates), `www.autonomous.ai`, `harness.autonomous.ai`, `apiv2.autonomous.ai`; and `github.com` for updates (the CDN is the fallback).
 - Your own keys' providers: `api.deepseek.com`, `api.deepgram.com`, `api.elevenlabs.io`, `openrouter.ai`, `api.openai.com`, `api.anthropic.com`.
 - Google: `generativelanguage.googleapis.com` and `storage.googleapis.com` (blocked in China; not needed on the second route).
-- Also named in the code: `registry.npmjs.org`, `api.met.no`, `api.open-meteo.com`, `geocoding-api.open-meteo.com`, `api.coinbase.com`, `duckduckgo.com`.
+- Also named in the code: `registry.npmjs.org`, `duckduckgo.com`.
 - Name and time servers above.
 - **The one a venue most often blocks is on the venue's own Wi-Fi: client isolation, or blocked multicast.** Your program reaches the lamp on the same network, by the address you give with `--host` or by `lamp find` (mDNS), so a network that isolates clients stops both before any host above. Pair with `--host <the lamp's IP address>`, and ask for a network without client isolation (or bring a router).
 

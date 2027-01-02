@@ -148,6 +148,11 @@ pub struct KnownAnswer {
     /// old `known-held` mark, fresh).
     #[serde(default)]
     pub held: bool,
+    /// The name is held by the place alone (contract 0.374): the face was out of view since a print last read
+    /// it as theirs, so it may be somebody else's by now. Whoever goes by the name is told nobody then
+    /// ([`Self::for_skills`], [`Self::for_world`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_place: bool,
     /// The one known held unsure, with no print read as theirs since a gap
     /// (`PAI_FACE_KNOWN_UNSURE`, #5738; the old `known-unsure`): to the
     /// voice alone.
@@ -158,6 +163,15 @@ pub struct KnownAnswer {
     /// walk; the eyes give none since their required-face trial was removed.
     #[serde(default)]
     pub v2: Option<KnownV2>,
+    /// Everybody else in view the eyes know now (contract 0.159): each by
+    /// memory's id and their face's passing id, never a name. Not the one known
+    /// above, and never held: a face that doesn't match isn't here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<KnownFace>,
+    /// The face at the lamp that somebody added from a photo, while its person has not said whether
+    /// it may be kept: by its passing id, and never the name it was added under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoFace>,
     /// How long ago the name was written or renewed, with the name only.
     #[serde(default)]
     pub age_ms: Option<u64>,
@@ -176,6 +190,24 @@ pub struct KnownAnswer {
     /// answered a [`KNOWN_WAIT`], for the next wait; none on any other ask.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rev: Option<u64>,
+}
+
+/// [`KnownAnswer::faces`]: one more person in view, and how long ago the eyes
+/// matched their face.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct KnownFace {
+    pub id: String,
+    pub face: String,
+    pub age_ms: u64,
+}
+
+/// [`KnownAnswer::photo`]: the face, whether its person was asked, and how long ago the eyes matched
+/// it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PhotoFace {
+    pub face: String,
+    pub asked: bool,
+    pub age_ms: u64,
 }
 
 /// [`KnownAnswer::unsure`]: the one held unsure, and how long ago the hold
@@ -199,16 +231,33 @@ pub struct KnownV2 {
 
 impl KnownAnswer {
     /// The answer as the skills are given it: the name, its id and its age
-    /// alone, as they read the known answer (#10152): never the face, the
-    /// hold, the one held unsure or the v2 record.
+    /// alone, as they read the known answer (#10152): never the face, anybody
+    /// else in view, the hold, the one held unsure or the v2 record.
     pub fn for_skills(self) -> Self {
+        let seen = !self.by_place;
         Self {
-            name: self.name,
-            id: self.id,
-            age_ms: self.age_ms,
+            name: self.name.filter(|_| seen),
+            id: self.id.filter(|_| seen),
+            age_ms: self.age_ms.filter(|_| seen),
             names_rev: self.names_rev,
             rev: self.rev,
             ..Self::default()
+        }
+    }
+
+    /// The answer as `pai-world` is given it: memory's id, the face it goes with and its age, for
+    /// everybody known, and no name, so the world view can't say one (contract 0.159). And the face
+    /// from a photo whose person hasn't said yet whether it may be kept.
+    pub fn for_world(self) -> Self {
+        let (face, faces) = (self.face.clone(), self.faces.clone());
+        let photo = self.photo.clone();
+        let seen = !self.by_place;
+        Self {
+            name: None,
+            face: face.filter(|_| seen),
+            faces,
+            photo,
+            ..self.for_skills()
         }
     }
 }
@@ -292,6 +341,17 @@ pub const GUEST_SPEAKER: &str = "guest";
 /// `nightly::NIGHT_READS`), given only its tasks' asks and how each ended,
 /// never the line.
 pub const AGENT_TASK: &str = "agent_task";
+
+/// The folder of the memory's tiers, inside its store.
+pub const MEMORY_TIERS: &str = "memory-tiers.d";
+/// The folder of the memory's plain pages, inside its store.
+pub const MEMORY_PAGES: &str = "Pages";
+/// The folder of the day's record, inside the memory's store.
+pub const MEMORY_RECORD: &str = "Record";
+/// The folders in the memory's store that are the memory's own. Every other one there is a
+/// person's, by their id. The updater checks each person's memories by this when a lamp changes
+/// its programs' names, so a new folder of the memory's goes here.
+pub const MEMORY_FOLDERS: [&str; 3] = [MEMORY_TIERS, MEMORY_PAGES, MEMORY_RECORD];
 
 /// Whether `id` is one the eyes give: [`person_id`]'s shape, or it with a
 /// `-` and up to three digits, given when that id is already another's.
@@ -409,9 +469,31 @@ mod tests {
         ] {
             assert_eq!(known_answer(not), None, "{not}");
         }
-        let skills = answer.for_skills();
+        let skills = answer.clone().for_skills();
         assert_eq!(skills.face, None);
         assert_eq!(skills.name.as_deref(), Some("Minh"));
+        let world = answer.clone().for_world();
+        assert_eq!((&world.name, &world.unsure), (&None, &None));
+        assert_eq!((&world.id, &world.face), (&answer.id, &answer.face));
+        assert!(!answer.by_place && !line.contains("by_place"));
+        // Held by the place alone (contract 0.374): whoever goes by the name is told nobody. The others in
+        // view are told as they are.
+        let other = KnownFace {
+            id: "p-be9688998f085098".to_owned(),
+            face: "f4".to_owned(),
+            age_ms: 0,
+        };
+        let held = KnownAnswer {
+            id: Some("p-094a367b026246fb".to_owned()),
+            by_place: true,
+            faces: vec![other.clone()],
+            ..answer
+        };
+        for told in [held.clone().for_skills(), held.clone().for_world()] {
+            assert_eq!((told.name, told.id), (None, None));
+            assert_eq!((told.face, told.age_ms, told.by_place), (None, None, false));
+        }
+        assert_eq!(held.for_world().faces, [other]);
     }
 
     #[test]

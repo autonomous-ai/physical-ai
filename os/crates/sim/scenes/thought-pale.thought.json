@@ -1,0 +1,23 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "first": "- not-feeling-well: ",
+      "again": true,
+      "first_ms": 400,
+      "say": "not-feeling-well: the camera has failed"
+    },
+    {
+      "first": "these are your skills",
+      "again": true,
+      "first_ms": 400,
+      "say": "none"
+    },
+    {
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

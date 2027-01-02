@@ -1,5 +1,8 @@
 # lamp-4ace (office prototype): how to run it
 
+> **How this lamp ran in October 2026.** It runs the product's units now, and the unit files this page
+> names in this folder were removed on 24 December 2026.
+
 A copy of the runbook kept beside the deploy scripts, with the lamp's address, user and key file left out.
 
 Everything below is run from this iMac. The lamp is `USER@LAMP_ADDRESS`; the key is `~/.ssh/LAMP_KEY`.
@@ -56,7 +59,7 @@ All in `pai-voice.service` in this folder unless said otherwise; install a chang
 | How loud counts as speech | `--faint-floor-db N` (-47 to -20) | -28 (was -40) |
 | Inspect the room level | Each `room_floor` record gives the fixed threshold in `dbfs` and the room estimate in `room_alone_dbfs` when available. | Recording only |
 | Web search | `"search": true` in `/etc/pai/voice/provider.json` (`~/lamp-voice-data/tools/set_provider.sh search false` turns it off) | on |
-| Say hello to someone who sits down | the Welcome back skill (`pai-skills.service`); the voice's own hello and `LAMP_SPEAK_FIRST` were removed (#2825). `pai-policy.service` keeps `--hello --act hello`: nothing publishes `voice/arrival` any more, but `--gate`, which answers Welcome back's ask, needs both | Welcome back since 16 Oct 10:15 (#967) |
+| Say hello to someone who sits down | the Welcome back skill (`pai-skills.service`); the voice's own hello and `LAMP_SPEAK_FIRST` were removed (#2825). `pai-policy` is gone with Brain v3 (#11999), its unit with it: the lamp runs the product's units from the feed, where Welcome back's hello is an impulse that `pai-choice` lets through by its rules | Welcome back since 16 Oct 10:15 (#967) |
 | Take a look when asked ("Let me look") | the eyes' permit socket in `pai-voice.service` (`PAI_EYES_PERMIT_SOCKET`): the voice keeps a look's picture from `camera/image` itself (#10242), and the eyes keep no sight file (#10152, #10669); and the "You can see, when you look" line in the character (`os/deploy/character/lamp.txt`) | on since 2026-10-15 |
 | Keep the conversation across a restart | `Environment=PAI_THREAD_FILE=/run/pai-voice/thread.json` | on |
 | Tell each new Gemini session that nobody is talking to the lamp | `Environment=PAI_SESSION_FACT=on` (the journal then says "told the new session" each time) | on since 17:29 on 2026-10-13; unmeasured |
@@ -88,7 +91,7 @@ To go back: `./deploy.sh releases/<older sha>/pai-voice <label>`; older unit fil
 - Do not reboot or power-cycle the lamp without a hand on it: what the servos do at power-up has not been checked on this unit.
 - Do not send goals to the servos from anything but `pai-body`. It is what keeps the head off the base, sits the lamp down when a joint strains, and leaves a folded arm resting. (The elbow's overload flag from 2026-10-12 is gone: it cleared once the elbow was told to stop pushing.)
 - Do not run two things that open `/dev/ttyACM0` at once, or two that open `/dev/video0`.
-- Do not run played tests while people are working in the office: they are loud, and on 2026-10-13 a day of them was a nuisance to everyone. Silent checks: `pai-voice provider-check CONFIG --written "NOTE"` on the lamp prints what the model would say and plays nothing.
+- Do not run played tests while people are working in the office: they are loud, and on 2026-10-13 a day of them was a nuisance to everyone.
 - Do not leave long test runs going unwatched: on 2026-10-13 a night of them spent the Gemini Live quota and the lamp was silent for 100 minutes. After any long run check `NRestarts` and that it still answers.
 
 ## Test tools on this iMac

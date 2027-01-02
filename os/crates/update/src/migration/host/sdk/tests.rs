@@ -3,7 +3,7 @@ use crate::migration::{
     fence::tests::Manager,
     host::{self, helpers::scratch, tests::stock},
 };
-use std::os::unix::fs::{MetadataExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 
 #[test]
 fn occupied_sdk_names_are_rejected_at_capture_and_again_before_the_fence() {
@@ -52,6 +52,31 @@ fn matching_sdk_survives_install_and_reversal_with_its_original_inodes() {
     baseline.verify_restored(root).unwrap();
     assert_eq!(inodes(), kept);
     fs::create_dir(live.join("other")).unwrap();
+    assert!(Plan::capture(root).is_err());
+}
+
+/// A lamp refreshed, taken back and updated again has Python's compiled copy
+/// beside the SDK: it is kept with it, unless others may write there.
+#[test]
+fn a_compiled_copy_is_kept_with_a_matching_sdk() {
+    let (tmp, state, build) = stock();
+    let root = tmp.path();
+    Plan::stage(root).unwrap();
+    let live = path(root, PRODUCT, false).unwrap();
+    let copies = live.join("lampos/__pycache__");
+    fs::create_dir(&copies).unwrap();
+    fs::set_permissions(&copies, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(copies.join("client.cpython-311.pyc"), b"copy").unwrap();
+    let baseline = host::capture(root, &state).unwrap();
+    assert_eq!(baseline.sdk, Some(Plan::Keep));
+    Plan::stage(root).unwrap();
+    baseline.restore(root, &build).unwrap();
+    baseline.verify_restored(root).unwrap();
+    assert!(copies.join("client.cpython-311.pyc").exists());
+    fs::set_permissions(&copies, fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(Plan::capture(root).is_err());
+    fs::remove_dir_all(&copies).unwrap();
+    symlink("..", &copies).unwrap();
     assert!(Plan::capture(root).is_err());
 }
 

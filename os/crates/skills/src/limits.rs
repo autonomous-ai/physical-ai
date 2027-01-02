@@ -1,10 +1,19 @@
-//! One bounded background client for declarative skill output ceilings.
-//! Actions is the durable authority. Its accepted snapshot is read after a
+//! One bounded background client for the output ceilings of the lamp's night and of skills that declare some.
+//! The volume's service (`volume/call`) is the durable authority. Its accepted snapshot is read after a
 //! restart, so exact tokens are removed and a timed restriction is never
 //! confused with a previous person's mixer setting.
-use crate::{Skill, daily::Moment, routine::Limits};
-use pai_local_time::LocalTime;
-use pai_msgs::OutputCap;
+use crate::{
+    Skill,
+    daily::{Moment, Window},
+    facts,
+    routine::Limits,
+};
+use pai_ipc::{
+    private_call,
+    volume_call::{SERVER, TYPE, VOLUME_CALL},
+};
+use pai_local_time::{LocalTime, QuietWindow, UNSET_NIGHT};
+use pai_msgs::{LightShow, OutputCap, ScheduleDue};
 use serde_json::{Value, json};
 use std::{
     io,
@@ -13,9 +22,17 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+/// The name this program's calls go under.
+const SOURCE: &str = "skills";
 const MOST: usize = 8;
 const INTERVAL: Duration = Duration::from_secs(1);
 const TIMEOUT: Duration = Duration::from_secs(3);
+/// The skill that had the night until contract 0.534. Somebody who turned it off has none until they set one.
+pub const ITS_SKILL: &str = "bedtime-morning";
+/// Two fifths of the day's 30 (`pai-light.service`).
+const NIGHT_LIGHT: u16 = 12;
+const NIGHT_VOLUME: u8 = 35;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Definition {
     source: String,
@@ -29,11 +46,34 @@ type Definitions = Vec<Definition>;
 struct Latest {
     generation: Arc<()>,
     pending: Option<Definitions>,
+    /// Somebody turned [`ITS_SKILL`] off.
+    no_night: bool,
+}
+
+/// The lamp's own limits, for as long as `night` is.
+fn of_the_night(night: QuietWindow) -> io::Result<Definition> {
+    Ok(Definition {
+        source: OutputCap::NIGHT.into(),
+        limits: Limits {
+            during: Window::parse(&night.from_hhmm(), &night.to_hhmm())?,
+            light_channel_max: Some(NIGHT_LIGHT),
+            volume_raw_max: Some(NIGHT_VOLUME),
+        },
+        output_limits: true,
+    })
 }
 
 struct Batch {
     definitions: Definitions,
+    no_night: bool,
     fence: Fence,
+}
+
+impl Batch {
+    /// When the light and the voice are low, by what the owner `set`.
+    fn night(&self, set: Option<Option<QuietWindow>>) -> Option<QuietWindow> {
+        set.unwrap_or_else(|| (!self.no_night).then_some(UNSET_NIGHT))
+    }
 }
 
 struct Fence {
@@ -70,19 +110,20 @@ pub fn source(skill: &str) -> Result<String, String> {
 }
 
 /// Latest definitions replace earlier ones; there is no unbounded reload
-/// queue. Socket/mixer delays stay off the Skills observation loop.
+/// queue. The bus's and the mixer's delays stay off the Skills observation loop.
 #[derive(Clone)]
 pub struct Client(Arc<Mutex<Latest>>);
 
 impl Client {
-    pub fn start(path: PathBuf, local: Arc<LocalTime>) -> io::Result<Self> {
-        Self::start_with_clock_trust(path, local, false)
+    /// Asking on the bus at `root`.
+    pub fn start(root: PathBuf, local: Arc<LocalTime>) -> io::Result<Self> {
+        Self::start_with_clock_trust(root, local, false)
     }
 
     /// The override is explicit development input, as `--trust-clock` is
     /// for Schedule. Production requires the established kernel predicate.
     pub fn start_with_clock_trust(
-        path: PathBuf,
+        root: PathBuf,
         local: Arc<LocalTime>,
         trust_clock: bool,
     ) -> io::Result<Self> {
@@ -111,7 +152,8 @@ impl Client {
                             },
                         )
                         .unwrap_or(0);
-                        let result = reconcile(&path, batch, &local, now);
+                        let night = batch.night(pai_local_time::quiet_setting());
+                        let result = reconcile(&root, batch, night, &local, now);
                         let error = result.err().map(|error| error.to_string());
                         if error != last_error
                             && let Some(error) = &error
@@ -130,6 +172,7 @@ impl Client {
         let mut latest = self.0.lock().ok()?;
         Some(Batch {
             definitions: latest.pending.take()?,
+            no_night: latest.no_night,
             fence: Fence {
                 shared: Arc::clone(&self.0),
                 generation: Arc::clone(&latest.generation),
@@ -137,10 +180,11 @@ impl Client {
         })
     }
 
-    pub fn replace(&self, skills: &[Skill]) -> Result<(), String> {
+    /// The limits of `skills`, but of none that somebody turned off, for good or until tomorrow, as `stopped` says of its name.
+    pub fn replace(&self, skills: &[Skill], stopped: impl Fn(&str) -> bool) -> Result<(), String> {
         let definitions = skills
             .iter()
-            .filter(|skill| skill.enabled)
+            .filter(|skill| skill.enabled && !stopped(&skill.name))
             .filter_map(|skill| {
                 skill.limits.as_ref().map(|limits| {
                     if let Some(why) = skill.permissions.refuses_output_limits() {
@@ -163,6 +207,7 @@ impl Client {
             .map_err(|_| "output limit definitions are unavailable")?;
         latest.generation = Arc::new(());
         latest.pending = Some(definitions);
+        latest.no_night = stopped(ITS_SKILL);
         Ok(())
     }
 }
@@ -184,13 +229,78 @@ fn end(limits: &Limits, local: &LocalTime, now: u64) -> Option<u64> {
     None
 }
 
-fn reconcile(path: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Result<()> {
+/// When somebody last asked for the most light there is (`light/show`, contract 0.510).
+fn more_light_at(root: &Path) -> Option<u64> {
+    let bus = pai_bus::Bus::new(root).ok()?;
+    facts::by_world(&bus, facts::most_light_ms, || {
+        let show = bus.latest(LightShow::TOPIC).ok()??;
+        show.parse::<LightShow>().ok()?.more_at_ms
+    })
+}
+
+/// Whether a wake-up call that somebody set is due, and nobody has been told of it yet.
+fn wakes_somebody(root: &Path) -> bool {
+    let Ok(bus) = pai_bus::Bus::new(root) else {
+        return false;
+    };
+    let due = || {
+        let due = bus.latest(ScheduleDue::TOPIC).ok()??;
+        let due = (!due.expired).then(|| due.parse::<ScheduleDue>().ok())??;
+        due.oldest
+    };
+    facts::by_world(&bus, facts::wakes, || {
+        due().is_some_and(|notice| notice.wake)
+    })
+}
+
+/// `limits` as they hold now: their newest word wins, so a limit they asked past in this very window (`more_light_ms`) is
+/// none until the next.
+fn as_asked(limits: &Limits, local: &LocalTime, now: u64, more_light_ms: Option<u64>) -> Limits {
+    let window = |at: u64| {
+        let at = Moment::at(local, at).ok()?;
+        limits.during.occurrence_day(at.day, at.minute)
+    };
+    let past = more_light_ms.is_some_and(|at| window(at).is_some() && window(at) == window(now));
+    Limits {
+        light_channel_max: limits.light_channel_max.filter(|_| !past),
+        ..limits.clone()
+    }
+}
+
+fn reconcile(
+    root: &Path,
+    batch: &Batch,
+    night: Option<QuietWindow>,
+    local: &LocalTime,
+    now: u64,
+) -> io::Result<()> {
     let deadline = Instant::now() + TIMEOUT;
-    let answer = exchange(path, &json!({"op":"caps_get"}), deadline)?;
+    let answer = exchange(root, &json!({"op":"caps_get"}), deadline)?;
     // A reload can complete while caps_get is waiting. Only the accepted
     // generation may act on its answer, including exact-token removals.
     drop(batch.fence.acquire()?);
-    let definitions = &batch.definitions;
+    let more_light_ms = more_light_at(root);
+    let wakes = wakes_somebody(root);
+    let as_asked = |definition: &Definition| {
+        let limits = as_asked(&definition.limits, local, now, more_light_ms);
+        // The call is as loud as they have the lamp by day: they asked for just that.
+        let night = definition.source == OutputCap::NIGHT;
+        Definition {
+            limits: Limits {
+                volume_raw_max: limits.volume_raw_max.filter(|_| !(night && wakes)),
+                ..limits
+            },
+            ..definition.clone()
+        }
+    };
+    let limits_any = |one: &Definition| {
+        one.limits.light_channel_max.is_some() || one.limits.volume_raw_max.is_some()
+    };
+    let night = night.map(of_the_night).transpose()?;
+    let definitions: Definitions = (batch.definitions.iter().chain(&night).map(as_asked))
+        .filter(limits_any)
+        .collect();
+    let definitions = &definitions;
     let active: Vec<OutputCap> =
         serde_json::from_value(answer["snapshot"]["active"].clone()).map_err(io::Error::other)?;
     if active.len() > MOST || active.iter().any(|cap| cap.check().is_err()) {
@@ -199,7 +309,9 @@ fn reconcile(path: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Res
     let moment = Moment::at(local, now).ok();
     // One mutation per iteration bounds time even with eight sources. A
     // restart sees the exact accepted token; a lost reply needs no guess.
-    for cap in active.iter().filter(|cap| cap.source.starts_with("skill-")) {
+    let ours =
+        |cap: &&OutputCap| cap.source == OutputCap::NIGHT || cap.source.starts_with("skill-");
+    for cap in active.iter().filter(ours) {
         let definition = definitions
             .iter()
             .find(|definition| definition.output_limits && definition.source == cap.source);
@@ -211,7 +323,7 @@ fn reconcile(path: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Res
             });
         if remove {
             mutate(
-                path,
+                root,
                 &json!({"op":"caps_remove","source":cap.source,"token":cap.token}),
                 deadline,
                 &batch.fence,
@@ -236,10 +348,12 @@ fn reconcile(path: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Res
         }
         // The durable end is sufficient while this same limit remains
         // active. Recompute only on entry/replacement, not 1,440 zone
-        // samples every second. A changed local window still removes the
-        // cap above as soon as it ends; expiry permits a new one if needed.
+        // samples every second. The token says by which window that end is:
+        // a changed one has another, and what is told of it is right at once.
+        let window = limits.during.to_string().replace([' ', ':'], "-");
         if active.iter().any(|cap| {
             cap.source == *source
+                && cap.token.starts_with(&window)
                 && cap.valid_until_unix_ms > now
                 && cap.light_channel_max == limits.light_channel_max
                 && cap.volume_raw_max == limits.volume_raw_max
@@ -251,7 +365,7 @@ fn reconcile(path: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Res
         };
         let cap = OutputCap {
             source: source.clone(),
-            token: format!("window-{now}"),
+            token: format!("{window}-{now}"),
             issued_unix_ms: now,
             valid_until_unix_ms: until,
             light_channel_max: limits.light_channel_max,
@@ -259,7 +373,7 @@ fn reconcile(path: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Res
         };
         cap.check().map_err(io::Error::other)?;
         mutate(
-            path,
+            root,
             &json!({"op":"caps_put","cap":cap}),
             deadline,
             &batch.fence,
@@ -269,24 +383,37 @@ fn reconcile(path: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Res
     Ok(())
 }
 
-/// Absolute deadline and bounded bytes, including a peer that trickles a
-/// line. No model text, public tool name or presentation permission enters.
-fn exchange(path: &Path, request: &Value, deadline: Instant) -> io::Result<Value> {
-    let answer =
-        pai_schedule::client::exchange(path, request, deadline).map_err(io::Error::other)?;
-    accepted(answer)
+/// One operation asked of the volume's service, within what is left of the deadline. No model
+/// text, public tool name or presentation permission enters.
+fn exchange(root: &Path, request: &Value, deadline: Instant) -> io::Result<Value> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    accepted(private_call::ask(
+        root,
+        VOLUME_CALL,
+        TYPE,
+        SERVER,
+        SOURCE,
+        request,
+        left,
+    )?)
 }
 
-fn mutate(path: &Path, request: &Value, deadline: Instant, fence: &Fence) -> io::Result<Value> {
-    let answer =
-        pai_schedule::client::exchange_guarded(path, request, deadline, || fence.acquire().ok())
-            .map_err(io::Error::other)?;
-    accepted(answer)
+/// [`exchange`] of a cap change, sent only while `fence` holds, checked just before the call.
+// ponytail: the fence is checked, not held, through the send (a call is one send and its wait, and
+// holding it would keep a reload waiting on the answer), so a reload landing between the check and
+// the send lets one put or removal from the old definitions go; the next round, INTERVAL (1 s)
+// later, reads the snapshot and undoes that stale op; a send hook on `pai_bus::service::Calls` if
+// that matters.
+fn mutate(root: &Path, request: &Value, deadline: Instant, fence: &Fence) -> io::Result<Value> {
+    drop(fence.acquire()?);
+    exchange(root, request, deadline)
 }
 
 fn accepted(answer: Value) -> io::Result<Value> {
     if answer["ok"] != true {
-        return Err(io::Error::other("Actions did not accept the cap operation"));
+        return Err(io::Error::other(
+            "the volume did not accept the cap operation",
+        ));
     }
     Ok(answer)
 }
@@ -295,6 +422,34 @@ fn accepted(answer: Value) -> io::Result<Value> {
 mod tests {
     use super::*;
     use crate::daily::Window;
+
+    /// A bus of the test's own.
+    fn bus() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("caps-")
+            .tempdir_in("/tmp")
+            .unwrap()
+    }
+
+    /// The volume's service at `root`, answering `calls` calls of `pai-skills`.
+    fn volume(
+        root: &Path,
+        calls: usize,
+        mut answer: impl FnMut(&Value) -> Value + Send + 'static,
+    ) -> std::thread::JoinHandle<Vec<Value>> {
+        let unit = "pai-skills.service";
+        private_call::fake_server(root, (VOLUME_CALL, TYPE), unit, calls, move |body| {
+            Some(answer(body))
+        })
+    }
+
+    /// Its answers while `active` are the accepted limits.
+    fn answering(active: Vec<OutputCap>) -> impl FnMut(&Value) -> Value + Send + 'static {
+        move |body| match body["op"].as_str() {
+            Some("caps_get") => json!({"ok":true,"snapshot":{"active":active}}),
+            _ => json!({"ok":true,"accepted":true}),
+        }
+    }
     fn limits(from: &str, to: &str) -> Limits {
         Limits {
             during: Window::parse(from, to).unwrap(),
@@ -339,7 +494,7 @@ mod tests {
     fn rejected_batches_preserve_the_accepted_definitions_and_generation() {
         let client = Client(Arc::default());
         let mut skill = capped_skill();
-        client.replace(&[skill.clone()]).unwrap();
+        client.replace(&[skill.clone()], |_| false).unwrap();
         let accepted = client.0.lock().unwrap().pending.clone();
         let generation = Arc::clone(&client.0.lock().unwrap().generation);
         assert_eq!(accepted, Some(vec![definition("skill-routine")]));
@@ -348,7 +503,7 @@ mod tests {
         refused.permissions.output_limits = false;
         assert!(
             client
-                .replace(&[skill.clone(), refused])
+                .replace(&[skill.clone(), refused], |_| false)
                 .unwrap_err()
                 .contains("output_limits = true")
         );
@@ -359,7 +514,12 @@ mod tests {
                 skill
             })
             .collect::<Vec<_>>();
-        assert!(client.replace(&too_many).unwrap_err().contains("eight"));
+        assert!(
+            client
+                .replace(&too_many, |_| false)
+                .unwrap_err()
+                .contains("eight")
+        );
         {
             let latest = client.0.lock().unwrap();
             assert_eq!(latest.pending, accepted);
@@ -371,7 +531,7 @@ mod tests {
         // old grant has been revoked; the worker can clean up its token.
         skill.enabled = false;
         skill.permissions.output_limits = false;
-        client.replace(&[skill]).unwrap();
+        client.replace(&[skill], |_| false).unwrap();
         assert_eq!(client.0.lock().unwrap().pending, Some(vec![]));
         assert_eq!(
             batch.fence.acquire().err().unwrap().kind(),
@@ -420,74 +580,202 @@ mod tests {
         now: u64,
         mutations: usize,
     ) -> (Vec<Value>, io::Result<()>) {
-        use std::{
-            io::{BufRead, BufReader, Read, Write},
-            os::unix::net::UnixListener,
-        };
-        let root = tempfile::Builder::new()
-            .prefix("caps-")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let path = root.path().join("call.sock");
-        let listener = UnixListener::bind(&path).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let server = std::thread::spawn(move || {
-            let mut requests = Vec::new();
-            let deadline = Instant::now() + Duration::from_secs(4);
-            while requests.len() <= mutations {
-                match listener.accept() {
-                    Ok((mut stream, _)) => {
-                        // macOS hands the listener's O_NONBLOCK to the
-                        // accepted socket; the read must wait for the line.
-                        stream.set_nonblocking(false).unwrap();
-                        stream
-                            .set_read_timeout(Some(Duration::from_secs(1)))
-                            .unwrap();
-                        let mut line = String::new();
-                        BufReader::new(&stream)
-                            .take(8193)
-                            .read_line(&mut line)
-                            .unwrap();
-                        let request: Value = serde_json::from_str(&line).unwrap();
-                        if request["op"] == "caps_get" {
-                            writeln!(
-                                stream,
-                                "{}",
-                                json!({"ok":true,"snapshot":{"active":active}})
-                            )
-                            .unwrap();
-                        } else {
-                            writeln!(stream, "{{\"ok\":true,\"accepted\":true}}").unwrap();
-                        }
-                        requests.push(request);
-                    }
-                    Err(error)
-                        if error.kind() == io::ErrorKind::WouldBlock
-                            && Instant::now() < deadline =>
-                    {
-                        std::thread::sleep(Duration::from_millis(1))
-                    }
-                    Err(error) => panic!("cap fixture did not receive request: {error}"),
-                }
-            }
-            requests
-        });
+        let root = bus();
+        let server = volume(root.path(), 1 + mutations, answering(active));
         let client = Client(Arc::new(Mutex::new(Latest {
             pending: Some(definitions),
             ..Latest::default()
         })));
-        let result = reconcile(&path, &client.take().unwrap(), &LocalTime::Offset(0), now);
+        let result = reconcile(
+            root.path(),
+            &client.take().unwrap(),
+            None,
+            &LocalTime::Offset(0),
+            now,
+        );
         (server.join().unwrap(), result)
     }
 
     fn restored() -> OutputCap {
         OutputCap {
             source: "skill-routine".into(),
-            token: "kept-token".into(),
+            token: "between-22-00-and-06-00-1".into(),
             issued_unix_ms: 1_767_225_600_000 + 23 * 3_600_000,
             valid_until_unix_ms: 1_767_225_600_000 + 30 * 3_600_000,
             light_channel_max: Some(24),
             volume_raw_max: Some(35),
+        }
+    }
+
+    /// The night is a share of the day. Whoever makes the day brighter or darker comes by here.
+    #[test]
+    fn the_night_is_two_fifths_of_the_days_light() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let read = |file: &str| std::fs::read_to_string(repo.join(file)).unwrap();
+        let unit = read("os/deploy/product/pai-light.service");
+        let day = unit.split_once("--draws ").unwrap().1;
+        let day: u16 = day.split_whitespace().next().unwrap().parse().unwrap();
+        assert_eq!(NIGHT_LIGHT, day * 2 / 5);
+    }
+
+    /// The owner's night is the lamp's: until they set one it is from nine to six, a changed one takes the place of the
+    /// limit that stands, and switched off there is none, be it in the middle of the night.
+    #[test]
+    fn the_lamps_light_and_voice_are_low_in_the_owners_night() {
+        let (day, hour) = (1_767_225_600_000_u64, 3_600_000);
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let turned_off = std::cell::Cell::new(false);
+        let after = |setting: Option<&str>, active: Option<&OutputCap>, now: u64, more: usize| {
+            let at = file.path();
+            let set = setting.and_then(|setting| {
+                std::fs::write(at, setting).unwrap();
+                pai_local_time::quiet_setting_in(at)
+            });
+            let root = bus();
+            let active = active.cloned().into_iter().collect();
+            let server = volume(root.path(), 1 + more, answering(active));
+            let client = Client(Arc::default());
+            client.replace(&[], |_| turned_off.get()).unwrap();
+            let batch = client.take().unwrap();
+            let night = batch.night(set);
+            reconcile(root.path(), &batch, night, &LocalTime::Offset(0), now).unwrap();
+            server.join().unwrap().pop().unwrap()
+        };
+        let put = |request: Value| -> OutputCap {
+            assert_eq!(request["op"], "caps_put", "{request}");
+            serde_json::from_value(request["cap"].clone()).unwrap()
+        };
+        let at = day + 22 * hour;
+        let first = put(after(None, None, at, 1));
+        assert_eq!(
+            (first.source.as_str(), first.valid_until_unix_ms),
+            (OutputCap::NIGHT, day + 30 * hour)
+        );
+        assert_eq!(
+            (first.light_channel_max, first.volume_raw_max),
+            (Some(12), Some(35))
+        );
+        let stands =
+            |setting, now| assert_eq!(after(setting, Some(&first), now, 0)["op"], "caps_get");
+        stands(None, at);
+        // Theirs begins later than the one that stands: it goes, and comes at eleven.
+        let gone = after(Some("23:00-08:00"), Some(&first), at, 1);
+        assert_eq!(
+            (&gone["op"], &gone["token"]),
+            (&json!("caps_remove"), &json!(first.token))
+        );
+        assert_eq!(after(Some("23:00-08:00"), None, at, 0)["op"], "caps_get");
+        // Both hold: the new end is told at once.
+        let longer = put(after(Some("23:00-08:00"), Some(&first), day + 24 * hour, 1));
+        assert_eq!(longer.valid_until_unix_ms, day + 32 * hour);
+        // Off, and nothing is a night any more; a line that is no setting is none they made.
+        assert_eq!(after(Some("off"), Some(&first), at, 1)["op"], "caps_remove");
+        assert_eq!(after(Some("off"), None, at, 0)["op"], "caps_get");
+        stands(Some("at ten"), at);
+        // Their "turn it off" of before counts on, until they set a night.
+        turned_off.set(true);
+        assert_eq!(after(None, Some(&first), at, 1)["op"], "caps_remove");
+        stands(Some("21:00-06:00"), at);
+    }
+
+    /// "Brighter" at the brightest, at ten: the light's limit goes for this night, the volume's stays, and it is back the next.
+    #[test]
+    fn more_light_than_the_night_allows_is_theirs_for_that_night() {
+        let (day, hour) = (1_767_225_600_000_u64, 3_600_000);
+        let night = limits("21:00", "06:00");
+        let limit = |now, asked| as_asked(&night, &LocalTime::Offset(0), now, asked);
+        let free = Limits {
+            light_channel_max: None,
+            ..night.clone()
+        };
+        let asked = day + 22 * hour;
+        // From the word on, past midnight, to the end of the window.
+        for now in [asked, day + 26 * hour, day + 29 * hour] {
+            assert_eq!(limit(now, Some(asked)), free, "{now}");
+        }
+        // The next evening, or asked by day, or never: the night is as it was.
+        for (now, asked) in [
+            (day + 46 * hour, Some(asked)),
+            (day + 22 * hour, Some(day + 20 * hour)),
+            (day + 22 * hour, None),
+        ] {
+            assert_eq!(limit(now, asked), night, "{now} {asked:?}");
+        }
+    }
+
+    /// The same through the round: the word is read from `light/show`, and the kept limit gives way to one of the volume alone.
+    #[test]
+    fn the_kept_limit_is_replaced_as_they_ask_for_more_light() {
+        let cap = restored();
+        let now = cap.issued_unix_ms + 60_000;
+        let root = bus();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let show = LightShow::declaration();
+        let mut show = bus
+            .publisher_declared(LightShow::TOPIC, &show, "light")
+            .unwrap();
+        show.publish_json(1, &json!({"more_at_ms": now})).unwrap();
+        let server = volume(root.path(), 2, answering(vec![cap.clone()]));
+        let client = Client(Arc::new(Mutex::new(Latest {
+            pending: Some(vec![definition(&cap.source)]),
+            ..Latest::default()
+        })));
+        let batch = client.take().unwrap();
+        reconcile(root.path(), &batch, None, &LocalTime::Offset(0), now).unwrap();
+        let put = server.join().unwrap().pop().unwrap();
+        assert_eq!(put["op"], "caps_put", "{put}");
+        assert_eq!(put["cap"]["volume_raw_max"], 35);
+        assert!(put["cap"].get("light_channel_max").is_none(), "{put}");
+    }
+
+    /// A wake-up call that somebody set is due inside their night: its volume goes for as long as the call isn't told, its light
+    /// stays, and then the night is as before. A reminder is as low as all else, and a skill's own limit is the skill's.
+    #[test]
+    fn a_wake_up_call_is_as_loud_as_by_day() {
+        let (day, hour) = (1_767_225_600_000_u64, 3_600_000);
+        let night = Some(UNSET_NIGHT);
+        for (what, wake, source, loud) in [
+            ("a wake-up call", Some(true), OutputCap::NIGHT, None),
+            ("a reminder", Some(false), OutputCap::NIGHT, Some(35)),
+            ("nothing is due", None, OutputCap::NIGHT, Some(35)),
+            ("a skill's limit", Some(true), "skill-routine", Some(35)),
+        ] {
+            let root = bus();
+            let bus = pai_bus::Bus::new(root.path()).unwrap();
+            let mut due = bus
+                .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+                .unwrap();
+            let oldest = wake.map(|wake| {
+                json!({"id": 1, "delivery": 1, "due_unix_ms": 1, "late": false, "wake": wake})
+            });
+            let at_us = pai_bus::monotonic_us();
+            let says = json!({"stamp": {"clock_id": "b", "at_us": at_us, "sequence": 1},
+                "store_id": "0123456789abcdef0123456789abcdef", "revision": 1, "enabled": true, "ready": true,
+                "pending": u32::from(oldest.is_some()), "waiting_for_clock": 0, "oldest": oldest});
+            due.publish_json(at_us, &says).unwrap();
+            let server = volume(root.path(), 2, answering(vec![]));
+            let (skills, night) = if source == OutputCap::NIGHT {
+                (vec![], night)
+            } else {
+                (vec![definition(source)], None)
+            };
+            let client = Client(Arc::new(Mutex::new(Latest {
+                pending: Some(skills),
+                ..Latest::default()
+            })));
+            let batch = client.take().unwrap();
+            reconcile(
+                root.path(),
+                &batch,
+                night,
+                &LocalTime::Offset(0),
+                day + 23 * hour,
+            )
+            .unwrap();
+            let put = server.join().unwrap().pop().unwrap();
+            assert_eq!(put["cap"]["source"], source, "{what}: {put}");
+            assert_eq!(put["cap"]["volume_raw_max"].as_u64(), loud, "{what}");
+            assert!(put["cap"]["light_channel_max"].is_u64(), "{what}: {put}");
         }
     }
 
@@ -584,61 +872,90 @@ mod tests {
         );
     }
 
+    /// A reload finishes while the old get is still waiting, and the old batch then acts on nothing
+    /// it answers: neither a put nor a removal.
     #[test]
     fn reload_while_caps_get_is_held_fences_both_put_and_remove() {
-        use std::{
-            io::{BufRead, BufReader, Write},
-            os::unix::net::UnixListener,
-        };
-
         let skill = capped_skill();
         let cap = restored();
         for (before, after, active) in [
             (vec![skill.clone()], vec![], vec![]),
             (vec![], vec![skill.clone()], vec![cap.clone()]),
         ] {
-            let root = tempfile::Builder::new()
-                .prefix("caps-")
-                .tempdir_in("/tmp")
-                .unwrap();
-            let path = root.path().join("call.sock");
-            let listener = UnixListener::bind(&path).unwrap();
+            let root = bus();
+            let (arrived, on_arrival) = mpsc::channel();
+            let (go, wait) = mpsc::channel::<()>();
+            let mut answer = answering(active);
+            let served = volume(root.path(), 1, move |body| {
+                arrived.send(()).unwrap();
+                wait.recv().unwrap();
+                answer(body)
+            });
             let client = Client(Arc::default());
-            client.replace(&before).unwrap();
+            client.replace(&before, |_| false).unwrap();
             let batch = client.take().unwrap();
-            let now = cap.issued_unix_ms;
-            let worker =
-                std::thread::spawn(move || reconcile(&path, &batch, &LocalTime::Offset(0), now));
-            let (mut peer, _) = listener.accept().unwrap();
-            peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-            let mut line = String::new();
-            BufReader::new(&peer).read_line(&mut line).unwrap();
-            assert_eq!(
-                serde_json::from_str::<Value>(&line).unwrap(),
-                json!({"op":"caps_get"})
-            );
+            let (at, now) = (root.path().to_path_buf(), cap.issued_unix_ms);
+            let worker = std::thread::spawn(move || {
+                reconcile(&at, &batch, None, &LocalTime::Offset(0), now)
+            });
+            on_arrival.recv_timeout(Duration::from_secs(5)).unwrap();
 
-            // Reload must finish while the old get is still waiting. A
-            // lock held across the exchange fails this bound.
+            // A lock held across the exchange fails this bound.
             let (send, receive) = mpsc::sync_channel(1);
             let reload = client.clone();
             let reloader = std::thread::spawn(move || {
-                send.send(reload.replace(&after)).unwrap();
+                send.send(reload.replace(&after, |_| false)).unwrap();
             });
             receive
                 .recv_timeout(Duration::from_secs(1))
-                .expect("reload waited for the held socket")
+                .expect("reload waited for the call under way")
                 .unwrap();
             reloader.join().unwrap();
-            writeln!(peer, "{}", json!({"ok":true,"snapshot":{"active":active}})).unwrap();
-            let error = worker.join().unwrap().unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
-            listener.set_nonblocking(true).unwrap();
+            go.send(()).unwrap();
             assert_eq!(
-                listener.accept().unwrap_err().kind(),
-                io::ErrorKind::WouldBlock
+                worker.join().unwrap().unwrap_err().kind(),
+                io::ErrorKind::PermissionDenied
             );
+            assert_eq!(served.join().unwrap(), [json!({"op":"caps_get"})]);
             assert!(client.take().unwrap().fence.acquire().is_ok());
+        }
+    }
+
+    /// A reload that lands before a cap change keeps the old definitions' change from being sent at
+    /// all.
+    #[test]
+    fn a_reload_before_a_cap_change_sends_nothing() {
+        let root = bus();
+        let served = volume(root.path(), 1, answering(vec![]));
+        let client = Client(Arc::default());
+        client.replace(&[capped_skill()], |_| false).unwrap();
+        let batch = client.take().unwrap();
+        client.replace(&[], |_| false).unwrap();
+        let deadline = Instant::now() + TIMEOUT;
+        let put = json!({"op":"caps_put","cap":restored()});
+        let error = mutate(root.path(), &put, deadline, &batch.fence).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        // The service's one call is the next one asked, never the put.
+        exchange(root.path(), &json!({"op":"caps_get"}), deadline).unwrap();
+        assert_eq!(served.join().unwrap(), [json!({"op":"caps_get"})]);
+    }
+
+    /// Turned off by somebody, the night's limit goes too, though it is still night; turned on again, it is back.
+    #[test]
+    fn a_skill_somebody_turned_off_limits_nothing() {
+        let cap = restored();
+        let now = cap.issued_unix_ms;
+        let client = Client(Arc::default());
+        for (off, active, asked) in [
+            (true, vec![cap.clone()], "caps_remove"),
+            (false, vec![], "caps_put"),
+        ] {
+            let root = bus();
+            let served = volume(root.path(), 2, answering(active));
+            (client.replace(&[capped_skill()], |name| off && name == capped_skill().name)).unwrap();
+            let batch = client.take().unwrap();
+            reconcile(root.path(), &batch, None, &LocalTime::Offset(0), now).unwrap();
+            assert_eq!(served.join().unwrap()[1]["op"], asked);
         }
     }
 }

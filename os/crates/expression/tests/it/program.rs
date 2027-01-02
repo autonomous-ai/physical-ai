@@ -201,3 +201,85 @@ fn catalogue_and_clock_commands_need_no_bus_or_hardware() {
     let at = value["at_us"].as_u64().unwrap();
     assert!((before..=after).contains(&at));
 }
+
+/// Brain v3's one picture (the PM's 12:11 arrows, `docs/brain-v3.md`'s
+/// `pai-expression` row): a serving expression listens on `world/state`, and
+/// a world view said there is taken as one of its inputs.
+#[test]
+fn a_serving_expression_listens_to_the_world_view() {
+    let root = Root::new();
+    let bus = Bus::new(&root.0).unwrap();
+    let mut child = serve(&root);
+    let _ = state(&bus, &mut child, None);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let listening = bus
+            .subscribers(pai_msgs::WorldView::TOPIC)
+            .unwrap()
+            .into_iter()
+            .any(|l| l.listening && l.socket.starts_with("expression"));
+        if listening {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "expression never listened on world/state"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// On a scene's clock the asks still come on the host's, as `pai-act` makes them: a feeling asked for is
+/// taken, and said on the scene's.
+#[test]
+fn a_feeling_is_taken_on_a_scenes_clock_too() {
+    let root = Root::new();
+    let bus = Bus::new(&root.0).unwrap();
+    // A scene an hour behind this computer, as its clock file says it.
+    let scene_us = 9_000_000_000_u64;
+    let clock = root.0.join("scene-clock");
+    fs::write(&clock, format!("{scene_us} 1798081200000\n")).unwrap();
+    let mut child = Running(
+        Command::new(PROGRAM)
+            .args(["serve", "--clock-id", "test", "--seconds", "20"])
+            .args(["--boot-id", "scene", "--clock-file"])
+            .arg(&clock)
+            .arg("--bus-root")
+            .arg(&root.0)
+            .env_remove("PAI_BUS_ROOT")
+            // The test's own user may ask, as on the virtual lamp.
+            .env("LAMPOS_CONTAINER", "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let ask = pai_msgs::FeelAsk::SERVICE;
+    let step = loop {
+        assert!(child.0.try_wait().unwrap().is_none(), "expression ended");
+        let answer =
+            pai_bus::service::Client::new_private(&bus, ask, pai_msgs::FeelAsk::STEM, "test")
+                .and_then(|mut client| {
+                    let body = serde_json::json!({"kind": "happy", "strength": "small"});
+                    client.call("one-ask", &body, Duration::from_secs(1))
+                });
+        match answer {
+            Ok(answer) => break answer["step"].as_str().expect("taken").to_owned(),
+            Err(error) => assert!(Instant::now() < deadline, "never answered: {error}"),
+        }
+        thread::sleep(Duration::from_millis(20));
+    };
+    loop {
+        let felt = (bus.latest(ExpressionState::TOPIC).unwrap())
+            .and_then(|message| message.parse::<ExpressionState>().ok())
+            .and_then(|state| state.mood?.felt);
+        if let Some(felt) = felt {
+            assert_eq!(felt.step.as_deref(), Some(step.as_str()));
+            assert!(felt.until_us > scene_us && felt.until_us < scene_us + 100_000_000);
+            break;
+        }
+        assert!(Instant::now() < deadline, "the feeling was never said");
+        thread::sleep(Duration::from_millis(20));
+    }
+}

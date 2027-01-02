@@ -57,8 +57,7 @@
     "interrupt_us": 350000
   },
   "gaze": {
-    "minimum_confidence": 0.6,
-    "quiet_only": true
+    "minimum_confidence": 0.6
   },
   "behaviours": [
     {
@@ -363,11 +362,6 @@
       "hold_us": 30000000
     },
     "sleep": {
-      "night": [
-        1380,
-        360
-      ],
-      "nobody_us": 900000000,
       "settle_us": 4000000,
       "pose": {
         "base_yaw": 0.0,

@@ -8,12 +8,14 @@
 //!
 //! - **try:** the first Try line run while the page is open: the light
 //!   turned on or to another colour since the page opened (`light/state`,
-//!   `how: "turn_blue"` for blue, else `"light"`), or a `dance` run done
-//!   since (`skills/events`, `how: "dance"`). The lamp says [`TRY_COLOUR`]
+//!   `how: "turn_blue"` for blue, else `"light"`), or a dance of the
+//!   library played to its end since (`act/progress`, `how: "dance"`). The lamp says [`TRY_COLOUR`]
 //!   with the colour set ([`COLOUR_NAMES`]), else [`TRY_DONE`], and the
-//!   page is done, once. A turn said to the lamp (`voice/turn`, answered)
+//!   page is done, once. A turn said to the lamp (`call/verdict`, open)
 //!   with no light change [`NUDGE_WAIT`] after it gets [`TRY_NUDGE`], once
-//!   a page.
+//!   a page, and never over a dance (`act/now`). Turns and outcomes are events:
+//!   `world/state` has each once, with its number and its time (`happened`), and the page
+//!   counts those since it was opened (`Heard`).
 //! - **add:** one message a tap, `"added": [id]`: the skill's own name
 //!   from the lamp's installed skills (`skills.list`'s `title`, never the
 //!   app's words) in [`ADDED_FIRST`] for the page's first, [`ADDED_MORE`]
@@ -26,14 +28,14 @@
 //!   (`made_skill::on_line`, "I made <Name>, and it's on.").
 //! - **done:** [`DONE`], once.
 //!
-//! Each line goes to the voice's say action (`voice/say` on the bus): as written (`exact`, no chat)
-//! for an English owner; as a note in the person's language otherwise,
-//! these lines having no translation (`crate::say` in pai-voice: said only
-//! once nobody is talking and the lamp's own line has ended). Behind
+//! Each line is said as written (asked of `pai-act`, no chat) for an
+//! English owner; otherwise to the mind as a note (`mind/hear`), which says
+//! it in the person's language, these lines having no translation. Behind
 //! `onboarding.done`'s state folder, with
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
-use pai_msgs::{Light, SkillEvent, SkillStage};
+use pai_ipc::speak::{self, Line, Says};
+use pai_msgs::{Light, MindHearRequest, Went, WorldState, WorldView};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -49,8 +51,8 @@ pub const DONE_KIND: &str = "onboarding.page_done";
 /// the `done` page (#6353); an app that reads none is a #6076 one.
 pub const VERSION: u64 = 2;
 
-/// The asker's name on the say socket.
-pub const SAY_SKILL: &str = "onboarding-app";
+/// Whose line it is, for the voice: a page of the app's.
+pub(crate) const SAY_PART: &str = "app";
 
 // The pages' lines (#6353), one place each: `{colour}` and `{name}` are
 // filled in as said.
@@ -89,8 +91,8 @@ pub const COLOUR_NAMES: [(&str, &str); 10] = [
     ("warm", "Warm white"),
 ];
 
-/// How long the voice may hold the line before it is let go, in ms.
-const SAY_EXPIRES_MS: u64 = 30_000;
+/// How long the line may wait before it is let go.
+const SAY_WAITS: Duration = Duration::from_secs(30);
 
 /// How long an open page may wait to be done: an app killed or sent to the
 /// background never sends `null`, and its page is let go after this.
@@ -120,18 +122,66 @@ impl Page {
     }
 }
 
-/// A bus message's key: its publisher's boot and seq.
-pub type Key = (String, u64);
+/// The number `world/state` gives a thing that happened.
+pub type Key = u64;
 
 /// What the lamp showed as a page opened, and what it read later.
 #[derive(Clone, Copy, Default)]
 pub struct Seen<'a> {
     /// `light/state`.
     pub light: Option<&'a Light>,
-    /// `skills/events`' last message.
-    pub run: Option<&'a Run>,
-    /// `voice/turn`'s last answered turn.
+    /// The last dance `act/progress` said was played to its end.
+    pub danced: Option<&'a Key>,
+    /// `call/verdict`'s last line for the lamp.
     pub turn: Option<&'a Key>,
+    /// A dance plays now.
+    pub dancing: bool,
+}
+
+/// What an open Try page has heard of, by the numbers `world/state` gives each thing that happened: from the page's opening to
+/// its end, and nothing from before it counts. What was seen once stays, also when the world's list has gone on.
+#[derive(Default)]
+struct Heard {
+    danced: Option<Key>,
+    turn: Option<Key>,
+    /// From when on what happened counts, on this boot's clock.
+    from_us: Option<u64>,
+}
+
+impl Heard {
+    /// From now on it counts.
+    fn begins(&mut self) {
+        self.from_us.get_or_insert_with(pai_ipc::monotonic_us);
+    }
+
+    /// What `pai-world` says on `bus` now. Where it says nothing, nobody knows of anything new.
+    fn take_in(&mut self, bus: &pai_bus::Bus) {
+        let world = bus.latest(WorldState::TOPIC).ok().flatten();
+        if let Some(world) = world.and_then(|message| message.parse().ok()) {
+            self.of(&world);
+        }
+    }
+
+    fn of(&mut self, world: &WorldView) {
+        let from_us = self.from_us.unwrap_or_default();
+        let happened = world.happened.iter().flat_map(|happened| &happened.entries);
+        for one in happened.filter(|one| one.at_us > from_us) {
+            if one.went.as_ref().is_some_and(|went| {
+                went.outcome == Went::Did && went.what.strip_prefix("act.").is_some_and(is_dance)
+            }) {
+                self.danced = Some(one.n);
+            }
+            let called = (one.heard.as_ref().and_then(|line| line.called)).or(one.judged);
+            if called.is_some_and(|called| called.open) {
+                self.turn = Some(one.n);
+            }
+        }
+    }
+}
+
+/// Whether the act `name` is one of the library's dances, by the names they have (`os/acts/acts`).
+pub(crate) fn is_dance(name: &str) -> bool {
+    name.starts_with("dance_") || name.starts_with("music_")
 }
 
 /// The page open, and what the lamp showed as it opened.
@@ -140,8 +190,8 @@ struct Open {
     walk_id: Option<Value>,
     /// `light/state`'s on and colour as the page opened.
     light: Option<(bool, String)>,
-    /// `skills/events`' last message as the page opened.
-    run: Option<Key>,
+    /// The last dance's end as the page opened.
+    danced: Option<Key>,
     /// The last answered turn looked at, and when a new one was seen.
     turn: Option<Key>,
     heard_at: Option<Instant>,
@@ -156,6 +206,8 @@ struct Open {
     end: bool,
     /// When the page opened, for [`LAPSE`].
     opened_at: Instant,
+    /// What a Try page hears; gone with the page.
+    heard: Heard,
 }
 
 /// The page the app has open.
@@ -167,10 +219,6 @@ pub struct Pages {
 /// The one pai-cloud's open page: one app, one walk at a time.
 // ponytail: one process-wide page; keyed by app if two apps ever onboard one lamp.
 pub static PAGES: Mutex<Pages> = Mutex::new(Pages { open: None });
-
-/// A skill run seen on `skills/events`: its publisher's boot and seq, and
-/// the run.
-pub type Run = (Key, SkillEvent);
 
 /// A line due now: the [`DONE_KIND`] reply's `data` when the page is done
 /// with it, and the words (none for a #6076 leave with nothing installed).
@@ -222,7 +270,7 @@ impl Pages {
                 page,
                 walk_id: data.get("walk_id").filter(|id| id.is_u64()).cloned(),
                 light: seen.light.map(|light| (light.on, light.colour.clone())),
-                run: seen.run.map(|(key, _)| key.clone()),
+                danced: seen.danced.cloned(),
                 turn: seen.turn.cloned(),
                 heard_at: None,
                 nudged: false,
@@ -235,6 +283,7 @@ impl Pages {
                 told: false,
                 end: false,
                 opened_at: Instant::now(),
+                heard: Heard::default(),
             });
         }
         let open = self.open.as_mut().ok_or(PAGE)?;
@@ -275,6 +324,34 @@ impl Pages {
         self.open.is_some()
     }
 
+    /// Called as a Try page opens: what happens from then on counts.
+    pub fn listen(&mut self) {
+        if let Some(open) = self.open.as_mut().filter(|open| open.page == Page::Try) {
+            open.heard.begins();
+        }
+    }
+
+    /// [`Self::done`] with the `light` shown now and what the page heard on
+    /// `bus` since it opened.
+    pub fn due(&mut self, light: Option<&Light>, bus: Option<&pai_bus::Bus>) -> Option<Due> {
+        self.listen();
+        let mut heard = std::mem::take(&mut self.open.as_mut()?.heard);
+        if let Some(bus) = bus {
+            heard.take_in(bus);
+        }
+        let due = self.done(Seen {
+            light,
+            danced: heard.danced.as_ref(),
+            turn: heard.turn.as_ref(),
+            dancing: bus.is_some_and(crate::by_the_world::dance_under_way),
+        });
+        // A page that ended stops listening here.
+        if let Some(open) = self.open.as_mut() {
+            open.heard = heard;
+        }
+        due
+    }
+
     /// The line due now, if any: an owed one (Add, done) in turn; Try's
     /// once the light changed or a dance ran since it opened, closing the
     /// page, or its nudge; nothing once the page has lapsed.
@@ -292,12 +369,7 @@ impl Pages {
         if open.page != Page::Try {
             return None;
         }
-        let danced = seen.run.is_some_and(|(key, run)| {
-            open.run.as_ref() != Some(key)
-                && run.skill == "dance"
-                && run.stage == SkillStage::Done
-                && !run.why.starts_with("not made")
-        });
+        let danced = seen.danced.is_some() && open.danced.as_ref() != seen.danced;
         // ponytail: a light already blue as the page opened is not
         // seen to turn blue; the dance still counts.
         let lit = seen.light.filter(|light| {
@@ -318,7 +390,7 @@ impl Pages {
                         TRY_COLOUR.replace("{colour}", name)
                     }),
             ),
-            (false, None) => return open.nudge(seen.turn),
+            (false, None) => return open.nudge(seen.turn, seen.dancing),
         };
         let data = open.told(Some(how));
         self.open = None;
@@ -343,8 +415,9 @@ impl Open {
     }
 
     /// Try's nudge: once a page, [`NUDGE_WAIT`] after a new answered turn
-    /// that changed no light.
-    fn nudge(&mut self, turn: Option<&Key>) -> Option<Due> {
+    /// that changed no light. Held while a dance asked for is under way:
+    /// it is what they try, and its end does the page.
+    fn nudge(&mut self, turn: Option<&Key>, dancing: bool) -> Option<Due> {
         if self.nudged {
             return None;
         }
@@ -352,7 +425,7 @@ impl Open {
             self.turn = turn.cloned();
             self.heard_at = Some(Instant::now());
         }
-        if self.heard_at?.elapsed() < NUDGE_WAIT {
+        if self.heard_at?.elapsed() < NUDGE_WAIT || dancing {
             return None;
         }
         self.nudged = true;
@@ -363,82 +436,66 @@ impl Open {
 /// Why a page is refused.
 const PAGE: &str = "page is try, add, create, done or null";
 
-/// The say request for `line`: as written for an English owner (`exact`),
-/// else a note the model says in the person's language.
-pub fn say_request(line: &str, english: bool) -> Value {
-    if english {
-        return json!({
-            "skill": SAY_SKILL,
-            "text": line,
-            "exact": true,
-            "expires_in_ms": SAY_EXPIRES_MS,
-        });
-    }
-    json!({
-        "skill": SAY_SKILL,
-        "note": format!("(Say only this, nothing before or after it: \"{line}\")"),
-        "expires_in_ms": SAY_EXPIRES_MS,
-    })
+/// The note that has the mind say `line` in the person's language.
+fn note(line: &str) -> String {
+    format!("(Say only this, nothing before or after it: \"{line}\")")
 }
 
-/// The voice's say action on the bus (`voice/say`, its private goal
-/// service), which takes `pai-cloud.service` as `pai`: the page's lines'
-/// way since the bus program data goal (the PM's 09:45 on the Queue).
-pub const SAY_ACTION: &str = "voice/say";
-pub(crate) const SAY_STEM: &str = "pai_msgs/Say";
+/// How long the mind may take to say whether it takes a line.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(5);
 /// How this part names itself on the bus.
-pub(crate) const SAY_SOURCE: &str = "cloud";
+pub(crate) const BUS_NAME: &str = "cloud";
 
-/// Hands `line` to the voice's say action on `bus`, on a thread of its own:
-/// nothing here waits for it to be said. With no bus, nothing is said.
+/// Has `line` said, on a thread of its own: as written for an English owner, else worded by the
+/// mind, as these lines have no translation. Nothing here waits for it to be said. With no bus, nothing is said.
 pub fn say(bus: Option<&pai_bus::Bus>, line: &str, english: bool) {
     let Some(bus) = bus.cloned() else {
         return;
     };
-    let request = say_request(line, english);
+    let line = line.to_owned();
     std::thread::spawn(move || {
-        let _ = asked_on_bus(&bus, &request);
+        if english {
+            let line = Line {
+                part: SAY_PART,
+                says: Says::Words(&line),
+                waits: SAY_WAITS,
+                first: false,
+                voice: None,
+                only_if_here: false,
+            };
+            let why = match speak::leave(&bus, BUS_NAME, &line) {
+                Ok(Ok(())) => return,
+                Ok(Err(why)) => why,
+                Err(why) => why.to_string(),
+            };
+            eprintln!("pai-cloud: the page's line isn't said: {why}");
+        } else if let Err(why) = worded(&bus, &line) {
+            eprintln!("pai-cloud: the mind did not take the page's line: {why}");
+        }
     });
 }
 
-/// `request` asked as a goal on `bus`'s say action and waited on to its
-/// end, as the socket's connection stayed open until the outcome: the
-/// result's `outcome`, or why it was never asked.
-fn asked_on_bus(bus: &pai_bus::Bus, request: &Value) -> Result<String, String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    // The result is subscribed here, before the goal, so it can't be missed.
-    let mut client = pai_bus::action::Client::new_private(bus, SAY_ACTION, SAY_STEM, SAY_SOURCE)
-        .map_err(|error| format!("no say action: {error}"))?;
-    let call = format!(
-        "cloud-page-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    );
-    let goal = match client.goal(&call, request, Duration::from_secs(5)) {
-        Ok(Ok(goal)) => goal,
-        Ok(Err(reason)) => return Ok(format!("refused ({reason})")),
-        Err(error) => return Err(format!("the say action: {error}")),
+/// `line` handed to the mind (`mind/hear`), which says it by a talk of its own.
+fn worded(bus: &pai_bus::Bus, line: &str) -> Result<(), String> {
+    let ask = MindHearRequest {
+        line: pai_ipc::call_id::call_id("page"),
+        words: note(line),
+        care: false,
+        again: false,
+        none_heard: false,
     };
-    let until = Instant::now() + Duration::from_millis(SAY_EXPIRES_MS + 10_000);
-    while Instant::now() < until {
-        if let Ok(Some(result)) = client.result(Duration::from_millis(50))
-            && result.goal_id == goal
-        {
-            return Ok(result
-                .body
-                .get("outcome")
-                .and_then(Value::as_str)
-                .unwrap_or("ended")
-                .to_owned());
-        }
-    }
-    Ok("no outcome".to_owned())
+    let body = serde_json::to_value(&ask).map_err(|error| error.to_string())?;
+    let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
+    let mut mind = pai_bus::service::Client::new_private(bus, name, stem, BUS_NAME)
+        .map_err(|error| error.to_string())?;
+    let taken = mind.call(&ask.line, &body, ANSWERS_WITHIN);
+    taken.map(drop).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::ActNow;
 
     fn light(on: bool, colour: &str) -> Light {
         Light {
@@ -446,18 +503,6 @@ mod tests {
             colour: colour.into(),
             level: 3,
         }
-    }
-
-    fn run(seq: u64, skill: &str, why: &str) -> Run {
-        (
-            ("b".into(), seq),
-            SkillEvent {
-                skill: skill.into(),
-                stage: SkillStage::Done,
-                why: why.into(),
-                allowed: None,
-            },
-        )
     }
 
     fn lit(light: &Light) -> Seen<'_> {
@@ -481,33 +526,23 @@ mod tests {
     }
 
     /// #6076, #6353: Try is done by the light turned to a colour, said by
-    /// its name, or by a dance run after the page opened, once; nothing
+    /// its name, or by a dance ended after the page opened, once; nothing
     /// before it counts.
     #[test]
     fn try_names_the_colour_set_once() {
         let warm = light(true, "warm");
-        let before = run(4, "dance", "danced");
+        let before: Key = 4;
         let mut pages = Pages::default();
         let opened = Seen {
             light: Some(&warm),
-            run: Some(&before),
-            turn: None,
+            danced: Some(&before),
+            ..Seen::default()
         };
         pages
             .open(&json!({"page": "try", "walk_id": 7}), opened, none)
             .unwrap();
         // The light unchanged and the dance from before: not yet.
         assert!(pages.done(opened).is_none());
-        // A dance not made (one under way) is no run.
-        let not_made = run(5, "dance", "not made: its last run is still under way");
-        assert!(
-            pages
-                .done(Seen {
-                    run: Some(&not_made),
-                    ..opened
-                })
-                .is_none()
-        );
         let blue = light(true, "blue");
         let (data, line) = pages.done(lit(&blue)).unwrap();
         assert_eq!(
@@ -532,10 +567,10 @@ mod tests {
         assert_eq!(data, Some(json!({"page": "try", "how": "light"})));
         assert_eq!(line, TRY_DONE);
         pages.open(&json!({"page": "try"}), opened, none).unwrap();
-        let danced = run(5, "dance", "danced");
+        let danced: Key = 5;
         let (data, line) = pages
             .done(Seen {
-                run: Some(&danced),
+                danced: Some(&danced),
                 ..opened
             })
             .unwrap();
@@ -549,7 +584,7 @@ mod tests {
     #[test]
     fn try_nudges_once_after_a_turn_with_no_light_change() {
         let warm = light(true, "warm");
-        let before: Key = ("b".into(), 1);
+        let before: Key = 1;
         let mut pages = Pages::default();
         let opened = Seen {
             light: Some(&warm),
@@ -567,7 +602,7 @@ mod tests {
         assert!(pages.done(opened).is_none());
         back(&mut pages);
         assert!(pages.done(opened).is_none());
-        let asked: Key = ("b".into(), 2);
+        let asked: Key = 2;
         let after = Seen {
             turn: Some(&asked),
             ..opened
@@ -577,7 +612,7 @@ mod tests {
         back(&mut pages);
         assert_eq!(pages.done(after), Some((None, TRY_NUDGE.to_owned())));
         // Once a page, whatever is said after.
-        let again: Key = ("b".into(), 3);
+        let again: Key = 3;
         let later = Seen {
             turn: Some(&again),
             ..opened
@@ -591,6 +626,126 @@ mod tests {
             pages.done(lit(&blue)).unwrap().0,
             Some(json!({"page": "try", "how": "turn_blue"}))
         );
+    }
+
+    /// By `pai-world`'s own list, over a real bus: a dance played to its end after the page opened does it. One from before it,
+    /// one that only began or was cut short, and a move that is no dance don't, nor does a line that was for somebody else. The
+    /// nudge owed to the turn that asked for the dance isn't said over it.
+    #[test]
+    fn try_hears_of_a_dance_by_the_world_and_holds_its_nudge() {
+        let folder = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(folder.path()).unwrap();
+        let mut world = pai_world::World::new();
+        let (topic, kind) = (WorldState::TOPIC, WorldState::declaration());
+        let mut says = bus.publisher_declared(topic, &kind, "lamp_world").unwrap();
+        let mut told = |world: &mut pai_world::World| {
+            let now_us = pai_ipc::monotonic_us();
+            says.publish_json(now_us, &world.view(now_us, false))
+                .unwrap();
+        };
+        let mut n = 0;
+        let mut end = |world: &mut pai_world::World, what: &str, status: &str| {
+            n += 1;
+            let at_us = pai_ipc::monotonic_us();
+            let act = json!({"id": format!("a{n}"), "kind": "move", "what": what, "status": status,
+                "at_us": at_us, "took_ms": 1, "began": true});
+            world.act_goes(&serde_json::from_value(act).unwrap());
+        };
+        let line = |world: &mut pai_world::World, id: &str, open: bool| {
+            let at_us = pai_ipc::monotonic_us();
+            let said = json!({"line": id, "start_us": at_us - 2, "until_us": at_us - 1, "words": "hello",
+                "called": {"open": false}, "final": true});
+            world.line_over(&serde_json::from_value(said).unwrap(), at_us);
+            let called = match open {
+                true => json!({"open": true, "why": "for_me"}),
+                false => json!({"open": false}),
+            };
+            let verdict = json!({"line": id, "called": called, "waited_ms": 0, "at_us": at_us, "settled": true});
+            world.verdict(&serde_json::from_value(verdict).unwrap(), at_us);
+        };
+        end(&mut world, "act.music_waltz", "done");
+        told(&mut world);
+        let warm = light(true, "warm");
+        let mut pages = Pages::default();
+        pages
+            .open(&json!({"page": "try", "walk_id": 7}), lit(&warm), none)
+            .unwrap();
+        pages.listen();
+        assert!(pages.due(Some(&warm), Some(&bus)).is_none());
+        line(&mut world, "l-2", false);
+        told(&mut world);
+        assert!(pages.due(Some(&warm), Some(&bus)).is_none());
+        assert!(
+            pages.open.as_ref().unwrap().heard_at.is_none(),
+            "it was for somebody else"
+        );
+
+        line(&mut world, "l-3", true);
+        let mut now = bus
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+            .unwrap();
+        let plays = json!({"head": {"now": {"id": "a2", "from": "talk", "what": "music_jazz",
+                "since_us": 1}, "waiting": []},
+            "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}});
+        now.stamp_monotonic_clock();
+        now.publish_json(pai_ipc::monotonic_us(), &plays).unwrap();
+        pai_world::read::feed(
+            &mut world,
+            pai_world::read::Input::ActNow,
+            &bus.latest(ActNow::TOPIC).unwrap().unwrap(),
+            pai_world::read::Clock {
+                now_us: pai_ipc::monotonic_us(),
+                now_unix_ms: 1,
+            },
+            &mut pai_world::read::Counts::default(),
+        );
+        told(&mut world);
+        assert!(pages.due(Some(&warm), Some(&bus)).is_none());
+        // The turn was heard, and its wait is over while the lamp dances.
+        let heard_at = &mut pages.open.as_mut().unwrap().heard_at;
+        assert!(heard_at.is_some(), "the answered turn was not heard");
+        *heard_at = Instant::now().checked_sub(NUDGE_WAIT);
+        assert!(pages.due(Some(&warm), Some(&bus)).is_none());
+        for (what, status) in [
+            ("act.music_jazz", "started"),
+            ("act.music_jazz", "stopped"),
+            ("act.greeting", "done"),
+            ("act.light_show_music", "done"),
+            ("move.music_sway", "done"),
+        ] {
+            end(&mut world, what, status);
+            told(&mut world);
+            assert!(pages.due(Some(&warm), Some(&bus)).is_none(), "{what}");
+        }
+
+        end(&mut world, "act.music_jazz", "done");
+        told(&mut world);
+        assert_eq!(
+            pages.due(Some(&warm), Some(&bus)),
+            Some((
+                Some(json!({"page": "try", "how": "dance", "walk_id": 7})),
+                TRY_DONE.to_owned()
+            ))
+        );
+    }
+
+    /// The library's dances are the acts whose own line calls them a dance.
+    #[test]
+    fn the_librarys_dances_have_a_dances_name() {
+        let acts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/acts");
+        let mut dances = 0;
+        for file in std::fs::read_dir(acts).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_none_or(|kind| kind != "py") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let line = text.split("\"\"\"").nth(1).unwrap();
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            assert_eq!(is_dance(name), line.contains(" dance"), "{name}: {line}");
+            dances += usize::from(is_dance(name));
+        }
+        assert!(dances > 0);
     }
 
     /// #6353: Add says each tap's skill by its own installed name, the
@@ -765,60 +920,35 @@ mod tests {
         assert!(!pages.is_open());
     }
 
-    /// #6353: an English owner's line goes as written, no chat; any other
-    /// owner's as a note, these lines having no translation.
+    /// #6353: an English owner's line goes as written, no chat; any other owner's goes to the
+    /// mind, these lines having no translation.
     #[test]
-    fn the_line_is_exact_for_english_else_a_note() {
-        let asked = say_request(DONE, true);
-        assert_eq!(asked["skill"], SAY_SKILL);
-        assert_eq!(asked["text"], DONE);
-        assert_eq!(asked["exact"], true);
-        let asked = say_request(DONE, false);
-        assert!(asked["note"].as_str().unwrap().contains(DONE));
-        assert!(asked.get("text").is_none());
+    fn a_line_that_has_no_translation_is_worded_by_the_mind() {
+        use pai_bus::service::Server;
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let me = [pai_bus::Writer::same_user()];
+        let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
+        let mut mind = Server::bind_private(&bus, name, stem, "mind", &me).unwrap();
+        say(Some(&bus), DONE, false);
+        let asked = mind.recv(Duration::from_secs(10)).unwrap().expect("a note");
+        let had: MindHearRequest = serde_json::from_value(asked.body.clone()).unwrap();
+        had.check().unwrap();
+        assert!(had.words.contains(DONE));
+        mind.reply(asked, Ok(json!({"accepted": true}))).unwrap();
     }
 
-    /// The bus way (the bus program data goal): the page's line is the
-    /// socket's request, word for word, as a goal on `voice/say`; its end is
-    /// the action's result, and a refusal says why.
+    /// An English owner's page asks `pai-act` for its line, as it is written.
     #[test]
-    fn a_line_goes_to_the_say_action() {
-        use pai_bus::action::{Outcome, Server};
-        use pai_bus::service::{Caller, Writer};
+    fn a_pages_line_is_asked_of_pai_act() {
         let root = format!("/tmp/pagesay{}", std::process::id());
         std::fs::create_dir_all(&root).unwrap();
         let bus = pai_bus::Bus::new(&root).unwrap();
-        let mut voice = Server::bind_private_for_test(
-            &bus,
-            SAY_ACTION,
-            SAY_STEM,
-            "voice",
-            // The product's writer is `pai-cloud.service` as `pai`; `root`
-            // is a user every test machine has.
-            &[Writer::new("pai-cloud.service", "root")],
-            Caller {
-                pid: 1,
-                uid: 0,
-                unit: Some("pai-cloud.service".into()),
-            },
-        )
-        .unwrap();
-        let wait = Duration::from_secs(10);
-        let request = say_request(DONE, true);
-        std::thread::scope(|scope| {
-            let asked = scope.spawn(|| asked_on_bus(&bus, &request));
-            let goal = voice.recv_goal(wait).unwrap().expect("a goal");
-            assert_eq!(goal.body, request);
-            let id = voice.accept(goal).unwrap();
-            voice
-                .finish(&id, Outcome::Succeeded, &json!({"outcome":"spoken"}))
-                .unwrap();
-            assert_eq!(asked.join().unwrap(), Ok("spoken".to_owned()));
-            let asked = scope.spawn(|| asked_on_bus(&bus, &request));
-            let goal = voice.recv_goal(wait).unwrap().expect("a goal");
-            voice.refuse(goal, "busy").unwrap();
-            assert_eq!(asked.join().unwrap(), Ok("refused (busy)".to_owned()));
-        });
+        let asks = pai_ipc::speak::fake_act(&bus, "pai-cloud.service", |_| "spoken");
+        say(Some(&bus), DONE, true);
+        let ask = asks.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(ask.source(), Some("part:app"));
+        assert_eq!(ask.piece.unwrap().text, DONE);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

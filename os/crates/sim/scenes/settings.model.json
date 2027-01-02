@@ -1,0 +1,15 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"role": "tool", "when": "only the person can do that", "again": true, "say": "Only you can do that, in the app."},
+    {"role": "tool", "when": "\"state\":\"done\"", "again": true, "say": "That's done."},
+    {"role": "tool", "again": true, "say": "I couldn't change that."},
+    {"role": "user", "when": "stop watching my desk", "calls": [{"name": "set_setting", "arguments": {"name": "watching_desk", "value": "off"}}]},
+    {"role": "user", "when": "stop sending reports", "calls": [{"name": "set_setting", "arguments": {"name": "usage_reports", "value": "off"}}]},
+    {"role": "user", "when": "send the reports again", "calls": [{"name": "set_setting", "arguments": {"name": "usage_reports", "value": "on"}}]},
+    {"role": "user", "when": "speak up a bit", "calls": [{"name": "set_setting", "arguments": {"name": "volume", "value": "louder"}}]},
+    {"role": "user", "when": "speak spanish", "calls": [{"name": "set_setting", "arguments": {"name": "language", "value": "es"}}]},
+    {"role": "user", "when": "watch my desk again", "calls": [{"name": "set_setting", "arguments": {"name": "watching_desk", "value": "on"}}]},
+    {"again": true, "say": "Okay."}
+  ]
+}

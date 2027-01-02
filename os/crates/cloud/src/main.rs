@@ -6,6 +6,8 @@
 //! and `lamp-update`'s state (`build`), so it runs as `lampos` and no file
 //! is widened. A login a ping rotated is kept in its own state folder.
 //!
+//! `pai-cloud answer-times --bus-root ABSOLUTE_DIR` prints local measurements only.
+//!
 //! `pai-cloud exit-note UNIT`: run by systemd as `ExecStopPost=` of a
 //! lampOS unit (`deploy/product/exit-note.conf`), it keeps what systemd
 //! says of that stop for the reports (#1683), and nothing for a `success`.
@@ -22,6 +24,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 const USAGE: &str = "usage: pai-cloud [--bus-root ABSOLUTE_DIR] [--control-admin-socket ABSOLUTE_PATH]\n\
+  | pai-cloud answer-times --bus-root ABSOLUTE_DIR (local only, ms per answer, -1 if lost)\n\
   | pai-cloud exit-note UNIT\n\
   | pai-cloud make-skill make WORDS REQUEST_ID | made REQUEST_ID (the played check, #2813)\n\
   | pai-cloud face-remove NAME (the app's Remove of a person entirely, by hand, as root)\n\
@@ -101,10 +104,27 @@ fn exit_note(unit: &str) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("answer-times") {
+        let args: Vec<_> = std::env::args().skip(2).collect();
+        if let [flag, root] = &args[..]
+            && flag == "--bus-root"
+            && Path::new(root).is_absolute()
+        {
+            return match reports::answer_times::run(root, std::io::stdout().lock()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    say(&error.to_string());
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
     let mut bus_root = None;
     let mut control_socket = None;
     let mut arguments = std::env::args().skip(1);
-    // The played check's own ask of pai-voice's app-make socket, as the
+    // The played check's own ask of pai-tasks' skill-make socket, as the
     // app's `skills.make` and `skills.made` make it (#2813): no switch,
     // since it is run by hand, as lampos (pai-cloud's own user, so the
     // socket's group is what lets it in), on a lamp under test.
@@ -132,6 +152,8 @@ fn main() -> ExitCode {
             }
         };
     }
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     while let Some(argument) = arguments.next() {
         match (argument.as_str(), arguments.next()) {
             ("--bus-root", Some(root)) if root.starts_with('/') => {
@@ -169,7 +191,7 @@ fn main() -> ExitCode {
         // do, through the forwarder with the voice's own key. Nothing that
         // needs the account runs.
         say("no setup account: only the agents' forwarder, with the voice's key");
-        return forwarder_only(&credentials);
+        return forwarder_only(&credentials, bus_root);
     };
     let account = rotated
         .as_deref()
@@ -186,6 +208,7 @@ fn main() -> ExitCode {
     // pai-cloud's loopback forwarder, with this key. The voice's
     // second.json, when the unit hands it in as `second`, names the relay.
     let hermes_key = key.clone();
+    let near_key = key.clone();
     let hermes_second = std::fs::read_to_string(credentials.join("second")).ok();
     // Derive movement energy only for saved words without an explicit level.
     let energy_rater = pai_cloud::energy_rate::Rater::new(
@@ -195,6 +218,9 @@ fn main() -> ExitCode {
     .map_err(|why| say(&why))
     .ok();
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
+    // The relay's nearer servers, for the programs that ask it (`relay/near`).
+    let near_url =
+        pai_cloud::relay_near::url(&pai_cloud::hermes_llm::relay_base(hermes_second.as_deref()));
     // The person's own model for the agent too (#8735), with PAI_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
     // The reasoning agents' own model too (#10758), when the app set one.
@@ -208,11 +234,34 @@ fn main() -> ExitCode {
         None => pai_bus::Bus::from_environment().ok(),
     };
     // Each model call and search through the forwarder said on
-    // `cloud/model_calls` (#10724 step 5), off the request's path.
+    // `agent/step`, off the request's path.
     if let Some(bus) = &bus
         && let Err(error) = pai_cloud::hermes_llm::receipts_on(bus)
     {
         eprintln!("pai-cloud: model call receipts off: {error}");
+    }
+    // The relay's day used, as the forwarder keeps it, answered to pai-skills
+    // on the private `cloud/day_used` (#10709 A43): pai-skills no longer
+    // opens the forwarder's file. Its own thread, for the process's life.
+    if let (Some(bus), Some(state)) = (&bus, &hermes_state) {
+        use pai_skills::relay_share::{CALLERS, SERVICE, TYPE, serve};
+        match pai_bus::service::Server::bind_private(bus, SERVICE, TYPE, "cloud", CALLERS) {
+            Ok(server) => {
+                let state = state.clone();
+                let spawned =
+                    std::thread::Builder::new()
+                        .name("day-used".into())
+                        .spawn(move || {
+                            static NEVER: std::sync::atomic::AtomicBool =
+                                std::sync::atomic::AtomicBool::new(false);
+                            serve(server, &state, &NEVER);
+                        });
+                if let Err(error) = spawned {
+                    eprintln!("pai-cloud: {SERVICE} off: {error}");
+                }
+            }
+            Err(error) => eprintln!("pai-cloud: {SERVICE} off: {error}"),
+        }
     }
     // The build the lamp runs now, for the ping, the app and the reports
     // alike (#8874, #8884): lamp-update's word on the bus, the credential's
@@ -266,12 +315,13 @@ fn main() -> ExitCode {
         .clone()
         .zip(login.as_ref().map(|login| login.watch()));
     let alerts_bus = bus.clone();
+    let near_bus = bus.clone();
     // The heartbeat's OpenClaw, Hermes and Harness versions (#8881), read
     // from lamp-update's kept status.
     let beat_bus = bus.clone();
     // The energy kept with the character words, said for the body (#6893).
     let energy_bus = bus.clone();
-    // The app's voice preview, asked of the voice's `voice/say` action.
+    // The app's voice preview, asked of `pai-act`.
     let say_bus = bus.clone();
     let alerts_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // A made skill sent to the Skills Store (fourteen-P13), with the skills
@@ -296,6 +346,11 @@ fn main() -> ExitCode {
         .flatten();
     // The eyes are asked on this part's own bus (`eyes/who`, #10152).
     let who_bus = bus.as_ref().map(|bus| bus.root().to_path_buf());
+    // So is Schedule, for the app's timers page (`schedule/call`).
+    let schedule_bus = bus.clone();
+    // The app's skills page (#1722): its skills and what pai-skills keeps
+    // asked on this bus (`skills/catalog`, `skills/state`).
+    let skills_page = skills::on_from_environment().then(|| skills::Places::product(bus.as_ref()));
     let mut lamp = Real {
         places: Places::default(),
         bus,
@@ -308,8 +363,7 @@ fn main() -> ExitCode {
             .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
             .checking_names_at(who_bus.clone()),
         reports: shared,
-        // The app's skills page (#1722).
-        skills: skills::on_from_environment().then(skills::Places::product),
+        skills: skills_page,
         // Names and the zone after setup (#1959): only with PAI_SETTINGS_CHANGE=on too.
         // The Wi-Fi too only with PAI_SETTINGS_WIFI=on (#1959's second piece).
         // A person's own keys only with PAI_OWN_KEYS=on (#2094).
@@ -329,8 +383,8 @@ fn main() -> ExitCode {
         // The faces it knows, and removing one (#2192): where the eyes can be
         // asked, on the bus.
         faces: pai_cloud::faces::Eyes::from_environment(who_bus),
-        // The lamp's timers and reminders for the app (#2195).
-        schedule: pai_cloud::schedule::from_environment(),
+        // The lamp's timers and reminders for the app (#2195), on the bus.
+        schedule: pai_cloud::schedule::on(schedule_bus.as_ref()),
         // The lamp's software update for the app (#2194).
         update_page: true,
         // The lamp's agents, a missing one installed from the app (#6240).
@@ -370,25 +424,13 @@ fn main() -> ExitCode {
         // spoken one.
         desk_noticing: pai_cloud::consent::desk_from_environment(),
         privacy_light: pai_cloud::privacy_light::Place::from_environment(),
-        // The owner's dev monitor (#5883): only with PAI_CLOUD=on and
-        // PAI_SETTINGS_CHANGE=on, each link sealed to this lamp's device id.
-        monitor: pai_cloud::monitor::Place::from_environment(&account.device_id),
         // The owner's desk and Hydrate bottles (#7470): only with PAI_DEVICES=on.
         devices: pai_cloud::devices::on_from_environment().then(Default::default),
         apps: pai_cloud::apps::Apps::from_environment().map(std::sync::Arc::new),
     };
-    // `can` names skills.make only while pai-voice's maker has a computer (fourteen-P15).
+    // `can` names skills.make only while the selected agent is ready (fourteen-P15).
     if let Some(socket) = &lamp.make_skill {
         pai_cloud::make_skill::watch(socket.clone());
-    }
-    // The dev monitor said in the lamp's health while on, and off by itself
-    // after its day (#7432).
-    if let Some(place) = &lamp.monitor {
-        pai_cloud::monitor::keep(
-            place.clone(),
-            lamp.bus.clone(),
-            pai_cloud::settings::SOCKET.into(),
-        );
     }
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -438,7 +480,6 @@ fn main() -> ExitCode {
         consent: None,
         desk_noticing: None,
         privacy_light: None,
-        monitor: None,
         devices: None,
         apps: None,
         upload: None,
@@ -551,6 +592,8 @@ fn main() -> ExitCode {
                 None => std::future::pending().await,
             }
         };
+        let mut said_near = |line: &str| say(line);
+        let nearing = pai_cloud::relay_near::run(near_bus, near_url, near_key, &mut said_near);
         let mut said_hermes = |line: &str| say(line);
         // systemd's stop (SIGTERM, as at the keys helper's restart after a
         // model key's change, #8735): the forwarder drains the agent's chats
@@ -584,6 +627,7 @@ fn main() -> ExitCode {
             () = reporting => false,
             () = telling => false,
             () = energy => false,
+            () = nearing => false,
         }
     });
     if stopped {
@@ -605,7 +649,7 @@ fn no_account(path: &Path) -> bool {
 
 /// pai-cloud with no setup account: the agents' forwarder alone, with the
 /// voice's key and its relay as in the whole service, until SIGTERM.
-fn forwarder_only(credentials: &Path) -> ExitCode {
+fn forwarder_only(credentials: &Path, bus_root: Option<PathBuf>) -> ExitCode {
     let key = std::fs::read_to_string(credentials.join("key"))
         .map(|key| key.trim().to_owned())
         .unwrap_or_default();
@@ -614,6 +658,12 @@ fn forwarder_only(credentials: &Path) -> ExitCode {
         return ExitCode::from(2);
     }
     let second = std::fs::read_to_string(credentials.join("second")).ok();
+    let bus = match bus_root {
+        Some(root) => pai_bus::Bus::new(&root).ok(),
+        None => pai_bus::Bus::from_environment().ok(),
+    };
+    let near_url =
+        pai_cloud::relay_near::url(&pai_cloud::hermes_llm::relay_base(second.as_deref()));
     let own = (pai_env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
         .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(credentials));
     let state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
@@ -637,15 +687,20 @@ fn forwarder_only(credentials: &Path) -> ExitCode {
             }
         };
         let mut said = |line: &str| say(line);
-        pai_cloud::hermes_llm::run(
+        let mut said_near = |line: &str| say(line);
+        let nearing = pai_cloud::relay_near::run(bus, near_url, key.clone(), &mut said_near);
+        let forwarding = pai_cloud::hermes_llm::run(
             state.as_deref(),
             second.as_deref(),
             &key,
             own,
             stop,
             &mut said,
-        )
-        .await
+        );
+        tokio::select! {
+            () = forwarding => {}
+            () = nearing => {}
+        }
     });
     ExitCode::SUCCESS
 }

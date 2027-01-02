@@ -1,0 +1,15 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "hello",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Oh, you're back! Nice to see you."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}

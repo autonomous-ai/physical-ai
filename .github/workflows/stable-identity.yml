@@ -1,6 +1,8 @@
 name: Verify update identity
 on:
   pull_request:
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: ['lamp-voice', 'main']
     paths:
       - 'os/crates/update/stable-update.pub'
       - '.github/scripts/stable-install*.py'

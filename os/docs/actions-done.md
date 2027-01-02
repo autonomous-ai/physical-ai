@@ -73,10 +73,6 @@ protocol that has no ID or has arbitrary string IDs. Completion order can
 differ from ID order across concurrent calls. Keep `(source, boot, request_id)`
 together; it is not a global action ID.
 
-`pai-voice-eval export` counts omitted `actions/done` messages by that fixed
-topic in `left-out.json`. It exports none of their payload fields and creates
-no receipt replay, even if a recording includes extra fields.
-
 The canonical finite operation vocabulary is `ActionServer::operation`.
 For Tasks it includes `remote_default`, `remote_default_clear` and `stop`
 (a person's stop of a running agent task, #8995): recognized request codes
@@ -361,7 +357,5 @@ is established by host tests. The v1 `action_receipts` audit below intentionally
 refuses v2 observation records; it cannot qualify this extension. Tests'
 #9184 consumer owns the counts-only integration and interval qualification.
 
-Both `actions/done` and `actions/coverage` are counted as omitted topics by
-`pai-voice-eval export`; no payload, observation ID, coverage identity,
-extra field or replay artifact is exported. Generic raw bus recording is a
+Generic raw bus recording is a
 separate local opt-in and retains raw packets.

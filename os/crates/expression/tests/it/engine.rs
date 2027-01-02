@@ -1,8 +1,7 @@
 use pai_expression::{Catalogue, Engine, Input, LEASE_US, MAX_PLAYOUT_FRAMES, Output, Trigger};
 use pai_msgs::{
-    BodyOffsets, ClockStamp, ExpressionFace, Face, Faces, JointState, Light, NameHeard,
-    PersonActivity, Room, RoomState, Speech, Voice, VoiceEvent, VoicePlayout, VoiceState,
-    VoiceTiming,
+    BodyOffsets, ClockStamp, ExpressionFace, JointState, Light, NameHeard, PersonActivity, Room,
+    RoomState, Voice, VoiceEvent, VoicePlayout, VoiceState, VoiceTiming,
 };
 
 const CLOCK: &str = "test-boot";
@@ -127,34 +126,21 @@ fn shadow_runs_the_same_clips_but_emits_no_actuator_commands() {
 }
 
 #[test]
-fn words_a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
+fn a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
     let mut engine = Engine::new(Catalogue::builtin(), true, CLOCK).unwrap();
-    let speech = Speech {
-        text: "yes, Lamp".into(),
-        finished: true,
-        locale: None,
-        request: Some(7),
-    };
     for input in [
         Input::VoiceState {
             stamp: stamp(0, 1),
-            value: VoiceState {
-                state: Voice::Listening,
-            },
-        },
-        Input::Heard {
-            stamp: stamp(0, 1),
-            value: speech.clone(),
-        },
-        Input::Said {
-            stamp: stamp(0, 1),
-            value: speech,
+            value: VoiceState::of(Voice::Listening),
         },
         Input::Name {
             stamp: stamp(0, 1),
             value: NameHeard {
+                hearing: 0,
                 score: 0.99,
                 ago_ms: 0,
+                rising: false,
+                greeted: None,
             },
         },
         joints(0, 1),
@@ -617,7 +603,7 @@ fn a_fresh_head_down_holds_the_actual_pose_and_lets_go_when_it_goes_stale_or_lif
     assert!(has(&still, "stay still for work"));
     assert!(!has(&still, "follow played sound"));
     let body = still.body.unwrap();
-    assert!(body.hold && body.gaze.is_none());
+    assert!(body.hold);
     assert_eq!(body.offsets, BodyOffsets::ZERO);
     near(
         f64::from(still.light.unwrap().brightness),
@@ -762,41 +748,6 @@ fn busy_room_restrains_unsolicited_motion_but_never_infers_concentration() {
     let out = engine.tick(150_000);
     assert!(!has(&out, "nod in a pause") && !has(&out, "stay still for work"));
     assert!(!out.body.unwrap().hold);
-}
-
-#[test]
-fn largest_fresh_face_is_a_normalized_target_without_invented_geometry() {
-    let mut engine = engine();
-    let face = |id: &str, min: f32, max: f32| Face {
-        pitch: None,
-        looking: None,
-        speaking: None,
-        id: id.into(),
-        xmin: min,
-        ymin: 0.1,
-        xmax: max,
-        ymax: 0.7,
-        confidence: 0.9,
-        yaw: None,
-        facing: None,
-        follows: None,
-    };
-    send(
-        &mut engine,
-        Input::Faces {
-            stamp: stamp(10_000, 1),
-            value: Faces {
-                faces: vec![face("small", 0.3, 0.4), face("large", 0.5, 0.9)],
-            },
-        },
-    );
-    let body = engine.tick(10_000).body.unwrap();
-    let gaze = body.gaze.unwrap();
-    assert_eq!(gaze.face_id, "large");
-    assert!((gaze.x - 0.4).abs() < 1e-6 && (gaze.y + 0.2).abs() < 1e-6);
-    assert_eq!(body.offsets, Catalogue::builtin().postures.listening);
-    heartbeat(&mut engine, 400_000, Voice::Listening);
-    assert!(engine.tick(510_000).body.unwrap().gaze.is_none());
 }
 
 #[test]
@@ -1083,4 +1034,73 @@ fn a_pause_nod_comes_sooner_only_above_level_one_and_never_under_three_seconds()
         nod.cooldown_us as f64,
         f64::from(pai_body::energy::GESTURE[0].pause_gap_s) * 1e6
     );
+}
+
+/// Brain v3: the person's turn as the voice will say it (`hearing/turn`).
+fn turn(at_us: u64, sequence: u64, state: pai_msgs::TurnState, since_us: u64) -> Input {
+    Input::Turn {
+        stamp: stamp(at_us, sequence),
+        value: pai_msgs::HearingTurn {
+            line: "line-1".into(),
+            state,
+            since_us,
+            request: None,
+            words: None,
+            began_after: false,
+            faint: false,
+        },
+    }
+}
+
+/// The same conversation as
+/// `a_pause_requires_actual_speech_then_quiet_and_resumption_cancels_the_nod`,
+/// said as the turn: the same nod at the same time, the same stroke, and
+/// speech resumed cancels it.
+#[test]
+fn the_turn_nods_at_its_pause_and_resumed_speech_cancels_the_nod_as_activity_does() {
+    use pai_msgs::TurnState::{Pausing, Resumed, Speaking};
+    let mut engine = engine();
+    send(&mut engine, turn(130_000, 2, Speaking, 130_000));
+    send(&mut engine, turn(140_000, 3, Pausing, 140_000));
+    heartbeat(&mut engine, 250_000, Voice::Listening);
+    assert!(!has(&engine.tick(259_999), "nod in a pause"));
+    assert!(has(&engine.tick(260_000), "nod in a pause"));
+    send(&mut engine, turn(300_000, 4, Pausing, 140_000));
+    let stroke = engine.tick(410_000);
+    near(stroke.body.unwrap().offsets.head_pitch, -0.025 + 0.035);
+    send(&mut engine, turn(420_000, 5, Resumed, 420_000));
+    let resumed = engine.tick(420_000);
+    assert!(!has(&resumed, "nod in a pause"));
+    near(resumed.body.unwrap().offsets.head_pitch, -0.025);
+}
+
+/// A pause is dated from when it began (`since_us`), not from when the turn
+/// that says it came: the nod waits on the person's real pause.
+#[test]
+fn a_paused_turn_dates_the_pause_from_when_it_began() {
+    use pai_msgs::TurnState::{Pausing, Speaking};
+    let mut engine = engine();
+    send(&mut engine, turn(100_000, 2, Speaking, 100_000));
+    // Said at 200 ms, paused since 140 ms: the built-in nod starts 120 ms
+    // into the pause, at 260 ms, as if the pause had been said at once.
+    send(&mut engine, turn(200_000, 3, Pausing, 140_000));
+    heartbeat(&mut engine, 250_000, Voice::Listening);
+    assert!(!has(&engine.tick(259_999), "nod in a pause"));
+    assert!(has(&engine.tick(260_000), "nod in a pause"));
+}
+
+/// Once the voice says the turn, it is the person's activity: today's
+/// `voice/activity` is passed over, so the two can never make a pause
+/// between them.
+#[test]
+fn once_the_voice_says_the_turn_its_activity_is_passed_over() {
+    use pai_msgs::TurnState::Speaking;
+    let mut engine = engine();
+    send(&mut engine, turn(100_000, 2, Speaking, 100_000));
+    // An activity's false edge would start a pause and a nod; passed over.
+    send(&mut engine, activity(140_000, 3, false));
+    heartbeat(&mut engine, 250_000, Voice::Listening);
+    for at in (250_000..=600_000).step_by(20_000) {
+        assert!(!has(&engine.tick(at), "nod in a pause"), "{at}");
+    }
 }

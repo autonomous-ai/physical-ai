@@ -44,7 +44,7 @@
     "qualified_model": null,
     "qualified_voice": null,
     "provider_check_receipt_sha256": null,
-    "instruction": "Provision the approved configuration privately. Never put the credential, auth header or endpoint URL in this manifest. The runtime validates both files; provider-check contacts the provider but opens no microphone."
+    "instruction": "Provision the approved configuration privately. Never put the credential, auth header or endpoint URL in this manifest. The runtime validates both files."
   },
   "board": {
     "asound_path": "/etc/asound.conf",

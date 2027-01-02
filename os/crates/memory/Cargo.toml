@@ -31,6 +31,8 @@ pai-memory-tiers = { path = "../memory-tiers", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+# The day's record is packed as it is written (`src/day_record.rs`): the version the tree has.
+flate2 = "=1.1.11"
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 unicode-normalization = "0.1"
 # Used only by the explicit fixture transport and its bounded host watchdogs.
@@ -48,7 +50,5 @@ workspace = true
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # A test's eyes on the bus (`pai_ipc::eyes_who::fake_known_eyes`, #10152).
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
-# Exercise Voice's actual client through this process's real temporary store.
-# Runtime ownership stays separate; Memory does not link Voice in production.
-pai-voice = { path = "../voice" }
-pai-gemini = { path = "../gemini" }
+# The stream's own hand-over of a kept moment, taken by this process's real store (tests only).
+pai-thought = { path = "../thought" }

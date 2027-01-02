@@ -182,6 +182,46 @@ fn vanished_client_does_not_block_the_next_goal() {
     assert!(c.result(POLL).unwrap().is_none());
 }
 
+/// Who asks for a stop may be gone before the work has stopped, and who asks for work before it is told no. The
+/// server's work goes on either way.
+#[test]
+fn an_asker_that_left_is_no_failure_of_the_server() {
+    let f = Fixture::new();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-test.service".into()),
+    };
+    let writers = [Writer::new("pai-test.service", "root")];
+    let mut s =
+        Server::bind_private_for_test(&f.0, NAME, STEM, "worker", &writers, caller).unwrap();
+    let client = || Client::new_private(&f.0, NAME, STEM, "tester").unwrap();
+    let soon = Duration::from_millis(200);
+    let mut stays = client();
+    let id = start(&mut s, &mut stays, "one");
+
+    let mut leaves = client();
+    thread::scope(|scope| {
+        let asked = scope.spawn(|| leaves.cancel("stop", &id, soon));
+        assert_eq!(s.recv_cancel(WAIT).unwrap().unwrap().goal_id, id);
+        asked.join().unwrap().unwrap_err();
+    });
+    drop(leaves);
+    s.finish(&id, Outcome::Cancelled, &Value::Null).unwrap();
+    assert_eq!(stays.result(WAIT).unwrap().unwrap().goal_id, id);
+
+    let mut leaves = client();
+    let goal = thread::scope(|scope| {
+        let asked = scope.spawn(|| leaves.goal("two", &Value::Null, soon));
+        let goal = s.recv_goal(WAIT).unwrap().unwrap();
+        asked.join().unwrap().unwrap_err();
+        goal
+    });
+    drop(leaves);
+    s.refuse(goal, "busy").unwrap();
+    start(&mut s, &mut stays, "three");
+}
+
 #[test]
 fn private_goal_keeps_words_out_of_public_status_and_result() {
     let f = Fixture::new();
@@ -255,6 +295,34 @@ fn cancel_checks_unit_and_uid_and_refusal_keeps_work_active() {
     s.finish(&id, Outcome::Succeeded, &Value::Null).unwrap();
 }
 
+/// A caller in no unit owns no goal on Linux. Off it, where nothing names one,
+/// a goal is its own process's to take back, and no other's.
+#[test]
+fn a_goal_of_no_unit_is_its_own_processs_only_off_linux() {
+    let caller = |pid: u32, uid: u32, unit: Option<&str>| Caller {
+        pid,
+        uid,
+        unit: unit.map(str::to_owned),
+    };
+    let goal = |owner: Caller| Active {
+        owner,
+        waiters: Vec::new(),
+    };
+    let nameless = goal(caller(7, 501, None));
+    let off_linux = cfg!(not(target_os = "linux"));
+    assert_eq!(nameless.owned_by(&caller(7, 501, None)), off_linux);
+    for other in [
+        caller(8, 501, None),
+        caller(7, 0, None),
+        caller(7, 501, Some("a.service")),
+    ] {
+        assert!(!nameless.owned_by(&other), "{other:?}");
+    }
+    let named = goal(caller(7, 0, Some("a.service")));
+    assert!(named.owned_by(&caller(9, 0, Some("a.service"))));
+    assert!(!named.owned_by(&caller(7, 0, None)));
+}
+
 #[test]
 fn a_replayed_goal_gets_the_original_id_without_new_work() {
     let f = Fixture::new();
@@ -305,4 +373,21 @@ fn undiscoverable_actions_are_rejected_before_opening_either_service() {
             .unwrap()
             .is_some()
     );
+}
+
+#[test]
+fn a_client_that_only_asks_leaves_no_result_unread() {
+    let f = Fixture::new();
+    let mut s = f.server().unwrap();
+    let mut c = Client::asking_private(&f.0, NAME, STEM, "tester").unwrap();
+    assert_eq!(
+        c.result(POLL).unwrap_err().kind(),
+        io::ErrorKind::Unsupported
+    );
+    for name in ["result", "feedback"] {
+        let folder = f.0.root().join(NAME).join(name).join("subs");
+        let ears = fs::read_dir(folder).map_or(0, |found| found.count());
+        assert_eq!(ears, 0, "nobody listens on {name}");
+    }
+    drop(s.recv_goal(POLL));
 }

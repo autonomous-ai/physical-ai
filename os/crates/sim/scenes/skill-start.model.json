@@ -1,0 +1,25 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "cat waking",
+      "calls": [
+        {
+          "name": "start_skill",
+          "arguments": {
+            "skill": "act-it-out",
+            "task": "be a cat waking up"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "say": "Let me try."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}

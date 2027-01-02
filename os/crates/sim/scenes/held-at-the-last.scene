@@ -1,0 +1,9 @@
+# The lamp is muted four seconds before a timer is due. Words that were written for its time are for that time alone: after the mute the model
+# is asked anew and told how long ago it was due.
+# Run it with `pai-sim run DIR --kit --full --brain --settings --mind-script held-at-the-last.model.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, set a timer for the bread, forty seconds.
+0:51 mute
+1:22 unmute
+1:47 end

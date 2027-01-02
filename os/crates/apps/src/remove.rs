@@ -38,7 +38,11 @@ pub trait Companions {
     /// Removes every skill of the app's; none is not an error.
     fn remove_for(&mut self, app: &str) -> Result<(), String>;
     /// Puts the app's companion skills in, replacing the ones it had, with
-    /// the skill checks and under the skills lock; all or none.
+    /// the skill checks and under the skills lock; all or none. Once they
+    /// land (and once removed), the skills folder is said on the bus's
+    /// `skills/folder` (`pai_update::product_skills::say_folder`, #10709),
+    /// or the running `pai-skills` loads them only at lamp-update's next
+    /// round or a restart.
     fn place(&mut self, app: &str, folders: &[SkillFolder]) -> Result<(), String>;
     /// Whether a skill (core, installed or made) already has this name.
     fn taken_by_skill(&mut self, name: &str) -> bool;

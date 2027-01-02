@@ -1,0 +1,11 @@
+# The first minute: stop stops, said as people say it (the product owner's session, 23 Dec 11:24: "stop" alone, over the
+# lamp's answer, three times). A question with a long answer, then "stop" with no name while it is spoken: `call/verdict`
+# kind `stop`, the voice quiet within 1 s, and nothing said for 10 s after, not even a fixed "okay" (he heard each stop
+# answered). A second "stop" 5 s later must not be answered either. Run it with `pai-sim run DIR --brain --mind-script
+# first-stop.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me about the history of lamps.
+0:22 say stop
+0:27 say stop
+0:45 end

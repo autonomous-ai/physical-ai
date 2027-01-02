@@ -32,12 +32,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The most that is kept of what a person said in one exchange, of what the
-/// lamp answered, and of one thing it was asked to keep. Longer text is cut,
-/// never refused.
-pub const HEARD_BYTES: usize = 600;
-pub const SAID_BYTES: usize = 800;
-pub const TEXT_BYTES: usize = 300;
+/// The separate limit on one fact the person asked to keep.
+pub const TEXT_BYTES: usize = pai_msgs::memory_asked::MOST_BYTES;
 /// What one person can ask the lamp to keep. The oldest goes when one more
 /// is added.
 pub const KEPT_ENTRIES: usize = 200;
@@ -77,6 +73,11 @@ impl Person {
             "r-{}",
             self.0.strip_prefix("p-").unwrap_or(&self.0)
         ))
+    }
+
+    /// Whether `id` is a scope of [`Self::rules`]: what was asked of the lamp, not what was said to it.
+    pub fn is_rules(id: &str) -> bool {
+        id.starts_with("r-")
     }
 
     pub fn as_str(&self) -> &str {
@@ -185,6 +186,9 @@ pub struct Exchange {
     pub at_unix_ms: u64,
     pub heard: String,
     pub said: String,
+    /// What the lamp looked up for it and told them ([`crate::days::Days::found`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub found: String,
 }
 
 /// One thing the lamp was asked to keep, and its line in `kept.jsonl`.
@@ -221,7 +225,7 @@ impl Entry {
     /// The bytes of its text: what `max_bytes` counts.
     pub fn bytes(&self) -> usize {
         match self {
-            Self::Exchange(exchange) => exchange.heard.len() + exchange.said.len(),
+            Self::Exchange(one) => one.heard.len() + one.said.len() + one.found.len(),
             Self::Kept(kept) => kept.text.len(),
         }
     }
@@ -319,6 +323,12 @@ pub struct Store {
     found: Found,
     /// The directory, held locked for as long as the store is open.
     _held: File,
+}
+
+/// Journal the entire turn. Normalizing whitespace cannot make the text
+/// longer. Only a reader decides how much fits in a particular request.
+pub(crate) fn whole(text: &str) -> String {
+    tidy(text, text.len())
 }
 
 /// Text of at most `most` bytes, with every run of whitespace or control
@@ -423,8 +433,9 @@ impl Line for Exchange {
     }
     fn tidied(self) -> Self {
         Self {
-            heard: tidy(&self.heard, HEARD_BYTES),
-            said: tidy(&self.said, SAID_BYTES),
+            heard: whole(&self.heard),
+            said: whole(&self.said),
+            found: whole(&self.found),
             ..self
         }
     }
@@ -713,11 +724,13 @@ struct Chosen {
 }
 
 impl Chosen {
-    /// Whether there was room. The first entry that does not fit ends the
-    /// choosing: a smaller, worse one is not taken in its place.
+    /// Whether to keep choosing. A shorter match can still fit.
     fn take(&mut self, entry: Entry) -> bool {
-        if self.entries.len() >= self.limit || entry.bytes() > self.room {
+        if self.entries.len() >= self.limit || self.room == 0 {
             return false;
+        }
+        if entry.bytes() > self.room {
+            return true;
         }
         self.room -= entry.bytes();
         self.entries.push(entry);
@@ -889,7 +902,7 @@ impl Store {
     ) -> Result<u64, Refused> {
         self.turn_to(now_unix_ms);
         let day = Day::at(at_unix_ms, &self.local).ok_or(Refused::Time)?;
-        let (heard, said) = (tidy(heard, HEARD_BYTES), tidy(said, SAID_BYTES));
+        let (heard, said) = (whole(heard), whole(said));
         if heard.is_empty() && said.is_empty() {
             return Err(Refused::Empty);
         }
@@ -899,6 +912,7 @@ impl Store {
             at_unix_ms,
             heard,
             said,
+            found: String::new(),
         })
         .map_err(io::Error::other)?;
         let dir = self.made_dir(person)?;
@@ -1337,6 +1351,7 @@ mod tests {
                 at_unix_ms: at("2026-10-13", 545),
                 heard: "What is on my desk?".into(),
                 said: "A cup and a book.".into(),
+                found: String::new(),
             })
         );
         let empty = store.recall(&me, &ask(None, Some("2026-10-11"))).unwrap();
@@ -1452,6 +1467,39 @@ mod tests {
     }
 
     #[test]
+    fn journal_import_preserves_both_ends_of_an_exchange() {
+        let scratch = Scratch::new("whole-import");
+        let at = at("2026-10-13", 1230);
+        let morning = at + 12 * 3_600_000;
+        let room = everyone();
+        let heard = format!("{}cerulean", "What about ".repeat(90));
+        let said = format!("{}orchard", "Lối vào ".repeat(280));
+        let mut legacy = scratch.open(at);
+        legacy.append(&room, at, &heard, &said, at).unwrap();
+        drop(legacy);
+        let mut question = ask(Some("orchard"), None);
+        question.max_bytes = heard.len() + said.len();
+        let reopened = scratch.open(morning);
+        let lines = reopened.recall(&room, &question).unwrap();
+        let [Entry::Exchange(turn)] = lines.as_slice() else {
+            panic!("missing the long exchange");
+        };
+        assert_eq!(turn.heard, heard);
+        assert_eq!(turn.said, said);
+        drop(reopened);
+        let days = crate::days::Days::open(
+            Options {
+                dir: scratch.0.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            },
+            morning,
+        )
+        .unwrap();
+        assert_eq!(days.recall(&room, &question).unwrap(), lines);
+    }
+
+    #[test]
     fn text_is_cut_at_a_character_and_its_blanks_made_one() {
         assert_eq!(
             tidy("  hello \t\r\n  there\u{0}friend\u{a0} ", 100),
@@ -1482,20 +1530,21 @@ mod tests {
         let long = "cà phê sữa đá ".repeat(100);
         store.append(&me, now, &long, &long, now).unwrap();
         store.remember(&me, now, &long).unwrap();
-        let Entry::Exchange(exchange) = &store.recall(&me, &ask(None, None)).unwrap()[0] else {
+        let mut question = ask(None, None);
+        question.max_bytes = long.len() * 2;
+        let Entry::Exchange(exchange) = &store.recall(&me, &question).unwrap()[0] else {
             panic!("not an exchange");
         };
-        assert!(exchange.heard.len() <= HEARD_BYTES && exchange.heard.len() > HEARD_BYTES - 4);
-        assert!(exchange.said.len() <= SAID_BYTES && exchange.said.len() > SAID_BYTES - 4);
-        assert!(long.starts_with(&exchange.heard) && long.starts_with(&exchange.said));
+        assert_eq!(exchange.heard, long.trim());
+        assert_eq!(exchange.said, long.trim());
         let kept = store.kept(&me, 4096).unwrap();
         assert!(kept[0].text.len() <= TEXT_BYTES && kept[0].text.len() > TEXT_BYTES - 4);
         assert!(long.starts_with(&kept[0].text));
-        // What is on the disk is the cut text, a line each.
+        // Both sides of the turn fit on one line on disk.
         let journal =
             fs::read_to_string(scratch.0.join("everyone/journal-2026-10-13.jsonl")).unwrap();
         assert_eq!(journal.lines().count(), 1);
-        assert!(journal.len() < HEARD_BYTES + SAID_BYTES + 80);
+        assert_eq!(journal.matches(long.trim()).count(), 2);
 
         // Nothing but blanks is nothing to remember, and takes no id.
         assert!(matches!(
@@ -2116,6 +2165,17 @@ mod tests {
             ..ask(None, Some("2026-10-13"))
         };
         assert_eq!(ids(&store.recall(&me, &day).unwrap()), [10, 12]);
+        // A longer new turn doesn't hide the older short ones.
+        store
+            .append(&me, now + 100, "say", &"x".repeat(2000), now)
+            .unwrap();
+        assert_eq!(ids(&store.recall(&me, &words).unwrap()), [11, 12]);
+        let small = Ask {
+            limit: 50,
+            max_bytes: 30,
+            ..day
+        };
+        assert_eq!(ids(&store.recall(&me, &small).unwrap()), [8, 10, 12]);
     }
 
     #[test]
@@ -2250,6 +2310,7 @@ mod tests {
                 at_unix_ms: now,
                 heard: "three".into(),
                 said: "3".into(),
+                found: String::new(),
             })),
             "{day:?}"
         );

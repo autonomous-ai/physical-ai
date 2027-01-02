@@ -3,7 +3,7 @@
 //! (#6543, docs/seen.md).
 //!
 //! Phase 1 is the lamp's side without the server. Phase 2 sends activity's
-//! frames, in bursts, behind the gate and the ring's mark, and puts what
+//! frames, in bursts, behind the gate, and puts what
 //! was seen on the bus (`humans/doing`, `humans/doing_seen`).
 //!
 //! - [`gate`]: the "no frames" gate, a pure function of what the bus says
@@ -28,11 +28,6 @@
 //!   and the sitting's timers for `humans/doing`; with
 //!   `PAI_SEEN_MORE_DOINGS=on` also tiredness, desk work and celebrating,
 //!   on `humans/doing_more`, a topic of its own.
-//! - [`mark`]: the ring's mark before any frame: a [`frames::Sink`] that
-//!   asks the ring for it and takes no frame until the ring said it drew
-//!   it (fails closed).
-//! - [`said_back`]: the opt-in said back once each way, through the voice's
-//!   say service, when it is turned on and when it is turned off.
 //! - [`crypto`]: V1's encryption, byte for byte: a session AES-256-GCM key
 //!   sent under the server's RSA key (OAEP, SHA-256). No plaintext path.
 //! - [`backoff`]: the server's 503 and `Retry-After`, as V1 paused on it,
@@ -48,8 +43,7 @@
 //!   for at most 10 min since the gate was last open on a face.
 //! - [`pose`]: posture (phase 3): one frame every 30 s to the pose model,
 //!   one socket each, its RULA score kept as this sitting's rolling window
-//!   and said on `humans/posture`; off unless `PAI_SEEN_POSTURE=on`, and
-//!   no frame until an on line naming posture was said for the kept yes.
+//!   and said on `humans/posture`; off unless `PAI_SEEN_POSTURE=on`.
 //! - [`outlet`]: activity and posture behind one ring mark per frame.
 //! - [`heat`]: `board/heat` read at most once
 //!   a second, and the bursts and posture frames spaced out on a warm or
@@ -65,16 +59,16 @@ pub mod heat;
 pub mod hold;
 pub mod image_topic;
 pub mod keep;
-pub mod mark;
 pub mod opt_in;
 pub mod opt_in_topic;
 pub mod outlet;
 pub mod pose;
-pub mod said_back;
 pub mod scale;
 #[cfg(test)]
 pub(crate) mod scene;
 pub mod sitting;
+#[cfg(test)]
+mod test_root;
 pub mod watch;
 pub mod wire;
 

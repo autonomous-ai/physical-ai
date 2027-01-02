@@ -4,14 +4,14 @@
 use pai_body::{calibration::UnitId, moves::Asker};
 use std::{ffi::OsString, path::PathBuf};
 
-const USAGE: &str = "pai-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u pai-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\npai-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--body v1|v2] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--sleep-from ABSOLUTE_FILE]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\npai-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with the product's default gaze it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
+const USAGE: &str = "pai-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u pai-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\npai-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--body v1|v2] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--accept-own-user on|off] [--sleep-from ABSOLUTE_FILE] [--clock-file ABSOLUTE_FILE --boot-id ID]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\npai-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with the product's default gaze it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
 (--give-way off is the body as it was before them, and --limp off keeps giving way without the
 slump). With --give-way, a joint that pushes at its goal without moving for\n1.5 s is told to stop (its goal becomes where it is; torque is never written off); with\n--give-way stay, a head or base joint that gave way and is moved more than 15 counts by\na hand for over a second stays where it was put. With --limp on as well, as the old runtime
 did, a head or base joint that a hand stops and still pushes a second later makes the head
 and base let go (torque off on those three; the shoulder and the elbow keep holding, so a
 standing lamp stays up), held again 5 s later where they lie (an overload: all five, 120 s);
 a hand never ends the run, and a base found beyond 400 counts of home at start is
-taken hold of where it lies (a head roll so found is woken home, never taken as its home). With --rest-glance on, a lamp at rest takes what\nExpression asks of the head (50 counts of pitch, 25 of roll at most, never the base or the arm)\nand comes back to rest when it runs out. With --body v2 (the lamp's body version, v1 unless given;\nonly with --stand), a lamp folded for two seconds with nothing asked of it has torque off on all five\nuntil something is asked of it. --pitch-window is this lamp's own window for the\nhead's pitch while it is beside the base (by default lamp-4ace's, 1740,2030): never under\nthe head's floor (1670), around --home's pitch, and inside the servo's own limits or it does\nnot start. A --stand pitched under that floor takes the floor down with it, inside the servo's own\nlimits, or it does not start. With --look-at-name on, the lamp's name heard on the bus\n(name/heard) while it does not speak is taken as being spoken to for two seconds: it rises,\nlooks up and turns to a face at once; with nobody in view it glances a little to one side and\nthe other once it stands, and lets it go. At most once in ten seconds. Stops at the first surprise, holding\nwhere it is, then, as the old runtime did, lets go: torque off on all five. Ends on SIGINT or SIGTERM after easing back to where it started, still holding (one asked while a slumped lamp's shoulder is being lowered holds where it is instead, and the next start lowers it); with\n--let-go-at-stop on (the factory's, off unless given) a lamp that got down, its head home and\nits arm folded, is then let go, torque off on all five, so that it can be read at rest.\nThe mood socket takes datagrams of JSON: {\"mood\":\"resting|listening|thinking|speaking\",\"level\":0..255}.\nA lamp standing at its full height also makes a gesture asked for there: {\"gesture\":\"nod\"}\n(nod, headshake, greeting, laugh, shy, stretching); a folded one with --stand stands up for it\nfirst, unless paused, held by a hand or slumped, and the journal says why each was taken or dropped. With --moves, the moves in that folder\n(NAME.json, docs/body.md) are read at start and asked for by name the same way; one this body\ncannot play is refused with why, and a folder that cannot be read leaves the body's own.\nA skill sends its own move whole, {\"move\":{\"name\":...,\"step_ms\":...,\"frames\":[...]}}, held to the same\nbounds and played the same way; one it cannot play is dropped with why.\nWith --arbitration on (off unless given), a gesture or a move may also say who asks,\n\"source\" (free text) and \"priority\" (person, safety, conversation, skill or idle;\nconversation without one). One asked while another plays ends it if asked higher, easing\nout as a dropped gesture does, and is dropped otherwise (\"dropped: busy, conversation\");\na hand on the lamp drops any (\"dropped: held by a hand\"). Off, \"source\" and\n\"priority\" are read and not weighed, so a caller may always say them. Either way, a\nskill's or idle gesture playing ends, eased out, when a conversation begins or a hand holds the head;\nwith PAI_GESTURE_PAUSE=on, listening only pauses it: it ends when the lamp answers or after 3 s, and\ngoes on where it was if the lamp rests again sooner. A gesture or move pai-control sends with \"replace\":true\n(a paired computer's) ends a skill's or idle one playing, eased out, and plays after it; never while someone\nis talking with the lamp or over a gesture paused for that talk (\"dropped: the person is using the lamp\").\nWith --lease-socket (the product unit passes /run/pai-body/lease.sock; #3504, phase 0), pai-control may hold the body for a\nwhile so that the lamp's own life stands back: one holder at a time, pai-control.service as lampos or root,\nnamed by the kernel; lines of JSON, {\"hold\":{\"for_ms\":1..30000}} or {\"let_go\":true}, each answered, and\na change said unasked: {\"lease\":\"held\"}, {\"lease\":\"suspended\",\"why\":\"conversation\"}, {\"lease\":\"lost\",\"why\":\nhand|slumped|private|paused|asleep|lapsed}, {\"lease\":\"free\"} or {\"lease\":\"refused\",\"why\":...}. While held, no shift at rest\nand nothing from Expression; a hold not renewed lapses, and its holder gone ends it. While held, the holder\nmay say where the head looks, {\"look\":{\"yaw\":Y,\"pitch\":P}} in degrees from the pose (or with \"from\":\"home\",\nfrom the found home, the pose's offset taken off, inside the body's own bounds) or {\"look\":\"ahead\"}, inside the reach from the pose,\nanswered once {\"look\":\"there\",...} or {\"look\":\"cut_short\",\"why\":...}; and {\"limp\":true} lets base yaw go\n(torque off, for a move recorded by hand) until {\"limp\":false} or any end of the hold takes it back where it lies, and the head goes back when the lease ends.\nWith the reach map guarding motion, each joint's own stored limits are read at start: a home, folded arm,\nstand or pitch window outside them does not start, and a head or base goal outside them (less 20)\nends the run; a joint storing 0..=4095 keeps its guard as before.\nWith the strain guard, a standing shoulder or elbow over --arm-strain-load (450) for\n--arm-strain-seconds (30) sits the lamp down, a joint 8 degrees warmer within 5 min while under 55 is\nsaid on the bus, and a second hot or strained sit-down within an hour seats it, its arm let go, until\na head pad or button is held a second, a self-test starts or it is started again; each joint's\nhighest load and temperature each day are kept in /var/lib/pai-body/peaks/ for 30 days. With\nthe seat's cooling too, a hot seat stands again by itself once its joint reads under 50 for 5 min,\nat most once an hour, and a seat says one line through the say service, never in the quiet hours.\nWith the rest's cooling as well, a sit-down's rest ends folded: after its minute a new line,\na tap's wake, a head held a second, a self-test or a gesture under the lease stands it, never a talk window,\na face or a lease only held; one that sat down hot first reads under 50 for 5 min.\nWith the energy level, the character's energy level (character/energy, 1..5) is read once a second and taken once\nthe lamp is settled: above 1 the pose moves faster (to 800 counts a second at 5), stands quicker and shifts at rest\nmore often, nods larger as it speaks and plays its own gestures up to 1.6 times as large and 1.5 times as quick\n(never past the servo's speed), those cut from a V1 recording for all of it at 5, and from 3 a lamp with --stand tilts its head standing (to 200 counts\nat 5) and leans in as it listens; level 1, and off, are the lamp as before.\nWith presence, room/presence is read once a second: while someone is at the lamp (or was within 120 s) a standing lamp stays up,\nnever stood up by it, for at most 15 minutes after the last talk, call or arrival, not once its shoulder or elbow reads 55;\nits shifts at rest come every 20 to 60 s, a settle sags the arm toward its fold and every shift's arm only sags, and for 2 minutes after talk or an arrival\nthe waits and the sag are two energy levels livelier, then one for 2 more; off, as before.\n--hold-from FILE is for tests on a lamp only: while FILE's first word is held, the head's pitch is\ntaken as held by a hand (its goal kept where it is, torque and giving way untouched), and the\njournal says the hand is from a test input; free, another word or no file is no hand. No product unit passes it.\n--miss-from FILE is for tests on a lamp only: each write of FILE whose first words are miss N (1..=25)\nmakes the next N reads of the servos fail as a read with no reply does, and nothing else; another\nword, no file or one there at start asks nothing. No product unit passes it.\n--reach-map-owner-self on is for the virtual lamp (pai-sim) only: with the reach map, the map file may be owned\nby this body's own user instead of root (still read only, never writable by others). No product unit passes it.\n--sleep-from FILE is for tests on a lamp only: while FILE's first word is asleep, the lamp is taken as put to sleep by a hand\non its head (it folds, a fold for safety); another word or no file is not. No product unit passes it.\nAt power-up, with --wake on and --stand, the arm's force limit is --recover-force (--force-limit unless given) from before\nanything is taken hold of until the lamp is folded (register 48 starts from the servo's own limit after a power cut),\nits load stop --recover-load (the standing load unless given), its fold at --recover-speed (40) counts a second and\nits wake at the same when given (20 otherwise); a stop\ninside that recovery holds all five where they are, torque kept on, and the arm is let go for a hand only within 150\ncounts of folded (#5693).\nPrints one JSON report when it ends.\n";
+taken hold of where it lies (a head roll so found is woken home, never taken as its home). With --rest-glance on, a lamp at rest takes what\nExpression asks of the head (50 counts of pitch, 25 of roll at most, never the base or the arm)\nand comes back to rest when it runs out. With --body v2 (the lamp's body version, v1 unless given;\nonly with --stand), a lamp folded for two seconds with nothing asked of it has torque off on all five\nuntil something is asked of it. --pitch-window is this lamp's own window for the\nhead's pitch while it is beside the base (by default lamp-4ace's, 1740,2030): never under\nthe head's floor (1670), around --home's pitch, and inside the servo's own limits or it does\nnot start. A --stand pitched under that floor takes the floor down with it, inside the servo's own\nlimits, or it does not start. With --look-at-name on, the lamp's name heard on the bus\n(name/heard) while it does not speak is taken as being spoken to for two seconds: it rises,\nlooks up and turns to a face at once; with nobody in view it glances a little to one side and\nthe other once it stands, and lets it go. At most once in ten seconds. Stops at the first surprise, holding\nwhere it is, then, as the old runtime did, lets go: torque off on all five. Ends on SIGINT or SIGTERM after easing back to where it started, still holding (one asked while a slumped lamp's shoulder is being lowered holds where it is instead, and the next start lowers it); with\n--let-go-at-stop on (the factory's, off unless given) a lamp that got down, its head home and\nits arm folded, is then let go, torque off on all five, so that it can be read at rest.\nThe mood socket takes datagrams of JSON: {\"mood\":\"resting|listening|thinking|speaking\",\"level\":0..255}.\nA lamp standing at its full height also makes a gesture asked for there: {\"gesture\":\"nod\"}\n(nod, headshake, greeting, laugh, shy, stretching); a folded one with --stand stands up for it\nfirst, unless paused, held by a hand or slumped, and the journal says why each was taken or dropped. With --moves, the moves in that folder\n(NAME.json, docs/body.md) are read at start and asked for by name the same way; one this body\ncannot play is refused with why, and a folder that cannot be read leaves the body's own.\nA skill sends its own move whole, {\"move\":{\"name\":...,\"step_ms\":...,\"frames\":[...]}}, held to the same\nbounds and played the same way; one it cannot play is dropped with why.\nWith --arbitration on (off unless given), a gesture or a move may also say who asks,\n\"source\" (free text) and \"priority\" (person, safety, conversation, skill or idle;\nconversation without one). One asked while another plays ends it if asked higher, easing\nout as a dropped gesture does, and is dropped otherwise (\"dropped: busy, conversation\");\na hand on the lamp drops any (\"dropped: held by a hand\"). Off, \"source\" and\n\"priority\" are read and not weighed, so a caller may always say them. Either way, a\nskill's or idle gesture playing ends, eased out, when a conversation begins or a hand holds the head;\nwith PAI_GESTURE_PAUSE=on, listening only pauses it: it ends when the lamp answers or after 3 s, and\ngoes on where it was if the lamp rests again sooner. A gesture or move pai-control sends with \"replace\":true\n(a paired computer's) ends a skill's or idle one playing, eased out, and plays after it; never while someone\nis talking with the lamp or over a gesture paused for that talk (\"dropped: the person is using the lamp\").\nWith --lease-socket (the product unit passes /run/pai-body/lease.sock; #3504, phase 0), pai-control may hold the body for a\nwhile so that the lamp's own life stands back: one holder at a time, pai-control.service as lampos or root,\nnamed by the kernel; lines of JSON, {\"hold\":{\"for_ms\":1..30000}} or {\"let_go\":true}, each answered, and\na change said unasked: {\"lease\":\"held\"}, {\"lease\":\"suspended\",\"why\":\"conversation\"}, {\"lease\":\"lost\",\"why\":\nhand|slumped|private|paused|asleep|lapsed}, {\"lease\":\"free\"} or {\"lease\":\"refused\",\"why\":...}. While held, no shift at rest\nand nothing from Expression; a hold not renewed lapses, and its holder gone ends it. While held, the holder\nmay say where the head looks, {\"look\":{\"yaw\":Y,\"pitch\":P}} in degrees from the pose (or with \"from\":\"home\",\nfrom the found home, the pose's offset taken off, inside the body's own bounds) or {\"look\":\"ahead\"}, inside the reach from the pose,\nanswered once {\"look\":\"there\",...} or {\"look\":\"cut_short\",\"why\":...}; and {\"limp\":true} lets base yaw go\n(torque off, for a move recorded by hand) until {\"limp\":false} or any end of the hold takes it back where it lies, and the head goes back when the lease ends.\nWith the reach map guarding motion, each joint's own stored limits are read at start: a home, folded arm,\nstand or pitch window outside them does not start, and a head or base goal outside them (less 20)\nends the run; a joint storing 0..=4095 keeps its guard as before.\nWith the strain guard, a standing shoulder or elbow over --arm-strain-load (450) for\n--arm-strain-seconds (30) sits the lamp down, a joint 8 degrees warmer within 5 min while under 55 is\nsaid on the bus, and a second hot or strained sit-down within an hour seats it, its arm let go, until\na head pad or button is held a second, a self-test starts or it is started again; each joint's\nhighest load and temperature each day are kept in /var/lib/pai-body/peaks/ for 30 days. With\nthe seat's cooling too, a hot seat stands again by itself once its joint reads under 50 for 5 min,\nat most once an hour.\nWith the rest's cooling as well, a sit-down's rest ends folded: after its minute a new line,\na tap's wake, a head held a second, a self-test or a gesture under the lease stands it, never a talk window,\na face or a lease only held; one that sat down hot first reads under 50 for 5 min.\nWith the energy level, the character's energy level (1..5, by world/state's part me) is taken once\nthe lamp is settled: above 1 the pose moves faster (to 800 counts a second at 5), stands quicker and shifts at rest\nmore often, nods larger as it speaks and plays its own gestures up to 1.6 times as large and 1.5 times as quick\n(never past the servo's speed), those cut from a V1 recording for all of it at 5, and from 3 a lamp with --stand tilts its head standing (to 200 counts\nat 5) and leans in as it listens; level 1, and off, are the lamp as before.\nWith presence, world/state's here is read ten times a second: someone arriving (from a fresh nobody to someone) at a lamp at rest\nturns the head to them within a second, unless kept quiet or still; while someone is at the lamp a standing lamp stays up,\nnever stood up by it, not once its shoulder or elbow reads 55 (with pai-act there it stays up until asked down);\nits shifts at rest come every 20 to 60 s, a settle sags the arm toward its fold and every shift's arm only sags, and for 2 minutes after talk or an arrival\nthe waits and the sag are two energy levels livelier, then one for 2 more; off, as before.\n--hold-from FILE is for tests on a lamp only: while FILE's first word is held, the head's pitch is\ntaken as held by a hand (its goal kept where it is, torque and giving way untouched), and the\njournal says the hand is from a test input; free, another word or no file is no hand. No product unit passes it.\n--miss-from FILE is for tests on a lamp only: each write of FILE whose first words are miss N (1..=25)\nmakes the next N reads of the servos fail as a read with no reply does, and nothing else; another\nword, no file or one there at start asks nothing. No product unit passes it.\n--reach-map-owner-self on is for the virtual lamp (pai-sim) only: with the reach map, the map file may be owned\nby this body's own user instead of root (still read only, never writable by others). No product unit passes it.\n--sleep-from FILE is for tests on a lamp only: while FILE's first word is asleep, the lamp is taken as put to sleep by a hand\non its head (it folds, a fold for safety); another word or no file is not. No product unit passes it.\nAt power-up, with --wake on and --stand, the arm's force limit is --recover-force (--force-limit unless given) from before\nanything is taken hold of until the lamp is folded (register 48 starts from the servo's own limit after a power cut),\nits load stop --recover-load (the standing load unless given), its fold at --recover-speed (40) counts a second and\nits wake at the same when given (20 otherwise); a stop\ninside that recovery holds all five where they are, torque kept on, and the arm is let go for a hand only within 150\ncounts of folded (#5693).\nPrints one JSON report when it ends.\n";
 
 #[derive(Debug)]
 struct Arguments {
@@ -72,9 +72,18 @@ struct Arguments {
     /// (`reach_map::read_trusted`). For the virtual lamp (`pai-sim`), whose body runs as the developer and writes its own
     /// map; a test flag no product unit passes. Off: root's only, as before.
     reach_map_owner_self: bool,
+    /// `--accept-own-user on`: the mood socket and `body/request` accept a request from the user the body runs as, with
+    /// no unit named (`senders::own_user_allowed`). For the virtual lamp only; the body refuses to start with it as
+    /// root or as the lamp's own user, so no product unit can carry it. Off: root and the five lamp parts only.
+    accept_own_user: bool,
     /// `--sleep-from FILE`: the lamp put to sleep from a test input (`hold_in::SleepTestIn`), for a lamp's ROW of a fold for
     /// safety with no person there; no product unit passes it.
     sleep_from: Option<PathBuf>,
+    /// `--clock-file FILE --boot-id ID`: a virtual lamp's scene clock (`pai-sim scene-clock`). The body's
+    /// `act/progress` follows it (`claims::SceneClock`), and the aims and moods it reads are judged by it too
+    /// (`Targets::on_scene`); its door, claims, pose and joints stay the host's. Refused
+    /// on a real port, so no product unit can carry it.
+    scene_clock: Option<(PathBuf, String)>,
 }
 
 /// Every option this build reads. One that is not among them is refused.
@@ -86,7 +95,10 @@ struct Arguments {
 /// updated is the safe failure, not one that moves on bounds it knows to be
 /// incomplete (the first builder on #2071, 20 Oct 06:28; #1680's one
 /// exception, a safety rule).
-const OPTIONS: [&str; 44] = [
+const OPTIONS: [&str; 47] = [
+    "--accept-own-user",
+    "--boot-id",
+    "--clock-file",
     "--arbitration",
     "--arm-load",
     "--arm-strain-load",
@@ -276,7 +288,9 @@ fn parse_with(
     let mut hold_from = None;
     let mut miss_from = None;
     let mut reach_map_owner_self = None;
+    let mut accept_own_user = None;
     let mut sleep_from = None;
+    let (mut clock_file, mut boot_id) = (None, None);
     while let Some(key) = args.next() {
         if key == "--help" {
             if device.is_some()
@@ -323,7 +337,10 @@ fn parse_with(
                 || hold_from.is_some()
                 || miss_from.is_some()
                 || reach_map_owner_self.is_some()
+                || accept_own_user.is_some()
                 || sleep_from.is_some()
+                || clock_file.is_some()
+                || boot_id.is_some()
                 || args.next().is_some()
             {
                 return Err("--help must be used alone");
@@ -587,7 +604,24 @@ fn parse_with(
                     _ => return Err("--reach-map-owner-self is on or off"),
                 });
             }
+            Some("--accept-own-user") if accept_own_user.is_none() => {
+                accept_own_user = Some(match value.to_str() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err("--accept-own-user is on or off"),
+                });
+            }
             Some("--sleep-from") if sleep_from.is_none() => sleep_from = Some(PathBuf::from(value)),
+            Some("--clock-file") if clock_file.is_none() => clock_file = Some(PathBuf::from(value)),
+            Some("--boot-id") if boot_id.is_none() => {
+                boot_id = Some(
+                    value
+                        .to_str()
+                        .filter(|id| !id.is_empty())
+                        .ok_or("--boot-id is a non-empty id")?
+                        .to_owned(),
+                );
+            }
             Some("--lease-socket") if lease_socket.is_none() => {
                 lease_socket = Some(PathBuf::from(value));
             }
@@ -802,7 +836,14 @@ fn parse_with(
         hold_from,
         miss_from,
         reach_map_owner_self: reach_map_owner_self.unwrap_or(false),
+        accept_own_user: accept_own_user.unwrap_or(false),
         sleep_from,
+        scene_clock: match (clock_file, boot_id) {
+            (Some(file), Some(boot)) if file.is_absolute() => Some((file, boot)),
+            (None, None) => None,
+            (Some(_), Some(_)) => return Err("--clock-file is an absolute file"),
+            _ => return Err("--clock-file and --boot-id go together"),
+        },
     };
     if result.limp && result.give_way.is_none() {
         return Err("--limp on needs --give-way return or stay");
@@ -853,23 +894,6 @@ fn mood_message(datagram: &[u8]) -> Option<MoodMessage> {
     serde_json::from_slice(datagram).ok()
 }
 
-/// The voice's word that the lamp keeps still for someone
-/// (`{"quiet":true}`, its care hold, #7689), or that it no longer does
-/// (`{"quiet":false}`). A datagram of its own, so a body built before it
-/// drops it whole and keeps the mood.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct QuietMessage {
-    quiet: bool,
-}
-
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn quiet_of(datagram: &[u8]) -> Option<bool> {
-    serde_json::from_slice::<QuietMessage>(datagram)
-        .ok()
-        .map(|message| message.quiet)
-}
-
 /// Where a `reading` datagram turns the lamp, -1 to 1 across the picture:
 /// nothing for another mood, none given, or a place off the picture.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
@@ -879,8 +903,8 @@ fn toward_of(datagram: &[u8]) -> Option<f32> {
 
 /// Which of the moods heard in one step counts, in the order they came,
 /// given whether a skill said `reading` within `MOOD_STALE` before them.
-/// Otherwise the newest. The voice tells its own mood every 40 ms
-/// (`resting` between turns): while a skill holds the lamp reading, none of
+/// Otherwise the newest. The voice's own word (`voice/state`) is there at every
+/// step (`resting` between turns): while a skill holds the lamp reading, none of
 /// that takes the pose from it, or the two would take turns at the head.
 /// A `reading` heard in this step counts whatever came after it in the same
 /// step, so that the hold is renewed by every one the skill sends; with
@@ -930,6 +954,7 @@ fn gesture_asked(
         replace: bool,
         #[serde(default)]
         lively: bool,
+        said_us: Option<u64>,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
     let clip = pai_body::clips::named(message.gesture).or_else(|| moves.named(message.gesture))?;
@@ -939,6 +964,7 @@ fn gesture_asked(
         replace: message.replace,
         // A named gesture never waits for another: only a sent move does.
         lively: message.lively,
+        said_us: message.said_us,
     };
     Some((clip, asker))
 }
@@ -1307,7 +1333,7 @@ impl LeaseDoor {
         if gone {
             self.holder = None;
             eprintln!("pai-body: the lease's holder went: the lamp's own life is back");
-            self.lease.end();
+            self.lease.gone();
             self.limping = Default::default();
             if let Some(said) = self.looking.end("its holder went") {
                 look_answered(&said);
@@ -1367,6 +1393,8 @@ fn read_some(
 #[cfg(unix)]
 #[path = "pai-body/intake.rs"]
 mod intake;
+#[path = "pai-body/senders.rs"]
+mod senders;
 
 /// What one datagram on the mood socket asks.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
@@ -1375,8 +1403,6 @@ enum Heard {
     /// The body's own clip, a `--moves` file's, or a skill's sent whole.
     Gesture(&'static pai_body::clips::Clip),
     Mood(pai_body::gesture::Mood, u8),
-    /// Kept still for someone, or no longer ([`quiet_of`]).
-    Quiet(bool),
     /// Not taken, and why, as the journal says it.
     Dropped(String),
     /// A move sent whole that this body refused (#8999): its name, when it
@@ -1399,8 +1425,7 @@ fn heard(
 /// The same, and who asked for a gesture or a move. A caller may always
 /// say so (`source`, `priority`); only under `--arbitration on` is it
 /// weighed, so callers and bodies need not switch together. Off, `source`
-/// is ignored, except a `skill:` source on one of the five long dances
-/// (`blend::repeats`), which the body keeps to know a dance's second; and
+/// is ignored, and
 /// `priority` is kept only so that a skill's or idle gesture still ends
 /// when a conversation begins or a hand comes. Any other field is refused
 /// either way.
@@ -1445,15 +1470,7 @@ fn heard_command(
         }
     };
     if let Some((clip, asker)) = gesture_asked(datagram, moves) {
-        // A dance keeps the skill that names itself on it, arbitration or
-        // not: a long dance's second is known by it (`blend::REPEAT_TAILS`).
-        let dancer = pai_body::blend::repeats(clip.name)
-            && asker
-                .source
-                .as_deref()
-                .is_some_and(|source| source.starts_with("skill:"));
-        let asker = if dancer { asker } else { weighed(asker) };
-        return (Heard::Gesture(clip), asker, "gesture");
+        return (Heard::Gesture(clip), weighed(asker), "gesture");
     }
     match sent.take_asked(datagram) {
         Some((Ok(clip), asker)) => (Heard::Gesture(clip), weighed(asker), "move"),
@@ -1467,9 +1484,6 @@ fn heard_command(
         ),
         None => match mood_of(datagram) {
             Some((mood, level)) => (Heard::Mood(mood, level), Asker::default(), "mood"),
-            None if let Some(quiet) = quiet_of(datagram) => {
-                (Heard::Quiet(quiet), Asker::default(), "quiet")
-            }
             None => (
                 Heard::Dropped(format!(
                     "not a mood or a gesture this body has: {}",
@@ -1792,6 +1806,24 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
         })
         .map_err(at("unplug"))?
     };
+    let simulated = pai_body::claims::simulated_port(arguments.unit_id.as_str(), &arguments.device);
+    // A scene's clock is the virtual lamp's alone (pai-sim's unit on a PTY, in a
+    // container or not): a real port refuses it.
+    let scene = match &arguments.scene_clock {
+        Some(_) if !pai_body::claims::scene_port(arguments.unit_id.as_str(), &arguments.device) => {
+            return Err(
+                "--clock-file is for the virtual lamp's scene only: this is a real port".into(),
+            );
+        }
+        Some((file, boot)) => {
+            eprintln!(
+                "pai-body: act/progress on the scene's clock {} ({boot}), and its aims, moods, who is at the lamp and the gate's stop and hold judged by it too; its door, pose and joints on the host's",
+                file.display()
+            );
+            Some(pai_body::claims::SceneClock::new(file, boot)?)
+        }
+        None => None,
+    };
     let config = InspectionConfig::new(
         arguments.device,
         arguments.unit_id,
@@ -1804,15 +1836,57 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(at("mood_socket")(error)),
     }
-    let moods = UnixDatagram::bind(&arguments.mood_socket).map_err(at("mood_socket"))?;
+    // Who may ask is the kernel's word, not the payload's (`senders`): the
+    // socket passes each sender's credentials from before it is bound.
+    let lampos_uid = pai_ipc::caller::uid_named("pai");
+    let own_user = if arguments.accept_own_user {
+        match senders::own_user_allowed(rustix::process::geteuid().as_raw(), lampos_uid) {
+            Ok(uid) => {
+                eprintln!(
+                    "pai-body: requests from uid {uid}, this body's own user, are let in (--accept-own-user)"
+                );
+                Some(uid)
+            }
+            Err(why) => return Err(why.into()),
+        }
+    } else {
+        None
+    };
+    let moods = pai_ipc::caller::bind_passing_credentials(&arguments.mood_socket)
+        .map_err(at("mood_socket"))?;
     moods.set_nonblocking(true).map_err(at("mood_socket"))?;
-    let moods = intake::Door::new(
+    let moods = intake::Door::judging(
         moods,
         pai_ipc::actions_done::Reporter::from_environment(pai_msgs::ActionServer::BodyMood),
+        senders::Judge::new(lampos_uid, own_user)
+            .serving_body_user(rustix::process::geteuid().as_raw()),
     );
+    // The same requests on the bus, with the sender the kernel names for each.
+    let mut requests =
+        match pai_bus::Bus::from_environment().and_then(|bus| intake::Requests::on(&bus)) {
+            Ok(requests) => Some(requests),
+            Err(error) => {
+                eprintln!(
+                    "pai-body: no bus: requests on {} are not read: {error}",
+                    intake::Requests::TOPIC
+                );
+                None
+            }
+        };
+    // On a scene, what its parts stamp on its clock is judged by it too.
+    let scene_bus = || {
+        scene
+            .as_ref()
+            .map(|scene| pai_bus::Bus::from_environment().map(|bus| scene.bus(bus)))
+            .transpose()
+    };
+    // `pai-gate` runs on a scene's clock, and `pai-mind`, so the stop, the hold,
+    // the sleep and the verdict on a line are read on it: the host's takes them for
+    // another boot's and drops them unseen.
+    let gate_bus = || scene_bus().and_then(|on| on.map_or_else(pai_bus::Bus::from_environment, Ok));
     // `--lease-socket` (#3504, phase 0): pai-control may hold the body,
     // and the lamp's own life stands back while it does. What ends or
-    // suspends it is read from the last step (the mood, a hand) and the
+    // suspends it is read from the last step (the care hold, a hand) and the
     // bus (a pause, a sleep, the person's privacy).
     let mut lease_door = match &arguments.lease_socket {
         Some(path) => {
@@ -1840,14 +1914,29 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
     };
     let mut lease_mute = lease_door
         .as_ref()
-        .and_then(|_| pai_bus::Bus::from_environment().ok())
+        .and_then(|_| gate_bus().ok())
         .map(pai_body::sleep_in::SleepIn::on);
     if lease_door.is_some() && lease_mute.is_none() {
         eprintln!(
             "pai-body: no bus: the person's privacy mute won't end a lease (a hand, a pause, a sleep and a lapse still do)"
         );
     }
-    let lease_mood = std::cell::Cell::new(pai_body::gesture::Mood::Resting);
+    // Who holds the body, said on `body/lease` (contract 0.59) on change and
+    // each second, so the action layer gives the brain's moves no turn while
+    // pai-control holds it.
+    let mut lease_out = lease_door
+        .as_ref()
+        .and_then(|_| pai_bus::Bus::from_environment().ok())
+        .and_then(|bus| {
+            bus.publisher_declared(
+                pai_msgs::BodyLease::TOPIC,
+                &pai_msgs::BodyLease::declaration(),
+                pai_body::bus_out::SOURCE,
+            )
+            .inspect_err(|error| eprintln!("pai-body: body/lease can't be said: {error}"))
+            .ok()
+        })
+        .map(|publisher| (publisher, pai_body::lease::Report::default()));
     let lease_hand = std::cell::Cell::new(false);
     let lease_slumped = std::cell::Cell::new(false);
     // The body's last step, for a holder's look to be there.
@@ -1895,15 +1984,13 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
     // Whether the gesture kept this step asked to replace the one playing.
     let gesture_replace = std::cell::Cell::new(false);
     let gesture_lively = std::cell::Cell::new(false);
-    // Kept still for someone until then (`{"quiet":true}`, #7689): renewed
-    // by each one the voice sends, so a voice gone lets it go in
-    // `MOOD_STALE`, as its mood does.
-    let quiet_until = std::cell::Cell::new(None::<std::time::Instant>);
-    let quiet_now = || {
-        quiet_until
-            .get()
-            .is_some_and(|until| std::time::Instant::now() < until)
-    };
+    let gesture_said_us = std::cell::Cell::new(None);
+    let gesture_program = std::cell::Cell::new(false);
+    // The gesture kept was sent by `pai-bridge` for an app.
+    let gesture_app = std::cell::Cell::new(false);
+    // Kept still for someone (`voice/care`, #7689), read once a step.
+    let quiet = std::cell::Cell::new(false);
+    let quiet_now = || quiet.get();
     let asked_by: std::cell::RefCell<Option<(&'static str, String)>> = Default::default();
     // What was dropped as it was read, two asks in one step, to be told on
     // `body/gesture` with the step's news.
@@ -1925,11 +2012,11 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
     let mut stand_asked = pai_bus::Bus::from_environment()
         .ok()
         .map(pai_body::stand_in::StandIn::on);
-    // Put to sleep by a hand on its head (`voice/mute`, #1362): it folds
+    // Put to sleep by a hand on its head (`gate/muted`, #1362): it folds
     // now and takes nothing new until woken. Only with `PAI_HEAD_TOUCH=on`;
     // looked at with the moods.
     let mut sleep = pai_body::sleep_in::enabled_from_environment()
-        .then(|| pai_bus::Bus::from_environment().ok())
+        .then(|| gate_bus().ok())
         .flatten()
         .map(pai_body::sleep_in::SleepIn::on);
     let asleep = std::cell::Cell::new(false);
@@ -1947,28 +2034,48 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
             test.path().display()
         );
     }
-    // The character's energy level (`character/energy`, #6893).
-    let mut energy_in = match pai_bus::Bus::from_environment() {
+    // The character's energy level, by the world (its part `me`, contract 0.593): read on a thread of its own, which the loop
+    // below doesn't wait for. On a scene the world stamps on the scene's clock.
+    let me = gate_bus().and_then(|bus| {
+        let log = |line: &str| eprintln!("pai-body: {line}");
+        pai_ipc::world_parts::Me::beside(&bus, "body_me", "body", &[], log)
+    });
+    match &me {
+        Ok(_) => eprintln!("pai-body: the character's energy level is read"),
+        Err(error) => eprintln!("pai-body: the energy level is not read: {error}"),
+    }
+    let mut energy_said = pai_body::energy_in::EnergySaid::default();
+    // What the lamp feels (`world/state`'s `self.mood`), for its breath.
+    let mut felt_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
-            eprintln!("pai-body: the character's energy level is read");
-            Some(pai_body::energy_in::EnergyIn::on(bus))
+            // On a scene, `world/state` is stamped on its clock and judged by it.
+            let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
+            eprintln!("pai-body: what the lamp feels is read, for its breath");
+            Some(pai_body::felt_in::FeltIn::on(bus).on_scene(on_scene))
         }
         Err(error) => {
-            eprintln!("pai-body: no bus: the energy level is not read: {error}");
+            eprintln!("pai-body: no bus: the lamp does not breathe: {error}");
             None
         }
     };
-    // Whether anyone is at the lamp (`room/presence`, #7301).
-    let mut presence_in = match pai_bus::Bus::from_environment() {
+    // Whether anyone is at the lamp (`world/state`'s `here`, #7301).
+    let presence_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
+            // On a scene, `world/state` is stamped on its clock and judged by it.
+            let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
             eprintln!("pai-body: whether anyone is at the lamp is read");
-            Some(pai_body::presence_in::PresenceIn::on(bus))
+            Some(pai_body::presence_in::PresenceIn::on(bus).on_scene(on_scene))
         }
         Err(error) => {
             eprintln!("pai-body: no bus: whether anyone is at the lamp is not read: {error}");
             None
         }
     };
+    // Whether `pai-act` is there to choose what the lamp does (`act/now`, contract 0.119).
+    let mut act_in = pai_bus::Bus::from_environment().ok().map(|bus| {
+        let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
+        pai_ipc::act_in::ActIn::on(bus, on_scene)
+    });
     // Open again after that sleep, told once: it stands at once.
     let woken = std::cell::Cell::new(false);
     let mut unknown_said = Hush::default();
@@ -1984,12 +2091,34 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
     use pai_body::targets::Targets;
     let mut mood_targets = pai_bus::Bus::from_environment()
         .and_then(|bus| Targets::moods(&bus))
+        .and_then(|targets| targets.on_scene(scene_bus()?.as_ref()))
         .inspect_err(|error| eprintln!("pai-body: mood command topic unavailable: {error}"))
         .ok();
+    let mut voice = pai_bus::Bus::from_environment()
+        .and_then(|bus| pai_body::voice_in::VoiceIn::on(&bus, scene_bus()?.as_ref()))
+        .inspect_err(|error| eprintln!("pai-body: voice/state unavailable: {error}"))
+        .ok();
+    let mut care = pai_bus::Bus::from_environment()
+        .and_then(|bus| pai_body::care_in::CareIn::on(&bus, scene_bus()?.as_ref()))
+        .inspect_err(|error| eprintln!("pai-body: voice/care unavailable: {error}"))
+        .ok();
+    // Read for the news of a step and, in the same step, for who is there.
+    let presence_in = std::cell::RefCell::new(presence_in);
     let news = || {
         paused.set(pause.as_mut().is_some_and(|pause| pause.paused()));
+        let now_us = pai_bus::monotonic_us();
+        // The mind's word comes by the world (contract 0.339); the old voice's, while it runs, by itself.
+        let by_the_mind = (presence_in.borrow_mut().as_mut()).is_some_and(|world| world.still());
+        quiet.set(by_the_mind || care.as_mut().is_some_and(|care| care.still(now_us)));
         // Everything waiting; which of it counts is `of_this_step`'s.
         let mut moods_heard = Vec::new();
+        // How loud it is moves the head through Expression (`voice/playout`).
+        if let Some(mood) = voice
+            .as_mut()
+            .and_then(|voice| voice.mood(pai_bus::monotonic_us()))
+        {
+            moods_heard.push((mood, 0));
+        }
         // A socket target wins a same-step tie. Reading still has its usual hold.
         if let Some(target) = mood_targets.as_mut().and_then(Targets::newest) {
             if target.mood == pai_body::gesture::Mood::Reading {
@@ -1997,15 +2126,41 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
             }
             moods_heard.push((target.mood, target.level));
         }
-        for _ in 0..32 {
+        // The socket's 32, then the topic's 16: a flood on either leaves the
+        // other its share, and the step's intake is bounded by their sum (48).
+        // With fewer than 32 waiting on the socket, the rest of the 48 goes
+        // to the topic, so 16 is its share, not its cap.
+        let mut socket_done = false;
+        for round in 0..(intake::SOCKET_EACH_STEP + intake::TOPIC_EACH_STEP) {
             let held = gesture_asked.get();
-            let received = moods.mood(&mut datagram, &moves, &mut moves_sent, arbitration, held);
+            let from_socket = round < intake::SOCKET_EACH_STEP && !socket_done;
+            let received = if from_socket {
+                moods.mood(&mut datagram, &moves, &mut moves_sent, arbitration, held)
+            } else {
+                match requests
+                    .as_mut()
+                    .map(|requests| requests.next(&mut datagram))
+                {
+                    Some(Ok(Some((length, caller)))) => moods.mood_from(
+                        &datagram[..length],
+                        caller,
+                        &moves,
+                        &mut moves_sent,
+                        arbitration,
+                        held,
+                    ),
+                    Some(Ok(None)) | None => break,
+                    Some(Err(error)) => Err(error),
+                }
+            };
             match received {
                 Ok(intake::MoodIntake {
                     length,
                     heard,
                     asker,
+                    program,
                     selection,
+                    app,
                 }) => {
                     let sent = &datagram[..length];
                     match (heard, asker) {
@@ -2013,6 +2168,8 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                             let asked = (clip, asker.priority());
                             let replace = asker.replace;
                             let lively = asker.lively;
+                            // A program's move ends on any stop: nobody told the lamp to make it.
+                            let said_us = asker.said_us.filter(|_| !program && !app);
                             let source = asker
                                 .source
                                 .map(|source| source.chars().take(64).collect::<String>());
@@ -2056,14 +2213,10 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                                 *asked_by.borrow_mut() = source.map(|source| (clip.name, source));
                                 gesture_replace.set(replace);
                                 gesture_lively.set(lively);
+                                gesture_said_us.set(said_us);
+                                gesture_program.set(program);
+                                gesture_app.set(app);
                             }
-                        }
-                        (Heard::Quiet(quiet), _) => {
-                            quiet_until.set(
-                                quiet.then(|| {
-                                    std::time::Instant::now() + pai_body::body::MOOD_STALE
-                                }),
-                            );
                         }
                         (Heard::Mood(mood, level), _) => {
                             if mood == pai_body::gesture::Mood::Reading {
@@ -2108,8 +2261,12 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                         eprintln!("{line}");
                     }
                 }
+                Err(_) if from_socket => socket_done = true,
                 Err(_) => break,
             }
+        }
+        if let Some(line) = moods.said(std::time::Instant::now()) {
+            eprintln!("{line}");
         }
         let reading = reading_at.is_some_and(|at| at.elapsed() < pai_body::body::MOOD_STALE);
         let latest = of_this_step(&moods_heard, reading);
@@ -2229,8 +2386,9 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                     .as_ref()
                     .map_or(0.0, |gaze| f32::from(gaze.reach[0])),
             ),
-            up: limits.pitch_up,
-            down: limits.pitch_down,
+            // A paired computer's look keeps the reach its SDK knows (`Limits::for_apps`).
+            up: limits.for_apps().pitch_up,
+            down: limits.for_apps().pitch_down,
         };
     }
     // One line to the journal on each change of mood, and twice a second
@@ -2299,25 +2457,17 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
     };
     let mut unseat_in = None;
     let mut peaks = None;
-    // A seat that cools (#7281): the one line a seat says, and
-    // the zone its quiet hours are read in.
-    let mut seat_say = None;
-    if let Some(guard) = limits.strain_guard {
+    if limits.strain_guard.is_some() {
         match pai_bus::Bus::from_environment() {
             Ok(bus) => unseat_in = Some(pai_body::unseat_in::UnseatIn::on(bus)),
             Err(error) => eprintln!(
                 "pai-body: no bus ({error}): a seated lamp stands again only when it is started again"
             ),
         }
-        let zone = std::rc::Rc::new(pai_local_time::LocalTime::zone("system").unwrap_or_else(
-            |error| {
-                eprintln!("pai-body: {error}: the day's peaks are kept by UTC days");
-                pai_local_time::LocalTime::Offset(0)
-            },
-        ));
-        if guard.cools {
-            seat_say = Some((pai_body::seat_say::SeatSay::default(), zone.clone()));
-        }
+        let zone = pai_local_time::LocalTime::zone("system").unwrap_or_else(|error| {
+            eprintln!("pai-body: {error}: the day's peaks are kept by UTC days");
+            pai_local_time::LocalTime::Offset(0)
+        });
         let today = move || zone.day(unix_now().as_millis() as u64);
         peaks = Some((
             pai_body::peaks::Peaks::open(pai_body::peaks::DIR, today()),
@@ -2325,22 +2475,14 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
         ));
         eprintln!("pai-body: strain guard on: {:?}", limits.strain_guard);
     }
+    let move_door = std::cell::RefCell::new(bus.as_ref().and_then(|_| {
+        let sent = pai_body::moves::Sent::reach_besides(moves_reach, &moves);
+        pai_body::claims::Door::open(sent, simulated, scene.as_ref())
+            .inspect_err(|e| eprintln!("pai-body: move service unavailable: {e}"))
+            .ok()
+    }));
     let watch = |glimpse: &pai_body::body::Glimpse| {
         seated_now.set(glimpse.seated.is_some() || glimpse.rest_waits.is_some());
-        // #7281: one line as it is seated, on a thread of its own; in the
-        // quiet hours the seated pose says it.
-        if let Some((say, zone)) = seat_say.as_mut()
-            && let Some(line) = say.step(glimpse.seated.is_some(), glimpse.seat_rests, || {
-                let quiet =
-                    pai_local_time::quiet_hours(zone.minute_of_day(unix_now().as_millis() as u64));
-                if quiet {
-                    eprintln!("pai-body: seated in the quiet hours: nothing said");
-                }
-                quiet
-            })
-        {
-            pai_body::seat_say::ask_on_bus(line);
-        }
         if let Some((peaks, today)) = peaks.as_mut() {
             let [pitch, roll, yaw] = glimpse.loads;
             let [pitch_degrees, roll_degrees, yaw_degrees] = glimpse.temperatures;
@@ -2355,7 +2497,6 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
             ]);
             peaks.tick(std::time::Instant::now(), &*today);
         }
-        lease_mood.set(glimpse.mood);
         lease_hand.set(glimpse.hand);
         lease_slumped.set(slumped_now(glimpse));
         // The goals the pose wants, not the eased or rested ones: a look is
@@ -2562,6 +2703,9 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
             }
         }
         let mut gestures: Vec<_> = intake_told.borrow_mut().drain(..).collect();
+        if let Some(door) = move_door.borrow_mut().as_mut() {
+            door.step(glimpse, &gestures);
+        }
         gestures.extend(gesture_said.step_told(glimpse));
         // Whether a face in view is looked at, when that changes: a skill's
         // look and the eyes' come on one socket and read the same.
@@ -2695,23 +2839,28 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
     let mut gaze_targets = sights.as_ref().and_then(|_| {
         pai_bus::Bus::from_environment()
             .and_then(|bus| Targets::gaze(&bus))
+            .and_then(|targets| targets.on_scene(scene_bus()?.as_ref()))
             .inspect_err(|error| eprintln!("pai-body: gaze command topic unavailable: {error}"))
             .ok()
     });
+    // One aim a step: the topic's while it speaks (pai-attention's aim, a
+    // skill's look), else the gaze socket's datagram (`targets::Aims`).
+    let mut aims = pai_body::targets::Aims::default();
     let mut eyes = || {
         // Everything waiting, and only the newest of it counts.
         let sights = sights.as_ref()?;
-        let mut latest = gaze_targets.as_mut().and_then(Targets::newest);
+        let topic = gaze_targets.as_mut().and_then(Targets::newest);
+        let mut socket = None;
         let mut datagram = [0u8; 160];
         for _ in 0..32 {
             match sights.gaze(&mut datagram) {
-                Ok(intake::GazeIntake::Seen(seen)) => latest = Some(seen),
+                Ok(intake::GazeIntake::Seen(seen)) => socket = Some(seen.into()),
                 Ok(intake::GazeIntake::Invalid) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
                 Err(_) => break,
             }
         }
-        latest
+        aims.pick(pai_ipc::monotonic_us(), topic, socket)
     };
     let standing = arguments
         .standing
@@ -2740,18 +2889,41 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
         pai_body::expression_in::ExpressionIn::from_environment(|why| eprintln!("pai-body: {why}"));
     // The lamp's name, heard, if it is to turn to a call.
     let mut name = if arguments.look_at_name {
-        match pai_bus::Bus::from_environment().and_then(|bus| pai_body::name_in::NameIn::on(&bus)) {
+        // On a scene, by its clock: by the host's every call there is one long gone.
+        match gate_bus().and_then(|bus| pai_body::name_in::NameIn::on(&bus)) {
             Ok(name) => {
-                eprintln!("pai-body: it turns to a call, from name/heard");
+                eprintln!("pai-body: it turns to a call, from call/verdict");
                 Some(name)
             }
             Err(error) => {
-                eprintln!("pai-body: no call is taken from name/heard: {error}");
+                eprintln!("pai-body: no call is taken from call/verdict: {error}");
                 None
             }
         }
     } else {
         None
+    };
+    // A person's stop, straight from pai-gate (on `act/request`, contract 0.151):
+    // the motors stop on it without waiting on any other part. Looked at
+    // each step and never waited for.
+    let mut stop_in = match gate_bus().and_then(|bus| pai_body::stop_in::StopIn::on(&bus)) {
+        Ok(stop_in) => {
+            eprintln!("pai-body: it stops on a person's stop, straight from pai-gate");
+            Some(stop_in)
+        }
+        Err(error) => {
+            eprintln!("pai-body: no person's stop is taken from act/request: {error}");
+            None
+        }
+    };
+    // What the gate holds of the motors (`gate/hold`): the lamp is still
+    // while it is settled whether it heard a stop.
+    let mut hold_in = match gate_bus().and_then(|bus| pai_body::gate_hold_in::HoldIn::on(&bus)) {
+        Ok(hold_in) => Some(hold_in),
+        Err(error) => {
+            eprintln!("pai-body: no hold is taken from gate/hold: {error}");
+            None
+        }
     };
     let result = run_body(
         &config,
@@ -2766,18 +2938,118 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                 (None, pai_body::moves::Priority::Conversation),
                 |(clip, priority)| (Some(clip), priority),
             );
-            let replace = gesture_replace.take() && gesture.is_some();
-            let lively = gesture_lively.take() && gesture.is_some();
+            // Read before the asks: one made before the stop goes no further.
+            let stopped = stop_in.as_mut().and_then(|stop| stop.stopped(now_us));
+            if stopped.is_some() {
+                eprintln!("pai-body: a person's stop: what plays ends now");
+            }
+            // `pai-act` is gone, and nobody else can end what it began.
+            let act_left = act_in.as_mut().is_some_and(|act| act.left());
+            if act_left {
+                let why = act_in.as_ref().map_or("", |act| act.why());
+                eprintln!("pai-body: pai-act is gone ({why}): what plays ends now");
+            }
+            // Admit at most one service ask per step. A busy socket must
+            // neither starve the service nor lend its flags to a new ask.
+            let claimed = move_door
+                .borrow()
+                .as_ref()
+                .and_then(pai_body::claims::Door::take);
+            let deadlines = move_door
+                .borrow()
+                .as_ref()
+                .map(pai_body::claims::Door::deadlines)
+                .unwrap_or_default();
+            let last_stop = stop_in.as_ref().and_then(|stop| stop.newest());
+            let claimed = claimed.filter(|&(clip, _, source)| {
+                let late = pai_body::claims::asked_before(source, last_stop);
+                if late {
+                    intake_told.borrow_mut().push((
+                        (
+                            clip.name,
+                            pai_msgs::GestureState::Dropped,
+                            Some(pai_body::body::STOP_DROPPED),
+                        ),
+                        pai_body::body::Told {
+                            source: Some(source),
+                            by: None,
+                        },
+                    ));
+                }
+                !late
+            });
+            let claimed = claimed.filter(|&(clip, rank, source)| {
+                let Some(other) = gesture else { return true };
+                let legacy = asked_by
+                    .borrow()
+                    .as_ref()
+                    .filter(|(name, _)| *name == other.name)
+                    .and_then(|(_, s)| pai_body::moves::Source::new(s));
+                let expired = deadlines.expired(Some(source));
+                let wins = !expired && rank > pai_body::claims::socket_rank(priority);
+                let (name, why, loser, by) = if wins {
+                    (
+                        other.name,
+                        pai_body::moves::busy(rank),
+                        legacy,
+                        Some(source),
+                    )
+                } else {
+                    (
+                        clip.name,
+                        if expired {
+                            "dropped: claim expired"
+                        } else {
+                            pai_body::moves::busy(priority)
+                        },
+                        Some(source),
+                        legacy,
+                    )
+                };
+                intake_told.borrow_mut().push((
+                    (name, pai_msgs::GestureState::Dropped, Some(why)),
+                    pai_body::body::Told { source: loser, by },
+                ));
+                wins
+            });
+            let replaces = gesture_replace.take();
+            let by_socket = gesture.is_some() && claimed.is_none();
+            // At the claims' door `pai-act` says who asked (contract 0.194), for the ask that plays.
+            let by_act = pai_body::claims::asker(claimed.map(|(_, _, source)| source));
+            let replace = (replaces && by_socket) || by_act.replace;
+            let lively = gesture_lively.take() && by_socket;
+            let program = (gesture_program.take() && by_socket) || by_act.program;
+            let app = (gesture_app.take() && by_socket) || by_act.app;
+            let (gesture, priority) =
+                claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
+            let held_still = hold_in
+                .as_mut()
+                .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
+            let maybe_stop = hold_in.as_ref().is_some_and(|hold| hold.maybe_stop(now_us));
+            if gesture.is_some_and(|clip| clip.name == pai_msgs::BodyMoveRequest::STAND)
+                && let Some(stand) = stand_asked.as_mut()
+            {
+                stand.look_now();
+            }
+            let aimed: Option<pai_body::targets::Aimed> = eyes();
+            let calls = name.as_mut().map(|name| name.calls()).unwrap_or_default();
             let asked = pai_body::body::Asked {
-                seen: eyes(),
+                deadlines,
+                seen: aimed.map(|aimed| aimed.seen),
+                seen_age: aimed.and_then(|aimed| aimed.age),
+                let_go: aimed.is_some_and(|aimed| aimed.let_go),
+                thing: aimed.and_then(|aimed| aimed.thing),
                 gesture,
                 expression: expression
                     .as_mut()
                     .and_then(|asked| asked.offsets(now_us, |why| eprintln!("pai-body: {why}"))),
-                called: name.as_mut().is_some_and(|name| name.called()),
+                called: calls.first,
+                addressed: calls.addressed,
+                // No shift at rest either for a while after a person's stop.
                 still: expression
                     .as_ref()
-                    .is_some_and(|asked| asked.holding(now_us)),
+                    .is_some_and(|asked| asked.holding(now_us))
+                    || stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)),
                 paused: false,
                 stand_share: stand_asked.as_mut().and_then(|stand| stand.share()),
                 asleep: false,
@@ -2787,19 +3059,33 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
+                // Someone working under the lamp does not stop it: the lamp
+                // is never frozen but by a stop or a hold (c7999568700).
+                breath: felt_in.as_mut().map(|felt| pai_body::breath::Asked {
+                    look: pai_body::breath::look(felt.felt(now_us)),
+                    still: stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)) || quiet_now(),
+                    rest: felt.rest(now_us),
+                }),
                 held: false,
                 aim: None,
                 pose: None,
                 limp: false,
                 unseat: false,
+                act_left,
+                act_gone: act_in.as_mut().is_none_or(|act| act.gone()),
                 aim_from_home: false,
                 replace,
                 lively,
-                energy: energy_in.as_mut().map_or(0, |energy| energy.level()),
-                present: presence_in
-                    .as_mut()
-                    .is_some_and(|presence| presence.present()),
+                app,
+                energy: energy_said.level(me.as_ref().ok().and_then(|me| me.now()).as_ref()),
+                someone: (presence_in.borrow_mut().as_mut())
+                    .and_then(|presence| presence.someone()),
                 quiet: quiet_now(),
+                stopped,
+                just_stopped: stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)),
+                held_still,
+                maybe_stop,
+                program,
             };
             // Read all the same, so that nothing kept from before the pause
             // is acted on after it.
@@ -2852,8 +3138,7 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                 ..asked
             };
             // The name the kept gesture's asker gave, under arbitration
-            // only (`heard_asked` keeps none without it, but a long dance's
-            // `skill:` one), to tell an asker
+            // only (`heard_asked` keeps none without it), to tell an asker
             // that lost the body and to whom (#940).
             let source = asked.gesture.and_then(|clip| {
                 asked_by
@@ -2861,23 +3146,25 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                     .as_ref()
                     .filter(|(name, _)| *name == clip.name)
                     .and_then(|(_, source)| pai_body::moves::Source::new(source))
+                    .map(|mut source| {
+                        source.said_us = gesture_said_us.get();
+                        source
+                    })
             });
+            let source = claimed.map(|(_, _, source)| source).or(source);
             // Held by pai-control: no shift at rest, nothing from
             // Expression, until it lets go, lapses or loses the body.
             let asked = match lease_door.as_mut() {
                 Some(door) => {
-                    use pai_body::gesture::Mood;
                     let private = lease_mute.as_mut().is_some_and(|mute| {
                         mute.asleep();
                         mute.private()
                     });
                     let around = pai_body::lease::Around {
-                        // Kept still for someone (#7689): the lease stands
-                        // back as in a conversation.
-                        conversation: matches!(
-                            lease_mood.get(),
-                            Mood::Listening | Mood::Thinking | Mood::Speaking
-                        ) || quiet_now(),
+                        // Only kept still for someone (#7689) suspends the
+                        // hold. A talk doesn't: the SDK ranks above speaking
+                        // (the PM's 10:46 on #12464).
+                        conversation: quiet_now(),
                         hand: lease_hand.get() || held,
                         slumped: lease_slumped.get(),
                         private,
@@ -2887,24 +3174,33 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                     let now = std::time::Instant::now();
                     door.sight(asked.seen, lease_looked.get(), now);
                     door.looking.applied(lease_aimed.get());
-                    if door.turn(around, now, lease_seen.get(), lease_posed.get()) {
-                        pai_body::body::Asked {
-                            still: true,
-                            expression: None,
-                            held: true,
-                            aim: door.aim(now),
-                            pose: door.pose(now),
-                            limp: door.limp(now),
-                            aim_from_home: door.looking.from_home(),
-                            ..asked
+                    let holds = door.turn(around, now, lease_seen.get(), lease_posed.get());
+                    if let Some((publisher, report)) = lease_out.as_mut() {
+                        let now_us = pai_ipc::monotonic_us();
+                        if let Some(said) = report.due(door.lease.state(now), now_us)
+                            && said.check().is_ok()
+                        {
+                            let _ = publisher.publish_json(now_us, &said);
                         }
+                    }
+                    if holds {
+                        asked.under_hold(
+                            door.aim(now),
+                            door.looking.from_home(),
+                            door.pose(now),
+                            door.limp(now),
+                        )
                     } else {
                         asked
                     }
                 }
                 None => asked,
             };
-            (asked, priority, source)
+            (
+                pai_body::body::Asked { deadlines, ..asked },
+                priority,
+                source,
+            )
         },
         watch,
         || unplug.as_ref().is_some_and(|unplug| unplug.latched()),
@@ -3175,6 +3471,37 @@ mod tests {
         }
     }
 
+    /// `--clock-file` and `--boot-id` (a virtual lamp's scene clock) go together, the file absolute; off unless given.
+    #[test]
+    fn a_scene_clock_is_an_absolute_file_with_its_boot_id_and_off_unless_given() {
+        let off = parse(args(&FULL)).unwrap().unwrap();
+        assert_eq!(off.scene_clock, None);
+        let line = [
+            &FULL[..],
+            &[
+                "--clock-file",
+                "/l/scene-clock",
+                "--boot-id",
+                "pai-sim-scene",
+            ],
+        ]
+        .concat();
+        let on = parse(args(&line)).unwrap().unwrap();
+        assert_eq!(
+            on.scene_clock,
+            Some((PathBuf::from("/l/scene-clock"), "pai-sim-scene".to_owned()))
+        );
+        for bad in [
+            &["--clock-file", "/l/scene-clock"][..],
+            &["--boot-id", "pai-sim-scene"][..],
+            &["--clock-file", "scene-clock", "--boot-id", "pai-sim-scene"][..],
+            &["--clock-file", "/l/scene-clock", "--boot-id", ""][..],
+        ] {
+            let line = [&FULL[..], bad].concat();
+            assert!(parse(args(&line)).is_err(), "{bad:?}");
+        }
+    }
+
     /// `--sleep-from` (a lamp's ROW of a fold for safety) is a test input: read as an absolute file, off unless given.
     #[test]
     fn sleep_from_is_an_absolute_file_and_off_unless_given() {
@@ -3237,9 +3564,8 @@ mod tests {
             }
         }
         assert!(units > 0, "no unit found under deploy/");
-        for unit in ["units/pai-body.service", "product/pai-body.service"] {
-            assert!(deploy.join(unit).is_file(), "{unit} moved: look for it");
-        }
+        let unit = "product/pai-body.service";
+        assert!(deploy.join(unit).is_file(), "{unit} moved: look for it");
     }
 
     const FULL: [&str; 8] = [
@@ -3253,53 +3579,18 @@ mod tests {
         "/run/pai-body/mood.sock",
     ];
 
-    /// #2163 (Fifth on #2228): a seated lamp.env (pai-body-measure
-    /// --seated) is for the generic package's unit, a V1 lamp moved to V2:
-    /// from that unit's own ExecStart it starts a body that may not stand
-    /// and holds the head and base. The product unit passes the stand's
-    /// own options, so it takes only a standing file (the factory's, after
-    /// its watched stand) and refuses a seated one: a product lamp is never
-    /// seated. Read from the unit files, so neither can drift from this.
+    /// The product unit passes the stand's own options, so it takes only a
+    /// standing poses file (the factory's, after its watched stand) and refuses
+    /// a seated one (`pai-body-measure --seated`): a product lamp is never
+    /// seated. Read from the unit file, so it cannot drift from this.
     #[test]
-    fn a_seated_poses_line_starts_the_generic_unit_and_never_stands() {
-        const SEATED: &str = "--home 1772,2052,2038 --pitch-window 1740,2030 --torque on";
-        let start = |unit: &str| {
-            let exec = unit
-                .lines()
-                .find_map(|line| line.strip_prefix("ExecStart="))
-                .expect("the unit has an ExecStart");
-            let words: Vec<String> = exec
-                .split_whitespace()
-                .skip(1)
-                .flat_map(|word| match word {
-                    "@BODY_POSES@" | "$BODY_POSES" => {
-                        SEATED.split_whitespace().map(str::to_owned).collect()
-                    }
-                    "@SERVO_DEVICE@" => vec!["/dev/ttyACM0".to_owned()],
-                    "@MOTOR_LOCK_DIR@" => vec!["/var/lib/pai-locks/motor".to_owned()],
-                    "@UNIT_ID@" | "%H" => vec!["lamp-a63e".to_owned()],
-                    word => vec![word.to_owned()],
-                })
-                .collect();
-            assert!(
-                !words.iter().any(|word| word.contains('@')),
-                "a placeholder this test does not fill: {words:?}"
-            );
-            parse(words.iter().map(OsString::from))
-        };
-        let generic = start(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../deploy/units/pai-body.service"
-        )))
-        .expect("the generic unit starts a seated body")
-        .unwrap();
-        assert!(generic.standing.is_none());
-        assert!(generic.torque_on);
-        let product = start(include_str!(concat!(
+    fn the_product_unit_refuses_a_seated_poses_line() {
+        const PRODUCT: &str = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../deploy/product/pai-body.service"
-        )));
-        assert!(product.is_err(), "a product lamp is never seated");
+        ));
+        let seated = "--home 1772,2052,2038 --pitch-window 1740,2030 --torque on";
+        assert!(started_by(PRODUCT, seated).is_err());
     }
 
     #[test]
@@ -4253,7 +4544,7 @@ mod tests {
         assert!(door.turn(quiet, now, None, None));
         heard.read_line(&mut line).unwrap();
         assert_eq!(line, "{\"lease\":\"held\",\"tags\":true}\n");
-        // A conversation suspends it, said unasked.
+        // The care hold suspends it, said unasked.
         let talking = Around {
             conversation: true,
             ..quiet
@@ -4663,9 +4954,7 @@ mod tests {
             .skip(1)
             .flat_map(|word| match word {
                 "$BODY_POSES" => poses.split_whitespace().map(str::to_owned).collect(),
-                "%H" | "@UNIT_ID@" => vec!["lamp-a63e".to_owned()],
-                "@SERVO_DEVICE@" => vec!["/dev/ttyACM0".to_owned()],
-                "@MOTOR_LOCK_DIR@" => vec!["/var/lib/pai-locks/motor".to_owned()],
+                "%H" => vec!["lamp-a63e".to_owned()],
                 word => vec![word.to_owned()],
             })
             .collect();
@@ -4707,75 +4996,60 @@ mod tests {
         assert!(none.gaze.is_none());
     }
 
-    /// Each later build's body must start on every poses file a lamp holds,
-    /// or every lamp holding that shape stops moving after the update: the
-    /// product's `lamp.env` from the product unit, and the generic
-    /// package's seated `measured.env` from its own unit (#2163).
+    /// Each later build's body must start on every `lamp.env` a lamp holds,
+    /// or every lamp holding that shape stops moving after the update.
     #[test]
     fn the_body_starts_on_every_kept_poses_file() {
         const PRODUCT: &str = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../deploy/product/pai-body.service"
         ));
-        const GENERIC: &str = include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../deploy/units/pai-body.service"
-        ));
         let lamp_envs = kept_poses_files("lamp-env-");
-        let measured = kept_poses_files("measured-env-");
-        assert!(
-            lamp_envs.len() >= 4 && !measured.is_empty(),
-            "{lamp_envs:?} {measured:?}"
-        );
-        for (unit, kept) in [(PRODUCT, lamp_envs), (GENERIC, measured)] {
-            for (name, text) in kept {
-                let poses = poses_of(&text);
-                let read = started_by(unit, poses)
-                    .unwrap_or_else(|why| panic!("{name}: {why}"))
-                    .unwrap_or_else(|| panic!("{name}: read as help"));
-                // Written out by hand, not read back through the parser's own
-                // helpers: a reader that changes what a kept number means fails.
-                let (home, stand, pitch_window, gaze) = match name.as_str() {
-                    "lamp-env-06c1-by-hand-2026-10-16" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
-                        (1670, 1995),
-                        Some([782, 557]),
-                    ),
-                    "lamp-env-fc4b-factory-2026-10-30" => (
-                        [1817, 2085, 2028],
-                        Some(([2048, 1946], [1772, 2085, 2028, 2621, 2558])),
-                        (1740, 2030),
-                        Some([755, 555]),
-                    ),
-                    "lamp-env-standing-2026-11-09" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
-                        (1740, 2030),
-                        Some([760, 555]),
-                    ),
-                    "lamp-env-stood-swept-2026-11-09" => (
-                        [1772, 2057, 2034],
-                        Some(([2050, 2059], [1772, 2057, 2034, 2633, 2603])),
-                        (1740, 2030),
-                        Some([760, 555]),
-                    ),
-                    "measured-env-seated-2026-11-09" => {
-                        ([1772, 2057, 2034], None, (1740, 2030), Some([760, 555]))
-                    }
-                    _ => panic!("{name}: a kept poses file with no numbers pinned here"),
-                };
-                assert_eq!(read.home, Some(home), "{name}");
-                assert_eq!(
-                    read.standing
-                        .map(|standing| (standing.folded, standing.pose)),
-                    stand,
-                    "{name}"
-                );
-                assert_eq!(read.pitch_window, Some(pitch_window), "{name}");
-                assert_eq!(read.gaze.map(|gaze| gaze.turn), gaze, "{name}");
-                assert!(read.torque_on, "{name}");
-            }
+        assert!(lamp_envs.len() >= 4, "{lamp_envs:?}");
+        for (name, text) in lamp_envs {
+            let poses = poses_of(&text);
+            let read = started_by(PRODUCT, poses)
+                .unwrap_or_else(|why| panic!("{name}: {why}"))
+                .unwrap_or_else(|| panic!("{name}: read as help"));
+            // Written out by hand, not read back through the parser's own
+            // helpers: a reader that changes what a kept number means fails.
+            let (home, stand, pitch_window, gaze) = match name.as_str() {
+                "lamp-env-06c1-by-hand-2026-10-16" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
+                    (1670, 1995),
+                    Some([782, 557]),
+                ),
+                "lamp-env-fc4b-factory-2026-10-30" => (
+                    [1817, 2085, 2028],
+                    Some(([2048, 1946], [1772, 2085, 2028, 2621, 2558])),
+                    (1740, 2030),
+                    Some([755, 555]),
+                ),
+                "lamp-env-standing-2026-11-09" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2657, 2602])),
+                    (1740, 2030),
+                    Some([760, 555]),
+                ),
+                "lamp-env-stood-swept-2026-11-09" => (
+                    [1772, 2057, 2034],
+                    Some(([2050, 2059], [1772, 2057, 2034, 2633, 2603])),
+                    (1740, 2030),
+                    Some([760, 555]),
+                ),
+                _ => panic!("{name}: a kept poses file with no numbers pinned here"),
+            };
+            assert_eq!(read.home, Some(home), "{name}");
+            assert_eq!(
+                read.standing
+                    .map(|standing| (standing.folded, standing.pose)),
+                stand,
+                "{name}"
+            );
+            assert_eq!(read.pitch_window, Some(pitch_window), "{name}");
+            assert_eq!(read.gaze.map(|gaze| gaze.turn), gaze, "{name}");
+            assert!(read.torque_on, "{name}");
         }
     }
 
@@ -4927,40 +5201,6 @@ mod tests {
         }
     }
 
-    /// A long dance through the product's own intake: no `--arbitration`,
-    /// and the datagram `pai-skills` sends without `PAI_BODY_REQUESTS`
-    /// (its test `a_long_dance_sends_its_second_dance_when_the_first_begins`
-    /// pins the same bytes). The body holds a repeat by its source, so the
-    /// source has to come through, and with no priority of its own.
-    #[test]
-    fn a_long_dances_skill_is_known_without_arbitration() {
-        let moves = pai_body::moves::Loaded::default();
-        let mut sent = pai_body::moves::Sent::default();
-        let mut heard =
-            |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, false).1;
-        for (dance, _) in pai_body::blend::REPEAT_TAILS {
-            let asker = heard(&format!(
-                r#"{{"gesture":"{dance}","source":"skill:dance"}}"#
-            ));
-            assert_eq!(asker.source.as_deref(), Some("skill:dance"), "{dance}");
-            assert_eq!(
-                asker.priority(),
-                pai_body::moves::Priority::Conversation,
-                "{dance}"
-            );
-        }
-        // Only a skill's name, and only on a dance.
-        assert_eq!(
-            heard(r#"{"gesture":"dance_hype","source":"voice"}"#).source,
-            None
-        );
-        assert_eq!(heard(r#"{"gesture":"dance_hype"}"#).source, None);
-        assert_eq!(
-            heard(r#"{"gesture":"nod","source":"skill:dance"}"#).source,
-            None
-        );
-    }
-
     /// `"lively": true` (an energy level's own start, #6893) is read on a
     /// gesture and on a move, with or without arbitration; absent, false.
     #[test]
@@ -4970,35 +5210,14 @@ mod tests {
         for on in [true, false] {
             let mut heard =
                 |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, on).1;
+            // When a person asked for it (contract 0.122), read the same way.
+            let asked = heard(r#"{"gesture":"nod","source":"skill:dance","said_us":7}"#);
+            assert_eq!(asked.said_us, Some(7), "{on}");
+            assert_eq!(heard(r#"{"gesture":"nod"}"#).said_us, None, "{on}");
             assert!(heard(r#"{"gesture":"nod","lively":true}"#).lively, "{on}");
             assert!(!heard(r#"{"gesture":"nod"}"#).lively, "{on}");
             let moved = r#"{"move":{"name":"lively","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]]},"lively":true,"source":"skill:music-sway","priority":"skill"}"#;
             assert!(heard(moved).lively, "{on}");
-        }
-    }
-
-    /// #7689 (b): the voice's `{"quiet":…}` is a datagram of its own, read
-    /// as such, and a mood beside it is a mood as before; with any other
-    /// field, or on a mood's own datagram (refused whole, as a body built
-    /// before it refuses it), it is no word at all.
-    #[test]
-    fn the_voices_quiet_is_a_datagram_of_its_own() {
-        let moves = pai_body::moves::Loaded::default();
-        let mut sent = pai_body::moves::Sent::default();
-        let mut heard =
-            |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, false).0;
-        assert!(matches!(heard(r#"{"quiet":true}"#), Heard::Quiet(true)));
-        assert!(matches!(heard(r#"{"quiet":false}"#), Heard::Quiet(false)));
-        assert!(matches!(
-            heard(r#"{"mood":"listening","level":3}"#),
-            Heard::Mood(pai_body::gesture::Mood::Listening, 3)
-        ));
-        for refused in [
-            r#"{"quiet":true,"why":"x"}"#,
-            r#"{"mood":"listening","level":3,"quiet":true}"#,
-            r#"{"quiet":"yes"}"#,
-        ] {
-            assert!(matches!(heard(refused), Heard::Dropped(_)), "{refused}");
         }
     }
 
@@ -5030,12 +5249,12 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         };
-        // The first is kept, each change leaves one of 251 frames and the
-        // name, and none is taken past 4 MiB of them.
+        // Each one kept holds its 251 frames and its name, and none is taken
+        // past 32 MiB of them.
         let left = 251 * 10 + "sway".len();
-        assert_eq!(n, 1 + pai_body::moves::MOST_REPLACED_BYTES / left);
+        assert_eq!(n, pai_body::moves::MOST_SENT_BYTES / left);
         assert_eq!(name.as_deref(), Some("sway"));
-        assert!(why.contains("4096 KB"), "{why}");
+        assert!(why.contains("32768 KB"), "{why}");
         assert_eq!(
             asker,
             Asker {
@@ -5043,6 +5262,7 @@ mod tests {
                 priority: Some(Priority::Skill),
                 replace: false,
                 lively: false,
+                said_us: None,
             }
         );
         // Off, the source is not weighed, as for a move taken; the drop is
@@ -5070,6 +5290,7 @@ mod tests {
             priority: Some(Priority::Skill),
             replace: false,
             lively: false,
+            said_us: None,
         };
         let asked = r#"{"gesture":"nod","source":"skill:dance","priority":"skill"}"#;
         assert_eq!(
@@ -5116,6 +5337,7 @@ mod tests {
             priority: Some(Priority::Skill),
             replace: false,
             lively: false,
+            said_us: None,
         };
         assert_eq!(
             heard(asked, false),

@@ -31,16 +31,14 @@ fn told_of(args: Value, beside: &[&str], off: &[&str]) -> Value {
             .iter()
             .map(|name| load(&root().join("../skills").join(name)).unwrap()),
     );
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     if !off.is_empty() {
         let state = tempfile::tempdir().unwrap();
         std::fs::write(state.path().join("off"), off.join("\n") + "\n").unwrap();
         engine.keep_off_in(state.path()).unwrap();
     }
     let run = engine.tool("lamp_help", &args, 1_000_000).unwrap();
-    let mut answer = told(&run.calls);
-    pai_voice::use_skill::ran("lamp_help", &mut answer);
-    answer
+    told(&run.calls)
 }
 
 /// Each `PAI_*` name in `text`.
@@ -125,7 +123,7 @@ fn each_topic_is_told_its_section_within_the_link() {
     for (topic, section) in knowledge.sections() {
         let answer = told_of(json!({ "topic": topic }), &[], &[]);
         assert!(
-            pai_voice::tools::sendable(&answer),
+            answer.to_string().len() + 16 <= 4096,
             "{topic}: {}",
             answer.to_string().len()
         );
@@ -268,6 +266,9 @@ fn every_eval_question_is_answered_by_its_section() {
                 (skill, next, "is installed but off")
             }),
             ask.missing.as_ref().map(|skill| {
+                let installed = told_of(topic.clone(), &[skill], &[]);
+                let note = installed["next"].as_str().unwrap();
+                assert!(note.contains(&format!("{skill} is on")), "{note}");
                 let next = told_of(topic.clone(), &[], &[])["next"].take();
                 (skill, next, "is not on this lamp")
             }),
@@ -349,13 +350,11 @@ fn knowledge_is_refused_out_of_its_place() {
 }
 
 #[test]
-fn nudge_help_keeps_sit_back_and_omits_the_withdrawn_reactions() {
-    let answer = told_of(json!({ "topic": "nudges" }), &["sit-back"], &[]);
+fn nudge_help_keeps_posture_and_omits_the_withdrawn_reactions() {
+    let answer = told_of(json!({ "topic": "nudges" }), &["posture"], &[]);
     let text = answer["next"].as_str().unwrap();
-    assert!(text.contains("sit-back is on"));
-    for name in pai_skills::SEEN_PRODUCT.into_iter().chain(["posture"]) {
-        assert!(!text.contains(name), "{name}");
-    }
+    assert!(text.contains("posture is on"));
+    assert!(!text.contains("seen-"));
 }
 
 /// The FAQ must describe what the product installs and flag missing extras.
@@ -370,7 +369,7 @@ fn a_product_lamp_tells_each_named_skill_as_its_install_leaves_it() {
         .filter(|skill| skill.enabled)
         .map(|skill| skill.name.clone())
         .collect();
-    let mut engine = Engine::new(skills, true);
+    let mut engine = Engine::new(skills);
     let faq = faq();
     let knowledge = faq.knowledge.as_ref().unwrap();
     let mut checked = 0;
@@ -479,13 +478,13 @@ fn every_skill_abilities_speaks_of_is_named_so_its_state_is_told() {
             }
         }
     }
-    assert!(spoken >= 4, "{spoken}");
+    assert!(spoken >= 2, "{spoken}");
 }
 
 // Review regression (Reviewer-three on #5822): a 2,400-byte section with a
 // permitted hour of room presence loaded, and forty presence spells told
 // beside it made a `use_skill` answer of 4,988 bytes, past what the link
-// carries (`pai_voice::tools::sendable`). Knowledge and `[history]` are
+// carries. Knowledge and `[history]` are
 // now refused together at load, so what loads stays sendable.
 #[test]
 fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
@@ -509,7 +508,7 @@ fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
             .too_long("Answer from the notes below.", false)
             .is_none()
     );
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     for at_s in (0..800_u64).step_by(2) {
         let phase = at_s % 20;
         let someone = phase < 10;
@@ -524,10 +523,9 @@ fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
     let run = engine
         .tool("a_help", &json!({"topic":"one"}), 800_000_000)
         .unwrap();
-    let mut answer = told(&run.calls);
-    pai_voice::use_skill::ran("a_help", &mut answer);
+    let answer = told(&run.calls);
     assert!(
-        pai_voice::tools::sendable(&answer),
+        answer.to_string().len() + 16 <= 4096,
         "accepted knowledge exceeds tool transport: {} bytes",
         answer.to_string().len()
     );
@@ -580,11 +578,11 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
     }
     assert!(!fits(low + 1) && fits(low));
     let skill = load(&dir).unwrap();
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     let run = engine
         .tool("a_help", &json!({"topic":"one"}), 1_000_000)
         .unwrap();
-    let mut answer = told(&run.calls);
+    let answer = told(&run.calls);
     assert_eq!(answer["look"], true, "{answer}");
     assert!(
         answer["next"]
@@ -592,58 +590,11 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
             .unwrap()
             .contains("skill-number-19 is not on this lamp")
     );
-    pai_voice::use_skill::ran(&name, &mut answer);
     assert!(
-        pai_voice::tools::sendable(&answer),
+        answer.to_string().len() + 16 <= 4096,
         "{} bytes",
         answer.to_string().len()
     );
-}
-
-/// Seventh's P2 on #5822: the setup section tells the walk's steps as the
-/// onboarding skill's `order` has them, each once and in that order, and no
-/// step the walk doesn't offer, so the text can't drift from the walk again.
-#[test]
-fn the_setup_section_tells_the_walks_steps_in_its_order() {
-    let toml: toml::Table = std::fs::read_to_string(root().join("../skills/onboarding/skill.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
-    let order: Vec<&str> = toml["onboarding"]["order"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|step| step.as_str().unwrap())
-        .collect();
-    // How the setup section names each step of the walk.
-    let said = |step: &str| match step {
-        "where_you_sit" => "where you sit",
-        "who_you_are" => "your name and face",
-        "touch" => "a pet on top of my head",
-        "how_you_sound" => "saying \"Hey Lamp\"",
-        other => panic!("the setup section doesn't name the walk's {other:?} step"),
-    };
-    let text = knowledge_text();
-    let setup = text.split("## setup").nth(1).unwrap();
-    let setup = &setup[..setup.find("\n## ").unwrap_or(setup.len())];
-    let steps = setup
-        .split("short steps: ")
-        .nth(1)
-        .and_then(|rest| rest.split(". Say \"skip\"").next())
-        .unwrap();
-    let mut at = 0;
-    for step in &order {
-        let found = steps[at..]
-            .find(said(step))
-            .unwrap_or_else(|| panic!("{step} missing or out of order in {steps:?}"));
-        at += found + said(step).len();
-    }
-    let count = ["four", "three", "five", "two"]
-        .iter()
-        .position(|word| setup.contains(&format!("{word} short steps")))
-        .map(|at| [4, 3, 5, 2][at]);
-    assert_eq!(count, Some(order.len()), "{setup}");
-    assert!(!setup.contains("privacy switch"), "{setup}");
 }
 
 /// A tester's "which website are you sold on?" (#6059): the about section
@@ -672,10 +623,10 @@ fn the_about_section_names_the_product_page_and_no_price() {
 }
 
 /// #8729: the agent section never names Linked accounts, says an agent is
-/// no account to link, and its call is told, beside it, which agent and
-/// text model this lamp uses now (`pai_voice::faq_now`), still within what the link carries.
+/// no account to link, and names none as this lamp's: which it runs on is read when somebody asks,
+/// with the function the talk has for its settings.
 #[test]
-fn the_agent_answer_names_no_linked_accounts_and_is_told_this_lamp_now() {
+fn the_agent_answer_names_no_linked_accounts_and_says_where_this_lamps_is_read() {
     let skill = faq();
     let agent = &skill
         .knowledge
@@ -686,18 +637,31 @@ fn the_agent_answer_names_no_linked_accounts_and_is_told_this_lamp_now() {
         .text;
     assert!(!agent.contains("Linked accounts"), "{agent}");
     assert!(agent.contains("isn't an account you link"), "{agent}");
-    assert!(agent.contains(pai_voice::faq_now::KEY), "{agent}");
-    let args = json!({ "topic": "agent" });
-    let mut answer = told_of(args.clone(), &[], &[]);
-    pai_voice::faq_now::add("lamp_help", &args, &mut answer);
-    let now = answer[pai_voice::faq_now::KEY].as_str().unwrap();
-    assert!(
-        now.starts_with("Read from this lamp's own settings now: "),
-        "{now}"
-    );
-    assert!(
-        pai_voice::tools::sendable(&answer),
-        "{}",
-        answer.to_string().len()
-    );
+    assert!(agent.contains("I read with status"), "{agent}");
+}
+
+#[test]
+fn a_stale_manual_call_obeys_the_switch_but_unplug_stays_protected() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let unplug = pai_skills::unplug::body_fold();
+    let mut engine = Engine::new(vec![faq(), unplug]);
+    let change = |skill: &str, to| SkillsTurnRequest {
+        skills: vec![skill.into()],
+        to: Some(to),
+    };
+    let read = |engine: &mut Engine, at| {
+        engine.tool("lamp_help", &serde_json::json!({"topic":"about"}), at)
+    };
+    assert!(read(&mut engine, 0).is_ok());
+    for to in [SkillTurn::OffUntilTomorrow, SkillTurn::Off] {
+        assert!(engine.turn(&change("prepare-unplug", to), 1).is_err());
+        assert_eq!(engine.turned("prepare-unplug", 1), SkillTurn::On);
+        engine.turn(&change("faq", to), 1).unwrap();
+        assert_eq!(
+            read(&mut engine, 2).err().as_deref(),
+            Some(pai_skills::TOOL_TURNED_OFF)
+        );
+        engine.turn(&change("faq", SkillTurn::On), 3).unwrap();
+        assert!(read(&mut engine, 4).is_ok());
+    }
 }

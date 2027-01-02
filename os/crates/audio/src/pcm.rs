@@ -181,56 +181,65 @@ impl Speaker {
     }
 
     fn open_mode(device: &str, boot: BootId, clock_mode: bool) -> Result<Self> {
-        let pcm = PCM::new(device, Direction::Playback, true)?;
-        let format = {
-            let params = HwParams::any(&pcm)?;
-            params.set_access(Access::RWInterleaved)?;
-            params.set_format(Format::s16())?;
-            params.set_channels(1)?;
-            params.set_rate(RENDER_RATE, ValueOr::Nearest)?;
-            params.set_period_size_near(RENDER_SAMPLES as i64, ValueOr::Nearest)?;
-            params.set_buffer_size_near((RENDER_SAMPLES * 4) as i64)?;
-            pcm.hw_params(&params)?;
-            let current = pcm.hw_params_current()?;
-            let format = PcmFormat {
-                rate: current.get_rate()?,
-                period_frames: current.get_period_size()?,
-                buffer_frames: current.get_buffer_size()?,
-            };
-            if format.rate != RENDER_RATE
-                || current.get_channels()? != 1
-                || current.get_format()? != Format::s16()
-                || format.period_frames <= 0
-                || format.period_frames > RENDER_SAMPLES as i64
-                || format.buffer_frames <= 0
-                || format.buffer_frames > (RENDER_SAMPLES * 4) as i64
-                || (clock_mode && format.buffer_frames < (RENDER_SAMPLES * 2) as i64)
-            {
-                return Err(io::Error::other(format!(
-                    "ALSA cannot meet bounded speaker format: {format:?}"
-                ))
-                .into());
-            }
-            let software = pcm.sw_params_current()?;
-            software.set_start_threshold(if clock_mode {
-                // A threshold beyond the buffer disables automatic write-start.
-                software.get_boundary()?
-            } else {
-                format.period_frames
-            })?;
-            software.set_avail_min(1)?;
-            pcm.sw_params(&software)?;
-            format
-        };
+        let (pcm, format) = open_queue(device, clock_mode)?;
         // ALSA's queue: one block, as it always was.
         Ok(Self::from_parts(
-            Box::new(pcm),
+            pcm,
             format,
             boot,
             clock_mode,
             RENDER_SAMPLES,
         ))
     }
+}
+
+/// The board's own queue, as the speaker negotiates it, with nobody's leave to ask: for
+/// [`Speaker`], and for a program that has the speaker to itself. With `clock_mode` a write never
+/// starts it, only [`PlaybackPcm::start`].
+#[cfg(target_os = "linux")]
+pub fn open_queue(device: &str, clock_mode: bool) -> Result<(Box<dyn PlaybackPcm>, PcmFormat)> {
+    let pcm = PCM::new(device, Direction::Playback, true)?;
+    let format = {
+        let params = HwParams::any(&pcm)?;
+        params.set_access(Access::RWInterleaved)?;
+        params.set_format(Format::s16())?;
+        params.set_channels(1)?;
+        params.set_rate(RENDER_RATE, ValueOr::Nearest)?;
+        params.set_period_size_near(RENDER_SAMPLES as i64, ValueOr::Nearest)?;
+        params.set_buffer_size_near((RENDER_SAMPLES * 4) as i64)?;
+        pcm.hw_params(&params)?;
+        let current = pcm.hw_params_current()?;
+        let format = PcmFormat {
+            rate: current.get_rate()?,
+            period_frames: current.get_period_size()?,
+            buffer_frames: current.get_buffer_size()?,
+        };
+        if format.rate != RENDER_RATE
+            || current.get_channels()? != 1
+            || current.get_format()? != Format::s16()
+            || format.period_frames <= 0
+            || format.period_frames > RENDER_SAMPLES as i64
+            || format.buffer_frames <= 0
+            || format.buffer_frames > (RENDER_SAMPLES * 4) as i64
+            || (clock_mode && format.buffer_frames < (RENDER_SAMPLES * 2) as i64)
+        {
+            return Err(io::Error::other(format!(
+                "ALSA cannot meet bounded speaker format: {format:?}"
+            ))
+            .into());
+        }
+        let software = pcm.sw_params_current()?;
+        software.set_start_threshold(if clock_mode {
+            // A threshold beyond the buffer disables automatic write-start.
+            software.get_boundary()?
+        } else {
+            format.period_frames
+        })?;
+        software.set_avail_min(1)?;
+        pcm.sw_params(&software)?;
+        format
+    };
+    Ok((Box::new(pcm), format))
 }
 
 impl Speaker {

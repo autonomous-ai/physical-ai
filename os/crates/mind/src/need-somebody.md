@@ -1,0 +1,1 @@
+A small lamp on a desk is about to say something aloud, by itself. You are given what the lamp means to say. Does it tell, or hint at, how somebody is doing, what they feel, or what they said? It doesn't when it is about a thing or something happening in the room, also when it is said to somebody or warns them of it. Answer with one word: yes or no.

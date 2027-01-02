@@ -39,7 +39,7 @@ fn as_json(toml_text: &str) -> Value {
     serde_json::to_value(value).unwrap()
 }
 
-const KEYWORDS: [&str; 24] = [
+const KEYWORDS: [&str; 27] = [
     "$schema",
     "$id",
     "$defs",
@@ -50,6 +50,7 @@ const KEYWORDS: [&str; 24] = [
     "enum",
     "const",
     "properties",
+    "dependentSchemas",
     "additionalProperties",
     "required",
     "items",
@@ -64,6 +65,8 @@ const KEYWORDS: [&str; 24] = [
     "exclusiveMinimum",
     "minProperties",
     "oneOf",
+    "if",
+    "else",
 ];
 
 /// Why `value` at `at` doesn't fit `schema`, each reason with its path.
@@ -81,6 +84,12 @@ fn errors(root: &Value, schema: &Value, value: &Value, at: &str) -> Vec<String> 
     if let Some(reference) = rules.get("$ref").and_then(Value::as_str) {
         let name = reference.strip_prefix("#/$defs/").expect("a local $ref");
         out.extend(errors(root, &root["$defs"][name], value, at));
+    }
+    // Said only as "if not this, then that".
+    if let (Some(this), Some(that)) = (rules.get("if"), rules.get("else"))
+        && !errors(root, this, value, at).is_empty()
+    {
+        out.extend(errors(root, that, value, at));
     }
     if let Some(kind) = rules.get("type").and_then(Value::as_str) {
         let fits = match kind {
@@ -218,6 +227,13 @@ fn errors(root: &Value, schema: &Value, value: &Value, at: &str) -> Vec<String> 
                     out.extend(errors(root, rule, item, &path))
                 }
                 (None, _) => {}
+            }
+        }
+    }
+    if let Some(dependencies) = rules.get("dependentSchemas").and_then(Value::as_object) {
+        for (key, rule) in dependencies {
+            if value.get(key).is_some() {
+                out.extend(errors(root, rule, value, at));
             }
         }
     }
@@ -409,6 +425,25 @@ fn a_tasks_tell_once_is_the_formats_and_any_other_value_is_refused() {
             "the schema accepted {why}: {bad}"
         );
         assert!(loads_task(&bad).is_err(), "pai-skills loaded {why}: {bad}");
+    }
+}
+
+/// Only a skill the agent does by its page may name an account to write in (contract 0.328).
+#[test]
+fn a_page_skill_alone_may_write_in_an_account() {
+    let skill = |page: &str, how: &str| {
+        format!("version = \"1.0.0\"\n{page}[permissions]\nservices = {{ gmail = \"{how}\" }}\n")
+    };
+    for (page, how, fits) in [
+        ("page = true\n", "write", true),
+        ("page = true\n", "read", true),
+        ("page = true\n", "send", false),
+        ("page = false\n", "write", false),
+        ("", "write", false),
+        ("", "read", true),
+    ] {
+        let given = skill(page, how);
+        assert_eq!(check(&as_json(&given)).is_empty(), fits, "{given}");
     }
 }
 
@@ -671,4 +706,18 @@ fn the_schemas_say_table_keys_are_the_codes() {
     };
     table.sort();
     assert_eq!(table, code);
+}
+
+#[test]
+fn an_installed_skills_schedule_is_local() {
+    let daily = serde_json::json!({"kind":"daily","time":"08:30"});
+    assert!(check(&serde_json::json!({"page": true, "schedule": daily})).is_empty());
+    assert!(check(&serde_json::json!({"schedule": daily})).is_empty());
+    for bad in [
+        serde_json::json!({"kind":"weekly","time":"08:30"}),
+        serde_json::json!({"kind":"daily","time":"24:00"}),
+        serde_json::json!({"kind":"daily","time":"08:30","weekday":"tuesday"}),
+    ] {
+        assert!(!check(&serde_json::json!({"page":true,"schedule":bad})).is_empty());
+    }
 }

@@ -47,11 +47,11 @@ average rate: 12.50 a second (window: 38)
 | [`humans/faces/tracked`](../../../reference/topics.md#topic-humans-faces-tracked) | latest | A list of faces. |
 | [`humans/posture`](../../../reference/topics.md#topic-humans-posture) | latest | How the person at the desk has sat over the current window. |
 | [`voice/state`](../../../reference/topics.md#topic-voice-state) | latest | Resting, listening, thinking or speaking. |
-| [`voice/heard`](../../../reference/topics.md#topic-voice-heard) | event | Text, whether it is finished, and the locale and the request's number if known. |
-| [`voice/said`](../../../reference/topics.md#topic-voice-said) | event | Text, whether it is finished, and the locale and the request's number if known. |
-| [`name/heard`](../../../reference/topics.md#topic-name-heard) | event | The lamp's name was heard in what its microphone hears. |
+| [`voice/heard`](../../../reference/topics.md#topic-voice-heard) | event | What the lamp heard or said, as text for apps. |
+| [`voice/said`](../../../reference/topics.md#topic-voice-said) | event | What the lamp heard or said, as text for apps. |
+| [`name/heard`](../../../reference/topics.md#topic-name-heard) | event | Something like the lamp's name was heard in what its microphone hears (contract 0.342). |
 | [`controls/touch`](../../../reference/topics.md#topic-controls-touch) | event | A touch gesture on the head or the strip, from `pai-controls --touch`. |
-| [`controls/pet`](../../../reference/topics.md#topic-controls-pet) | event | A pet on the head. |
+| [`controls/pet`](../../../reference/topics.md#topic-controls-pet) | event | A hand that strokes the head, once over it or to and fro. |
 | [`ears/level`](../../../reference/topics.md#topic-ears-level) | latest | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it. |
 | [`ears/sudden`](../../../reference/topics.md#topic-ears-sudden) | event | A sound that rose suddenly out of the quiet. |
 | [`air/state`](../../../reference/topics.md#topic-air-state) | latest | The air at the lamp's sensor, from pai-air. |
@@ -60,7 +60,7 @@ average rate: 12.50 a second (window: 38)
 | [`body/joint_states`](../../../reference/topics.md#topic-body-joint_states) | latest | Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. |
 | [`body/gesture`](../../../reference/topics.md#topic-body-gesture) | event | What became of one of the body's gestures. |
 | [`light/state`](../../../reference/topics.md#topic-light-state) | latest | The ring's base setting, the light as it was set (by voice, the app, `actions/call`). |
-| [`mood/state`](../../../reference/topics.md#topic-mood-state) | latest | The lamp's mood, from pai-mood, with the optional `familiar`, `breath` and `felt`. |
+| [`world/state`](../../../reference/topics.md#topic-world-state) | latest | One snapshot of the moment from pai-world. |
 | [`think/slow/events`](../../../reference/topics.md#topic-think-slow-events) | event | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge. |
 
 <!-- /topics -->

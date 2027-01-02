@@ -1,5 +1,7 @@
 # Faster answers: what exists
 
+> **Version note.** The measurements and voice worker described here predate the split into hearing and speech. See [Software V3 playback and progress reports](programs/pai-speak.md).
+
 Task 9 of the running list ([work-split.md](work-split.md)), by the second
 builder, 2026-10-14. A study. Nothing is built, nothing was run on a lamp,
 and no paid service was called. (Way 2 was built afterwards, as task 19:
@@ -871,7 +873,8 @@ audible word.
      `https://campaign-api.autonomous.ai/` and to
      `https://generativelanguage.googleapis.com/`, ten times each. That
      times the first hop only (Cloudflare's edge; Google's front door).
-     Then ten timed `pai-voice provider-check CONFIG`: each sets up a
+     Then ten timed `pai-voice provider-check CONFIG` (removed with the
+     Gemini Live route on 23 December 2026): each sets up a
      session through the relay and sends no sound.
    - What it should show: the service part near 1.15 s and the hold
      between 0.15 and 0.35 s. If the service part grows with the prompt,
@@ -1206,7 +1209,7 @@ In the repository: [conversation-latency.md](conversation-latency.md),
 [provider-control-20261011](verification/provider-control-20261011/README.md),
 [continuation-service-20261011](verification/continuation-service-20261011/README.md),
 [strict-continuation-20261011](verification/strict-continuation-20261011/README.md),
-`deploy/lamp-4ace/pai-voice.service` and `RUNBOOK.md`,
+`deploy/lamp-4ace/RUNBOOK.md` and that lamp's voice unit (since removed),
 `crates/gemini/src/{config,wire,lib}.rs`, and the V1 measurement in
 `docs/realtime-voice.md` at the repository root.
 

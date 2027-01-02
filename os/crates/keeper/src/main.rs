@@ -8,7 +8,8 @@ use pai_keeper::{
     profile,
     units::{self, Systemctl, Systemd},
 };
-use pai_msgs::{Diagnostic, Health, Level, Pause, Voice, VoiceState};
+use pai_msgs::{Diagnostic, Health, Level, Pause, VoiceState};
+use pai_update::quiet::{BETWEEN_TURNS, Heard, Quiet};
 use std::{
     path::{Path, PathBuf},
     process::ExitCode,
@@ -75,6 +76,8 @@ updater, serve also keeps /usr/local/bin/pai-keeper pointing at itself.
 ";
 
 fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`): a restart asked from the app is answered, and only then said here and done.
+    let _log = pai_ipc::log_relay::guard();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words.as_slice() {
@@ -225,7 +228,8 @@ fn quietly(verb: &str) -> ExitCode {
         if let Err(why) = publish_pause(bus, true) {
             eprintln!("pai-keeper: robot/pause: {why}");
         }
-        if !wait_until(QUIET, Duration::from_millis(500), || voice_resting(bus)) {
+        let mut turns = Turns::new();
+        if !wait_until(QUIET, Duration::from_millis(500), || turns.rests(bus)) {
             eprintln!("pai-keeper: the voice did not rest within 45 s; {verb} all the same");
         }
     }
@@ -389,14 +393,41 @@ fn health(bus: &Bus) -> Option<Health> {
     (!message.expired).then(|| message.parse().ok()).flatten()
 }
 
-/// True only when the voice says it is resting: a voice that says nothing,
-/// or anything else, may be in someone's turn.
-fn voice_resting(bus: &Bus) -> bool {
-    bus.latest(VoiceState::TOPIC)
-        .ok()
-        .flatten()
-        .and_then(|message| message.parse::<VoiceState>().ok())
-        .is_some_and(|said| said.state == Voice::Resting)
+/// Whether the lamp is between two turns, by the rule the updater and setup have
+/// (`pai_update::quiet`): asked of the voice itself, since a keeper has to work when `pai-world` hangs.
+struct Turns {
+    began: Instant,
+    quiet: Quiet,
+    /// When the state last taken was said.
+    said_ms: u64,
+}
+
+impl Turns {
+    fn new() -> Self {
+        Self {
+            began: Instant::now(),
+            quiet: Quiet::new(0),
+            said_ms: 0,
+        }
+    }
+
+    /// Looks at what the voice says now. One that says nothing any more is in nobody's turn.
+    fn rests(&mut self, bus: &Bus) -> bool {
+        self.rests_at(bus, self.began.elapsed().as_millis() as u64)
+    }
+
+    fn rests_at(&mut self, bus: &Bus, now_ms: u64) -> bool {
+        let latest = bus.latest(VoiceState::TOPIC).ok().flatten();
+        if let Some(message) = latest.filter(|message| !message.expired)
+            && message.header.at_unix_ms != self.said_ms
+            && let Ok(said) = message.parse::<VoiceState>()
+        {
+            self.said_ms = message.header.at_unix_ms;
+            self.quiet
+                .hear(Heard::State(said.with_what_it_holds()), now_ms);
+        }
+        !self.quiet.seen(now_ms) || self.quiet.for_at_least(BETWEEN_TURNS, now_ms).is_ok()
+    }
 }
 
 fn serve(rules: Rules, mut package: Option<(Release, Vec<String>, Option<PathBuf>)>) -> ExitCode {
@@ -405,6 +436,7 @@ fn serve(rules: Rules, mut package: Option<(Release, Vec<String>, Option<PathBuf
     let notify = Notify::from_environment();
     let mut keeper = Keeper::new(rules);
     let mut out: Option<Publisher> = None;
+    let mut turns = Turns::new();
     let started = Instant::now();
     eprintln!(
         "pai-keeper: watching robot/health; {}",
@@ -448,7 +480,7 @@ fn serve(rules: Rules, mut package: Option<(Release, Vec<String>, Option<PathBuf
         }
         let health = bus.as_ref().and_then(health);
         if let (Some(health), Some(bus)) = (&health, &bus) {
-            for done in keeper.look(health, voice_resting(bus), now, &mut Systemctl) {
+            for done in keeper.look(health, turns.rests(bus), now, &mut Systemctl) {
                 eprintln!("pai-keeper: {done}");
             }
         }
@@ -506,6 +538,37 @@ fn status() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A person's turn holds a restart through its pauses too, and a voice that says nothing any more
+    /// holds none: a keeper would else never mend one that hangs.
+    #[test]
+    fn a_restart_waits_for_the_end_of_a_turn_and_not_for_a_voice_that_is_gone() {
+        let root = std::env::temp_dir().join(format!("keeper-turns-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut turns = Turns::new();
+        assert!(turns.rests_at(&bus, 0), "no voice, nobody's turn");
+        let mut voice = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+            .unwrap();
+        let mut says = |state: pai_msgs::Voice, at_ms: u64| {
+            // Told apart by the wall clock's milliseconds.
+            thread::sleep(Duration::from_millis(2));
+            voice.publish_json(1, &VoiceState::of(state)).unwrap();
+            turns.rests_at(&bus, at_ms)
+        };
+        use pai_msgs::Voice::{Resting, Speaking, Thinking};
+        assert!(!says(Thinking, 1_000));
+        assert!(!says(Speaking, 2_000));
+        for second in 3..7 {
+            assert!(!says(Resting, second * 1_000), "{second} s: a pause");
+        }
+        assert!(says(Resting, 7_000), "five seconds of rest");
+        assert!(!says(Speaking, 8_000));
+        assert!(!turns.rests_at(&bus, 10_000));
+        assert!(turns.rests_at(&bus, 11_001), "it says nothing any more");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_pause_is_kept_on_the_bus_until_resumed() {

@@ -2713,21 +2713,20 @@ fn no_product_file_sets_the_removed_tasks_switch() {
 }
 
 /// A made skill's code of its own (#6307, the last part of #6071) is on in
-/// the product (12 Nov, the lead's ask): `pai-voice` (the making model's
-/// brief and the yes), `pai-skills` (a made skill's `do.task` loads) and
+/// the product (12 Nov, the lead's ask): `pai-skills` (a made skill's `do.task` loads) and
 /// its manage helper (a made skill's scripts held to the cap as it is put
 /// on) each set it `on` once, and so does `pai-cloud` (its skills page
 /// loads a made skill's `do.task` as pai-skills does, 16 Nov); no product
 /// file sets it to anything else.
 #[test]
 fn the_made_scripts_switch_is_on_in_the_product() {
-    let name = pai_voice::made_skill::SCRIPTS_ENVIRONMENT;
+    let name = pai_skills::task::MADE_ENVIRONMENT;
     assert_eq!(name, "PAI_MADE_SCRIPTS");
     let switch = format!("Environment={name}=on");
     let setting = format!("{name}=");
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     // Every unit whose part reads it.
-    for unit in ["pai-skills", "pai-skills-manage@", "pai-voice", "pai-cloud"] {
+    for unit in ["pai-skills", "pai-skills-manage@", "pai-cloud"] {
         let text = fs::read_to_string(product.join(format!("{unit}.service"))).unwrap();
         let lines = text.lines().filter(|line| *line == switch).count();
         assert_eq!(lines, 1, "{unit}");
@@ -2753,53 +2752,6 @@ fn setup_has_no_first_tries_switch() {
                 "{}",
                 path.display()
             );
-        }
-    }
-}
-
-/// A known face giving another name is asked, and only their yes renames
-/// it (#5485, 9 of 9 on lamp-52e6, 9 Nov): both rename switches are on in
-/// the product, and so is the name-learn fix (#7331). Only `pai-voice`
-/// reads them, which sets each `on` once, and no product file sets any of
-/// them to anything else.
-#[test]
-fn the_rename_switches_are_on_in_the_product() {
-    let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let voice = fs::read_to_string(product.join("pai-voice.service")).unwrap();
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_NAMES=checked")
-    );
-    for (name, want) in [
-        (
-            pai_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
-            "PAI_NAMES_RENAME_ASKED",
-        ),
-        (
-            pai_voice::known_faces::RENAME_YES_ENVIRONMENT,
-            "PAI_NAMES_RENAME_YES",
-        ),
-        (
-            pai_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-            "PAI_NAME_LEARN_FIX",
-        ),
-    ] {
-        assert_eq!(name, want);
-        let switch = format!("Environment={name}=on");
-        let setting = format!("{name}=");
-        assert_eq!(
-            voice.lines().filter(|line| *line == switch).count(),
-            1,
-            "{name}"
-        );
-        for entry in fs::read_dir(&product).unwrap() {
-            let path = entry.unwrap().path();
-            if let Ok(text) = fs::read_to_string(&path) {
-                for line in text.lines().filter(|line| line.contains(&setting)) {
-                    assert_eq!(line, switch, "{}", path.display());
-                }
-            }
         }
     }
 }
@@ -4182,7 +4134,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
             .contains("no Hermes install lock: the lasting Hermes has not run")
     );
     assert!(
-        !lines.iter().any(|line| line.contains("tmpfs")),
+        !lines.iter().any(|line| line.contains(" -t tmpfs ")),
         "{lines:?}"
     );
     fs::write(&lock, "").unwrap();
@@ -4194,7 +4146,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Hermes runtime lock not shown"));
     assert!(
-        !lines.iter().any(|line| line.contains("tmpfs")),
+        !lines.iter().any(|line| line.contains(" -t tmpfs ")),
         "{lines:?}"
     );
     fs::write(&prepare, "").unwrap();
@@ -4211,7 +4163,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Hermes leases not shown"));
     assert!(
-        !lines.iter().any(|line| line.contains("tmpfs")),
+        !lines.iter().any(|line| line.contains(" -t tmpfs ")),
         "{lines:?}"
     );
     assert!(
@@ -4231,7 +4183,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
     assert!(
         !lines
             .iter()
-            .any(|line| line.contains("tmpfs") || line.contains("/lk/")),
+            .any(|line| line.contains(" -t tmpfs ") || line.contains("/lk/")),
         "{lines:?}"
     );
     fs::remove_file(&linked).unwrap();
@@ -4249,7 +4201,7 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Hermes leases not shown"));
     assert!(
-        !lines.iter().any(|line| line.contains("tmpfs")
+        !lines.iter().any(|line| line.contains(" -t tmpfs ")
             || line.contains("environments/g1/.leases")
             || line.contains("elsewhere")),
         "{lines:?}"
@@ -4450,9 +4402,9 @@ fn a_makes_namespace_hides_hermess_lasting_home_and_the_rest_of_the_work_folder(
             );
             assert_eq!(lines.last(), Some(&last), "{source} {lines:?}");
             assert!(
-                !lines
-                    .iter()
-                    .any(|line| line.ends_with(&format!(" {target}")) || line.contains("tmpfs")),
+                !lines.iter().any(
+                    |line| line.ends_with(&format!(" {target}")) || line.contains(" -t tmpfs ")
+                ),
                 "{source} {lines:?}"
             );
         }

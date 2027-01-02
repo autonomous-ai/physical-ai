@@ -13,12 +13,6 @@ publish.workspace = true
 name = "pai-eyes"
 path = "src/main.rs"
 
-# How often the face read was wrong, from historical reads and a labelled
-# session (#1671, step 0). Numbers only; removed with the measure.
-[[bin]]
-name = "pai-seems-measure"
-path = "src/bin/seems_measure.rs"
-
 # Runs a recording made with `--record on` through the eyes' own detection,
 # passing ids, hold and identity decision on a laptop (scholes-P1,
 # docs/vision-eval.md, "Replay"). A tool; nothing deploys it.

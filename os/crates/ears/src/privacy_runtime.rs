@@ -1,4 +1,4 @@
-//! Capture with a Voice-owned lease: the lamp's microphone on Linux, `bus:mic1` on any system. Bus/filesystem work stays on one
+//! Capture by the gate's word (`gate/senses`): the lamp's microphone on Linux, `bus:mic1` on any system. Bus/filesystem work stays on one
 //! bounded pump; it cannot stall revocation in the microphone owner.
 use crate::{Arguments, NAME, log};
 #[cfg(target_os = "linux")]
@@ -6,24 +6,26 @@ use alsa::{
     Direction, ValueOr,
     pcm::{Access, Format, HwParams, PCM},
 };
-use pai_bus::{Bus, Message, Notice, Subscriber};
+use pai_bus::{Bus, Message, Notice, Subscriber, service::Server};
 #[cfg(target_os = "linux")]
 use pai_ears::{BLOCK, RATE};
 use pai_ears::{
     Settings,
-    classes::Classified,
-    privacy::{Capture, CaptureOwner, Emission, LeaseGate, PublicationGate},
+    classes::{Classified, Model},
+    own_sound::OwnSound,
+    privacy::{Capture, CaptureOwner, Emission, PublicationGate, SensesGate},
+    somebody,
 };
 use pai_msgs::{
-    Audio, Diagnostic, Level, MicrophonePrivacy, RoomSound, SoundClasses, SuddenSound, Voice,
-    VoiceState,
+    Audio, Diagnostic, GateSenses, Level, RoomSound, Somebody, SoundClasses, SpeakerPlayed,
+    SuddenSound, Voice, VoiceState,
 };
 use std::{
     io,
     path::Path,
     sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+        Arc, OnceLock,
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError},
     },
     thread,
@@ -33,9 +35,6 @@ use std::{
 const TICK: Duration = Duration::from_millis(2);
 const BATCH: usize = 16;
 const CAPACITY: usize = 16;
-/// The words that wait for the capture thread while a device opens: Voice
-/// says one every 10 ms, so this holds 640 ms of them.
-const WAITING: usize = 64;
 const RETRY_US: u64 = 2_000_000;
 
 enum Device {
@@ -96,19 +95,12 @@ impl Device {
         {
             return Err(io::Error::other("room microphone rate is not 16 kHz"));
         }
+        pcm.start().map_err(io::Error::other)?;
         Ok(Self::Alsa(pcm))
     }
 }
 
 impl Capture for Device {
-    fn start(&mut self) -> io::Result<()> {
-        match self {
-            #[cfg(target_os = "linux")]
-            Self::Alsa(pcm) => pcm.start().map_err(io::Error::other),
-            Self::Bus(_) => Ok(()),
-        }
-    }
-
     fn read(&mut self, samples: &mut [i16]) -> io::Result<usize> {
         match self {
             Self::Bus(input) => input.read(samples),
@@ -159,17 +151,27 @@ struct Shared {
     export: bool,
     pcm: pai_ears::pcm::SharedMailbox,
     publication: PublicationGate,
+    /// The voice says that it speaks. Its state goes with the old voice; the sound itself is below.
     speaking: AtomicBool,
+    /// The lamp itself sounds until then ([`OwnSound`]).
+    sounds_until_us: AtomicU64,
     stop: AtomicBool,
 }
 
 impl Shared {
+    /// Whether what the microphone hears at `now_us` has the lamp's own sound in it.
+    fn own(&self, now_us: u64) -> bool {
+        self.speaking.load(Ordering::Acquire)
+            || now_us < self.sounds_until_us.load(Ordering::Acquire)
+    }
+
     fn new(export: bool) -> Self {
         Self {
             export,
             pcm: pai_ears::pcm::SharedMailbox::new(export),
             publication: PublicationGate::default(),
             speaking: AtomicBool::new(false),
+            sounds_until_us: AtomicU64::new(0),
             stop: AtomicBool::new(false),
         }
     }
@@ -189,7 +191,7 @@ fn unix_ms() -> u64 {
 
 fn input(
     subscriber: &mut Subscriber,
-    gate: &mut LeaseGate,
+    gate: &mut SensesGate,
     sender: &SyncSender<Input>,
     shared: &Shared,
 ) -> io::Result<bool> {
@@ -210,11 +212,8 @@ fn input(
         gate.close();
         shared.revoke();
     }
-    if subscriber
-        .notices()
-        .iter()
-        .any(|notice| matches!(notice, Notice::SourceGone | Notice::Late))
-    {
+    // A gate that is late closes by its last word running out.
+    if subscriber.notices().contains(&Notice::SourceGone) {
         gate.close();
         shared.revoke();
     }
@@ -222,9 +221,7 @@ fn input(
         return Ok(false);
     };
     let previous = gate.epoch();
-    let valid = gate
-        .observe(&message, pai_ipc::monotonic_us(), unix_ms())
-        .is_ok();
+    let valid = gate.observe(&message, pai_ipc::monotonic_us()).is_ok();
     if !valid || previous != gate.epoch() || message.publisher_restarted {
         shared.revoke();
     }
@@ -243,20 +240,52 @@ fn input(
     Ok(true)
 }
 
+/// `gate/senses`, from its one writer (`pai-gate.service`), checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_senses(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_from(
+        GateSenses::TOPIC,
+        "ears_privacy",
+        GateSenses::TYPE,
+        GateSenses::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_senses(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_typed(GateSenses::TOPIC, "ears_privacy", GateSenses::TYPE)
+}
+
+/// `speaker/played`, from its one writer (`pai-sound.service`) on a lamp, as [`subscribe_senses`].
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_played(bus: &Bus) -> io::Result<Subscriber> {
+    let writers = SpeakerPlayed::WRITERS;
+    bus.subscribe_from(
+        SpeakerPlayed::TOPIC,
+        "ears_own",
+        SpeakerPlayed::TYPE,
+        writers,
+    )
+}
+
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_played(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_typed(SpeakerPlayed::TOPIC, "ears_own", SpeakerPlayed::TYPE)
+}
+
 fn connected(
     bus: &Bus,
     clock_id: &str,
-    gate: &mut LeaseGate,
+    gate: &mut SensesGate,
     sender: &SyncSender<Input>,
     output: &Receiver<Output>,
     classes: Option<&Receiver<Classified>>,
     shared: &Shared,
 ) -> io::Result<()> {
-    let mut privacy = bus.subscribe_typed(
-        MicrophonePrivacy::TOPIC,
-        "ears_privacy",
-        MicrophonePrivacy::TYPE,
-    )?;
+    let mut privacy = subscribe_senses(bus)?;
+    let mut played = subscribe_played(bus)?;
+    let mut own = OwnSound::default();
     let mut levels = bus.publisher_declared(RoomSound::TOPIC, &RoomSound::declaration(), NAME)?;
     let mut sudden =
         bus.publisher_declared(SuddenSound::TOPIC, &SuddenSound::declaration(), NAME)?;
@@ -358,7 +387,7 @@ fn connected(
             shared.pcm.invalidate();
         }
         // Only bounded metadata is queued, never PCM. A blocked publication
-        // stops lease delivery; the independent owner then closes on expiry.
+        // stops the gate's word; the independent owner then closes on expiry.
         for _ in 0..BATCH {
             match output.try_recv() {
                 Ok(Output::Sound {
@@ -383,6 +412,7 @@ fn connected(
                         )
                     {
                         sudden.publish_json(at_us, &sound)?;
+                        log(&crate::sudden_line(&sound));
                     }
                 }
                 Ok(Output::Health {
@@ -421,6 +451,19 @@ fn connected(
                 }
             }
         }
+        for _ in 0..BATCH {
+            let Some(message) = played.recv(Duration::ZERO)? else {
+                break;
+            };
+            if let Ok(sound) = message.parse::<SpeakerPlayed>()
+                && sound.check().is_ok()
+            {
+                own.played(&sound, pai_ipc::monotonic_us());
+                shared
+                    .sounds_until_us
+                    .store(own.until_us(), Ordering::Release);
+            }
+        }
         let now = pai_ipc::monotonic_us();
         if now.saturating_sub(looked) >= 100_000 {
             looked = now;
@@ -448,7 +491,7 @@ fn pump(
     classes: Option<Receiver<Classified>>,
     shared: Arc<Shared>,
 ) {
-    let mut gate = LeaseGate::new(clock_id.clone());
+    let mut gate = SensesGate::new(clock_id.clone());
     while !shared.stop.load(Ordering::Acquire) {
         gate.close();
         shared.revoke();
@@ -509,16 +552,15 @@ impl RoomSoundsYes {
 /// thread, never on capture or the pump; capture only offers blocks. On a
 /// lamp with no slide (`route`, `PAI_PRIVACY_CONTROLS=no-slide`) only while
 /// the person's yes (`yes`, asked every `YES_EVERY_US`) holds (the lead's
-/// decision, First on #1722 at 07:33): with none, the thread loads no model
-/// and capture's blocks are refused before anything is copied; a yes starts
-/// it, the first loading the model, and a no drops its window, says
-/// `privacy` and waits for the next, all with no restart. On no route but
+/// decision, First on #1722 at 07:33): with none, capture's blocks are
+/// refused before anything is copied; a yes starts it, and a no drops its
+/// window, says `privacy` and waits for the next, all with no restart. On no route but
 /// `on` and `no-slide`: no thread, no model, no handoff for capture and no
 /// publisher for the pump.
 fn start_classes(
     route: Option<&str>,
     yes: impl FnOnce() -> RoomSoundsYes,
-    model: Option<String>,
+    model: Arc<OneModel>,
     shared: &Arc<Shared>,
 ) -> io::Result<(
     Option<pai_ears::classes::Handoff>,
@@ -545,7 +587,6 @@ fn start_classes(
     thread::Builder::new()
         .name("ears-classes".into())
         .spawn(move || {
-            let mut loaded = None;
             let mut said_yes = None;
             loop {
                 if worker_shared.stop.load(Ordering::Acquire) {
@@ -569,21 +610,14 @@ fn start_classes(
                     said_yes = Some(true);
                     log("a yes to room sounds: the classifier runs");
                 }
-                // Loaded at the first yes, and kept after.
-                let scorer = loaded.get_or_insert_with(|| {
-                    pai_ears::classes::model_from(model.as_deref())
-                        .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
-                        .ok()
-                });
+                let scorer = model.get();
                 intake.admit(true);
                 let ended = pai_ears::classes::serve(
                     &intake,
                     &worker_shared.publication,
                     &worker_shared.stop,
                     pai_ipc::monotonic_us,
-                    scorer
-                        .as_ref()
-                        .map(|model| |features: &[f32]| model.score(features)),
+                    scorer.map(|model| |features: &[f32]| model.score(features)),
                     |classified| {
                         // A stalled pump drops results; they would go stale.
                         let _ = send_classes.try_send(classified);
@@ -602,15 +636,77 @@ fn start_classes(
     Ok((Some(handoff), Some(receive_classes)))
 }
 
-/// How long the route may go with no permission from Voice before it is
+/// The one model of [`start_classes`]' thread and [`start_somebody`]'s, loaded by whichever needs it
+/// first and kept after.
+struct OneModel {
+    path: Option<String>,
+    loaded: OnceLock<Option<Model>>,
+}
+
+impl OneModel {
+    fn new(path: Option<String>) -> Arc<Self> {
+        Arc::new(Self {
+            path,
+            loaded: OnceLock::new(),
+        })
+    }
+
+    fn get(&self) -> Option<&Model> {
+        self.loaded
+            .get_or_init(|| {
+                pai_ears::classes::model_from(self.path.as_deref())
+                    .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
+                    .ok()
+            })
+            .as_ref()
+    }
+}
+
+/// How long a wait for a call lasts before the stop is looked at again.
+const STOP_SEEN: Duration = Duration::from_secs(1);
+/// The pause after a call that could not be received or answered, so that a broken socket never
+/// keeps the thread spinning.
+const AFTER_A_FAULT: Duration = Duration::from_millis(100);
+
+/// `ears/somebody` on a thread of its own, so that a long line's sound never holds up the room's:
+/// answered only while the microphones are open. It needs no yes to room sounds, so its model is
+/// loaded without one: it is given what the hearing took as a line, never the room, and keeps
+/// nothing (the PM on #12964, 26 Dec 08:14).
+fn start_somebody(bus: &Bus, model: Arc<OneModel>, shared: Arc<Shared>) -> io::Result<()> {
+    let mut server = Server::bind_private(
+        bus,
+        Somebody::SERVICE,
+        Somebody::TYPE,
+        NAME,
+        Somebody::CALLERS,
+    )?;
+    thread::Builder::new()
+        .name("ears-somebody".into())
+        .spawn(move || {
+            let frontend = pai_ears::classes::Frontend::new();
+            let model = model.get();
+            let mut kept = somebody::Kept::default();
+            while !shared.stop.load(Ordering::Acquire) {
+                let open = || shared.publication.opening(pai_ipc::monotonic_us());
+                if let Err(error) =
+                    somebody::serve_one(&mut server, &frontend, model, &mut kept, open, STOP_SEEN)
+                {
+                    log(&format!("{}: {error}", Somebody::SERVICE));
+                    thread::sleep(AFTER_A_FAULT);
+                }
+            }
+        })?;
+    Ok(())
+}
+
+/// How long the route may go with no open word from the gate before it is
 /// said, once.
 const NO_PERMISSION_SAID_AFTER_US: u64 = 10_000_000;
 
 /// The once-only line for a route that never opens (Third's yes on #1722,
-/// 04:37): with no lease from Voice for 10 s since the start or the last
-/// one, it is said once in the process's life, so a lamp whose Controls has
-/// no privacy source (no slide in its pins) says why it hears nothing,
-/// instead of waiting silently.
+/// 04:37): with the senses not open for 10 s since the start or the last
+/// open word, it is said once in the process's life, so a lamp whose gate
+/// doesn't run says why it hears nothing, instead of waiting silently.
 #[derive(Default)]
 struct Unpermitted {
     since_us: Option<u64>,
@@ -629,8 +725,8 @@ impl Unpermitted {
         }
         self.said = true;
         Some(
-            "no permission from Voice for 10 s: the microphone stays closed until one comes (muted, \
-             or Controls has no privacy source, as with no privacy slide in its pins)",
+            "the gate has not said that the senses are open for 10 s: the microphone stays closed until it \
+             does (muted, the slide closed or not read, or pai-gate not running)",
         )
     }
 }
@@ -669,10 +765,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let bus = match &arguments.bus {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
-    }
-    // The ordinary Bus discovery interval is 200 ms, longer than a privacy
-    // lease. This selected reader must find new publishers before 50 ms.
-    .rescan_every(Duration::from_millis(5));
+    };
     let clock_id = pai_bus::kernel_boot_id()
         .ok_or_else(|| io::Error::other("this system's boot id cannot be read"))?
         .to_owned();
@@ -697,14 +790,20 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
             .update(None, revoke_before_close.publication.generation());
         revoke_before_close.pcm.invalidate();
     });
-    let (send_input, input) = mpsc::sync_channel(WAITING);
+    let (send_input, input) = mpsc::sync_channel(CAPACITY);
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
+    let model = OneModel::new(pai_env::var("PAI_EARS_CLASSES_MODEL").ok());
     let (classes, receive_classes) = start_classes(
         pai_env::var("PAI_PRIVACY_CONTROLS").ok().as_deref(),
         || room_sounds_yes(&arguments.device, &bus),
-        pai_env::var("PAI_EARS_CLASSES_MODEL").ok(),
+        model.clone(),
         &shared,
     )?;
+    if classes.is_some()
+        && let Err(error) = start_somebody(&bus, model, shared.clone())
+    {
+        log(&format!("{} isn't served: {error}", Somebody::SERVICE));
+    }
     let pump_shared = shared.clone();
     let worker = thread::Builder::new()
         .name("ears-privacy-bus".into())
@@ -718,10 +817,10 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 pump_shared,
             )
         })?;
-    log("privacy controls on; microphone waits for Voice's fresh permission");
+    log("privacy controls on; microphone waits for the gate's word that the senses are open");
     if export {
         log(
-            "PAI_BUS_AUDIO=on: raw mic1/audio export enabled under original privacy leases; bus recorders may retain PCM",
+            "PAI_BUS_AUDIO=on: raw mic1/audio export enabled while the gate keeps the senses open; bus recorders may retain PCM",
         );
     }
     let result = (|| {
@@ -743,9 +842,9 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 match input.try_recv() {
                     Ok(input) if input.fence == seen_fence => {
                         // Malformed input is optional loss, but capture is
-                        // mandatory closed until a later fresh valid lease.
+                        // mandatory closed until a later fresh valid word.
                         if owner
-                            .observe(&input.message, pai_ipc::monotonic_us(), unix_ms())
+                            .observe(&input.message, pai_ipc::monotonic_us())
                             .is_err()
                         {
                             shared.publication.update(None, seen_fence);
@@ -772,6 +871,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 owner.invalidate()?;
                 shared.pcm.invalidate();
             }
+            // The gate's words were read up to here; an opening below may take long.
+            let heard = pai_ipc::monotonic_us();
             let permit = owner.maintain(pai_ipc::monotonic_us())?;
             if let Some(line) = unpermitted.note(permit.is_some(), pai_ipc::monotonic_us()) {
                 log(line);
@@ -781,21 +882,10 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 .pcm
                 .discard_invalid(&shared.publication, pai_ipc::monotonic_us());
             if pai_ipc::monotonic_us() >= retry_at {
-                // The quiet before this block: the classifier skips a patch
-                // that never rose over it (classes::NEAR_FLOOR_DB).
-                let floor_db = classes.as_ref().and_then(|_| owner.floor_db());
                 match owner.tick_export_while(
                     pai_ipc::monotonic_us,
                     || Device::open(&arguments.device, arguments.bus.as_deref()),
-                    // A word from before a fence is not for this opening; the
-                    // fence itself then closes it.
-                    || {
-                        input
-                            .try_iter()
-                            .find(|input| input.fence == seen_fence)
-                            .map(|input| input.message)
-                    },
-                    shared.speaking.load(Ordering::Acquire),
+                    shared.own(pai_ipc::monotonic_us()),
                     || seen_fence == shared.publication.generation(),
                     |samples, permit, sequence, captured_at_us| {
                         let stamp = pai_ears::pcm::CaptureStamp {
@@ -815,8 +905,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                                 samples,
                                 &shared.publication,
                                 stamp,
-                                shared.speaking.load(Ordering::Acquire),
-                                floor_db,
+                                shared.own(pai_ipc::monotonic_us()),
                                 pai_ipc::monotonic_us(),
                             );
                         }
@@ -860,7 +949,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                         owner.is_open(),
                         does_not_open,
                         owner.word(),
-                        reported,
+                        heard,
                     ),
                     observed_us: reported,
                 });
@@ -882,18 +971,6 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    /// The capture thread takes nothing while the chip opens: what Voice
-    /// says meanwhile must fit, or the full queue takes the permission away.
-    #[test]
-    fn the_queue_holds_what_voice_says_while_a_slow_chip_opens() {
-        // Voice's declared period for voice/privacy, and a HAT v2's opening.
-        let (opening_us, said_every_us) = (200_000, 10_000);
-        let (sender, _capture) = std::sync::mpsc::sync_channel(super::WAITING);
-        for word in 0..opening_us / said_every_us {
-            assert!(sender.try_send(word).is_ok(), "full at {word}");
-        }
-    }
-
     use super::*;
 
     /// No classifier on any route but `on` and `no-slide`: no thread, no
@@ -902,8 +979,13 @@ mod tests {
     fn classes_start_nothing_off_their_routes() {
         let shared = Arc::new(Shared::new(false));
         for route in [None, Some("off"), Some("ON")] {
-            let (handoff, receiver) =
-                start_classes(route, || panic!("asked for a yes"), None, &shared).unwrap();
+            let (handoff, receiver) = start_classes(
+                route,
+                || panic!("asked for a yes"),
+                OneModel::new(None),
+                &shared,
+            )
+            .unwrap();
             assert!(handoff.is_none() && receiver.is_none(), "{route:?}");
         }
         assert_eq!(
@@ -938,7 +1020,7 @@ mod tests {
         let (handoff, receiver) = start_classes(
             Some("no-slide"),
             || RoomSoundsYes::Topic(follow),
-            None,
+            OneModel::new(None),
             &shared,
         )
         .unwrap();
@@ -1042,7 +1124,7 @@ mod tests {
         assert!(
             unpermitted
                 .note(false, s(20))
-                .is_some_and(|line| line.contains("no permission from Voice"))
+                .is_some_and(|line| line.contains("the gate has not said"))
         );
         assert_eq!(unpermitted.note(false, s(60)), None, "once only");
         assert_eq!(unpermitted.note(true, s(61)), None);

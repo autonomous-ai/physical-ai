@@ -1,0 +1,63 @@
+# The same, and no pause of the others lasts as long as an answer of the model takes (Touch, 29 Dec).
+another I sent it
+line a
+wait 200
+sounds 0.97
+wait 600
+words Hey Lamp, can you hear me?
+wait 300
+pause Hey Lamp, can you hear me?
+wait 300
+on
+wait 600
+words Hey Lamp, can you hear me? No, I sent it to him.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him.
+wait 200
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back.
+wait 200
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back.
+wait 200
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back.
+wait 200
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 200
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 200
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 200
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 200
+on
+wait 700
+wait 1000
+expect own-done 1000
+expect called yes

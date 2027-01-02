@@ -410,21 +410,17 @@ mod tests {
             switches(eyes).iter().any(|found| found == "PAI_PRESENCE"),
             "{eyes}"
         );
-        assert!(
-            eyes.lines()
-                .any(|line| line == "Environment=PAI_PRESENCE_VOICE=addressed")
-        );
         // On in the product (#8964): the eyes' faces, mesh and print on the
-        // NPU, Light-ASD's encoders (#9157), the gaze model, the expression
-        // read (#1671) and the activity read (#10529), the same value in
-        // pai-npu's unit, which loads only the models that value names.
+        // NPU, Light-ASD's encoders (#9157), the gaze model and the activity
+        // read (#10529), the same value in pai-npu's unit, which loads only
+        // the models that value names.
         let (_, npu) = crate::install::PRODUCT
             .iter()
             .find(|(name, _)| *name == "pai-npu.service")
             .unwrap();
         assert_eq!(
             environment(eyes).get("PAI_EYES_NPU"),
-            Some("on,mesh,print,asd,gaze,expression,activity")
+            Some("on,mesh,print,asd,gaze,activity")
         );
         assert_eq!(
             environment(npu).get("PAI_EYES_NPU"),
@@ -435,44 +431,23 @@ mod tests {
             found.iter().any(|name| name == "PAI_SKILL_UPLOAD"),
             "{found:?}"
         );
-        // On in the product's voice: a skill made by the lamp's own model.
-        let (_, voice) = crate::install::PRODUCT
-            .iter()
-            .find(|(name, _)| *name == "pai-voice.service")
-            .unwrap();
-        let voice = switches(voice);
-        assert!(voice.iter().any(|name| name == "PAI_MAKE_SKILL"));
-        // On in the product's voice: only faces at the desk are people at
-        // the lamp (the a0ae name-forget report, 2 Nov).
-        assert!(voice.iter().any(|name| name == "PAI_FACES_AT_DESK_ONLY"));
         // On in the product's eyes (the owner's yes, 8 Dec): another face in
         // a known person's place let go, and a name only on a closer match.
         for switch in ["PAI_FACE_MISMATCH_LETS_GO", "PAI_FACE_STRICT_MATCH"] {
             assert_eq!(environment(eyes).get(switch), Some("on"), "{switch}");
         }
-        // A commented example line is no switch.
-        let (_, addons) = crate::install::PRODUCT
-            .iter()
-            .find(|(name, _)| *name == "pai-addons.service")
-            .unwrap();
-        assert!(!switches(addons).iter().any(|name| name == "PAI_ADDONS"));
-        // Linked services (Queue #4710): on in all three units; the unit passes no
+        // Linked services (Queue #4710): on in both units; the unit passes no
         // `--enable`, so a drop-in's `PAI_SERVICES=off` still stops it.
         let (_, services) = crate::install::PRODUCT
             .iter()
             .find(|(name, _)| *name == "pai-services.service")
             .unwrap();
         assert!(switches(services).iter().any(|name| name == "PAI_SERVICES"));
-        for unit in ["pai-cloud.service", "pai-voice.service"] {
-            let (_, text) = crate::install::PRODUCT
-                .iter()
-                .find(|(name, _)| *name == unit)
-                .unwrap();
-            assert!(
-                switches(text).iter().any(|name| name == "PAI_SERVICES"),
-                "{unit}"
-            );
-        }
+        let (_, cloud) = crate::install::PRODUCT
+            .iter()
+            .find(|(name, _)| *name == "pai-cloud.service")
+            .unwrap();
+        assert!(switches(cloud).iter().any(|name| name == "PAI_SERVICES"));
         assert!(
             services
                 .lines()

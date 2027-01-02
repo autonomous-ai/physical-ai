@@ -1,6 +1,8 @@
 ---
+group: While you're out
+position: 17
 name: guard-mode
-description: Keeps an eye on the desk while the person is out and texts them once if someone comes to it. Call keep_watch with turn on only when the person at the lamp asks you out loud ("keep an eye on things while I'm out", "watch my desk"), never on your own and never for a typed message; call it with turn off when they ask you to stop or tell you they're back. While it's on, the ring shows a faint blue mark. It says who came only as someone they've introduced you to or someone you don't know, and by name only where the lamp allows it and only for someone whose face it knows who said yes to being named; it never records, takes or sends a picture or a sound. Asked about it by someone else, say it's on while the person who turned it on is out, never "while you're out".
+description: Watches over the desk and what is on it while somebody is away, and writes to their phone when anyone comes to it. This alone does it: until you have called it, nobody is watched for and nothing goes to their phone, whatever you have said. On: they want their desk, their things or the place looked after or guarded while they are away, or want to be told if anyone comes, in whatever words. Off: they are back, thank you for watching, or say that you can stop. It goes on only when that was said to you aloud, never by a typed message, and not by a wish of your own. While it is on, your ring has a faint blue mark. It says who came only as somebody they have introduced you to or somebody you don't know, never a name, and it records, takes and sends no picture and no sound. Asked about it by somebody else, it is on while the person who turned it on is out.
 ---
 
 # Guard mode

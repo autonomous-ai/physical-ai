@@ -18,10 +18,12 @@ PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 ConditionPathExists=/etc/pai/voice/credential
 ConditionPathExists=/var/lib/lampos-update/state.json
-After=network-online.target pai-actions.service
+# After the owner's language is on the bus (setup/language, published at boot by pai-setup-language, #10709's
+# A41), so the app's first system.info as the lamp starts never says `en` for want of it.
+After=network-online.target pai-setup-language.service
 Wants=network-online.target
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes (docs/keeper.md, "Restart limits"): the app can't reach the lamp while it is gone.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -44,8 +46,9 @@ Environment=PAI_SETTINGS_CHANGE=on
 # 16 Nov (the backend's timezone.set answered and acked over 8883).
 Environment=PAI_CLOUD_TLS=on
 Environment=PAI_SETTINGS_WIFI=on
-# So the skills page loads skills as pai-skills does: its list loads each skill in this process
-# (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's
+# So Share packs a skill as pai-skills loads it: its packer loads the skill in this process
+# (pai_skills::package::pack), and these four of pai-skills' switches change what loads (the skills
+# page loads none here: it asks pai-skills on `skills/catalog`, #10709). A connector's
 # grants (`gmail-read`, PAI_AGENT_SERVICES, task::grants_of), a made skill's own code (PAI_MADE_SCRIPTS,
 # task::origin_refuses), a write step (PAI_SKILL_WRITES) and a made skill's lamp-written limits left out
 # (PAI_MADE_SKILL_LOOSE): without them the page said "Doesn't load" of a skill pai-skills runs (16 Nov,
@@ -97,7 +100,7 @@ Environment=PAI_SHUTDOWN=on
 # in docs/cloud.md (#2195, #6851).
 # Harness signed in from the owner's app (#5198, harness.sign_in.*): handed to pai-tasks' app route
 # (/run/pai-tasks/app.sock, its --app-socket); the code and the email go to the backend over HTTPS only,
-# never on the broker. The same switch as pai-voice.service's, with PAI_TASKS_SIGN_IN there.
+# never on the broker.
 Environment=PAI_TASKS_SIGN_IN_APP=on
 # The owner's two yeses from the app (#5500, docs/cloud.md "The two yeses from the app"): face expressions
 # and, on a lamp with no slide, room sounds, read from /var/lib/pai/consent and set through root's
@@ -116,8 +119,6 @@ Environment=PAI_PHOTO_FACES=on
 # Memory's narrow socket (A8, #6852; cloud.md "The faces it knows"): face.remove forgets the person's memories
 # too, never reading them. pai-memory.service opens it for this group.
 Environment=PAI_MEMORY_FORGET_SOCKET=/run/pai-memory/forget.sock
-# The owner's dev monitor from the app (#5883, #6401; cloud.md "The dev monitor"): monitor.set/get/link in `can`, so the
-# app shows its switch. The monitor itself stays off until the owner turns it on in the app. On for every lamp: the lead's call (16 Nov).
 # PAI_STORE_APPS: #7415, the Store apps; on in the product by the first builder's DEFAULT-ON of 20 Nov; its rules are its rows in docs/switches.md.
 Environment=PAI_STORE_APPS=on
 # PAI_OWN_KEYS: #2094, #8367, a person's own model, hearing and voice keys from the app; on in the product by the first
@@ -421,6 +422,9 @@ LoadCredential=own_engine_grok_deepseek.checked:/etc/pai/voice/agents/grok/deeps
 # answered.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
+# pai-skills' state folder: the page and the reports ask pai-skills on `skills/state` for the skills
+# turned off, the owner's camera and seen_more yeses and the runs counted (#10709), never read it here.
+InaccessiblePaths=-/var/lib/pai-skills-state
 ExecStart=/opt/pai/cloud/current/pai-cloud --bus-root /run/pai-bus --control-admin-socket /run/pai-control/admin.sock
 Restart=on-failure
 RestartSec=5s
@@ -430,13 +434,12 @@ StandardError=journal
 SyslogIdentifier=pai-cloud
 NoNewPrivileges=yes
 ProtectSystem=strict
-# The bus (the microphones, health and the light, the app's photos for the eyes) and pai-actions'
-# socket (the volume);
+# The bus (the microphones, health and the light, the app's photos for the eyes);
 # pai-voice's app-make socket, for a skill typed in the app (#2813);
 # pai-tasks' app route, for Harness signed in from the app with PAI_TASKS_SIGN_IN_APP=on (#5198);
 # pai-control's admin socket, while developer access is on; and pai-voice's say socket, for
 # the app's onboarding pages said done (#6076); and the apps' staging folder, where an install's package waits for the helper (#7415, #7956).
-ReadWritePaths=/run/pai-bus /run/pai-actions -/run/pai-attachments -/run/pai-skills -/run/pai-app-make -/run/pai-services -/run/pai-tasks -/run/pai-control -/run/pai-say -/var/lib/pai-apps-staging
+ReadWritePaths=/run/pai-bus -/run/pai-attachments -/run/pai-skills -/run/pai-app-make -/run/pai-services -/run/pai-tasks -/run/pai-control -/run/pai-say -/var/lib/pai-apps-staging
 ProtectHome=yes
 PrivateTmp=yes
 # No capability is needed (Fourth on #1404): the broker, the ping and the bus. Netlink is for `iw`,

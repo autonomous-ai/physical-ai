@@ -35,15 +35,19 @@ The voice keeps mic2 to itself; the two parts never share a device.
 |---|---|---|---|
 | `ears/level` | `RoomSound` | latest, every 100 ms | The last 100 ms in dBFS; the room's quiet (the tenth percentile of the last 30 s heard while the lamp was not speaking; none for the first two seconds); whether the lamp's own voice is in it |
 | `ears/sudden` | `SuddenSound` | event | Its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
-| `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", or "microphone closed: not permitted" when the last word of the voice, not older than 10 s, shuts it (the slide, a mute, sleep) and the last opening tried did not fail; a permission that is only missing is not enough (the self-test then does not judge the room microphone), with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
+| `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", or "microphone closed: not permitted" when the last word of the gate says somebody shut it (slide, muted, put to sleep), or "microphone closed: the gate keeps it shut" when it is shut with nobody asking or no word of the gate is left that holds (1.5 s, `GateSenses::LASTS`, counted to when the words were last read), in neither case after an opening that failed (the self-test then does not judge the room microphone), with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
 | `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `PAI_PRIVACY_CONTROLS=on`, or `no-slide` while the person's yes holds on `consent/state` ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
 
 **When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
 (`--rise-db`, 10 to 60) and at least -40 dBFS, after 200 ms that averaged under 10 dB over the quiet.
 It is watched for 300 ms and then said. After one, none for a second.
-While the voice says it is speaking (`voice/state`, if no older than 3 s)
+While the lamp itself sounds (`speaker/played`: its words, and as much a "hm?"
+to a tap, an act's music or a timer's ring), or the voice says it is speaking
+(`voice/state`, if no older than 3 s; that goes with the old voice)
 and for half a second after, nothing is sudden and the quiet is not
 learned: the lamp's own voice reaches mic1 at -13 to -17 dBFS.
+Each one is a line in the journal (`sudden sound: peak=… floor=… loud_ms=…`),
+and `pai-world` writes what became of it: `told`, or why not.
 
 These numbers are first choices except the 30 dB: with 20 dB, the office at
 work gave 2 to 7 sudden sounds a minute between 16:15 and 16:33 on
@@ -64,22 +68,28 @@ numbers here were measured at (#694). A lamp left at another level hears
 another room: lamp-75c9 at capture 20 (+8 dB) read its quiet at -37.6 dBFS
 against -53.6 at 4, with the card's Auto Gain Control on in both, so a 30 dB
 rise was out of reach there. A lamp without that card starts ears all the
-same (the line may fail). `pai-ears check FILE...` runs the same listening over
+same (the line may fail).
+
+**HAT v2's room microphone** is on the board's own codec, card `sndi2s4`. The unit sets its gain, `ADCL PGA Volume` and
+`ADCR PGA Volume`, to 10 at each start, by the card's name. The board maker's start script does it by the card's number:
+where the camera's sound part comes up first that is another card, the gain stays 0 and the room is heard 30 dB too low
+(2 of 5 lamps read, #12192). HAT v1 has the codec and doesn't use it. A lamp without it starts ears all the same.
+
+`pai-ears check FILE...` runs the same listening over
 recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 
 ### On a developer's computer: `--device bus:mic1`
 
 `--device bus:mic1` reads `mic1/audio` off the bus (320-sample, 16 kHz, mono S16LE blocks, as `pai-sim --microphone`
-publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
+publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the gate's word,
 `ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
 (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
-and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names the developer's own yes to room sounds, read in place of `consent/state` (no voice on a developer's computer is a service the kernel can name); it is read only with this device, and a lamp's microphone always takes the topic. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as pai-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
+and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names the developer's own yes to room sounds, read in place of `consent/state` (no voice on a developer's computer is a service the kernel can name); it is read only with this device, and a lamp's microphone always takes the topic. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop). In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
 
 ## Optional microphone privacy boundary (#755)
 
-`PAI_PRIVACY_CONTROLS=on`, or `no-slide` for a lamp with no slide (whose
-lease Voice grants from its software mute alone,
-[privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)), selects
+`PAI_PRIVACY_CONTROLS=on`, or `no-slide` for a lamp with no slide
+([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)), selects
 the new capture boundary. An absent value or
 `off` preserves the existing capture path, CLI and output; no privacy subscriber
 or new worker is created. Any other value, an empty one included, does the same,
@@ -88,63 +98,45 @@ than empty or `off` is named in one journal line, since the room microphone then
 ignores the switch. `check FILE...` is unchanged.
 The product's unit sets `PAI_PRIVACY_CONTROLS=on`.
 
-When enabled, Ears starts with its microphone closed and consumes the declared
-`voice/privacy` topic (`pai_msgs/MicrophonePrivacy`, version 1, latest, published
-every 10 ms, lifespan 50 ms). Only Voice grants this short lease. Controls switch
-observations and `voice/state` speaking metadata never grant microphone access.
-Voice must retain both its own microphone permission and a fresh physical
-observation; software mute or loss of Voice therefore closes Ears as well.
+When enabled, Ears starts with its microphone closed and opens it only by the
+gate's word on `gate/senses` (`pai_msgs::GateSenses`), as the eyes open the
+camera: `pai-gate` alone may say it (`WRITERS`, the kernel names the sender on
+a lamp), and the topic's kept file is never read. A word that the senses are
+open is good for 1.5 s from when it was said (`GateSenses::LASTS`; it is said
+twice a second), so one that waited in a queue has aged there. A shut closes
+the microphone at once, whatever its reason: the slide, a person's mute, sleep,
+controls that are gone, or the gate being stopped. A gate that dies closes it
+as its last word runs out.
 
-The receiver checks the exact typed envelope and source, publisher boot, kernel
-boot clock, original switch acquisition, expiry, monotonic sequence/time and
-controller/microphone generation. Missing, invalid, expired, future, duplicate,
-reordered or gapped input closes capture. Publisher, controller or microphone
-generation changes close the old handle before another can open. Once a publisher
-session has reported the switch closed, Ears refuses any later permit from that
-same session, as Voice ends such a worker; only a new session can reopen. Up to 32 retired
-publisher sessions are remembered for 50 ms after their retirement, using the
-monotonic receipt time of the replacement. An entry is removed only at or after
-`retired_at_us + 50_000`: every lease published before retirement has then expired
-because its original publication cannot be in the future and its immutable
-lifetime is at most 50 ms. Forgotten IDs do not refresh old packets, and the
-global publication timestamp high-water is retained. This assumes the Voice
-supervisor has retired the previous live publisher before starting its replacement.
-A transition that would exceed 32 recent retired IDs closes capture and is
-rejected; a fresh transition can recover after entries expire. Clock regression
-and counter or retirement-time overflow remain closed until process restart.
-A valid contiguous heartbeat can recover after a gap. Neither recovery can reuse
-the old partial block, quiet history or pending sudden-sound observation.
+Anything that may have hidden a shut ends the capture too, and only a word after
+it opens another: a word missed, one from a gate that began again, or a source
+that is gone. A word that can't be read, came twice, is older than the last one
+or is from the future closes it and opens nothing. Clock regression and a counter
+that has run out stay shut until the process restarts. No opening reuses the old
+partial block, quiet history or pending sudden-sound observation. Until 26 Dec
+2026 the voice gave this on `voice/privacy`, 50 ms at a time.
 
 The microphone owner holds one ALSA handle and at most one 320-sample partial
 block. Reads are nonblocking. It checks permission before open, after open, after
-each read and on a 2 ms owner tick even while sound is absent. Opening or
-starting a device can take longer than a permission lasts (some 200 ms reported
-on a HAT v2), so the device records only from a start of its own, in this order:
-open; take in what Voice said meanwhile; start, only under a permission that is
-fresh then; take in what was said during the start; read. An old permission
-grants nothing. A shut, however old, or another worker or microphone generation
-drops that opening before a read, as does a permission that ran out before the
-next word during the start. The owner discards driver
+each read and on a 2 ms owner tick even while sound is absent. It discards driver
 buffers and drops the actual handle on closure, including when discard reports
 an error; it does not merely stop publishing levels. This closes software capture,
 not microphone electrical power. Device setup and driver calls still need native
 latency qualification; a late return is checked before any sound is used.
 
-One separate Bus pump performs filesystem/socket I/O. The input queue holds at
-most 64 words and the metadata-output queue at most 16 items; each is drained at
-most 16 per tick, except that behind an open and a start every waiting word is
-taken. PCM never enters
+That tick also says the permission again for whoever hands sound on (`PublicationGate`): while it is the same
+opening only its end moves, in one step, and it is never none in between.
+
+One separate Bus pump performs filesystem/socket I/O. Input and metadata-output
+queues each hold at most 16 items, drained at most 16 per tick. PCM never enters
 these queues; the optional PCM handoff below uses a separate single slot. Input loss, queue overflow, source restart and failed pump work
-fence queued output. The original lease is checked again immediately before each
-level/sudden publication; later heartbeats cannot extend queued metadata's lease.
-The 64 words are 640 ms at one every 10 ms: a device that takes longer to open,
-or to start, fills the queue, permission is withdrawn and it is not heard. A shut
-during an opening costs a second opening, and a stalled capture thread can have
-64 words waiting before the full queue closes it. A blocked Bus operation cannot prevent the independent capture owner expiring
+fence queued output. The word it was taken under is checked again immediately before each
+level/sudden publication; a later one cannot extend it.
+A blocked Bus operation cannot prevent the independent capture owner expiring
 and closing its handle. A publication already inside a Bus syscall cannot be
-retracted and may arrive after the lease expires. Level/sudden metadata retains
+retracted and may arrive after the word has run out. Level/sudden metadata retains
 its original observation timestamp; these existing topic types do not carry a
-privacy lease or guarantee that capture remains open when a reader sees them.
+permission or guarantee that capture remains open when a reader sees them.
 Capture errors use a nonblocking two-second retry deadline and never retry while
 permission is absent. Diagnostics carry `capture_open_observed`,
 `capture_observed_us`, `capture_clock_id` and the failure count. Their header uses
@@ -154,10 +146,9 @@ is still open. Neither output carries sound samples.
 The intended boundaries are accepted denial to local discard/drop on the next
 2 ms owner tick, and expiry to discard/drop on the first owner tick at expiry.
 These are polling targets, not measured hardware maxima. Host fixtures cover
-missing/denied startup, malformed and stale leases, slow open/read results,
-discard failure, generation and session changes, duplicate/gap fences, held
-audio and queued metadata, 128 ordinary publisher cycles, recent and expired
-retired replays, and retirement-capacity recovery. Linux ALSA behavior, scheduler
+missing/denied startup, words that can't be read or have run out, slow open/read
+results, discard failure, another gate, missed and repeated words, held
+audio and queued metadata, and 128 gates one after another. Linux ALSA behavior, scheduler
 delay, physical-switch latency and electrical privacy are not established by
 those fixtures.
 
@@ -211,8 +202,8 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
   in general: one half hour with people (above) separated the owner at the
   desk from people farther off, and not from someone at the desk talking to
   someone else.
-- Any reaction: Expression's startle (#2822, played from an installed
-  skill's file) and Mood read `ears/sudden`.
+- Any reaction: Expression's startle and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
+  `sudden_sound` on `world/events` (0.106).
 - The thresholds: chosen, then to be set from what the lamp hears in the
   office.
 
@@ -222,7 +213,7 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
 `PAI_BUS_AUDIO=on` in Ears explicitly opts into raw room audio export. It is
 otherwise off. This requires `PAI_PRIVACY_CONTROLS=on` or `no-slide`; requesting audio without
 that boundary fails before the compatibility capture path can open the device.
-No product unit or default is changed by this code. Voice's same variable still
+No product unit has it on: nothing on the lamp reads it. Voice's same variable still
 controls its own microphone independently.
 
 Ears remains the only room-microphone reader. It publishes `mic1/audio` as the
@@ -240,15 +231,15 @@ A gap indicates missing coverage, not an exact duration to fill with silence.
 The envelope uses the original read-completion monotonic timestamp, not a later
 pump time. It is not a hardware ADC timestamp.
 
-The capture owner exposes a complete block only after its post-read lease/fence
+The capture owner exposes a complete block only after its post-read permit/fence
 checks. The optional handoff uses `try_lock` and a single slot; contention or a
 valid full slot drops the incoming block instead of waiting. A stale slot is
 cleared before a new offer. The metadata queue never owns PCM. The pump performs
 Bus maintenance, then drains privacy again before taking the slot. It releases
 the slot lock before packing and uses the guarded Event send with the original
 permit and fence checked again.
-Later heartbeats cannot extend a held block's permission. Mute, source restart,
-lease gaps and owner invalidation retire the old capture era.
+Later heartbeats cannot extend a held block's permission. A shut, a gate begun again,
+a missed word and owner invalidation retire the old capture era.
 
 Buffer clearing is best effort, not secure erasure of compiler/kernel/subscriber
 copies. The final callback cannot retract a datagram already handed to the
@@ -268,7 +259,7 @@ Audio publisher creation, maintenance or send failures discard the pending
 block and retry the optional exporter after two seconds, reporting the first
 failure and recovery once. Such an exporter error does not deliberately restart
 the metadata pump or discard healthy level/sudden state. A genuinely blocked
-filesystem operation can still delay lease delivery, which makes the independent
+filesystem operation can still delay the gate's word, which makes the independent
 capture owner close on expiry as before.
 
 Privacy denial stops PCM events; there is no separate "export stopped" event.
@@ -292,9 +283,9 @@ and footsteps (#2562) with a pinned YAMNet and publishes them on
 `PAI_PRIVACY_CONTROLS=on`, a lamp with a slide, or with `no-slide`
 ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) while
 the person's yes to room sounds holds on `consent/state` (`classes::Start::OnYes`:
-from `pai-voice.service` run as root alone, subscriber `ears_consent`,
-asked every 100 ms; none heard, run out or a no holds no sound and loads
-no model, and a later yes starts it with no restart); otherwise one journal
+from `pai-setup-settings.service` run as root alone, subscriber `ears_consent`,
+asked every 100 ms; none heard, run out or a no holds no sound,
+and a later yes starts it with no restart); otherwise one journal
 line says no classifier runs. The consent folder is never read. `PAI_EARS_CLASSES_MODEL` is the absolute path to
 `yamnet.onnx`, with `yamnet.data` beside it; both must match their pinned
 SHA256 or the topic says `invalid_model`. The product's `pai-ears.service`

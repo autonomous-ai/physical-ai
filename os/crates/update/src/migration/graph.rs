@@ -10,7 +10,6 @@ use super::{
     transaction::{self, publish},
 };
 use crate::{install, manifest, records, regular_file, unit::activation, world::Systemd};
-pub(crate) use dropins::image_dropin;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -795,9 +794,9 @@ mod tests {
     use super::*;
     use crate::migration::fence::tests::Manager;
 
-    const VOICE: &str = "lamp-voice.service";
+    const PART: &str = "lamp-voice.service";
     const LINK: &str = "lampos.target.wants/lamp-voice.service";
-    const NEW_LINK: &str = "pai.target.wants/pai-voice.service";
+    const NEW_LINK: &str = "pai.target.wants/pai-speak.service";
     pub(super) fn fixture() -> (
         tempfile::TempDir,
         Graph<'static>,
@@ -815,7 +814,7 @@ mod tests {
         fs::create_dir_all(root.join("var/lib/lampOS/skills")).unwrap();
         fs::create_dir_all(root.join("var/lib/lampos-skills-state")).unwrap();
         let mut approved = BTreeMap::new();
-        for name in ["lampos.target", VOICE, "lamp-control.service"] {
+        for name in ["lampos.target", PART, "lamp-control.service"] {
             fs::write(dir.join(name), name).unwrap();
             approved.insert(name.to_string(), name.to_string());
         }
@@ -826,7 +825,7 @@ mod tests {
             17,
             &[
                 ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
-                (VOICE, "pai-voice.service", "WantedBy=pai.target"),
+                (PART, "pai-speak.service", "WantedBy=pai.target"),
                 (
                     "lamp-control.service",
                     "pai-control.service",
@@ -854,7 +853,7 @@ mod tests {
             17,
             &[
                 ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
-                (VOICE, "pai-voice.service", "WantedBy=pai.target"),
+                (PART, "pai-speak.service", "WantedBy=pai.target"),
                 (
                     "lamp-control.service",
                     "pai-control.service",
@@ -915,7 +914,7 @@ mod tests {
             // The old product's own bytes, frozen: the ones `stage` pins.
             let original = include_str!("../../tests/fixtures/original-exit-note.conf.fixture");
             let old = dir.join("lamp-voice.service.d/exit-note.conf");
-            let new = dir.join("pai-voice.service.d/exit-note.conf");
+            let new = dir.join("pai-speak.service.d/exit-note.conf");
             let fixed = dir.join("lamp-update.service.d/exit-note.conf");
             for path in [
                 &old,
@@ -1277,12 +1276,12 @@ mod tests {
                 fs::read_link(dir.join(LINK)).unwrap(),
                 Path::new("../lamp-voice.service")
             );
-            assert_eq!(fs::read_to_string(dir.join(VOICE)).unwrap(), VOICE);
+            assert_eq!(fs::read_to_string(dir.join(PART)).unwrap(), PART);
             assert_eq!(
                 fs::read_to_string(dir.join("lamp-update.service")).unwrap(),
                 "fixed"
             );
-            assert!(!dir.join("pai-voice.service").exists());
+            assert!(!dir.join("pai-speak.service").exists());
             assert!(!dir.join(GRANT).exists());
             assert!(fs::symlink_metadata(dir.join(NEW_LINK)).is_err());
         }
@@ -1358,8 +1357,8 @@ mod tests {
         job.finish(true, &mut manager).unwrap();
         assert!(job.finish(false, &mut manager).is_err());
         assert_eq!(
-            fs::read_link(dir.join(VOICE)).unwrap(),
-            Path::new("pai-voice.service")
+            fs::read_link(dir.join(PART)).unwrap(),
+            Path::new("pai-speak.service")
         );
         assert_eq!(
             fs::read_to_string(dir.join(NEW_LINK)).unwrap(),
@@ -1376,7 +1375,7 @@ mod tests {
         job.prepare(&approved, 0, &mut manager).unwrap();
         crate::migration::transaction::commit(&tmp.path().canonicalize().unwrap(), 17).unwrap();
         assert!(job.finish(false, &mut manager).is_err());
-        assert!(dir.join(VOICE).is_symlink());
+        assert!(dir.join(PART).is_symlink());
         job.finish(true, &mut manager).unwrap();
     }
 
@@ -1400,7 +1399,7 @@ mod tests {
         fs::rename(&job.work, dir.join("missing")).unwrap();
         assert!(job.finish(false, &mut manager).is_err());
         assert!(dir.join(".lampos-rename-fence").exists());
-        assert!(dir.join(VOICE).is_symlink());
+        assert!(dir.join(PART).is_symlink());
     }
 
     #[test]
@@ -1411,15 +1410,15 @@ mod tests {
         job.finish(false, &mut manager).unwrap();
         job.prepare(&approved, 0, &mut manager).unwrap();
         job.finish(false, &mut manager).unwrap();
-        assert_eq!(fs::read_to_string(dir.join(VOICE)).unwrap(), VOICE);
+        assert_eq!(fs::read_to_string(dir.join(PART)).unwrap(), PART);
         job.prepare(&approved, 0, &mut manager).unwrap();
         job.finish(true, &mut manager).unwrap();
-        assert!(dir.join(VOICE).is_symlink());
+        assert!(dir.join(PART).is_symlink());
     }
 
     #[test]
     fn existing_destination_and_changed_original_never_get_overwritten() {
-        for name in [VOICE, "pai-voice.service"] {
+        for name in [PART, "pai-speak.service"] {
             let (_tmp, job, approved, dir) = fixture();
             fs::write(dir.join(name), "local").unwrap();
             let mut manager = Manager::default();
@@ -1462,7 +1461,7 @@ mod tests {
             &mut manager,
             || {
                 job.fence.armed()?;
-                assert!(dir.join(VOICE).is_file());
+                assert!(dir.join(PART).is_file());
                 assert_eq!(
                     fs::read(state.join("lampos-control/choice")).unwrap(),
                     b"changed"
@@ -1496,13 +1495,13 @@ mod tests {
         for fault in [3, 4, 5, 6, 8] {
             manager.fault = fault;
             assert!(job.restore_verified(&mut manager, || panic!()).is_err());
-            assert!(dir.join(VOICE).is_symlink());
+            assert!(dir.join(PART).is_symlink());
             assert!(!job.fence.released().unwrap());
         }
         manager.fault = 7;
         let result = job.restore_verified(&mut manager, || {
             job.fence.armed()?;
-            assert_eq!(fs::read_to_string(dir.join(VOICE)).unwrap(), VOICE);
+            assert_eq!(fs::read_to_string(dir.join(PART)).unwrap(), PART);
             assert!(!job.fence.root.join("var/lib/pai-control").exists());
             Err("interrupted outer restore".into())
         });
@@ -1528,7 +1527,7 @@ mod tests {
         // name or a changed unit refuses.
         for (changed, interrupted) in [
             ("var/lib/lampos-control", false),
-            ("etc/systemd/system/pai-voice.service", false),
+            ("etc/systemd/system/pai-speak.service", false),
         ] {
             let (_tmp, job, approved, dir) = fixture();
             let mut manager = Manager::default();
@@ -1552,7 +1551,7 @@ mod tests {
             assert_eq!(fs::read_to_string(&path).unwrap(), "changed");
             assert!(job.fence.root.join("var/lib/pai-control").is_dir());
             if !interrupted {
-                assert!(dir.join(VOICE).is_symlink());
+                assert!(dir.join(PART).is_symlink());
             }
             assert!(!job.fence.released().unwrap());
         }
@@ -1568,7 +1567,7 @@ mod tests {
             17,
             &[
                 ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
-                (VOICE, "pai-voice.service", "User=pai\nWantedBy=pai.target"),
+                (PART, "pai-speak.service", "User=pai\nWantedBy=pai.target"),
             ],
             &[LINK],
         )
@@ -1601,7 +1600,7 @@ mod tests {
         fs::write(&path, &edited).unwrap();
         assert!(job.restore_verified(&mut manager, || panic!()).is_err());
         assert!(fs::read(&path).unwrap() == edited);
-        assert!(dir.join(VOICE).is_symlink());
+        assert!(dir.join(PART).is_symlink());
         fs::write(&path, &old.group).unwrap();
         assert!(job.restore_verified(&mut manager, || panic!()).is_err());
         fs::write(&path, &new_group).unwrap();

@@ -16,10 +16,13 @@ def main(address=None):
         danced = float("-inf")
         for sound in pai.listen("ears/sudden"):
             if sound.get("short") and monotonic() - danced > 2:  # not its own motors, just after
-                print("A clap: it sways...", flush=True)
-                pai.move(SWAY, step_ms=500, name="kit-sway", wait=True, timeout=20)
-                print("...and laughs.", flush=True)
-                pai.gesture("laugh", wait=True, timeout=20)
+                try:
+                    print("A clap: it sways...", flush=True)
+                    pai.move(SWAY, step_ms=500, name="kit-sway", wait=True, timeout=20)
+                    print("...and laughs.", flush=True)
+                    pai.gesture("laugh", wait=True, timeout=20)
+                except pai.ServiceError as error:  # the body let it go: a hand on it, asleep, on its way up or down
+                    print(f"Not this time: {error}", flush=True)
                 danced = monotonic()
 
 

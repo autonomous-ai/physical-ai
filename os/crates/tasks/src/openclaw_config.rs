@@ -32,7 +32,8 @@
 //!   prompt, `suggest_task`'s offer), and [`NO_SELF_EDIT_TOOLS`]
 //!   (`skill_workshop`, #8108: the agent never writes or patches skills of
 //!   its own, so the lamp's skills and make guide are the only ones it
-//!   follows), a person's own denies kept. So the
+//!   follows) and [`OWN_CLOCK`] (a time belongs to the lamp's
+//!   schedule), a person's own denies kept. So the
 //!   lamp's OpenClaw runs a command headless as V1's did, with no ask
 //!   nobody can answer, and no tool it may call waits for a person; its
 //!   namespace (`openclaw-ns`) still bounds what it sees;
@@ -270,6 +271,12 @@ pub const NO_ASK_TOOLS: [&str; 3] = ["ask_user", "secrets", "suggest_task"];
 /// before are left where they are.
 pub const NO_SELF_EDIT_TOOLS: [&str; 1] = ["skill_workshop"];
 
+/// OpenClaw's own scheduled jobs (2026.11.2 `src/agents/tool-policy-shared.ts`:
+/// `cron` is another name of it), denied beside [`NO_ASK_TOOLS`]: a time belongs to
+/// the lamp's schedule. What the agent set for later nobody else saw, and its
+/// answer had no way back from there to whoever asked.
+const OWN_CLOCK: &str = "automations";
+
 /// Whether [`SKILLS_SWITCH`] is on: anything but `off` exactly, the
 /// product's default being on.
 pub fn skills_on(value: Option<&str>) -> bool {
@@ -370,6 +377,7 @@ fn v1_tools(root: &mut Map<String, Value>) -> Result<(), Refused> {
         .insert(ELEVATED_CHANNEL.into(), json!(["*"]));
     deny_each(tools, &NO_ASK_TOOLS)?;
     deny_each(tools, &NO_SELF_EDIT_TOOLS)?;
+    deny_each(tools, &[OWN_CLOCK])?;
     Ok(())
 }
 
@@ -787,7 +795,7 @@ mod tests {
                 "profile": "full",
                 "exec": {"host": "gateway", "mode": "full"},
                 "elevated": {"enabled": true, "allowFrom": {"webchat": ["*"]}},
-                "deny": ["ask_user", "secrets", "suggest_task", "skill_workshop"],
+                "deny": ["ask_user", "secrets", "suggest_task", "skill_workshop", "automations"],
             })
         );
         assert_eq!(value["agents"]["defaults"]["elevatedDefault"], "full");
@@ -1155,7 +1163,7 @@ mod tests {
     }
 
     /// Today's stable pai-tasks' writer of `tools.exec`, the rollback
-    /// target (`openclaw_config.rs` on pai-voice, 14202): it inserts
+    /// target (`openclaw_config.rs` on lamp-voice, 14202): it inserts
     /// `mode = "ask"` and removes nothing else.
     fn stable_writer(exec: &mut Map<String, Value>) {
         exec.insert("mode".into(), json!("ask"));
@@ -1202,7 +1210,8 @@ mod tests {
                 "ask_user",
                 "secrets",
                 "suggest_task",
-                "skill_workshop"
+                "skill_workshop",
+                "automations"
             ]))
         );
         let own = r#"{"tools": {"deny": ["browser", "ASK_USER"]}}"#;
@@ -1213,7 +1222,8 @@ mod tests {
                 "ASK_USER",
                 "secrets",
                 "suggest_task",
-                "skill_workshop"
+                "skill_workshop",
+                "automations"
             ]))
         );
         for text in [
@@ -1431,7 +1441,7 @@ mod tests {
     #[test]
     fn the_guidance_is_hermes_words_with_openclaws_name_and_state() {
         let text = guidance(true);
-        assert!(text.contains("You are OpenClaw, running on the lamp itself"));
+        assert!(text.contains("You are OpenClaw, the worker running on the lamp"));
         assert!(text.contains("`/var/lib/pai-openclaw/state` or anywhere else"));
         assert_eq!(
             text.replace("OpenClaw", "Hermes")

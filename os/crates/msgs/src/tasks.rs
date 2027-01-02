@@ -2,9 +2,22 @@
 //! `docs/tasks.md`, "Progress on the bus"). Typed state only: the agent's
 //! own words stay in the tasks part, which hands them over on its socket
 //! when the lamp is about to say them, and never put them on the bus.
-use crate::Invalid;
+use crate::{ActFrom, Invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
+
+/// Clock of the task store's observations, in milliseconds since boot.
+/// On Linux this includes suspend time, unlike the bus clock of the request.
+pub fn task_boot_ms() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    let id = rustix::time::ClockId::Boottime;
+    #[cfg(not(target_os = "linux"))]
+    let id = rustix::time::ClockId::Monotonic;
+    let now = rustix::time::clock_gettime(id);
+    let seconds = u64::try_from(now.tv_sec).ok()?;
+    let nanos = u64::try_from(now.tv_nsec).ok()?;
+    seconds.checked_mul(1000)?.checked_add(nanos / 1_000_000)
+}
 
 /// An agent's id as Harness gives it: a UUID for one on a computer, or
 /// `cloud_` and 16 hex digits for a cloud one (Harness 0.4.27). The tasks
@@ -302,131 +315,512 @@ impl TaskStatus {
     }
 }
 
-/// The most bytes of a step's tool name.
-pub const TASK_STEP_MOST_TOOL_BYTES: usize = 40;
-/// The most bytes of a call's or an error's result, cut on a whole
-/// character.
-pub const TASK_STEP_MOST_RESULT_BYTES: usize = 120;
-/// The most bytes of a reply's text (the agent's answer) and of the task's
-/// prompt (step 0), cut on a whole character (#9211).
-pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
-
-/// One step an agent took on a task handed over (`tasks/step`, #7267), from
-/// the engine's own session transcript: the tool it called and the start
-/// of its result; step 0 is the task's prompt as handed over, and a reply
-/// is the agent's answer (#9211). Published by `pai-tasks` with
-/// pai-peek in monitor mode (#7267, `docs/tasks.md`). On the bus `args` and
-/// `result` are always empty ([`TaskStep::without_words`], #9211): the
-/// words go only to pai-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskStep {
-    /// The task's number, as `tasks/status` and `voice/decision` give it.
-    pub task: u64,
-    /// Who has the work, as `tasks/status` names it.
-    pub engine: String,
-    /// The step's number in the task, from 1; 0 is the task's prompt
-    /// (#9211).
-    pub n: u32,
-    /// When the engine wrote it, in milliseconds since 1970 UTC.
-    pub at_unix_ms: u64,
-    /// A call, its reply, or an error.
-    pub kind: StepKind,
-    /// The tool called, at most [`TASK_STEP_MOST_TOOL_BYTES`]: required for
-    /// a call, empty allowed for a reply or an error.
-    pub tool: String,
-    /// The start of its arguments, at most [`TASK_STEP_MOST_RESULT_BYTES`],
-    /// cut on a whole character (`crate::cut_whole_chars`).
-    pub args: String,
-    /// The start of its result, at most [`TASK_STEP_MOST_RESULT_BYTES`]; a
-    /// reply's text or a prompt at most [`TASK_STEP_MOST_ANSWER_BYTES`];
-    /// cut on a whole character (`crate::cut_whole_chars`).
-    pub result: String,
-    /// Whether the call succeeded, when the transcript says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ok: Option<bool>,
-    /// The store whose task it is, as `tasks/status` names it: a store
-    /// made again counts its tasks from 1 again, so the number alone may
-    /// name another store's task (the Reviewer's P2 on #9130). Absent from
-    /// a pai-tasks before it; a reader that routes a step privately
-    /// takes one without it as no task's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub store_id: Option<String>,
-}
-
 /// Whether `id` is a store's id: 32 lowercase hexadecimal characters.
-fn store_named(id: &str) -> bool {
+pub(crate) fn store_named(id: &str) -> bool {
     id.len() == 32
         && id
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// What a [`TaskStep`] is.
+/// How a piece of work stands ([`TaskWork`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum StepKind {
-    Call,
-    Reply,
-    Error,
-    /// Step 0: the task's prompt as pai-tasks handed it over (#9211,
-    /// `VERSION` 2).
-    Prompt,
+pub enum WorkStatus {
+    Started,
+    Done,
+    Failed,
+    /// It was handed over, and nobody can tell whether it began: it may be going on there.
+    Unsure,
+    Stopped,
 }
 
-impl TaskStep {
-    pub const TYPE: &str = "pai_msgs/TaskStep";
-    /// 2 since #9211: step 0, `prompt`.
-    pub const VERSION: u32 = 2;
-    pub const TOPIC: &str = "tasks/step";
+/// What started work waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitsFor {
+    /// An answer of the person's.
+    Person,
+    /// Its turn: `pai-tasks` has it, and it hasn't begun, as other work is before it or its agent has
+    /// no room for more.
+    Turn,
+}
 
-    /// One a step, as it is read: no period is promised.
+/// The most characters of `goal` and of `note` in a [`TaskWork`]. One that is
+/// longer ends in `…` ([`TaskWork::goes_on`]): the whole of it is in `tasks/read` ([`TaskWords`]).
+pub const TASK_WORK_MOST_CHARS: usize = 300;
+
+/// One piece of work a person or the lamp's own thinking started.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskWork {
+    /// Its number, which its acts on the robot carry as `task`.
+    pub id: u64,
+    pub status: WorkStatus,
+    /// When the task store first observed this end in this boot, by [`task_boot_ms`].
+    /// Absent if it cannot be dated or the job resumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_boot_ms: Option<u64>,
+    /// The person asked to stop this live job. Its acts cease immediately.
+    /// Only the agent's end or a confirmed cancellation makes it stopped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_requested: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<WaitsFor>,
+    /// While waiting for a turn, the number of the job whose open
+    /// question occupies its place at the agent. No question text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked_by: Option<u64>,
+    /// The ask that started it, by which its asker knows that it began and
+    /// what became of it: `tasks/request`'s id, else the `tasks/run` goal's.
+    /// None for work from a program that names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+    /// When the line that asked for it ended, on the bus's clock; with no
+    /// line, when it was asked for. A stop said since holds its acts. Work from
+    /// before the lamp's start has [`Self::BEFORE_THIS_START`]: that clock is gone.
+    pub line_us: u64,
+    /// The id of that line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// The skill it runs, for work that is one: the robot's own doing, so a
+    /// person's stop ends it between two moves too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    /// Memory's id of who asked ([`crate::known::is_person_id`]). Absent
+    /// when nobody could tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    /// Where it is done, as `status` names the place: [`crate::ROBOT`] or a computer
+    /// ([`crate::computers()`]). Absent when that computer is paired no more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+    /// What it is for, in the words it was started with. Absent once the
+    /// person had everything forgotten, as `person` and `note` are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    /// The work's own last word: what it asks while it waits for the person,
+    /// what came of it once it is done or failed. Absent while it has said
+    /// nothing, and for work a person stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Why it failed before its agent had it, as the tasks part names it
+    /// (`folder_missing`, `busy`): then there is no `note`. Of work still under
+    /// way [`Self::NOT_STOPPED`], even once its stop failure was heard.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
+    /// for the work aloud has not been told it: whoever tells it gives the
+    /// number back (`tasks/work_told`). Absent once it was told, when there is
+    /// nothing to tell, or the chosen delivery is silent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untold: Option<u64>,
+    /// The number of the question its agent waits with (`ask_person`, contract
+    /// 0.312), told or not. A computer agent can also mark its final question
+    /// (0.485). The work stays started and waits for the person. For unmarked
+    /// work that ended, its last word is answerable for a short while.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asks: Option<u64>,
+    /// They asked to be told as it ends ([`TasksRequest::tell`]): its news is then an
+    /// answer to them, which waits for less than news nobody asked for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tell: bool,
+    /// How to relay a complete result, when specified by this job (0.424).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<TaskAnswer>,
+    /// Memory's id of the intended listener for a skill the lamp chose
+    /// itself. Only for delivery of the result. Gives no authority to act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_person: Option<String>,
+}
+
+impl TaskWork {
+    /// The number of the word that it never reached its agent.
+    pub const NEVER_BEGAN: u64 = 0;
+    /// The `why` of work that goes on though a person asked for its stop: it
+    /// couldn't be stopped (contract 0.333).
+    pub const NOT_STOPPED: &str = "not_stopped";
+    /// The `line_us` of work that was asked for before the lamp's start.
+    pub const BEFORE_THIS_START: u64 = 0;
+
+    /// `words` as `goal` and `note` have them: none when there are none, and ending in `…` when they
+    /// are cut ([`TASK_WORK_MOST_CHARS`]).
+    pub fn shown(words: &str) -> Option<String> {
+        let words = words.trim();
+        if words.chars().nth(TASK_WORK_MOST_CHARS).is_none() {
+            return Some(words.to_owned()).filter(|words| !words.is_empty());
+        }
+        let kept = words.chars().take(TASK_WORK_MOST_CHARS - 1);
+        Some(kept.chain(['…']).collect())
+    }
+
+    /// A replacement need not wait for the worker to confirm a stop.
+    /// If it reports that the stop failed, the job is still in the way.
+    pub fn awaiting_stop(&self) -> bool {
+        self.status == WorkStatus::Started
+            && self.stop_requested
+            && self.why.as_deref() != Some(Self::NOT_STOPPED)
+    }
+
+    /// Permission to act ends with the request, even on a slow or failed stop.
+    pub fn may_act(&self) -> bool {
+        self.status == WorkStatus::Started
+            && !self.stop_requested
+            && self.why.as_deref() != Some(Self::NOT_STOPPED)
+    }
+
+    /// Bind the private progress read to the job's current audience. The talk
+    /// decides who may hear it exactly as for the result. A forget clears the
+    /// goal as well as the person, so it cannot turn a job into room work.
+    pub fn step_for(&self) -> Option<&str> {
+        self.goal.as_ref()?;
+        (self.may_act() && self.waits_for.is_none()).then(|| {
+            self.for_person
+                .as_deref()
+                .or(self.person.as_deref())
+                .unwrap_or("room")
+        })
+    }
+
+    /// The question its agent waits with at its work: none of work that ended, whose last word is told
+    /// as any and may be answered all the same.
+    pub fn waits_with(&self) -> Option<u64> {
+        self.asks.filter(|_| self.may_act())
+    }
+
+    /// It waits for the person at the computer it is done on, with something no answer given to the lamp
+    /// reaches: a prompt of that computer's own, which has no number here ([`Self::asks`]).
+    pub fn asks_there(&self) -> bool {
+        self.may_act()
+            && self.waits_for == Some(WaitsFor::Person)
+            && self.asks.is_none()
+            && self.on.as_deref().is_some_and(|on| on != crate::ROBOT)
+    }
+
+    /// Whether `note` was cut, and `tasks/read` has more of it.
+    pub fn goes_on(&self) -> bool {
+        let note = self.note.as_deref().unwrap_or_default();
+        note.ends_with('…') && note.chars().count() == TASK_WORK_MOST_CHARS
+    }
+}
+
+/// A private `tasks/read` reply with `step_for`. Never carried on either shared topic.
+/// The time is when the agent was read, not when it took the step.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskStep {
+    pub store_id: String,
+    pub id: u64,
+    pub about: String,
+    pub read_unix_ms: u64,
+}
+
+/// The words of one piece of work, uncut: what `tasks/read` answers to `{store_id, id}`. They are
+/// what [`TaskWork`] has, by the same rules: none once they were forgotten, or when it is no longer
+/// there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskWords {
+    pub id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The agent wrote more than the tasks part keeps of an answer: the end isn't there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
+}
+
+impl TaskWords {
+    /// Serves it, to the talk alone.
+    pub const SERVICE: &str = "tasks/read";
+    pub const TYPE: &str = "pai_msgs/TasksRead";
+}
+
+/// The work started since the lamp's start, open or ended, as far as the
+/// tasks part keeps it (contract 0.184), and work from before it that whoever
+/// asked aloud is still owed (contract 0.261). Work is here before it is handed
+/// over, so what is said here since an act was asked names its work; the act
+/// may still come first, as topics have no order. It says who asked and
+/// what for, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasksProgress {
+    /// The tasks part's store: task numbers belong to it.
+    pub store_id: String,
+    /// When this tasks part began, on the bus's clock: an ask from before it
+    /// that no work here names was lost as the part before it ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    pub tasks: Vec<TaskWork>,
+}
+
+impl TasksProgress {
+    pub const TYPE: &str = "pai_msgs/TasksProgress";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "tasks/progress";
+    /// The tasks part alone says it.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-tasks.service", "pai")];
+
+    /// A kept value, replaced when anything in it changes.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let people = self.tasks.iter().filter_map(|work| work.person.as_deref());
+        let mut words = self
+            .tasks
+            .iter()
+            .flat_map(|work| [&work.goal, &work.note])
+            .flatten();
+        if !store_named(&self.store_id)
+            || self.tasks.len() > TASK_STATUS_MOST_TASKS
+            || !self.tasks.windows(2).all(|pair| pair[0].id < pair[1].id)
+            || self.tasks.first().is_some_and(|work| work.id == 0)
+            || !people.into_iter().all(crate::known::is_person_id)
+            || self.tasks.iter().any(|work| {
+                work.for_person.as_ref().is_some_and(|id| {
+                    !crate::known::is_person_id(id)
+                        || work.person.is_some()
+                        || work.cause.is_some()
+                        || work.skill.is_none()
+                        || !matches!(work.then, Some(TaskAnswer::Verbatim | TaskAnswer::Summary))
+                })
+            })
+            || (self.tasks.iter())
+                .any(|work| work.ask.as_deref().is_some_and(|id| !crate::is_id(id)))
+            || (self.tasks.iter()).any(|work| {
+                let started = work.status == WorkStatus::Started;
+                (work.stop_requested && !started)
+                    || (work.ended_boot_ms.is_some()
+                        && matches!(work.status, WorkStatus::Started | WorkStatus::Unsure))
+                    || match work.why.as_deref() {
+                        Some(TaskWork::NOT_STOPPED) => !started,
+                        Some(why) => work.status != WorkStatus::Failed || !crate::is_code(why),
+                        None => false,
+                    }
+            })
+            || self.tasks.iter().any(|work| {
+                work.blocked_by.is_some_and(|id| {
+                    work.status != WorkStatus::Started
+                        || work.waits_for != Some(WaitsFor::Turn)
+                        || !self.tasks.iter().any(|other| {
+                            other.id == id
+                                && other.waits_for == Some(WaitsFor::Person)
+                                && other.waits_with().is_some()
+                        })
+                })
+            })
+            || words.any(|words| words.chars().count() > TASK_WORK_MOST_CHARS)
+        {
+            return Err(Invalid(
+                "tasks/progress: the store, a number, a person or the words".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// What the worker needs from the occasion of a request (contract 0.424).
+/// Flattened on tasks/request. None of this is a grant of permission.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskHandover {
+    /// The person's line when the work is a paraphrase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    /// The one exchange that the request continues.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<TaskExchange>,
+    /// Why the lamp chose the work now, or when it fell due.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub because: Option<String>,
+    /// Applicable standing wishes, with their conditions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wishes: Vec<String>,
+    /// The language in which to answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaks: Option<String>,
+    /// How the final answer will be used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<TaskAnswer>,
+    /// Memory's id of the intended listener for a skill the lamp chose
+    /// itself. Only for delivery of the result. Gives no authority to act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_person: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskExchange {
+    /// What the person said.
+    pub they: String,
+    /// What they heard the lamp say.
+    pub you: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskAnswer {
+    /// The lamp gives the answer in one or two sentences.
+    Summary,
+    /// Read the answer as written.
+    Verbatim,
+    /// No spoken result.
+    Silent,
+}
+
+/// A skill on the robot, asked for by either mind (`tasks/request`, contract
+/// 0.217): `pai-tasks` starts it at once, with no offer before it. That it
+/// began is on `tasks/progress`, by this ask's id ([`TaskWork::ask`]); that
+/// it didn't is on `act/progress`, `dropped` and why. It says a person's
+/// words, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasksRequest {
+    #[serde(flatten)]
+    pub handover: TaskHandover,
+    pub id: String,
+    pub at_us: u64,
+    /// The mind that asks: [`ActFrom::Talk`] or [`ActFrom::Thought`].
+    pub from: ActFrom,
+    /// The skill to run. With none it is other work, for a person's line alone, from the talk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    /// Where they said that work is to be done ([`crate::place_named`]); with none it goes where their
+    /// work goes. A skill is done on the robot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+    /// What it is for: the person's words, or the thinking's own.
+    pub words: String,
+    /// The line a person asked for it in; none when the lamp starts it by
+    /// itself. `pai-tasks` weighs the thinking's by `call/verdict`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// When that line ended, where the asker knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_us: Option<u64>,
+    /// Memory's id of who said it ([`crate::known::is_person_id`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    /// They asked in that line to be told as it ends (contract 0.363).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tell: bool,
+}
+
+impl TasksRequest {
+    pub const TYPE: &str = "pai_msgs/TasksRequest";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "tasks/request";
+    /// `pai-tasks`' name on this topic.
+    pub const READER: &str = "tasks_starts";
+    /// The two minds, as the kernel names them.
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-mind.service", "pai"),
+        pai_bus::Writer::new("pai-thought.service", "root"),
+    ];
+
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
-    /// The same step with no words: its tool, number, kind, time and
-    /// `ok` only, as it goes on the bus (#9211).
-    pub fn without_words(&self) -> Self {
-        Self {
-            args: String::new(),
-            result: String::new(),
-            ..self.clone()
+    pub fn check(&self) -> Result<(), Invalid> {
+        let ids = [Some(&self.id), self.cause.as_ref()];
+        let no_line =
+            self.cause.is_none() && (self.line_us.is_some() || self.person.is_some() || self.tell);
+        let person = self.person.as_deref();
+        // The line that asks for work is its yes.
+        let whose = match self.skill.as_deref() {
+            Some(skill) => crate::is_skill(skill),
+            None => self.from == ActFrom::Talk && self.cause.is_some(),
+        };
+        let place = self
+            .on
+            .as_deref()
+            .is_none_or(|on| self.skill.is_none() && crate::place_named(on).as_deref() == Some(on));
+        if !ids.into_iter().flatten().all(|id| crate::is_id(id))
+            || !matches!(self.from, ActFrom::Talk | ActFrom::Thought)
+            || !whose
+            || !place
+            || self.words.trim().is_empty()
+            || no_line
+            || (self.cause.is_none()
+                && (self.handover.said.is_some() || self.handover.before.is_some()))
+            || self.handover.for_person.as_ref().is_some_and(|id| {
+                !crate::known::is_person_id(id)
+                    || self.cause.is_some()
+                    || self.skill.is_none()
+                    || self.from != ActFrom::Thought
+                    || !matches!(
+                        self.handover.then,
+                        Some(TaskAnswer::Summary | TaskAnswer::Verbatim)
+                    )
+            })
+            || person.is_some_and(|id| !crate::known::is_person_id(id))
+        {
+            return Err(Invalid(
+                "tasks/request: an id, a mind, its words, a skill or a person's line, a place, or who asked in no line".into(),
+            ));
         }
+        Ok(())
+    }
+}
+
+/// How far signing a person's computer in has come (`tasks/sign_in`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignInStands {
+    /// None since the tasks part started.
+    #[default]
+    None,
+    /// Begun; no code yet.
+    Starting,
+    /// It waits for the person to type its code, or scan its QR.
+    Code,
+    /// They approved it on their computer: it waits for their yes to the account.
+    Asking,
+    /// They answered; how it went isn't known yet.
+    Answered,
+    Done,
+    /// It ended without signing in: `why` says how.
+    Failed,
+}
+
+/// Signing a person's computer in, as far as it has come. Never its code, its link or the account:
+/// whoever says those asks the tasks part for them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskSignIn {
+    pub stands: SignInStands,
+    /// Which sign-in: none with [`SignInStands::None`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u64>,
+    /// When it came to stand so, on the bus's clock: with every sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// It was started in the owner's app and is answered there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_app: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+impl TaskSignIn {
+    pub const TYPE: &str = "pai_msgs/TaskSignIn";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "tasks/sign_in";
+    /// The tasks part alone says it.
+    pub const WRITERS: &[pai_bus::Writer] = TasksProgress::WRITERS;
+
+    /// A kept value, replaced when anything in it changes.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        if self.task == 0 || (self.n == 0) != (self.kind == StepKind::Prompt) {
-            return Err(Invalid(
-                "a task's number is positive, and a step's too but the prompt's, 0".into(),
-            ));
-        }
-        if !engine_named(&self.engine) {
-            return Err(Invalid(
-                "an engine is 1..32 lowercase letters, digits or underscores".into(),
-            ));
-        }
-        if self.at_unix_ms > MOST_UNIX_MS {
-            return Err(Invalid("a time is within years 1970 through 9999".into()));
-        }
-        if self.store_id.as_deref().is_some_and(|id| !store_named(id)) {
-            return Err(Invalid(
-                "a store_id is 32 lowercase hexadecimal characters".into(),
-            ));
-        }
-        // A call names its tool; a reply or an error may not. A reply's
-        // text and the prompt may be longer than a call's result (#9211).
-        let most_result = match self.kind {
-            StepKind::Reply | StepKind::Prompt => TASK_STEP_MOST_ANSWER_BYTES,
-            StepKind::Call | StepKind::Error => TASK_STEP_MOST_RESULT_BYTES,
-        };
-        if (self.kind == StepKind::Call && self.tool.is_empty())
-            || self.tool.len() > TASK_STEP_MOST_TOOL_BYTES
-            || self.result.len() > most_result
-            || self.args.len() > TASK_STEP_MOST_RESULT_BYTES
+        let none = self.stands == SignInStands::None;
+        if none != self.id.is_none()
+            || none != self.since_us.is_none()
+            || (self.stands == SignInStands::Failed) != self.why.is_some()
+            || self.why.as_deref().is_some_and(|why| !crate::is_code(why))
         {
-            return Err(Invalid(format!(
-                "a call's tool is 1..{TASK_STEP_MOST_TOOL_BYTES} bytes (a reply's or an error's at most that), its args and result at most {TASK_STEP_MOST_RESULT_BYTES}, a reply's or a prompt's text at most {TASK_STEP_MOST_ANSWER_BYTES}"
-            )));
+            return Err(Invalid(
+                "tasks/sign_in: an id and a time with every sign-in, and why it failed, as a code"
+                    .into(),
+            ));
         }
         Ok(())
     }
@@ -537,91 +931,119 @@ impl TaskEngines {
     }
 }
 
-/// Where a task's hand-over stands (pai-tasks' dispatch states).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HandOver {
-    Prepared,
-    Queued,
-    Attempting,
-    Accepted,
-    Pending,
-    NotSent,
-    Uncertain,
-    Cancelled,
-    Invalidated,
-}
-
-/// A task's newest result kept (an observation), without its words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskResult {
-    /// The observation's number, as `get_observation` takes it.
-    pub observation: u64,
-    /// The agent's state in it: `idle` is finished with an answer.
-    pub state: AgentState,
-    /// The answer's size in bytes; never its words.
-    pub answer_bytes: u32,
-}
-
-/// A task handed to a brain changed (`brain/events`, #10724 step 2): its
-/// store revision moved (its hand-over, a new result kept, or anything else
-/// of it). The voice reads its news on the tasks part's socket at once (the
-/// words stay there) instead of every ten seconds. Published by
-/// `pai-tasks serve --progress` once for every task at its start and then
-/// once each change. Ids, numbers and fixed lists only.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BrainEvent {
-    /// The tasks part's store, as `tasks/status` names it.
-    pub store_id: String,
-    /// The task's number in it.
-    pub task: u64,
-    /// Who has the work, as `tasks/status` names it.
-    pub engine: String,
-    /// The store's revision at the task's last change: a later one is
-    /// newer.
-    pub revision: u64,
-    pub hand_over: HandOver,
-    /// The newest result kept; absent when none is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<TaskResult>,
-}
-
-impl BrainEvent {
-    pub const TYPE: &str = "pai_msgs/BrainEvent";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "brain/events";
-
-    /// One a change, as it happens: no period.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        if !store_named(&self.store_id) {
-            return Err(Invalid(
-                "a store_id is 32 lowercase hexadecimal characters".into(),
-            ));
-        }
-        if self.task == 0 || self.result.is_some_and(|result| result.observation == 0) {
-            return Err(Invalid(
-                "a task's and an observation's numbers are positive".into(),
-            ));
-        }
-        if !engine_named(&self.engine) {
-            return Err(Invalid(
-                "an engine is 1..32 lowercase letters, digits or underscores".into(),
-            ));
-        }
-        Ok(())
-    }
-}
-
 /// The tasks part's optional topics, apart from the first topics.
 pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TaskStatus::TOPIC, TaskStatus::declaration()),
-        (TaskStep::TOPIC, TaskStep::declaration()),
+        (TasksProgress::TOPIC, TasksProgress::declaration()),
+        (TasksRequest::TOPIC, TasksRequest::declaration()),
+        (TaskSignIn::TOPIC, TaskSignIn::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
-        (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]
+}
+
+#[cfg(test)]
+mod request_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn a_listener_is_only_for_an_autonomous_spoken_result() {
+        let id = "p-1234567890abcdef";
+        let wire = json!({"id":"s-1","at_us":1,"from":"thought","skill":"story","words":"Tell a story","then":"summary","for_person":id});
+        let mut ask: TasksRequest = serde_json::from_value(wire.clone()).unwrap();
+        ask.check().unwrap();
+        assert_eq!(json!(ask), wire);
+        ask.cause = Some("line-2".into());
+        assert!(ask.check().is_err());
+        ask.cause = None;
+        ask.handover.then = Some(TaskAnswer::Silent);
+        assert!(ask.check().is_err());
+        ask.handover.then = Some(TaskAnswer::Verbatim);
+        ask.handover.for_person = Some("a guest".into());
+        assert!(ask.check().is_err());
+    }
+
+    #[test]
+    fn only_an_observed_end_has_a_date() {
+        let mut progress: TasksProgress = serde_json::from_value(json!({
+            "store_id":"0".repeat(32), "tasks":[{"id":7,"line_us":1,"status":"done"}]
+        }))
+        .unwrap();
+        progress.check().unwrap();
+        assert!(json!(progress.tasks[0]).get("ended_boot_ms").is_none());
+        progress.tasks[0].ended_boot_ms = Some(42);
+        progress.check().unwrap();
+        assert_eq!(json!(progress.tasks[0])["ended_boot_ms"], 42);
+        for status in [WorkStatus::Started, WorkStatus::Unsure] {
+            progress.tasks[0].status = status;
+            assert!(progress.check().is_err());
+        }
+    }
+
+    #[test]
+    fn asking_to_stop_live_work_does_not_report_an_end() {
+        let mut progress: TasksProgress = serde_json::from_value(json!({
+            "store_id":"0".repeat(32), "tasks":[{"id":7,"line_us":1,"status":"started"}]
+        }))
+        .unwrap();
+        progress.check().unwrap();
+        assert!(progress.tasks[0].may_act());
+        assert!(json!(progress.tasks[0]).get("stop_requested").is_none());
+        progress.tasks[0].stop_requested = true;
+        progress.check().unwrap();
+        let wire = json!(progress);
+        assert_eq!(wire["tasks"][0]["stop_requested"], true);
+        assert_eq!(wire["tasks"][0]["status"], "started");
+        assert!(!progress.tasks[0].may_act());
+        progress.tasks[0].why = Some(TaskWork::NOT_STOPPED.into());
+        progress.check().unwrap();
+        progress.tasks[0].why = Some("unrelated".into());
+        assert!(progress.check().is_err());
+        progress.tasks[0].why = None;
+        progress.tasks[0].status = WorkStatus::Stopped;
+        assert!(progress.check().is_err());
+        progress.tasks[0].stop_requested = false;
+        progress.check().unwrap();
+        assert!(!progress.tasks[0].may_act());
+    }
+
+    #[test]
+    fn handover_is_optional_and_flat_on_the_wire() {
+        let mut wire =
+            json!({"id":"d-1","at_us":1,"from":"talk","words":"Find books","cause":"l-1"});
+        let plain: TasksRequest = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(json!(plain), wire);
+        wire["said"] = json!("Which is shortest?");
+        wire["before"] = json!({"they":"Books on bees","you":"Shall I compare them?"});
+        wire["because"] = json!("The person accepted.");
+        wire["wishes"] = json!(["Large print"]);
+        wire["speaks"] = json!("English");
+        wire["then"] = json!("summary");
+        let mut ask: TasksRequest = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(json!(ask), wire);
+        ask.check().unwrap();
+        ask.cause = None;
+        ask.skill = Some("story".into());
+        ask.from = ActFrom::Thought;
+        assert!(ask.check().is_err());
+    }
+
+    /// Only a person's line can have asked to be told as the work ends; left out, nothing is said of it.
+    #[test]
+    fn only_a_line_asks_to_be_told() {
+        let ask = |cause: Value, tell: bool| {
+            let mut ask = json!({"id": "d-1-a1", "at_us": 1, "from": "talk", "skill": "look-for-things",
+                "words": "Where are my keys?", "cause": cause});
+            if tell {
+                ask["tell"] = json!(true);
+            }
+            serde_json::from_value::<TasksRequest>(ask).unwrap()
+        };
+        assert!(ask(json!("l-1"), true).check().is_ok());
+        assert!(ask(Value::Null, true).check().is_err());
+        let plain = ask(Value::Null, false);
+        assert!(plain.check().is_ok());
+        assert!(json!(plain).get("tell").is_none());
+    }
 }

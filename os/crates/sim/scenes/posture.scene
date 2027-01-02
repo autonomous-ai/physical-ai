@@ -1,0 +1,8 @@
+# Brain v3 acceptance, scene 2: "Are you standing?" answered from the world
+# view. The lamp stands from the start (`lamp stands`); posture-folded.scene is
+# the same folded.
+0:00 lamp stands
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, are you standing?
+0:30 end

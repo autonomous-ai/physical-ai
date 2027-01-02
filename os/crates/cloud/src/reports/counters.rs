@@ -4,8 +4,6 @@
 //! value counts what happened since the last report the broker took, in
 //! fixed buckets: no per-event data, no ids, no words. Disabled in the product.
 //!
-//! - `voice_turn_ms`: end of speech to an answer's first audio, from the
-//!   voice's `voice/turn_time`.
 //! - `ota_download_s`: one update's `fetching` step, from `update/status`.
 //! - `wifi_setup`: setup's joins (`pai_setup::wifi_counts`, its file read
 //!   here, [`read_wifi`]), which wait on the lamp until a report takes them.
@@ -19,7 +17,6 @@ use std::path::Path;
 
 /// B10's bucket edges: a value is in the first bucket whose edge it is
 /// under, and past the last in the last.
-pub const VOICE_TURN_EDGES_MS: [u64; 6] = [500, 1_000, 1_500, 2_000, 3_000, 5_000];
 pub const OTA_DOWNLOAD_EDGES_S: [u64; 5] = [30, 60, 120, 300, 600];
 
 /// Setup's Wi-Fi totals, as `pai_setup::wifi_counts::FILE` (a test holds
@@ -73,7 +70,6 @@ pub fn bucket(edges: &[u64], value: u64) -> usize {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Counts {
-    pub voice_turn_ms: [u64; 7],
     pub ota_download_s: [u64; 6],
     /// Setup's totals, as [`read_wifi`].
     pub wifi_setup: [u64; 5],
@@ -87,7 +83,6 @@ fn each(left: &mut Counts, right: &Counts, by: impl Fn(u64, u64) -> u64) {
             *a = by(*a, *b);
         }
     }
-    pair(&mut left.voice_turn_ms, &right.voice_turn_ms, &by);
     pair(&mut left.ota_download_s, &right.ota_download_s, &by);
     pair(&mut left.wifi_setup, &right.wifi_setup, &by);
     pair(&mut left.mqtt, &right.mqtt, &by);
@@ -102,11 +97,6 @@ impl Counts {
         each(self, other, u64::saturating_sub);
     }
 
-    pub fn voice_turn(&mut self, after_ms: u64) {
-        let at = bucket(&VOICE_TURN_EDGES_MS, after_ms);
-        self.voice_turn_ms[at] = self.voice_turn_ms[at].saturating_add(1);
-    }
-
     pub fn ota_download(&mut self, seconds: u64) {
         let at = bucket(&OTA_DOWNLOAD_EDGES_S, seconds);
         self.ota_download_s[at] = self.ota_download_s[at].saturating_add(1);
@@ -118,10 +108,6 @@ impl Counts {
         let some = |counts: &[u64]| counts.iter().any(|count| *count > 0);
         let [reconnects, tcp_fail, wss_switches] = self.mqtt;
         Metrics {
-            voice_turn_ms: some(&self.voice_turn_ms).then(|| Buckets {
-                edges: &VOICE_TURN_EDGES_MS,
-                counts: self.voice_turn_ms.to_vec(),
-            }),
             ota_download_s: some(&self.ota_download_s).then(|| Buckets {
                 edges: &OTA_DOWNLOAD_EDGES_S,
                 counts: self.ota_download_s.to_vec(),
@@ -184,8 +170,6 @@ pub struct Mqtt {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Metrics {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub voice_turn_ms: Option<Buckets>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub ota_download_s: Option<Buckets>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wifi_setup: Option<WifiSetup>,
@@ -222,19 +206,16 @@ mod tests {
 
     #[test]
     fn values_fall_in_b10s_buckets_at_their_edges() {
-        assert_eq!(bucket(&VOICE_TURN_EDGES_MS, 0), 0);
-        assert_eq!(bucket(&VOICE_TURN_EDGES_MS, 499), 0);
-        assert_eq!(bucket(&VOICE_TURN_EDGES_MS, 500), 1);
-        assert_eq!(bucket(&VOICE_TURN_EDGES_MS, 4_999), 5);
-        assert_eq!(bucket(&VOICE_TURN_EDGES_MS, 5_000), 6);
+        assert_eq!(bucket(&OTA_DOWNLOAD_EDGES_S, 0), 0);
+        assert_eq!(bucket(&OTA_DOWNLOAD_EDGES_S, 29), 0);
+        assert_eq!(bucket(&OTA_DOWNLOAD_EDGES_S, 30), 1);
+        assert_eq!(bucket(&OTA_DOWNLOAD_EDGES_S, 599), 4);
         assert_eq!(bucket(&OTA_DOWNLOAD_EDGES_S, 600), 5);
         let mut counts = Counts::default();
-        for ms in [900, 1_100, 1_200, 7_000] {
-            counts.voice_turn(ms);
+        for seconds in [45, 59, 70, 7_000] {
+            counts.ota_download(seconds);
         }
-        counts.ota_download(45);
-        assert_eq!(counts.voice_turn_ms, [0, 1, 2, 0, 0, 0, 1]);
-        assert_eq!(counts.ota_download_s, [0, 1, 0, 0, 0, 0]);
+        assert_eq!(counts.ota_download_s, [0, 2, 1, 0, 0, 1]);
     }
 
     #[test]
@@ -245,14 +226,12 @@ mod tests {
             r#"{"mqtt":{"transport":"tcp","reconnects":0,"tcp_fail":0,"wss_switches":0}}"#
         );
         let mut counts = Counts::default();
-        counts.voice_turn(1_200);
         counts.ota_download(45);
         counts.wifi_setup = [2, 1, 1, 0, 0];
         counts.mqtt = [1, 3, 1];
         assert_eq!(
             serde_json::to_value(counts.metrics(Transport::Wss)).unwrap(),
             serde_json::json!({
-                "voice_turn_ms": {"edges": [500,1000,1500,2000,3000,5000], "counts": [0,0,1,0,0,0,0]},
                 "ota_download_s": {"edges": [30,60,120,300,600], "counts": [0,1,0,0,0,0]},
                 "wifi_setup": {"attempts": 2, "ok": 1, "fail_password": 1, "fail_no_ip": 0, "fail_other": 0},
                 "mqtt": {"transport": "wss", "reconnects": 1, "tcp_fail": 3, "wss_switches": 1}

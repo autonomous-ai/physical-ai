@@ -3,7 +3,7 @@
 //! search representation is normalized here.
 
 use rusqlite::{Connection, params};
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 const QUERY_WORDS: usize = 16;
 
@@ -135,7 +135,7 @@ fn corrects(value: &str) -> bool {
 /// [`content_words`] without the words a correction says it with (the
 /// cues', "now", "giờ", "anymore"), so two lines that both say "actually"
 /// or "now" share nothing by it.
-fn topic_words(value: &str) -> Vec<String> {
+pub(crate) fn topic_words(value: &str) -> Vec<String> {
     static SAYING: std::sync::OnceLock<std::collections::HashSet<String>> =
         std::sync::OnceLock::new();
     let saying = SAYING.get_or_init(|| {
@@ -222,6 +222,20 @@ pub(crate) fn newer_first(corrected_by: &[Option<usize>]) -> Vec<usize> {
     order
 }
 
+/// The words of a possible correction, read once before comparing it
+/// with a list of earlier lines. A line without a cue changes none.
+pub(crate) struct Correction(Vec<String>);
+
+impl Correction {
+    pub(crate) fn read(newer: &str) -> Option<Self> {
+        corrects(newer).then(|| Self(topic_words(newer)))
+    }
+
+    pub(crate) fn follows(&self, older: &[String]) -> bool {
+        self.0.iter().any(|word| older.contains(word))
+    }
+}
+
 /// The correction pull: whether the later line `newer` may change
 /// what `older` said: it carries a [`CORRECTION_CUES`] phrase (or "not …
 /// anymore") and shares at least one of `older`'s [`topic_words`], a name
@@ -229,10 +243,7 @@ pub(crate) fn newer_first(corrected_by: &[Option<usize>]) -> Vec<usize> {
 /// with Reg"). Looser than [`corrected_by`]'s same fact on purpose: a
 /// change is often said in few words.
 pub(crate) fn follows_up(older: &str, newer: &str) -> bool {
-    corrects(newer) && {
-        let older = topic_words(older);
-        topic_words(newer).iter().any(|word| older.contains(word))
-    }
+    Correction::read(newer).is_some_and(|change| change.follows(&topic_words(older)))
 }
 
 /// Cues a change is also said with ("scratch the curry, ...", "change of
@@ -480,13 +491,18 @@ pub fn names_in(names: &[String], line: &str) -> usize {
 /// scores the sum of 1/(60 + its rank) over the lists that hold it. Ties
 /// keep the order first seen, the first list's first.
 pub fn fused(lists: &[&[u64]]) -> Vec<u64> {
+    use std::collections::hash_map::Entry;
     let mut scored: Vec<(u64, f64)> = Vec::new();
+    let mut at: std::collections::HashMap<u64, usize> = Default::default();
     for list in lists {
         for (rank, id) in list.iter().enumerate() {
             let score = 1.0 / (60.0 + rank as f64 + 1.0);
-            match scored.iter_mut().find(|(known, _)| known == id) {
-                Some((_, total)) => *total += score,
-                None => scored.push((*id, score)),
+            match at.entry(*id) {
+                Entry::Occupied(at) => scored[*at.get()].1 += score,
+                Entry::Vacant(at) => {
+                    at.insert(scored.len());
+                    scored.push((*id, score));
+                }
             }
         }
     }
@@ -599,7 +615,8 @@ pub(crate) fn alias_names(query: &str, lines: &[String]) -> Vec<String> {
 /// The legacy query tokenizer, deliberately without Unicode normalization
 /// or accent folding. Keep this separate so the baseline stays unchanged.
 pub fn words(value: &str) -> Vec<String> {
-    collect_words(&value.to_lowercase())
+    // These end at a mark, unlike a question's to the index.
+    collect_words(&value.to_lowercase().replace(is_combining_mark, " "))
 }
 
 fn collect_words(value: &str) -> Vec<String> {
@@ -608,7 +625,11 @@ fn collect_words(value: &str) -> Vec<String> {
 
 fn collect_words_with(value: &str, skip_common: bool) -> Vec<String> {
     let mut words = Vec::new();
-    for word in value.split(|character: char| !character.is_alphanumeric()) {
+    // A mark belongs to its letter, as in the index: "İpek" in small letters
+    // is an "i", a dot and "pek".
+    for word in
+        value.split(|character: char| !character.is_alphanumeric() && !is_combining_mark(character))
+    {
         if word.chars().count() >= 2
             && !words.iter().any(|known| known == word)
             && !(skip_common && common(word))

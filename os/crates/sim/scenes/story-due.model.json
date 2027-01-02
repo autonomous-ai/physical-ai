@@ -1,0 +1,20 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "tell me a long story",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Once there was a small lamp on the desk of an old clockmaker, who mended every watch in the town by its light. Each night, before he went up to bed, he told it which of them had been the hardest to mend and why. The lamp liked the silver one best, for it had come back three times and always for the same small spring. One winter the snow lay so deep that nobody came to the shop, and the clocks on the wall were the only ones who spoke. So the lamp learned their voices, the quick one by the door, the slow one over the stove, and the one that was always late. When the spring came the first to knock was a girl with a watch that had stopped at noon, and the lamp knew before he did which wheel it was. He laughed at that, and from then on he asked it first."
+    },
+    {
+      "when": "Take the eggs off",
+      "again": true,
+      "say": "Your eggs are ready."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}

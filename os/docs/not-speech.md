@@ -1,5 +1,21 @@
 # Sounds that are not speech, and answers that are not answers
 
+## Software V3
+
+Follow [the hearing line](pai-hear.md) to distinguish a noise from a
+request. `pai-sound` reports whether a block is the lamp's own sound.
+`pai-hear` reports the line even if no words came back. `pai-mind` decides
+whether it was a call. For a call that got no answer, see
+[spoken failures](hear-and-speak.md#when-there-is-no-answer).
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 Two things the runtime now stops by itself, because telling the model to
 stop them did not work. Status on 2026-10-13: on lamp-4ace the first has
 been seen to act on a played sound, without a fault; the second was built
@@ -157,7 +173,7 @@ them under the gate's 30, all closed after the four seconds the provider
 waits. The model said nothing to any of them, as it should. Three other parts
 of the lamp still took each one for talk:
 
-- The provider's own room judgement ([room_told](../crates/voice/src/room_told.rs))
+- The provider's own room judgement (`crates/voice/src/room_told.rs`)
   counted each as something said and left alone. Three of them inside 37 s
   (38, 17 and 13 blocks) made the room busy at 23:24:39, and the session was
   told "the office around you is busy, with people talking to each other". It
@@ -342,8 +358,7 @@ it began clear of the lamp's voice and its 1.5 s echo tail
 rule judges it as any line, and a line of one or two words, not a
 question, with nothing written for the name, is still not answered on the
 hearing alone (#7891: on lamp-52e6 on 19 Nov "Lamp?", heard at 0.917, its
-word back not the name, was held; #7918; tests in
-`second_provider/tests/short_sound_name.rs`). One with a word in it, right after the
+word back not the name, was held; #7918). One with a word in it, right after the
 lamp's own question in a conversation going on, is judged as a line there
 too: the worker reads the same thread (`worker::lamp_just_asked`). So is
 one with a word in it said while the lamp waits for a yes or no of its own
@@ -352,7 +367,7 @@ rename, a skill's or a task's yes, a write's send), whatever its words
 (#7698: on lamp-06c1 on 18 Nov the reply to the lamp's read-back was held
 as a short sound; test
 `a_short_sound_while_the_lamp_waits_for_a_yes_is_judged_as_a_line` in
-`second_provider/tests/pause_join.rs`). Tests:
+`second_provider/tests.rs`). Tests:
 `a_short_sound_not_heard_as_a_short_word_is_held_when_sounds_are_checked`
 (`second_provider/tests.rs`: "¿Qué?" held with the chat never asked, "Yes."
 answered, and "¿Qué?" answered unchecked or unmarked),
@@ -390,6 +405,12 @@ the hint, a cut-in misheard as another language (05:39 on 16 Oct) may come
 back in Latin letters and pass `OTHER_SCRIPT` while the model, which answers
 from the audio, still answers in that language; those cut-ins are replayed
 too before it goes on (the reviewer on #1367).
+
+**Removed in Brain v3.** Under `PAI_SIMPLE_CALL` (the product's)
+`unless_simple` kept `--ask-unclear` off, and the rule, the flag and
+`not_speech::unclear_in_conversation` are gone from both routes' workers.
+Nothing sends `ProviderOutput::Unclear` now; the coordinator's answer to one
+stays for a later pass. What follows is how it worked.
 
 With `PAI_OTHER_LANGUAGE=sorry` in the voice's unit (the provider worker's
 `--ask-unclear`, and only with `PAI_SPOKEN_TO=on`'s attention rule), while a
@@ -446,8 +467,13 @@ right (20 acknowledged, 3 silent, this one the story again), and 25 were
 misheard (19 silent, 6 the story went on or something else): the misheard
 ones are `ASK_AGAIN_NOTE`'s case (above).
 
+**Removed in Brain v3.** Neither route tells the cut-in note now.
+`PAI_CUT_IN_TOLD` was read through the simple call (`PAI_SIMPLE_CALL=on`,
+the product's), which held it off, and its switch, its flag and both
+routes' paths are gone, its words too. What follows is how it worked.
+
 With `PAI_CUT_IN_TOLD=on` (the provider worker's `--cut-in-told`),
-the request that commits a spoken cut-in over the
+the request that committed a spoken cut-in over the
 lamp's own audible answer (its Start's `over_the_lamps_voice`) is told
 beside what is heard, in the form of the lamp's other notes
 (`crate::cut_in_told::NOTE`). Since #3997's cut-in proposal (30 Oct; the
@@ -457,7 +483,7 @@ as a person would:
 - **A stop or a wait alone** ("stop", "pause", "wait", "hold on", nothing
   else asked): only a short "Okay, I'll stop." in the conversation's
   language, and nothing more. On the second route a stop or "enough" over
-  its answer is already answered with `spoken_stop::LINE`
+  its answer already ends it, with nothing said
   (`PAI_SPOKEN_STOP_ENDS`) and never reaches the model, so there this part
   is told only for "wait", "pause" and "hold on". The second route leaves
   this part out for a line with a stop word and more asked ("Hold on, hey
@@ -512,18 +538,13 @@ know where the answer stopped:
 - **Its cost:** a few words more beside such a request, and nothing waits on
   it. That the model then answers the cut-in rather than go on is what the
   ten cut-ins, A/B, three rounds each, will show.
-- **Tests:** `provider_worker::tests::with_the_switch_a_cut_in_over_the_lamps_answer_is_told_so`
-  (told with the switch, not without it, not over a silent reply, the stop's
-  note instead after a stop),
-  `provider_worker::tests::review_2026_10_14::review_sound_a_cut_in_that_names_the_lamp_is_told_both_notes_together`
-  (the name heard too: both notes go out as one), `cut_in_told::tests` (the
-  note's short stop, few words first and clear resume; the mark only for a
-  cut answer and only with the switch),
+- **Tests left:** `cut_in_told::tests` (the note's short stop, few words
+  first and clear resume, and the cut mark's words; the probe uses them),
   `second_provider::worker::tests::a_cut_answer_is_told_where_it_stopped_and_a_whole_one_is_not`,
   `thread::tests::an_answer_cut_is_kept_as_what_was_heard_of_it` (marked cut,
   and read back so).
 
-## A stop always gets one line, and a wordless cut-in a question (#4710)
+## A stop is met with quiet, and a wordless cut-in with a question (#4710)
 
 On the second route, two fixed lines answer a cut-in the model is never
 asked about, each said in the route's voice (in the owner's language when
@@ -533,16 +554,20 @@ one is chosen) and kept in the thread as the lamp's:
   that asks the lamp to stop ("Stop.", "Stop Lamp.", "Lamp, stop.", "That's
   enough."; never "Don't stop." or a longer line with "stop" in it) said
   over the lamp's answer, or begun within `spoken_stop::JUST_AFTER` (3 s) of
-  its last sound, is answered "Okay, I'll stop there." When a caller hold would
+  its last sound, ends it and nothing is said: the quiet is the answer (until
+  23 Dec it said "Okay, I'll stop there."; the product owner heard every stop
+  answered). So is a stop said again within 20 s, the lamp having said nothing
+  since (`spoken_stop::said_again`): it was answered as a follow-up. When a caller hold would
   suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
-  and "Hold on.") also ends the reply. The coordinator cuts playback
+  and "Hold on.") also ends the reply. A line `pai-mind` judged a pause is no stop: it goes to the mind
+  with nothing said back ([mind.md](mind.md), "A pause holds the answer"). The coordinator cuts playback
   before the caller check. `StopAnswered` lets it retire a reminder
   ring cut by this request and cancel a voice-started run. The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's
   last words played out went to the model, or was held as a word of the
-  room's (`Heeding::began_just_after`). A stop that names the agent's work
+  room's. A stop that names the agent's work
   goes to the model instead, but only while the model can stop it:
-  with the tasks part set up, `stop_agent_task` is always offered (tasks.md, "Stop that
+  with the tasks part set up, the talk has `stop_agent_task` (tasks.md, "Stop that
   task"), and work this voice handed over may still be going
   (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
   Such a stop names the work (`spoken_stop::names_agent_work`): "the",
@@ -555,11 +580,11 @@ one is chosen) and kept in the thread as the lamp's:
   "Stop that one." does not, since "that one" may be the lamp's story too.
   "Stop, I need to work", "Stop talking about work", "Stop the job talk"
   and "Stop the task talk now" don't: they stop the lamp's talk. With
-  no tasks part the check is never made, so the fixed line is
-  unchanged. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
+  no tasks part the check is never made, so it is a stop
+  like any other. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
   3 s of the lamp's answer got "Okay, I'll stop there." and the task kept
   working. With the switch off, or no work going, it is a stop like any
-  other, so the line is said, the conversation closed and an ask with the
+  other, so nothing is said, the conversation closed and an ask with the
   agent forgotten: "Stop the agent." said while the lamp asks its agent
   still ends that ask (the Reviewer-lead's P2 on #8996). Such a line is
   still a stop line for the said-to-me hold, so it is never held as the
@@ -600,32 +625,72 @@ one is chosen) and kept in the thread as the lamp's:
   PM's ruling c7651887640). Stopping something the lamp is doing must never
   need a call, and the stop line confirms an action, it answers no talk
   (`with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_stop_line`).
-- **A wordless cut-in** (`PAI_CUT_IN_WORDLESS_ASKS=on`,
-  `crate::cut_in_wordless`): a cough, a beep or a knock over the lamp's
-  answer that made it yield and then commit, ending the answer
-  (`user_interrupted`), comes back with no words; without the switch the
-  lamp then goes quiet mid-answer. With it, the line is answered "Um,
-  excuse me, did anyone say something?", the polite opener telling the
-  person a noise cut the lamp off (the memory owner, 4 Nov). Only for a line whose Start came over the lamp's
-  audible answer (the yield committed): a yield that resumed sends no
-  Start, so it stays silent; a wordless line begun in the clear (no answer
-  cut), or one in a busy room (where a wordless yield is the
-  room's, `PAI_CUT_IN_OVER_BED`) gets nothing, nor one while a skill
-  asked for by voice is still being made or its line is still to be said,
-  for at most 2 minutes after the make's call (lamp-9adf, 11 Nov: the lamp's own echo cut "I'll make it", and the
-  question came in place of the made line; skills.md, "A cut while it is
-  made"), nor, with `PAI_SAID_TO_ME` (#7442), one no face was seen
-  speaking through: then the lamp stays quiet and the cut is not counted
-  (lamp-74ff, 17 Nov: a lip smack over the answer was asked). Asked at most
-  once a minute
-  (`cut_in_wordless::AGAIN_AFTER`): a second knock that cuts the question
-  itself leaves the lamp quiet, never asking again and again. On in the
-  product by the memory owner's call (4 Nov), with a known gap accepted
-  (#4938): the lamp's own echo commits as a cut-in with 0 words (on
-  lamp-06c1 on 3 Nov, 7 of 15 stories had one over the lamp's answer), so
-  the question can answer the lamp's own voice; a later echo fix from
-  duplex makes those asks fewer.
-  A wordless interruption never automatically restarts the cut answer.
+- **A wordless cut-in:** a cough, a beep or a knock over the lamp's answer
+  that ended it and comes back with no words. The voice asks nothing and says
+  no rest of it by itself (contract 0.255). The answer is the mind's to go on with, whether or not it is still being written or
+  sent (the main test lamp, 22 Dec 00:09, 23 Dec 23:31 and 24 Dec 00:03: two
+  of the three were stories, cut in their middle, whose rest was never
+  said). The sound's line goes out final with no words, and the talk's
+  `act/progress` has how much of the answer was heard (contract 0.153);
+  the mind starts on its verdict, and its model chooses: the rest of it, a short question, or nothing
+  (mind.md). What it writes is an answer as any: cut in its turn by a line
+  with no words, the mind is asked again, told of that one. The journal: "a
+  line with no words cut request N's answer from the agent: the agent is
+  asked what is said now". A line the mind says of its own
+  (`voice/say`, its skill `mind`) ends `dropped` with what was heard of it, as
+  any asker's line does, and its asker may ask it again. None of this is the retired
+  `PAI_CUT_IN_WORDLESS_RESUMES` (#10529): no bridge line, no counted run,
+  and, but for the mind's own answer, no model asked to go on.
+  An answer from the agent (the mind) that no sound of had reached the
+  speaker is not lost to such a line either. A newer line's start takes the
+  turn before it is known to have words, and it used to hang up on the
+  agent, which then wrote its answer into a closed line (the main test lamp,
+  21 Dec 09:50 to 10:40: 11 of 74 answers dropped for a next line of room
+  sound). Now the agent's
+  answer is read in a task of its own and kept past that start: when the
+  very next line is not answered (or the line that next one went on into,
+  with its sound, its name or its words, as the coordinator joins pieces of
+  one line: 22:46 that night, request 491's answer was cut by 492, 309 ms of
+  sound, which went on into 493, and was dropped as not the line just
+  before; `kept_round::answer_goes_on`), as it ends with no words (none on the way
+  either; words heard before a final that came back empty, and thrown
+  away there, count as none: 22 Dec 02:06, request 611's answer was let go
+  so, silently) or is judged held back with words (someone in the room, not
+  talking to the lamp: pass 29's "look", 250 dropping 249), that line says
+  the answer in its place once it is judged, piece by piece as it comes,
+  within 20 s of its asking, and the agent is never asked again (it already
+  did what its answer says: a timer it set is not set twice). A held line
+  that says stop or never mind lets it go. An answer being
+  said in a line's place that a newer line cuts before a word of it was
+  heard is kept again for that newer line, under the same rules (22 Dec
+  08:29: request 1005's answer, said in 1006's place, was cut by 1007 of no
+  words before a sound, and nothing more was said; `kept_round::SaidInPlace`).
+  A line the voice answers lets it go too, and is answered as before, and the journal says so ("request N's
+  kept answer from the agent, none of it heard, is let go: this line is
+  answered with its own"; 22 Dec 01:45, request 593); the mind asks none of the old answer's
+  acts meanwhile, as it waits on any newer line still under way and on the
+  voice's verdict on it (`hearing/turn`, `voice/turn`, contract 0.20,
+  [mind.md](mind.md) "A newer line under way holds the acts"), so a person
+  who says it again gets one timer, not two. So does a stop, a forget, or
+  any of the answer having been heard: then the agent hears its answer cut
+  at the newer line's start, as before; nothing saves an answer partly
+  played. Heard is what was played, not what was sent: the newer line's
+  Start says how much of the answer it cut had been handed to the speaker,
+  and with no whole word of it played the answer is kept (the main test
+  lamp, 23 Dec 11:32: a story still being written was cut three times in
+  10 s by lines of no words, "0 of its answer's 4 words were played" each
+  time, and never said; `kept_round::answer_counted`; the journal: "request
+  N's answer from the agent was cut before a word of it was heard: kept for
+  this line"). A turn that ends with sound sent and no line begun within
+  1 s lets its answer go then. A turn that stopped reading its answer before any cut (held back
+  after a camera revoke, or its speech failed) leaves nothing to be said
+  later: the answer is marked stopped and its reading ends. One that sends
+  nothing for 20 s while said in a line's place ends there
+  (`kept_round::KeptAnswer`, `agent_reply::say_kept`; the journal: "a line
+  not answered began before request N's answer from the agent was heard:
+  that answer, read on past it, is said in its place"). It decides nothing
+  about which lines are heard. A line cut before its ask reached the agent
+  at all has nothing kept.
 - **Words on the way** (#4938, lamp-06c1, 3 Nov 02:34): a "Stop Lamp." over
   a story committed on 760 ms of speech, and speech to text's final came
   back with no words, so it was asked the wordless question (then "Did
@@ -638,6 +703,15 @@ one is chosen) and kept in the thread as the lamp's:
   words came back empty, but its N words on the way were a stop: taken as
   said"). Other interim words allow the usual repeat question. The model
   never receives them as a completed request.
+- **Words on the way, on the agent's route** (hear-m2 on #12831, 24 Dec: 13
+  lines `pai-mind` had said were for the lamp lost their words here): when
+  the final is empty, the words speech to text had on the way are the line's
+  own, over the lamp's voice or in the clear. They are told on
+  `hearing/line` as any line's, `pai-mind` says who they were for (contract
+  0.114), and the voice does as it says. A segment's last result stands in
+  the place of its earlier ones. The journal: "its final words came back
+  empty; its N words on the way are told as its own". The two bullets
+  around this one are for the voice's own route.
 - **A yes on the way, in the clear** (#6840, lamp-9adf, 13 Nov): the
   owner's "Yes." to a calendar move's read-back came back from speech to
   text with no words, opened nothing, and the waiting write was dropped at
@@ -671,7 +745,11 @@ one is chosen) and kept in the thread as the lamp's:
   the journal counts all the line's words: "its final words came back
   empty; its N words on the way are thrown away (#6840)". For a line in the
   clear, the words on the way are read too (`unfinished_words`). The
-  cut-in's stop path over the lamp's voice is unchanged.
+  cut-in's stop path over the lamp's voice is unchanged. On the agent route
+  (the mind) the words taken are the ones the agent is asked: until 21 Dec
+  it was asked with the empty final, so such a line was let out, then held
+  as a line with no words, and nothing was said (the main test lamp,
+  09:53:05, request 15, called at 0.977; 4 such in 50 minutes).
 - **Known gaps** (#4938): the lamp's own echo can still cut its answer with
   no words. A playback gap admitted the story's tail in the clear, or a loud
   word of its own made a yield commit (06c1, 3 Nov 02:13 and 02:24); with
@@ -704,7 +782,7 @@ one is chosen) and kept in the thread as the lamp's:
   fixed line plays as soon as its turn is judged.
 - **Tests:** `second_provider::tests::the_stop_line_rendered_ahead_plays_at_once_though_the_voice_is_stuck`,
   `a_fixed_line_with_no_sound_is_asked_once_more`,
-  `a_stop_over_or_just_after_the_answer_gets_the_one_line`,
+  `a_stop_over_or_just_after_the_answer_is_silent`,
   `a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`,
   `a_wordless_cut_in_that_ended_the_answer_asks_one_short_question`,
   `a_wordless_cut_in_asks_at_most_once_a_minute`,
@@ -730,8 +808,12 @@ and it stays in the model's context as said. A turn the model answers can't
 be trusted to say only "Sorry?" while that story is there (the first builder,
 05:07 on #828).
 
+**Removed in Brain v3,** with asking again above: nothing passed
+`--misheard-hum`. `misheard_hum::NOTE` stays for `pai-voice probe-tools`.
+What follows is how it worked.
+
 With `PAI_MISHEARD_HUM=on` (the provider worker's `--misheard-hum`, right
-after `--cut-in-told`, and only with `PAI_OTHER_LANGUAGE=sorry`), no model
+after `--spoken-stop-ends`, and only with `PAI_OTHER_LANGUAGE=sorry`), no model
 turn is made for a misheard cut-in.
 - **Which lines:** the worker says such a turn `Unclear` with `cut_in`, when
   its end was a cut-in over the lamp's answer (`ProviderInput::End { cut_in:
@@ -769,6 +851,7 @@ turn is made for a misheard cut-in.
   `coordinator::tests::second_route::with_the_switch_a_misheard_cut_in_hums_and_sends_no_model_turn`
   (the hum with the listening face and no written turn; a line held as
   unclear that was no cut-in, and the switch off, asked again as before),
+  and, deleted with it,
   `provider_worker::tests::sounds::with_the_switch_a_misheard_cut_in_is_said_as_one_and_the_next_request_is_told`
   (said as a cut-in, the next request told once and the one after it
   nothing; a line held as unclear that was no cut-in, a cut-in heard right,

@@ -36,8 +36,8 @@ impl PartState {
     }
 }
 
-/// The part that is never restarted while someone speaks to the lamp.
-pub const VOICE: &str = "voice";
+/// The parts that are never restarted while someone speaks to the lamp.
+pub const VOICE: [&str; 3] = ["sound", "hear", "speak"];
 /// The self-test's newest run, as `pai-health` carries it (#812): a
 /// result, not a part that runs. A failed run is never restarted, and a
 /// run under way is never cut short.
@@ -196,7 +196,7 @@ impl Keeper {
                 say_once(kept, Done::GaveUp { part, times }, &mut done);
                 continue;
             }
-            if part == VOICE && !voice_resting {
+            if VOICE.contains(&part.as_str()) && !voice_resting {
                 say_once(kept, Done::HeldForVoice, &mut done);
                 continue;
             }
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn the_voice_is_never_restarted_in_a_turn() {
         let (mut keeper, mut systemd, start) = (acting(), Stand::default(), Instant::now());
-        let failing = health(&[("voice", Level::Error)]);
+        let failing = health(&[("speak", Level::Error)]);
         let mut said = Vec::new();
         for second in 0..100 {
             said.extend(keeper.look(&failing, false, start + second * S, &mut systemd));
@@ -426,7 +426,7 @@ mod tests {
         assert_eq!(
             keeper.look(&failing, true, start + 100 * S, &mut systemd),
             [Done::Restarted {
-                part: "voice".into(),
+                part: "speak".into(),
                 times: 1
             }]
         );

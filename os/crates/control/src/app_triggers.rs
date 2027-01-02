@@ -1,14 +1,14 @@
-//! What pai-control tells the voice of the apps' spoken triggers (#7415,
+//! What pai-control tells `pai-mind` of the apps' spoken triggers (#7415,
 //! piece 3b-2b, `docs/apps.md`): each running app's manifest triggers on
 //! `apps/triggers`, and a turn an app took on `apps/took`. It listens on
-//! `apps/trigger`, where the voice says it holds a line that spells one, and
+//! `apps/trigger`, where the mind hands an app a person's line, and
 //! offers it to the app (`app.trigger`; the app answers `app.took`).
 //!
 //! Only apps running now are told: an app with no socket up is never named,
 //! and a trigger of an app that is not running goes the model's way.
 //!
 //! Every installed app's `help`, started or not, is told on `apps/help`
-//! (every 5 s; [`helps_of`]), so the voice's read-only `app_help` can say
+//! (every 5 s; [`helps_of`]), so the mind's read-only `app_help` can say
 //! how an app is used before it runs. Nothing is offered to an app for it.
 //! Every installed app's name, title and one-line summary are told on
 //! `apps/installed` beside it ([`installed_of`]).

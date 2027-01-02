@@ -5,7 +5,7 @@
 //! With [`ENVIRONMENT`] on, and `PAI_EYES_SPEAKING_HEARD`, `PAI_EYES_NPU`'s
 //! `,asd` and the eyes' own speech detector (`PAI_EYES_SPEECH_OWN`, on whose
 //! thread the sound is made, [`mfcc`]), the camera runs at 25 frames a second
-//! (about 21 arrive). While the voice hears a line, every frame (kept as the
+//! (about 21 arrive). While a line is heard, every frame (kept as the
 //! camera made it until its crop, then decoded by libjpeg-turbo only in the
 //! faces' columns and the rows its crops read, the frame first cut to those
 //! rows at its restart markers, [`decode_rows_read`]) gives each near face
@@ -1650,12 +1650,14 @@ impl Verdicts {
         reads.push_back((end_us, scores.iter().sum(), scores.len() as u32));
     }
 
-    /// The same over every face's reads ([`Verdicts::running_mean`]), for the
-    /// one near face whatever its passing ids since `since_us`.
-    pub fn running_mean_any(&self, since_us: u64, until_us: u64) -> Option<f32> {
+    /// The mean score of every frame of one face's reads whose second ended
+    /// after `since_us` and by `until_us`, under each of `ids`, the passing
+    /// ids it had; none without one. Never of another's: whoever left the
+    /// picture takes their reads with them.
+    pub fn running_mean(&self, ids: &[u32], since_us: u64, until_us: u64) -> Option<f32> {
         let history = self.history.lock().expect("history");
-        let (sum, n) = history
-            .values()
+        let (sum, n) = (ids.iter())
+            .filter_map(|id| history.get(id))
             .flatten()
             .filter(|(at, _, _)| *at > since_us && *at <= until_us)
             .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
@@ -1690,16 +1692,15 @@ impl Verdicts {
         })
     }
 
-    /// The mean score of every frame of face `id`'s reads whose second ended
-    /// after `since_us` and by `until_us`; none without one.
-    pub fn running_mean(&self, id: u32, since_us: u64, until_us: u64) -> Option<f32> {
+    /// Face `id`'s newest read second, as `humans/faces/tracked` tells it;
+    /// none without one kept ([`HISTORY_US`]).
+    pub fn newest(&self, id: u32) -> Option<pai_msgs::LipsRead> {
         let history = self.history.lock().expect("history");
-        let (sum, n) = history
-            .get(&id)?
-            .iter()
-            .filter(|(at, _, _)| *at > since_us && *at <= until_us)
-            .fold((0.0f32, 0u32), |(sum, n), (_, s, k)| (sum + s, n + k));
-        (n > 0).then(|| sum / n as f32)
+        let (end_us, sum, n) = history.get(&id)?.iter().max_by_key(|(at, _, _)| *at)?;
+        Some(pai_msgs::LipsRead {
+            fit: sum / *n as f32,
+            end_us: *end_us,
+        })
     }
 
     /// Face `id`'s verdict, if it is fresh at `now_us` ([`FRESH_US`]).
@@ -2592,11 +2593,18 @@ impl Cropper {
     /// `None` with no line ([`Job::line`]). Each face's seconds that came due
     /// before it was known, and end after it began, are read now: their
     /// frames, waiting undecoded, are decoded first, in order, the same
-    /// crops as each decoded as it was cropped ([`Cropper::lazy`]). Nothing
-    /// unless lazy.
+    /// crops as each decoded as it was cropped ([`Cropper::lazy`]). One that
+    /// began within the line known before goes on with it. Nothing unless
+    /// lazy.
     pub fn line(&mut self, line: Option<u64>, seen_us: u64, sound: &Sound) -> Vec<Ask> {
         let Some(began) = line.filter(|_| self.lazy) else {
             return Vec::new();
+        };
+        // Two tell of one voice, the eyes' own ears and the ear ([`Job::line`]): where the second takes over within what was
+        // heard already, the voice began when the first said so, and a second due just then is still that line's.
+        let began = match self.line {
+            Some((before, seen)) if began <= seen => before.min(began),
+            _ => began,
         };
         self.line = Some((began, seen_us));
         let wanted = |end: u64| end > began && end <= seen_us + LINE_TAIL_US;

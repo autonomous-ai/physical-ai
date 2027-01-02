@@ -485,6 +485,75 @@ pub fn features(landmarks: &[f32]) -> Option<Features> {
     })
 }
 
+/// An iris across, as a share of its eye from corner to corner: 11.7 mm of 30 in nearly every grown person.
+const IRIS_ACROSS: f32 = 0.39;
+/// From an edge this wide on, as [`iris_blur`] has it, a soft picture has moved the irises: of 15 people whose looks are known,
+/// put soft or in motion, those who looked into the camera were read as looking elsewhere from here on, and hardly ever the other
+/// way. Chosen on fourteen and held to the fifteenth it came out at 0.4 or 0.5, and between 0.4 and 0.6 it makes no difference
+/// (docs/eyes.md, "A soft picture").
+pub const SOFT_FROM: f32 = 0.5;
+/// How far down the mesh has a head that is straight to the camera, in degrees: the middle of eight people who look into it.
+const HEAD_LEVEL_DEG: f32 = 10.0;
+
+/// How far the head alone is turned from the ray to the camera.
+pub fn head_angle_deg(features: &Features) -> f32 {
+    let head = Reading {
+        yaw_deg: features.head_yaw,
+        pitch_deg: features.head_pitch - HEAD_LEVEL_DEG,
+    };
+    head.angle_deg()
+}
+
+/// How wide the edge between iris and white is in `crop` (the mesh's, `landmarks` on it), as a share of the iris itself, in
+/// the eye that shows it better: from the steepest step of brightness, across the eye and up and down, against all of it. Over
+/// 1 one side of the iris runs into the other, and nobody can say where in the eye it sits. `None` with no eye to measure.
+pub fn iris_blur(crop: &[f32], landmarks: &[f32]) -> Option<f32> {
+    let side = crate::mesh::SIDE;
+    if landmarks.len() != LANDMARKS * 3 || crop.len() != side * side * 3 {
+        return None;
+    }
+    let point = |at: usize| [landmarks[at * 3], landmarks[at * 3 + 1]];
+    // Green, which has most of what an eye sees as bright.
+    let bright = |x: f32, y: f32| -> Option<f32> {
+        let last = (side - 2) as f32;
+        let inside = (0.0..=last).contains(&x) && (0.0..=last).contains(&y);
+        inside.then(|| {
+            let (left, top) = (x as usize, y as usize);
+            let (dx, dy) = (x - left as f32, y - top as f32);
+            let at = |x: usize, y: usize| crop[(y * side + x) * 3 + 1];
+            let row = |y: usize| at(left, y) * (1.0 - dx) + at(left + 1, y) * dx;
+            row(top) * (1.0 - dy) + row(top + 1) * dy
+        })
+    };
+    // The narrowest edge on a line through the iris: all of its brightness over the steepest step of it.
+    let edge = |middle: [f32; 2], way: [f32; 2], reach: f32| -> Option<f32> {
+        let steps = reach.ceil() as i32;
+        let along: Vec<f32> = (-steps..=steps)
+            .filter_map(|n| bright(middle[0] + way[0] * n as f32, middle[1] + way[1] * n as f32))
+            .collect();
+        let most = along.iter().copied().fold(f32::MIN, f32::max);
+        let least = along.iter().copied().fold(f32::MAX, f32::min);
+        let steepest = (along.windows(2))
+            .map(|two| (two[1] - two[0]).abs())
+            .fold(0.0, f32::max);
+        (steepest > 1e-6).then(|| (most - least) / steepest)
+    };
+    EYES.into_iter()
+        .filter_map(|[outer, inner, _, _, iris]| {
+            let (outer, inner, iris) = (point(outer), point(inner), point(iris));
+            let line = [inner[0] - outer[0], inner[1] - outer[1]];
+            let width = line[0].hypot(line[1]);
+            if !(width.is_finite() && width >= 1.0) {
+                return None;
+            }
+            let across = [line[0] / width, line[1] / width];
+            let down = [-across[1], across[0]];
+            let edge = edge(iris, across, width / 2.0)?.max(edge(iris, down, width / 2.0)?);
+            Some(edge / (width * IRIS_ACROSS))
+        })
+        .min_by(f32::total_cmp)
+}
+
 /// The head's forward as yaw and pitch from the camera's axis, in degrees:
 /// the rotation taking the canonical face's steady points to the mesh's
 /// (Horn's quaternion, the least-squares rotation), applied to the
@@ -654,7 +723,7 @@ pub struct Read {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The lids, which the steady points leave out, where the canonical
@@ -671,7 +740,7 @@ mod tests {
     /// the crop's middle; each iris at its eye's middle moved by `iris`
     /// shares of the eye's width (across, down). Points the reader does not
     /// read are left at the middle.
-    fn mesh(yaw: f32, pitch: f32, iris: (f32, f32)) -> Vec<f32> {
+    pub(crate) fn mesh(yaw: f32, pitch: f32, iris: (f32, f32)) -> Vec<f32> {
         let (yaw, pitch) = (yaw.to_radians(), pitch.to_radians());
         // Forward (0, 0, -1) turned to (sin yaw cos pitch, sin pitch, -cos yaw cos pitch).
         let turn = |p: [f32; 3]| -> [f32; 3] {
@@ -965,5 +1034,78 @@ mod tests {
         saw(&mut votes, 3, f32::NAN, 0);
         saw(&mut votes, 3, f32::NAN, 10);
         assert_eq!(votes.looking(3, 10 * MS), None);
+    }
+
+    /// Two eyes drawn into the mesh's crop, a dark iris on white in each, every edge `soft` pixels wide.
+    fn eyes_drawn(soft: f32) -> (Vec<f32>, Vec<f32>) {
+        let mut landmarks = vec![0.0f32; LANDMARKS * 3];
+        let mut crop = vec![0.8f32; crate::mesh::SIDE * crate::mesh::SIDE * 3];
+        for ([outer, inner, upper, lower, iris], x) in EYES.into_iter().zip([90.0f32, 166.0]) {
+            let way = if x < 128.0 { 1.0 } else { -1.0 };
+            for (at, dx, dy) in [
+                (outer, -20.0 * way, 0.0),
+                (inner, 20.0 * way, 0.0),
+                (upper, 0.0, -7.0),
+                (lower, 0.0, 7.0),
+                (iris, 0.0, 0.0),
+            ] {
+                (landmarks[at * 3], landmarks[at * 3 + 1]) = (x + dx, 100.0 + dy);
+            }
+            for row in 70..130 {
+                for column in x as usize - 30..x as usize + 30 {
+                    let from = (column as f32 - x).hypot(row as f32 - 100.0);
+                    // 0 inside the iris, 1 outside, over `soft` pixels around its rim.
+                    let out = ((from - 40.0 * IRIS_ACROSS / 2.0) / soft + 0.5).clamp(0.0, 1.0);
+                    for colour in 0..3 {
+                        crop[(row * crate::mesh::SIDE + column) * 3 + colour] = 0.2 + 0.6 * out;
+                    }
+                }
+            }
+        }
+        (crop, landmarks)
+    }
+
+    /// The irises show in a sharp picture and not in a soft one, whatever its light.
+    #[test]
+    fn a_soft_picture_shows_no_irises() {
+        let blur = |soft: f32, light: f32| {
+            let (mut crop, landmarks) = eyes_drawn(soft);
+            crop.iter_mut().for_each(|value| *value *= light);
+            iris_blur(&crop, &landmarks).unwrap()
+        };
+        for light in [1.0, 0.2] {
+            assert!(blur(2.0, light) < SOFT_FROM / 2.0, "{light}");
+            assert!(blur(6.0, light) < SOFT_FROM, "{light}");
+            assert!(blur(11.0, light) > SOFT_FROM, "{light}");
+        }
+        // An even picture has no edge, and points that are none have no eye.
+        let (crop, landmarks) = eyes_drawn(2.0);
+        assert_eq!(iris_blur(&vec![0.4; crop.len()], &landmarks), None);
+        assert_eq!(iris_blur(&crop, &vec![0.0; landmarks.len()]), None);
+        assert_eq!(iris_blur(&crop[1..], &landmarks), None);
+    }
+
+    /// The head that is straight to the camera is so as the mesh has one, a little down.
+    #[test]
+    fn the_head_alone_is_measured_from_where_the_mesh_has_a_straight_one() {
+        let head = |head_yaw: f32, head_pitch: f32| {
+            head_angle_deg(&Features {
+                head_yaw,
+                head_pitch,
+                iris_x: 0.4,
+                iris_y: -0.4,
+                open: 0.1,
+                iris_yc: -0.4,
+            })
+        };
+        assert!(head(0.0, HEAD_LEVEL_DEG) < 0.1);
+        assert!(
+            head(-1.4, 11.7) < 3.0,
+            "as people who looked at it were, softly drawn"
+        );
+        assert!(
+            head(18.0, 24.0) > LOOKING_AT_MOST_DEG,
+            "and who read a page"
+        );
     }
 }

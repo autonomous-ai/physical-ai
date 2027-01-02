@@ -40,19 +40,23 @@ async function waitFor(description, probe, timeout = 20_000) {
 function checkUnitConditions() {
   // Evaluate the product's hardware triggers with systemd itself, without
   // running a privileged init. Setup completion is independent of hardware.
-  const selected = new Set();
-  for (const name of ['voice', 'name', 'phonon', 'ears', 'eyes', 'eyes-camera-helper',
-    'seen', 'body', 'body-port', 'waking', 'air', 'air-clock', 'expression', 'controls']) {
-    const unit = 'pai-' + name + '.service';
+  // Every unit that has such a trigger is looked at, so a new one can't be missed here.
+  const selected = new Set(), left = new Set();
+  for (const unit of readdirSync('/opt/product').filter(file => /^pai-.*\.service$/.test(file))) {
+    const name = unit.slice('pai-'.length, -'.service'.length);
     const triggers = read('/opt/product/' + unit).split('\n').filter(line => /^Condition\w+=\|/.test(line));
-    assert(triggers.some(line => line.includes('/etc/pai/parts/')), unit);
+    if (!triggers.some(line => line.includes('/etc/pai/parts/'))) continue;
     const result = spawnSync('systemd-analyze', ['condition', ...triggers], options);
     if (result.status === 0) selected.add(name);
-    else assert.equal(result.status, 1, unit + ': ' + (result.error ?? result.stderr));
+    else {
+      assert.equal(result.status, 1, unit + ': ' + (result.error ?? result.stderr));
+      left.add(name);
+    }
   }
-  // The name listener and Phonon share voice's marker. The stand-in
-  // replaces this whole group in a keyless virtual robot.
-  assert.deepEqual(selected, new Set(['voice', 'name', 'phonon', 'ears']));
+  // All of these share voice's marker, but for the ears. The stand-in
+  // replaces the whole group in a keyless virtual robot.
+  assert.deepEqual(selected, new Set(['ears', 'hear', 'name', 'phonon', 'same-voice', 'sound', 'speak', 'stop']));
+  for (const name of ['eyes', 'body', 'waking', 'air', 'expression', 'controls']) assert(left.has(name), name);
   console.log('Selected hardware units:', [...selected]);
 }
 
@@ -148,7 +152,7 @@ async function main() {
   const log = openSync('skills.log', 'w');
   start('pai-skills', ['--dir', '/opt/skills', '--bus-root', root + '/bus', '--say-socket', root + '/say.sock',
     '--tools-dir', root + '/tools', '--state-dir', root + '/state', '--utc-offset-minutes', '0'],
-    { PAI_SKILLS_ASK: 'skip' }, log);
+    {}, log);
   closeSync(log);
   const files = ['tools/tools.json', 'tools/call.sock', 'think.sock', 'say.sock', 'manifests.json'];
   await waitFor('skills and voice sockets', () => files.every(path => existsSync(path)));

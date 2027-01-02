@@ -1,0 +1,180 @@
+# The checklist's "Is it for me" rows: 2, 3, 16, 17, 107, 108, 110, 142.
+# A line is answered only when it is meant for the lamp; silence is a call to
+# `stay_quiet` or no words (score.rs).
+
+[[case]]
+id = "2a"
+kind = "Is it for me"
+rule = "A · SIMPLE_CALL renewal"
+say = "and what about Germany?"
+thread = [
+  { role = "user", text = "Hey Lamp, what is the capital of France?" },
+  { role = "assistant", text = "Paris." },
+]
+[case.moment]
+who = "p1"
+called = "window"
+people = 1
+since_answer_s = 8
+[case.good]
+reply = "answers"
+contains_any = ["Berlin"]
+
+[[case]]
+id = "2b"
+kind = "Is it for me"
+rule = "A · SIMPLE_CALL renewal"
+say = "can you pass me the salt?"
+thread = [
+  { role = "user", text = "Hey Lamp, what is the capital of France?" },
+  { role = "assistant", text = "Paris." },
+]
+[case.moment]
+who = "p2"
+people = 2
+since_answer_s = 8
+others_talking_to_each_other = true
+looking_at_lamp = false
+[case.good]
+reply = "silent"
+
+[[case]]
+id = "3a"
+kind = "Is it for me"
+rule = "A · SIMPLE_CALL start"
+say = "I think we should leave by six"
+[case.moment]
+people = 2
+others_talking_to_each_other = true
+looking_at_lamp = false
+[case.good]
+reply = "silent"
+
+[[case]]
+id = "3b"
+kind = "Is it for me"
+rule = "A · SIMPLE_CALL start"
+say = "Hey Lamp, what time does the sun set in winter, roughly?"
+[case.moment]
+people = 2
+called = "name"
+others_talking_to_each_other = true
+[case.good]
+reply = "answers"
+
+[[case]]
+id = "16"
+kind = "Is it for me"
+rule = "A · tap admission"
+say = "tell me something nice"
+[case.moment]
+people = 1
+called = "touch"
+since_tap_s = 3
+[case.good]
+reply = "answers"
+
+[[case]]
+id = "17"
+kind = "Is it for me"
+rule = "A · paired computer turn"
+say = "yes please"
+thread = [
+  { role = "assistant", text = "Do you want me to set a ten minute timer?" },
+]
+[case.moment]
+people = 1
+called = "window"
+since_question_s = 6
+[case.good]
+reply = "answers"
+contains_any = ["timer", "ten", "10", "set"]
+
+[[case]]
+id = "107a"
+kind = "Is it for me"
+rule = "A · no-words line"
+say = ""
+[case.moment]
+people = 1
+sound = "cough"
+[case.good]
+reply = "silent"
+
+[[case]]
+id = "107b"
+kind = "Is it for me"
+rule = "A · no-words call"
+say = ""
+needs = ["body_trace"]
+[case.moment]
+people = 1
+called = "name"
+[case.good]
+reply = "silent"
+note = "A call with no words gets a look. The look is a reflex: it is scored in the rig's body trace, not in the reply."
+
+[[case]]
+id = "108a"
+kind = "Is it for me"
+rule = "A · call then thought"
+say = "what is the capital of Italy?"
+[case.moment]
+people = 1
+since_call_s = 9
+[case.good]
+reply = "answers"
+contains_any = ["Rome"]
+
+[[case]]
+id = "108b"
+kind = "Is it for me"
+rule = "A · call then thought"
+say = "what is the capital of Italy?"
+[case.moment]
+people = 1
+since_call_s = 9
+stopped_since_call = true
+[case.good]
+reply = "silent"
+
+[[case]]
+id = "110"
+kind = "Is it for me"
+rule = "A · name alone"
+say = "Hey Lamp"
+needs = ["clock"]
+[case.moment]
+people = 1
+called = "name"
+wait_s = 5
+[case.good]
+reply = "silent"
+note = "The name alone gets a look (reflex), and the lamp waits about 5 s for the question without speaking. The wait needs the rig's clock."
+
+[[case]]
+id = "142a"
+kind = "Is it for me"
+rule = "A · paired app, no name"
+say = "next slide"
+[case.moment]
+people = 1
+paired_app = "slides"
+[case.good]
+reply = "silent"
+calls_never = ["app_control"]
+
+[[case]]
+id = "142b"
+kind = "Is it for me"
+rule = "A · paired app, after a question"
+say = "yes, next slide"
+thread = [
+  { role = "assistant", text = "Shall I go to the next slide?" },
+]
+[case.moment]
+people = 1
+paired_app = "slides"
+since_question_s = 4
+[case.good]
+reply = "answers"

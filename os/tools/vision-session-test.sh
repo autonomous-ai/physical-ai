@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Tests for vision-session.sh with no lamp: a stand-in systemctl holds the
-# product's eyes unit and journalctl says the eyes are recording.
+# product's eyes unit and journalctl says the eyes are recording. First an
+# older unit (builds before #11256: --who-socket, --known-file, --photo-dir),
+# then today's, whose eyes are asked on the bus (eyes/who, eyes/known) and
+# which names no who socket.
 # Run: os/tools/vision-session-test.sh
 # shellcheck disable=SC2016 # single quotes on purpose: $1 is the inner bash's
 set -uo pipefail
@@ -18,13 +21,7 @@ cat >"$T/systemctl" <<'STAND_IN'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/systemctl.args"
 case $1 in
-  cat) cat <<'UNIT'
-# /etc/systemd/system/pai-eyes.service
-[Service]
-User=pai
-ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --photo-dir /run/pai-photos
-UNIT
-  ;;
+  cat) printf '# /etc/systemd/system/pai-eyes.service\n[Service]\nUser=pai\n'; cat "$FAKE_DIR/exec" ;;
   is-active) echo active ;;
 esac
 STAND_IN
@@ -33,6 +30,8 @@ cat >"$T/journalctl" <<'STAND_IN'
 echo "Dec 02 lamp-6baf pai-eyes[1]: pai-eyes: recording each look in /var/lib/pai-eyes/record/1764650000000"
 STAND_IN
 printf '#!/bin/sh\n' >"$T/pai-eyes"
+# An older unit's line (builds before #11256).
+echo 'ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock --known-file /run/pai-eyes/known --photo-dir /run/pai-photos' >"$T/exec"
 chmod +x "$T/systemctl" "$T/journalctl" "$T/pai-eyes"
 export FAKE_DIR=$T SYSTEMCTL=$T/systemctl JOURNALCTL=$T/journalctl DROPIN_DIR=$T/dropins RECORDS=$T/record EVAL_PEOPLE=$T/eval-people.json
 
@@ -44,7 +43,7 @@ line=$(sed -n 's/^ExecStart=\(..*\)$/\1/p' "$dropin")
 check "the drop-in clears the unit's ExecStart first" grep -qx 'ExecStart=' "$dropin"
 check "the test build runs" grep -q "^$T/pai-eyes --lock-directory" <<<"$line"
 check "the session's own people" grep -q -- "--people $T/eval-people.json" <<<"$line"
-check "the session's own who socket" grep -q -- '--who-socket /run/pai-eyes/eval-who.sock' <<<"$line"
+check "an older unit's who socket is the session's own (builds before #11256)" grep -q -- '--who-socket /run/pai-eyes/eval-who.sock' <<<"$line"
 check "the session's own who service on the bus" grep -qx 'Environment=PAI_EYES_WHO_SERVICE=eyes/eval_who' "$dropin"
 check "no known file" bash -c '! grep -q -- --known-file <<<"$1"' _ "$line"
 check "the lamp's people untouched" bash -c '! grep -q -- "pai-eyes/people.json" <<<"$1"' _ "$line"
@@ -71,6 +70,16 @@ rm -rf "$T/record" "$T/eval-people.json"
 bash "$SCRIPT" start "$T/pai-eyes" >/dev/null 2>&1
 out=$(bash "$SCRIPT" stop 2>&1)
 check "nothing left, no warning" bash -c '! grep -q warning <<<"$1"' _ "$out"
+
+# Today's unit: no who socket, so the session's line names none, and its who service is on the bus.
+echo 'ExecStart=/opt/pai/eyes/current/pai-eyes --lock-directory /run/pai-locks/camera --usb 01da:5875 --people /var/lib/pai-eyes/people.json --camera-helper on' >"$T/exec"
+bash "$SCRIPT" start "$T/pai-eyes" >/dev/null 2>&1
+line=$(sed -n 's/^ExecStart=\(..*\)$/\1/p' "$dropin")
+check "today's unit: the session's people" grep -q -- "--people $T/eval-people.json" <<<"$line"
+check "today's unit: no who socket" bash -c '! grep -q -- --who-socket <<<"$1"' _ "$line"
+check "today's unit: the session's who service on the bus" grep -qx 'Environment=PAI_EYES_WHO_SERVICE=eyes/eval_who' "$dropin"
+check "today's unit: the rest kept" grep -q -- '--camera-helper on --record on$' <<<"$line"
+bash "$SCRIPT" stop >/dev/null 2>&1
 
 out=$(bash "$SCRIPT" start "$T/missing" 2>&1)
 check "a missing build is refused" grep -q 'is not an executable' <<<"$out"

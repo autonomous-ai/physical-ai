@@ -1,0 +1,29 @@
+[package]
+name = "pai-attention"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pai-env = { path = "../pai-env" }
+pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
+pai-msgs = { path = "../msgs" }
+serde.workspace = true
+serde_json.workspace = true
+signal-hook = "0.4"
+
+[dev-dependencies]
+# The kinds are played through the world that tells of them (`tests/kinds.rs`).
+pai-world = { path = "../world" }
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pai-attention"
+path = "src/main.rs"

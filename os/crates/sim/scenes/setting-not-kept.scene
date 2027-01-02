@@ -1,0 +1,8 @@
+# A setting asked for that isn't changed: "stop watching the desk", and the program that keeps it doesn't answer (the virtual lamp has
+# none). The talk is told that it wasn't done, and its next words say so. On the test lamp it said it had stopped, and hadn't. The
+# scripted model says what a careful one would after each: whether the talk is told at all is what this shows, not how a real one words it.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script setting-not-kept.model.json`.
+0:05 arrive
+0:08 sit
+0:20 say Hey Lamp, stop watching the desk.
+0:45 end

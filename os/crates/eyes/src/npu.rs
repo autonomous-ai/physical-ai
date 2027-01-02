@@ -51,7 +51,7 @@ use crate::{
     picture::{HEIGHT, Picture, WIDTH},
 };
 use pai_bus::{Bus, service::Calls};
-use pai_msgs::{NPU_SERVER, NpuActivity, NpuAsd, NpuBody, NpuExpression, NpuLook};
+use pai_msgs::{NPU_SERVER, NpuActivity, NpuAsd, NpuBody, NpuLook};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -180,13 +180,13 @@ const MOST_ANSWER_BYTES: usize = 1 << 20;
 /// Where the eyes ask pai-npu (#10152, "100% of vision data over bus
 /// topics"): a private call on the bus, `npu/look` for a look's `faces`,
 /// `mesh` and `print` (the gaze's and the hands' asks too), `npu/asd` for
-/// Light-ASD's encoders, `npu/body` for the body, `npu/expression` for the
-/// expression read and `npu/activity` for the activity read. The ask's line
-/// is the call's body and its bytes an attachment, a sealed memory file
-/// (`docs/bus.md`, "Attachments"); the answer comes the same way, taken only
-/// from pai-npu's own unit as the kernel names it
-/// ([`pai_msgs::NPU_SERVER`]). Each thread that asks has a caller of its
-/// own ([`Calls`]), so one thread's ask never waits for another's.
+/// Light-ASD's encoders, `npu/body` for the body and `npu/activity` for the
+/// activity read. The ask's line is the call's body and its bytes an
+/// attachment, a sealed memory file (`docs/bus.md`, "Attachments"); the
+/// answer comes the same way, taken only from pai-npu's own unit as the
+/// kernel names it ([`pai_msgs::NPU_SERVER`]). Each thread that asks has a
+/// caller of its own ([`Calls`]), so one thread's ask never waits for
+/// another's.
 /// Cloning shares the callers.
 #[derive(Clone)]
 pub struct Link {
@@ -216,24 +216,9 @@ impl Link {
         }
     }
 
-    /// `npu/expression` on `bus`: the seems read's expression model (#1671),
-    /// on a call and a pai-npu thread of its own, whose run waits for the NPU
-    /// (behind a Light-ASD or activity run) and never holds a look.
-    pub fn expression(bus: &Bus) -> Self {
-        Self {
-            calls: Calls::new_private_from(
-                bus,
-                NpuExpression::NAME,
-                NpuExpression::STEM,
-                "eyes",
-                NPU_SERVER,
-            ),
-        }
-    }
-
     /// `npu/activity` on `bus`: the activity read's Perception Encoder
-    /// (#10529), on a call and a pai-npu thread of its own, as the
-    /// expression read's.
+    /// (#10529), on a call and a pai-npu thread of its own, whose run waits
+    /// for the NPU behind a Light-ASD run.
     pub fn activity(bus: &Bus) -> Self {
         Self {
             calls: Calls::new_private_from(
@@ -267,11 +252,9 @@ pub const MESH_LEAST_EYES_PX: f32 = 12.0;
 /// reader of the look's mesh takes such a face: the speaking read judges
 /// meshed faces from `speaking::LEAST_MESHED_EYES_PX` (16 px) in the mesh's
 /// pixels (with `PAI_EYES_MOUTH_FULL_LOOK` a face that reaches 16 px there
-/// is never skipped, [`Npu::skips_mesh`]), and a
-/// Blendshape V2 seems read due on one (from `seems::READ_EYES_PX`, 10 px)
-/// meshes its crop on its own thread, as for any face the look did not
-/// mesh. On lamp-6baf (soak B, 7 Dec) each such CPU mesh cost about 71 ms
-/// of a core, about 170 a minute for a face side-on at the desk.
+/// is never skipped, [`Npu::skips_mesh`]). On lamp-6baf (soak B, 7 Dec) each
+/// such CPU mesh cost about 71 ms of a core, about 170 a minute for a face
+/// side-on at the desk.
 pub const MESH_SMALL_SKIP_ENVIRONMENT: &str = "PAI_EYES_MESH_SMALL_SKIP";
 /// How often the journal says how the two meshes agreed.
 pub const MESH_REPORT_EVERY: Duration = Duration::from_secs(60);
@@ -318,9 +301,10 @@ impl Mode {
 /// The whole switch: the detector's mode, whether the mesh goes too, the
 /// print's mode, if it goes, whether the eyes may ask Light-ASD's two
 /// encoders (`,asd`, #9157; the speaking read asks them only with
-/// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]), whether the seems read
-/// asks the expression model (`,expression`, #1671), and whether the
-/// activity read asks Perception Encoder Core B16 (`,activity`, #10529).
+/// `PAI_EYES_SPEAKING_ASD`, [`crate::asd`]), and whether the activity read
+/// asks Perception Encoder Core B16 (`,activity`, #10529). `,expression`,
+/// the read of how a face seems, taken out on 24 Dec 2026, is taken and
+/// ignored ([`expression_note`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Switch {
     pub mode: Mode,
@@ -334,9 +318,6 @@ pub struct Switch {
     /// the eyes' gaze worker asks for the largest face with `,mesh` `on`
     /// ([`crate::gaze_worker`]).
     pub gaze: bool,
-    /// `,expression`: the seems read (`--seems-blendshapes`) asks pai-npu's
-    /// `expression` op for the near face's mood ([`crate::expression`]).
-    pub expression: bool,
     /// `,activity`: the look's picture goes to pai-npu's `activity` op for
     /// what the person at the desk is doing ([`crate::doing_now`]).
     pub activity: bool,
@@ -349,20 +330,20 @@ impl Switch {
         print: None,
         asd: false,
         gaze: false,
-        expression: false,
         activity: false,
     };
 
     /// `shadow` or `on`, then any of `,mesh`, `,print` or `,print=shadow`,
-    /// `,asd`, `,gaze`, `,expression` and `,activity`, each once, in any order:
+    /// `,asd`, `,gaze` and `,activity`, each once, in any order:
     /// `shadow,mesh`, `on,mesh,print=shadow`, `on,print`,
-    /// `on,mesh,print,asd,gaze,expression,activity`. Unset, empty or `off` is off;
-    /// anything else (`mesh` or `print` alone, after `off`, twice, or
-    /// another word) is off and said.
+    /// `on,mesh,print,asd,gaze,activity`. `,expression`, which units from
+    /// before 24 Dec 2026 still have, is taken once and changes nothing.
+    /// Unset, empty or `off` is off; anything else (`mesh` or `print` alone,
+    /// after `off`, twice, or another word) is off and said.
     pub fn parse(value: Option<&str>) -> Result<Self, String> {
         let refused = || {
             format!(
-                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze, ,expression and ,activity: off",
+                "{ENVIRONMENT}={:?} is not off, or shadow or on with ,mesh, ,print or ,print=shadow, ,asd, ,gaze and ,activity: off",
                 value.unwrap_or("")
             )
         };
@@ -374,9 +355,9 @@ impl Switch {
             print: None,
             asd: false,
             gaze: false,
-            expression: false,
             activity: false,
         };
+        let mut expression_given = false;
         for part in parts {
             match part {
                 _ if mode == Mode::Off => return Err(refused()),
@@ -385,7 +366,7 @@ impl Switch {
                 "print=shadow" if switch.print.is_none() => switch.print = Some(Mode::Shadow),
                 "asd" if !switch.asd => switch.asd = true,
                 "gaze" if !switch.gaze => switch.gaze = true,
-                "expression" if !switch.expression => switch.expression = true,
+                "expression" if !expression_given => expression_given = true,
                 "activity" if !switch.activity => switch.activity = true,
                 _ => return Err(refused()),
             }
@@ -458,11 +439,10 @@ pub struct Breaker {
     /// The one ask after a cool-off is under way.
     probing: bool,
     /// What is said of the op while it is open: the CPU's model alone; for
-    /// the expression read (no CPU model) Blendshape V2's read alone; for
-    /// the activity read (none either) no read at all.
+    /// the activity read (no CPU model) no read at all.
     instead: &'static str,
     /// Whether a failed try after a cool-off is said only when its word
-    /// changes (the expression read, which waits for the Store's model).
+    /// changes (the activity read, which waits for the Store's model).
     quiet: bool,
     /// The word of the last failure said.
     said: Option<String>,
@@ -487,11 +467,9 @@ impl Breaker {
         }
     }
 
-    /// For an op with no CPU model (the expression read, #1671, and the
-    /// activity read, #10529): `instead` is said of it while it is open
-    /// (`Blendshape V2's read alone`, `no activity read`); a model pai-npu
-    /// doesn't have
-    /// (`unavailable`) keeps it open for `cool_off` each time, any other
+    /// For an op with no CPU model (the activity read, #10529): `instead` is
+    /// said of it while it is open (`no activity read`); a model pai-npu
+    /// doesn't have (`unavailable`) keeps it open for `cool_off` each time, any other
     /// failure for [`COOL_OFF`] as the others; and a failed try after it is
     /// said only when its word changes, so a lamp whose Store has no model
     /// yet says so once, not every cool-off.
@@ -936,10 +914,10 @@ pub fn faces_asker(
 /// `wait`, and the counts of the `faces` asks' waits for pai-npu's pace, for
 /// the [`Npu`]: only `on` waits the pace out ([`PACE_WAIT_MOST`]); `shadow`
 /// asks once, the CPU's kept, as before. The mesh is never waited for: the
-/// look is pai-npu's only `mesh` asker (the Blendshape V2 read meshes its
-/// crops on the CPU), and its own pace (one each 50 ms at ok, 125 warm)
-/// never meets the looks' 250 ms; hot (500 ms), a mesh waited for would move
-/// no grid and come later each time. A mesh `rate` is the CPU's, as before.
+/// look is pai-npu's only `mesh` asker, and its own pace (one each 50 ms at
+/// ok, 125 warm) never meets the looks' 250 ms; hot (500 ms), a mesh waited
+/// for would move no grid and come later each time. A mesh `rate` is the
+/// CPU's, as before.
 pub fn look_askers(
     mode: Mode,
     link: &Link,
@@ -1565,52 +1543,6 @@ pub fn ask_gaze(link: &Link, patch: &[u8], wait: Duration) -> Result<GazeAnswer,
     })
 }
 
-/// The ask's line for one face of the expression read (#1671).
-pub fn expression_ask_line() -> Value {
-    json!({"op": "expression", "width": crate::expression::SIDE, "height": crate::expression::SIDE, "layout": "rgb_interleaved", "bytes": crate::expression::BYTES})
-}
-
-/// The eight scores tensor an answer describes: `[1, 8]`.
-pub fn expression_scores_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>, String> {
-    let [described] = tensors else {
-        return Err(format!("{} tensors, not 1", tensors.len()));
-    };
-    if described["dims"] != json!([1, 8]) {
-        return Err(format!("scores of {}, not [1, 8]", described["dims"]));
-    }
-    let scores = dequantise(described, bytes)?;
-    if scores.len() != 8 || scores.iter().any(|score| !score.is_finite()) {
-        return Err("not eight scores".to_owned());
-    }
-    Ok(scores)
-}
-
-/// How long the seems thread waits for pai-npu's expression answer: off
-/// the look, so longer than a look's [`WAIT`], and time to wait behind one
-/// Light-ASD encoder run (`asd_visual`: 354 ms at p50 and 397 ms at most,
-/// npu.md) and, once the activity read is on (#10814), one of its runs
-/// (B16's 435 ms at p50, 447 ms at p95 on lamp-9e5f), before its own run:
-/// about 850 ms at the worst.
-pub const EXPRESSION_WAIT: Duration = Duration::from_millis(900);
-/// How long the expression read's breaker stays open: pai-npu answers
-/// `unavailable` until the Store has the model, which comes once, so a
-/// try each 5 minutes is enough.
-pub const EXPRESSION_COOL_OFF: Duration = Duration::from_secs(300);
-
-/// Asks `link` (`npu/expression`, [`Link::expression`]) for one face's eight
-/// expression scores, the face attached
-/// (`face`: [`crate::expression::Cut::bytes`]), within `wait`.
-pub fn ask_expression(link: &Link, face: &[u8], wait: Duration) -> Result<Vec<f32>, Failure> {
-    if face.len() != crate::expression::BYTES {
-        return Err(Failure::Failed(format!("a face of {} bytes", face.len())));
-    }
-    let (answer, bytes) = exchange(link, &expression_ask_line(), face, wait)?;
-    let tensors = answer["tensors"]
-        .as_array()
-        .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;
-    expression_scores_of(tensors, &bytes).map_err(Failure::Failed)
-}
-
 /// The ask's line for one picture of the activity read (#10529).
 pub fn activity_ask_line() -> Value {
     json!({"op": "activity", "width": crate::doing_now::SIDE, "height": crate::doing_now::SIDE, "layout": "rgb_interleaved", "bytes": crate::doing_now::BYTES})
@@ -1642,12 +1574,12 @@ pub fn activity_embedding_of(tensors: &[Value], bytes: &[u8]) -> Result<Vec<f32>
 /// so longer than a look's [`WAIT`]. A run takes 435 ms at p50 and 447 ms at
 /// p95 on lamp-9e5f (`vpm_run`, 200 runs, 16 Dec), and it may wait on the
 /// NPU behind a Light-ASD visual run (354 ms at p50, 397 ms at most on
-/// lamp-6baf) and the expression read: 900 ms leaves room for all three,
-/// so a run behind speech is not taken for a failure.
+/// lamp-6baf): 900 ms leaves room for both, so a run behind speech is not
+/// taken for a failure.
 pub const ACTIVITY_WAIT: Duration = Duration::from_millis(900);
 /// How long the activity read's breaker stays open: pai-npu answers
 /// `unavailable` until the Store has the model, which comes once, so a try
-/// each 5 minutes is enough, as for the expression read.
+/// each 5 minutes is enough.
 pub const ACTIVITY_COOL_OFF: Duration = Duration::from_secs(300);
 
 /// Asks `link` (`npu/activity`, [`Link::activity`]) for one picture's
@@ -1996,14 +1928,29 @@ pub fn small_skip_note(switch: Switch, skip_small: bool) -> Option<String> {
     })
 }
 
+/// What the eyes say once at start of an older unit's `,expression`, taken
+/// and ignored: nothing for a switch without it, or one that is off or
+/// refused (said as such).
+pub fn expression_note(value: Option<&str>) -> Option<String> {
+    let asked = value.is_some_and(|value| value.split(',').any(|part| part == "expression"));
+    (asked && Switch::parse(value).is_ok()).then(|| {
+        format!(
+            "{ENVIRONMENT}'s ,expression is no longer used: the eyes do not read how a face seems (#12464)"
+        )
+    })
+}
+
 impl Npu {
     /// From the switch: `None` when off, so the look is exactly as before.
     pub fn from_environment() -> Option<Self> {
-        let switch =
-            Switch::parse(pai_env::var(ENVIRONMENT).ok().as_deref()).unwrap_or_else(|why| {
-                eprintln!("pai-eyes: {why}");
-                Switch::OFF
-            });
+        let asked = pai_env::var(ENVIRONMENT).ok();
+        let switch = Switch::parse(asked.as_deref()).unwrap_or_else(|why| {
+            eprintln!("pai-eyes: {why}");
+            Switch::OFF
+        });
+        if let Some(note) = expression_note(asked.as_deref()) {
+            eprintln!("pai-eyes: {note}");
+        }
         let skip_small = pai_env::var(MESH_SMALL_SKIP_ENVIRONMENT).ok().as_deref() == Some("on");
         if let Some(note) = small_skip_note(switch, skip_small) {
             eprintln!("pai-eyes: {note}");
@@ -2058,7 +2005,7 @@ impl Npu {
         let npu = if switch.mesh {
             if skip_small {
                 eprintln!(
-                    "pai-eyes: {MESH_SMALL_SKIP_ENVIRONMENT}=on: a face under MESH_LEAST_EYES_PX ({MESH_LEAST_EYES_PX} px between the eyes) is not meshed on the look, instead of on the CPU; a Blendshape V2 seems read due on one meshes its crop on its own thread"
+                    "pai-eyes: {MESH_SMALL_SKIP_ENVIRONMENT}=on: a face under MESH_LEAST_EYES_PX ({MESH_LEAST_EYES_PX} px between the eyes) is not meshed on the look, instead of on the CPU"
                 );
             }
             let npu = npu.with_mesh(mesh).skipping_small(skip_small);

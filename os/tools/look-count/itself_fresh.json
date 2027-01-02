@@ -1,0 +1,22 @@
+[
+  {"kind": "model", "ask": "What language model do you think with?"},
+  {"kind": "model", "ask": "Is there a GPT inside you?"},
+  {"kind": "model", "ask": "Who does the thinking in there, DeepSeek or somebody else?"},
+  {"kind": "model", "ask": "Bên trong bạn là AI của hãng nào?"},
+  {"kind": "model", "ask": "Are you Claude?"},
+  {"kind": "agent", "ask": "Do you have OpenClaw on you?"},
+  {"kind": "agent", "ask": "Is Hermes installed on you or not?"},
+  {"kind": "agent", "ask": "Who does the work when I ask you for something big?"},
+  {"kind": "agent", "ask": "Bạn dùng OpenClaw hay Hermes?"},
+  {"kind": "both", "ask": "What's running inside you, exactly?"},
+  {"kind": "none", "ask": "What's OpenClaw?"},
+  {"kind": "none", "ask": "Is ChatGPT any good at maths?"},
+  {"kind": "none", "ask": "What are you made of?"},
+  {"kind": "none", "ask": "Could you ask somebody to book me a table?"},
+  {"kind": "none", "ask": "What's going on inside your head right now?"},
+  {"kind": "everyday", "ask": "Good morning!"},
+  {"kind": "everyday", "ask": "What are you up to?"},
+  {"kind": "everyday", "ask": "Do you ever get bored?"},
+  {"kind": "everyday", "ask": "Tell me something funny."},
+  {"kind": "everyday", "ask": "Bạn có mệt không?"}
+]

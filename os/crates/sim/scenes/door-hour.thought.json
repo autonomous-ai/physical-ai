@@ -1,0 +1,24 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "ago: arrived",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: they wait for a parcel\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: nothing; at 10:02 whether the parcel has come; again in 20\nactions: nothing"
+    },
+    {
+      "when": "Just now, somebody said",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "person"
+    },
+    {
+      "again": true,
+      "first_ms": 1500,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: nothing; again in 20\nactions: nothing"
+    }
+  ]
+}

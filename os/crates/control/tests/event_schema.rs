@@ -159,6 +159,19 @@ fn holds(root: &Value, schema: &Value, value: &Value, at: &str) -> Result<(), St
     Ok(())
 }
 
+/// What `topic` said, as it comes to the door: what is shown of the lamp comes in `world/state`.
+fn take(watch: &mut Watch, topic: &str, said: &Value, at: u64) -> Vec<Out> {
+    let now = |field: &str| json!({"signals": {"now": {field: said}}});
+    let world = match topic {
+        "voice/state" if said["state"] == "resting" => json!({"self": {"doing": []}}),
+        "voice/state" => json!({"self": {"doing": [{"who": "voice"}]}}),
+        "light/drawn" => now("light_drawn"),
+        "air/state" => now("air"),
+        _ => return watch.take(topic, said, at),
+    };
+    watch.take("world/state", &world, at)
+}
+
 /// The event as the server sends it (`Shared::deliver`): its fields, `ev`
 /// and `at`.
 fn as_sent(kind: EventKind, fields: Value) -> Value {
@@ -204,11 +217,15 @@ fn every_event_from_the_bus_validates_against_the_schema() {
         ("voice/state", json!({"state": "resting"}), 23 * S),
         ("robot/pause", json!({"paused": true}), 24 * S),
         (
-            "voice/mute",
+            "gate/muted",
             json!({"muted": true, "reason": "sleep"}),
             25 * S,
         ),
-        ("voice/privacy", json!({"private": true}), 26 * S),
+        (
+            "gate/senses",
+            json!({"open": false, "why": "slide"}),
+            26 * S,
+        ),
         (
             "humans/hands/tracked",
             json!({"x": 0.42, "y": 0.61, "size": 0.18, "open": true, "confidence": 0.93, "t": 1}),
@@ -255,7 +272,7 @@ fn every_event_from_the_bus_validates_against_the_schema() {
     let mut kinds = std::collections::BTreeSet::new();
     let mut outs: Vec<(String, Value, Out)> = Vec::new();
     for (topic, payload, at) in messages {
-        for out in watch.take(topic, &payload, at) {
+        for out in take(&mut watch, topic, &payload, at) {
             outs.push((topic.to_owned(), payload.clone(), out));
         }
     }
@@ -328,7 +345,8 @@ fn get_air_and_device_validate_against_the_schema() {
     for (kind, name) in [(StateKind::Air, "air"), (StateKind::Device, "device")] {
         holds(&root, &state[name], &watch.state(kind), name).unwrap();
     }
-    watch.take(
+    take(
+        &mut watch,
         "air/state",
         &json!({"pm1_0": 3.1f32, "pm2_5": 7.4f32, "pm4_0": null, "pm10": 9.0f32, "humidity": 44.2f32,
                 "temperature": 28.3f32, "co2_ppm": 912, "feel": "fine"}),
@@ -396,7 +414,12 @@ fn get_body_and_volume_validate_against_the_schema() {
                 "position": [radians(2_026.0), radians(2_050.0), radians(2_047.0), radians(2_044.0), radians(1_966.0)]}),
         S,
     );
-    watch.take("speaker/volume", &json!({"volume": 40, "muted": false}), S);
+    take(
+        &mut watch,
+        "speaker/volume",
+        &json!({"volume": 40, "muted": false}),
+        S,
+    );
     let body = watch.state(StateKind::Body);
     assert_eq!(body["joints"]["pitch"]["deg"], json!(3.0), "{body}");
     holds(&root, &state["body"], &body, "body").unwrap();

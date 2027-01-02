@@ -4,9 +4,9 @@
 //! step. On Linux this is the signalfd the body has always used. Elsewhere
 //! (macOS has no signalfd) one helper thread waits for the blocked signals
 //! with `sigwait` and raises a flag. Dropping it ends that thread (it is woken
-//! with SIGUSR1, sent to that thread alone, which it also waits for, and
-//! joined) and puts the old mask back, so a later SIGTERM is not taken by a
-//! thread nobody reads.
+//! with SIGUSR1, sent to that thread alone, which it also waits for, again
+//! until it has left, and joined) and puts the old mask back, so a later
+//! SIGTERM is not taken by a thread nobody reads.
 //!
 //! Build it before any other thread is started: threads inherit the blocked
 //! mask, and a thread started earlier would take the default action.
@@ -31,8 +31,15 @@ pub struct StopSignal {
     #[cfg(not(target_os = "linux"))]
     raised: Arc<AtomicBool>,
     #[cfg(not(target_os = "linux"))]
+    ending: Arc<AtomicBool>,
+    #[cfg(not(target_os = "linux"))]
     waiter: Mutex<Option<JoinHandle<()>>>,
 }
+
+/// How long the helper thread is given to take a SIGUSR1 before it is sent
+/// another.
+#[cfg(not(target_os = "linux"))]
+const WAKE_AGAIN: std::time::Duration = std::time::Duration::from_millis(20);
 
 impl StopSignal {
     pub fn new() -> io::Result<Self> {
@@ -52,7 +59,9 @@ impl StopSignal {
                 #[cfg(not(target_os = "linux"))]
                 raised: open.0,
                 #[cfg(not(target_os = "linux"))]
-                waiter: Mutex::new(Some(open.1)),
+                ending: open.1,
+                #[cfg(not(target_os = "linux"))]
+                waiter: Mutex::new(Some(open.2)),
             }),
             Err(error) => {
                 let _ = old.thread_set_mask();
@@ -70,9 +79,11 @@ impl StopSignal {
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn open(mask: &SigSet) -> io::Result<(Arc<AtomicBool>, JoinHandle<()>)> {
+    fn open(mask: &SigSet) -> io::Result<(Arc<AtomicBool>, Arc<AtomicBool>, JoinHandle<()>)> {
         let raised = Arc::new(AtomicBool::new(false));
         let waiter = Arc::clone(&raised);
+        let ending = Arc::new(AtomicBool::new(false));
+        let ends = Arc::clone(&ending);
         let mask = *mask;
         let thread = std::thread::Builder::new()
             .name("stop-signal".into())
@@ -81,31 +92,42 @@ impl StopSignal {
                 // taken by `sigwait`, never by their default action.
                 loop {
                     match mask.wait() {
-                        Ok(Signal::SIGUSR1) | Err(_) => break,
+                        Ok(Signal::SIGUSR1) if ends.load(Ordering::SeqCst) => break,
+                        Ok(Signal::SIGUSR1) => {}
+                        Err(_) => break,
                         Ok(_) => waiter.store(true, Ordering::SeqCst),
                     }
                 }
             })?;
-        Ok((raised, thread))
+        Ok((raised, ending, thread))
     }
 
     /// Off Linux: ends the helper thread and waits for it, so the mask is
     /// restored only once nothing is left waiting for the signals. SIGUSR1 goes
     /// to that thread alone (`pthread_kill`), never to the process: another
     /// thread of the process may not block it, and its default action ends the
-    /// process.
+    /// process. One can be lost: the thread stayed in `sigwait` and the join
+    /// never came back (a whole test run stood still at 0% CPU, 24 Dec 2026).
+    /// So it is sent again until the thread has left its loop.
     #[cfg(not(target_os = "linux"))]
     fn end_waiter(&self) {
         use std::os::unix::thread::JoinHandleExt;
         let taken = self.waiter.lock().ok().and_then(|mut waiter| waiter.take());
         if let Some(thread) = taken {
+            self.ending.store(true, Ordering::SeqCst);
             // A thread that has already left its loop is not signalled: a signal
             // to an exited thread is undefined.
-            if thread.is_finished()
-                || nix::sys::pthread::pthread_kill(thread.as_pthread_t(), Signal::SIGUSR1).is_ok()
-            {
-                let _ = thread.join();
+            while !thread.is_finished() {
+                if nix::sys::pthread::pthread_kill(thread.as_pthread_t(), Signal::SIGUSR1).is_err()
+                {
+                    return;
+                }
+                let sent = std::time::Instant::now();
+                while !thread.is_finished() && sent.elapsed() < WAKE_AGAIN {
+                    std::thread::sleep(std::time::Duration::from_micros(50));
+                }
             }
+            let _ = thread.join();
         }
     }
 

@@ -122,6 +122,60 @@
     },
     {
       "cli": null,
+      "python": "pai.world.now()",
+      "javascript": "await pai.world.now()",
+      "note": "What the robot knows; \"unknown\" when it can't tell. The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
+      "python": "pai.world.listen()",
+      "javascript": "pai.world.listen()",
+      "note": "The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
+      "python": "pai.world.me()",
+      "javascript": "await pai.world.me()",
+      "note": "The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
+      "python": "pai.world.can()",
+      "javascript": "await pai.world.can()",
+      "note": "The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
+      "python": "pai.world.apps()",
+      "javascript": "await pai.world.apps()",
+      "note": "The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
+      "python": "pai.world.known()",
+      "javascript": "await pai.world.known()",
+      "note": "The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
+      "python": "pai.world.today()",
+      "javascript": "await pai.world.today()",
+      "note": "The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
+      "python": "pai.world.happened()",
+      "javascript": "await pai.world.happened()",
+      "note": "The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
+      "python": "pai.world.get()",
+      "javascript": "await pai.world.get()",
+      "note": "The CLI exposes the underlying topics."
+    },
+    {
+      "cli": null,
       "python": "pai.connect(\"my-lamp\")",
       "javascript": "await pai.connect(\"my-lamp\")",
       "note": "Use --robot NAME in the CLI. Browsers connect by address."
@@ -305,6 +359,12 @@
       "python": null,
       "javascript": null,
       "note": "Account and agent setup use the CLI."
+    },
+    {
+      "cli": "monitor",
+      "python": null,
+      "javascript": null,
+      "note": "Robot Monitor opens from a PhysicalAI checkout, by the CLI."
     },
     {
       "cli": null,

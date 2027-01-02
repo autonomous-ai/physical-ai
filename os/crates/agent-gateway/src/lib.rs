@@ -46,6 +46,9 @@ pub enum Engine {
 pub struct Turn {
     /// pai-tasks' own id for this task (its record, its spoken news).
     pub task_id: String,
+    /// The task's number in pai-tasks' store, as the robot's door and
+    /// `tasks/progress` name it. None for a skill's run or a make.
+    pub work: Option<u64>,
     /// The words the agent is given, already in pai-tasks' shape
     /// ("New task <id>: ...", the reply-language line).
     pub message: String,
@@ -167,6 +170,10 @@ pub enum Error {
     /// again in a moment. Not a broken session, not a gateway down: the
     /// link stays up and its reconnect back-off is left as it is.
     Busy(String),
+    /// Connected and serving, but it has as many runs as it takes at once: a
+    /// turn goes in once one of them ends. No failure of the turn, and no
+    /// gateway down.
+    Full(String),
     /// No such run in this session.
     UnknownRun(RunId),
     /// This engine does not do this.
@@ -181,6 +188,7 @@ impl std::fmt::Display for Error {
             Error::Lost(why) => write!(f, "the agent's gateway connection broke: {why}"),
             Error::TimedOut => f.write_str("timed out"),
             Error::Busy(why) => write!(f, "the agent's session is busy, try again: {why}"),
+            Error::Full(why) => write!(f, "the agent has no room for another run now: {why}"),
             Error::UnknownRun(run) => write!(f, "no run {} in this session", run.0),
             Error::Unsupported(what) => write!(f, "this agent does not {what}"),
         }

@@ -26,8 +26,8 @@ def fixture_names(source):
     # The real CLI uses the checkout's package list. Keep the expected
     # release membership independent of how the publisher classifies it.
     groups = json.loads((source / "os/deploy/package-binaries.json").read_bytes())
-    prefix = "pai-" if "pai-voice" in groups["core"] else "lamp-"
-    retained = {"lamp-update", prefix + "voice", prefix + "body-measure", prefix + "body-mood"}
+    prefix = "pai-" if "pai-speak" in groups["core"] else "lamp-"
+    retained = {"lamp-update", prefix + "speak", prefix + "body-measure", prefix + "body-mood"}
     excluded = {prefix + "station", "schedule_check", "replay_cost"}
     return retained, excluded
 
@@ -151,7 +151,7 @@ class CliTests(unittest.TestCase):
         # Migrated lamps still clean up logs under /var/lib/lamp-journal: no
         # file of the image but the hardware parts' own (#12862, R16b).
         self.assertEqual({(f["variant"], f["path"]) for f in manifest["image"]}, self.parts())
-        self.assertEqual(manifest["min_updater"], 20)
+        self.assertEqual(manifest["min_updater"], 21)
         self.assertTrue(any(call[1] == "check" for call in self.fake.updater_calls))
 
     def test_explicit_journal_image_in_offline_manifest(self):

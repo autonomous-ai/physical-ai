@@ -107,6 +107,8 @@ mod tests {
                 memory_days: false,
                 bus_root: None,
                 forget: None,
+                scene_clock: None,
+                owner_file: None,
             }))
         );
         assert_eq!(
@@ -129,6 +131,8 @@ mod tests {
                 memory_days: false,
                 bus_root: None,
                 forget: None,
+                scene_clock: None,
+                owner_file: None,
             }))
         );
         let west = arguments(&[
@@ -263,6 +267,52 @@ mod tests {
         }
     }
 
+    /// #10709's A42: `--owner-file` names memory's credential for
+    /// `memory/person`, an absolute path, once.
+    #[test]
+    fn the_owner_file_is_one_absolute_path() {
+        let base = ["--dir", "/m", "--socket", "/s"];
+        let with = |more: &[&str]| arguments(&[&base[..], more].concat());
+        assert_eq!(
+            with(&["--owner-file", "/run/credentials/pai-memory.service/owner"])
+                .unwrap()
+                .unwrap()
+                .owner_file,
+            Some("/run/credentials/pai-memory.service/owner".into())
+        );
+        assert_eq!(with(&[]).unwrap().unwrap().owner_file, None);
+        for bad in [
+            &["--owner-file"][..],
+            &["--owner-file", "owner"],
+            &["--owner-file", "/a", "--owner-file", "/a"],
+        ] {
+            assert!(with(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_scenes_clock_is_both_its_file_and_its_boot_id_and_needs_the_bus() {
+        let base = ["--dir", "/m", "--socket", "/s"];
+        let with = |more: &[&str]| arguments(&[&base[..], more].concat());
+        let clock = ["--clock-file", "/d/scene-clock", "--boot-id", "scene"];
+        assert_eq!(
+            with(&[&["--bus-root", "/b"][..], &clock].concat())
+                .unwrap()
+                .unwrap()
+                .scene_clock,
+            Some(("/d/scene-clock".into(), "scene".into()))
+        );
+        for bad in [
+            &clock[..],
+            &["--bus-root", "/b", "--clock-file", "/d/scene-clock"],
+            &["--bus-root", "/b", "--boot-id", "scene"],
+            &["--bus-root", "/b", "--clock-file", "/c", "--boot-id", ""],
+            &["--clock-file", "/c", "--help"],
+        ] {
+            assert!(with(bad).is_err(), "{bad:?}");
+        }
+    }
+
     /// A8 (#6852): the product unit opens the app's narrow socket in memory's
     /// own runtime folder, for `lampos`, pai-cloud's group, which memory's
     /// user is in, so it may give the socket that group.
@@ -272,10 +322,16 @@ mod tests {
         let start = unit
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap();
+            .unwrap()
+            // systemd gives `%d` as the unit's credentials folder, an absolute path.
+            .replace("%d", "/run/credentials/pai-memory.service");
         let parsed = arguments(&start.split_whitespace().skip(1).collect::<Vec<_>>())
             .unwrap()
             .unwrap();
+        assert_eq!(
+            parsed.owner_file,
+            Some("/run/credentials/pai-memory.service/owner".into())
+        );
         assert_eq!(
             parsed.forget,
             Some(("/run/pai-memory/forget.sock".into(), "pai".into()))

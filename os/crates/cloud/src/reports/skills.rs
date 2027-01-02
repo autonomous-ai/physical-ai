@@ -4,18 +4,17 @@
 //! enums and a Store package's SHA-256 only, never a skill's name, words or
 //! files. Read only with the person's yes, at a health report.
 //!
-//! - **On, and kept but not on**, by [`Source`]: read from the skills folder
-//!   with `pai-skills`' own loader and its off file, as the skills page
-//!   reads them. A made skill's maker is the one on its own card
+//! - **On, and kept but not on**, by [`Source`]: the skills folder as
+//!   `pai-skills` loads it (asked on `skills/catalog`, #10709, each skill's
+//!   source said there) and its off file (asked on `skills/state`), as the
+//!   skills page reads them. A made skill's maker is the one on its own card
 //!   (`made_by`, [`pai_skills::usage::made_by`]), so nothing else is asked.
 //! - **Runs**, by [`Source`], and by Store package: `pai-skills`' running
-//!   totals ([`pai_skills::usage::RUNS_FILE`] in its `--state-dir`), made
-//!   skills' split by the same card.
+//!   totals ([`pai_skills::usage::RUNS_FILE`] in its `--state-dir`, asked on
+//!   `skills/state`), made skills' split by the same card.
 //! - **Made-skill asks, by voice and from the app**, by [`Outcome`]: the
-//!   voice's running totals per maker, asked on its app-make socket
-//!   (`{"counts": {}}`, `pai_voice::made_counts`). The app's makes are
-//!   counted here, on the lamp, never by the backend, so none is counted
-//!   twice.
+//!   manage helper's totals for pai-tasks' completed page requests. Only
+//!   the origin and outcome are counted, once at the end of each make.
 //!
 //! A day's counts are the change in the running totals between two
 //! readings, kept in [`Days`] in the reports' own state, and sent only once
@@ -24,12 +23,9 @@
 //! never a day still going, so two reports never tell a run apart. The
 //! first reading only begins the count, so nothing from before it is put on
 //! one day; a total that went down (a file begun again) counts from 0.
-use pai_skills::SkillKind;
-use pai_skills::usage::{Maker, Source as Found};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -42,14 +38,14 @@ pub const STORE_MOST: usize = 50;
 const DAY_STORE_MOST: usize = 64;
 /// The most days kept waiting: a week, as the queue keeps a report.
 const DAYS_MOST: u64 = 7;
-/// How long the voice has to answer `counts`: a health report waits on it.
-const VOICE_WITHIN: Duration = Duration::from_secs(1);
+/// How long the helper has to answer `page_counts`: a health report waits on it.
+const COUNTS_WITHIN: Duration = Duration::from_secs(1);
 const DAY_S: u64 = 86_400;
 
 /// Where a skill came from. Sent as a map's keys, so a source a later build
 /// adds (`written`, `uploaded`) is a new key under the same schema, and a
 /// key not there is 0.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
     /// Comes with the lamp.
@@ -99,7 +95,7 @@ impl Source {
 pub enum Outcome {
     /// Kept as a made skill.
     Kept,
-    /// Put on by a spoken yes.
+    /// Installed and switched on.
     On,
     /// Made nothing.
     Refused,
@@ -133,12 +129,17 @@ pub struct Runs {
 pub struct Reading {
     pub on: BTreeMap<Source, u32>,
     pub kept_off: BTreeMap<Source, u32>,
+    /// Whether which skills are on was not known at the reading (#10709):
+    /// `pai-skills` did not answer `skills/catalog` or `skills/state`, or
+    /// its folder or off file can't be read. Then `on` and `kept_off` are empty, and a day keeps what an
+    /// earlier reading showed.
+    pub off_unknown: bool,
     /// `None` when `pai-skills`' totals can't be read.
     pub runs: Option<Runs>,
-    /// Made-skill asks by voice; `None` when the voice did not answer.
+    /// Made-skill asks by voice; `None` when the helper did not answer.
     pub asks: Option<BTreeMap<Outcome, u64>>,
     /// Made-skill asks from the app, counted on the lamp as the voice's
-    /// are (the backend counts no app make); `None` when the voice did not
+    /// are (the backend counts no app make); `None` when the helper did not
     /// answer, or is one from before it counted them.
     pub app_asks: Option<BTreeMap<Outcome, u64>>,
     /// The lamp's zone, minutes east of UTC, at the reading: a day is the
@@ -151,14 +152,11 @@ pub struct Reading {
 /// Where the lamp's skills and their counts are read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Places {
-    /// `pai-skills`' folder.
-    pub folder: PathBuf,
-    /// Its off file, in its `--state-dir`.
-    pub off: PathBuf,
-    /// Its runs' totals, in the same folder.
-    pub runs: PathBuf,
-    /// The voice's app-make socket.
-    pub voice: PathBuf,
+    /// The bus `pai-skills` is asked on (#10709): its skills on
+    /// `skills/catalog`, and its off file and runs' totals, in its
+    /// `--state-dir`, on `skills/state`; none asks nothing, and none is
+    /// known.
+    pub state: Option<PathBuf>,
     /// The manage helper's socket, which deletes the counts after a no
     /// (`crate::skills::forget_counts`).
     pub manage: PathBuf,
@@ -173,14 +171,11 @@ pub struct Places {
 }
 
 impl Places {
-    /// The product's, as the skills page reads them.
-    pub fn product() -> Self {
-        let page = crate::skills::Places::product();
+    /// The product's, as the skills page reads them, on `bus`.
+    pub fn product(bus: Option<&pai_bus::Bus>) -> Self {
+        let page = crate::skills::Places::product(bus);
         Self {
-            runs: page.off.with_file_name(pai_skills::usage::RUNS_FILE),
-            folder: page.folder,
-            off: page.off,
-            voice: crate::make_skill::SOCKET.into(),
+            state: page.state,
             manage: page.manage,
             addons: page.addons,
             localtime: pai_local_time::SYSTEM_LOCALTIME.into(),
@@ -206,46 +201,36 @@ fn local_day(now_s: u64, offset_minutes: i32) -> u64 {
     u64::try_from(local.div_euclid(DAY_S as i64)).unwrap_or_default()
 }
 
-/// A reading of `places` at `now_s`; `None` when the skills folder can't
-/// be read.
+/// A reading of `places` at `now_s`.
 pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
-    fs::read_dir(&places.folder).ok()?;
-    let made = |maker: Maker| match maker {
-        Maker::Voice => Source::MadeVoice,
-        Maker::App => Source::MadeApp,
-        Maker::Unknown => Source::MadeUnknown,
-    };
-    let of = |found: &Found| match found {
-        Found::Core => Source::Core,
-        Found::Store(_) => Source::Store,
-        Found::Made(maker) => made(*maker),
-        Found::Pushed => Source::Pushed,
-        Found::Other => Source::Other,
-    };
-    let off = off_names(&places.off);
+    let catalog = crate::skills::catalog(places.state.as_deref());
+    let mut state = crate::skills::state_client(places.state.as_deref());
+    let off = state
+        .as_mut()
+        .and_then(pai_skills::kept::read)
+        .and_then(|kept| kept.off);
     let mut reading = Reading {
         offset_minutes: offset_minutes(places, now_s),
+        off_unknown: off.is_none() || catalog.is_none(),
         ..Reading::default()
     };
-    for (folder, loaded) in pai_skills::load_each(&places.folder) {
-        let (source, on) = match &loaded {
-            Ok(skill) => (
-                of(&pai_skills::usage::source_of(skill, &folder)),
-                skill.enabled
-                    && !off.contains(&skill.name)
-                    && (skill.kind != SkillKind::Addon || places.addons),
-            ),
-            // One that doesn't load is kept, and not on.
-            Err(_) => {
-                let installed = pai_skills::package::installed_from(&folder);
-                let source = match (&installed, pai_skills::usage::made_by(&folder)) {
-                    (Some(installed), _) if installed.from_store => Source::Store,
-                    (_, Some(maker)) => made(maker),
-                    _ => Source::Other,
-                };
-                (source, false)
-            }
-        };
+    // With the skills or the off file not known (pai-skills not answering
+    // `skills/catalog` or `skills/state`, or a file unreadable), which
+    // skills are on is not known: none is
+    // counted on or off, and the day keeps an earlier reading's
+    // ([`Days::add`]), never every skill counted on.
+    let skills = catalog.filter(|_| off.is_some()).unwrap_or_default();
+    let off = off.unwrap_or_default();
+    // The lamp's own folder only, as before: a pushed skill is counted in
+    // its runs alone.
+    for skill in skills
+        .into_iter()
+        .filter(|skill| skill.group != crate::skills::Group::Pushed)
+    {
+        // One that doesn't load is kept, and not on (`enabled` false). A
+        // source this build doesn't know is another.
+        let source = serde_json::from_value(json!(skill.source)).unwrap_or(Source::Other);
+        let on = skill.enabled && !off.contains(&skill.name) && (!skill.addon || places.addons);
         let counts = if on {
             &mut reading.on
         } else {
@@ -253,19 +238,22 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
         };
         *counts.entry(source).or_default() += 1;
     }
-    reading.runs = pai_skills::usage::read(&places.runs).map(|totals| Runs {
-        by_source: BTreeMap::from([
-            (Source::Core, totals.core),
-            (Source::Store, totals.store),
-            (Source::MadeVoice, totals.made_voice),
-            (Source::MadeApp, totals.made_app),
-            (Source::MadeUnknown, totals.made_unknown),
-            (Source::Pushed, totals.pushed),
-            (Source::Other, totals.other),
-        ]),
-        store: totals.store_ids,
-    });
-    let told = ask_voice(&places.voice);
+    reading.runs = state
+        .as_mut()
+        .and_then(pai_skills::kept::runs)
+        .map(|totals| Runs {
+            by_source: BTreeMap::from([
+                (Source::Core, totals.core),
+                (Source::Store, totals.store),
+                (Source::MadeVoice, totals.made_voice),
+                (Source::MadeApp, totals.made_app),
+                (Source::MadeUnknown, totals.made_unknown),
+                (Source::Pushed, totals.pushed),
+                (Source::Other, totals.other),
+            ]),
+            store: totals.store_ids,
+        });
+    let told = page_counts(&places.manage);
     let outcomes = |maker: &str| {
         let made = told.as_ref()?.get(maker)?;
         Some(
@@ -280,28 +268,20 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
     Some(reading)
 }
 
-/// The off file's names; none when there is none or it can't be read.
-fn off_names(path: &Path) -> BTreeSet<String> {
-    let mut text = String::new();
-    let _ = fs::File::open(path).and_then(|file| file.take(64 * 1_024).read_to_string(&mut text));
-    text.lines().map(|line| line.trim().to_owned()).collect()
-}
-
-/// The voice's `counts`, within [`VOICE_WITHIN`]; nothing when it is not
-/// there (its app-make socket needs `PAI_MAKE_SKILL=on`) or
-/// does not answer. Said nowhere: an absent socket is the usual case.
-fn ask_voice(socket: &Path) -> Option<Value> {
+/// A missing or refused reading is unknown. Never treat it as a reset.
+fn page_counts(socket: &Path) -> Option<Value> {
     let mut stream = std::os::unix::net::UnixStream::connect(socket).ok()?;
-    stream.set_read_timeout(Some(VOICE_WITHIN)).ok()?;
-    stream.set_write_timeout(Some(VOICE_WITHIN)).ok()?;
+    stream.set_read_timeout(Some(COUNTS_WITHIN)).ok()?;
+    stream.set_write_timeout(Some(COUNTS_WITHIN)).ok()?;
     stream
-        .write_all(format!("{}\n", json!({"counts": {}})).as_bytes())
+        .write_all(format!("{}\n", json!({"page_counts": {}})).as_bytes())
         .ok()?;
     let mut reply = String::new();
     BufReader::new(stream.take(8_192))
         .read_line(&mut reply)
         .ok()?;
-    serde_json::from_str(reply.trim()).ok()
+    let mut answer: Value = serde_json::from_str(reply.trim()).ok()?;
+    answer["done"].is_object().then(|| answer["done"].take())
 }
 
 /// The days' counts kept beside the queue, until acknowledged. Flat, by
@@ -328,6 +308,10 @@ pub struct Days {
     /// The latest day acknowledged: a day at or before it is never counted
     /// on again, so a zone moved west across midnight can't send it twice.
     acked_through: Option<u64>,
+    /// The skills on and kept off at the last reading that knew which are
+    /// off (#10709): a day whose readings all came while it was not known
+    /// (pai-skills not answering `skills/state`) carries it, never zeros.
+    last_shown: Option<Shown>,
 }
 
 /// The skills on and kept off at a day's last reading, by source key, as
@@ -368,12 +352,16 @@ impl Shown {
 pub struct Day {
     /// `YYYY-MM-DD`, the lamp's local date.
     pub date: String,
-    /// Skills on at the day's last reading, by source; a source not there
-    /// is 0.
-    pub on: BTreeMap<Source, u32>,
-    /// Skills kept on the lamp and not on at the day's last reading, by
-    /// source.
-    pub kept_off: BTreeMap<Source, u32>,
+    /// Skills on at the day's last reading that knew which are off (or,
+    /// with none that day, the last such reading before it), by source; a
+    /// source not there is 0. Left out when no reading has known it yet
+    /// (#10709: pai-skills not answering `skills/state`), never zeros.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<BTreeMap<Source, u32>>,
+    /// Skills kept on the lamp and not on at that reading, by source; left
+    /// out with `on`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept_off: Option<BTreeMap<Source, u32>>,
     /// Made-skill asks by voice; an outcome not there is 0.
     pub made_by_voice: BTreeMap<Outcome, u64>,
     /// Made-skill asks from the app, made on the lamp; an outcome not
@@ -475,7 +463,15 @@ impl Days {
             .max(self.acked_through.map_or(0, |day| day.saturating_add(1)));
         // Every day read is sent once over, its counts 0 or not.
         self.days.entry(today).or_default();
-        self.shown.insert(today, Shown::of(reading));
+        // Which skills are on, only when it was known (#10709); not known,
+        // a day with no reading of its own that knew carries the last one.
+        if !reading.off_unknown {
+            let shown = Shown::of(reading);
+            self.shown.insert(today, shown.clone());
+            self.last_shown = Some(shown);
+        } else if let Some(last) = &self.last_shown {
+            self.shown.entry(today).or_insert_with(|| last.clone());
+        }
         for (kind, now) in totals(reading) {
             let prefix = format!("{kind}/");
             if self.begun.insert(kind.to_owned()) {
@@ -540,11 +536,11 @@ impl Days {
                 })
                 .collect()
         };
-        let shown = self.shown.get(number).cloned().unwrap_or_default();
+        let shown = self.shown.get(number);
         let day = Day {
             date: date.get(..10).unwrap_or_default().to_owned(),
-            on: Shown::sources(&shown.on),
-            kept_off: Shown::sources(&shown.kept_off),
+            on: shown.map(|shown| Shown::sources(&shown.on)),
+            kept_off: shown.map(|shown| Shown::sources(&shown.kept_off)),
             made_by_voice: outcomes("ask"),
             made_by_app: outcomes("app_ask"),
             runs: Source::ALL
@@ -575,6 +571,7 @@ impl Days {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     const NOW: u64 = 1_792_296_000; // 2026-10-18T04:00:00Z
 
@@ -593,6 +590,7 @@ mod tests {
             // The app's asks move with the voice's, kept rather than
             // refused, so the two never mix.
             app_asks: Some(BTreeMap::from([(Outcome::Kept, refused)])),
+            off_unknown: false,
             offset_minutes: 0,
         }
     }
@@ -666,16 +664,16 @@ mod tests {
         assert_eq!(day.date, "2026-10-18");
         assert_eq!(
             day.on,
-            BTreeMap::from([(Source::Core, 3), (Source::MadeVoice, 3)])
+            Some(BTreeMap::from([(Source::Core, 3), (Source::MadeVoice, 3)]))
         );
-        assert_eq!(day.kept_off, BTreeMap::from([(Source::MadeVoice, 1)]));
+        assert_eq!(day.kept_off, Some(BTreeMap::from([(Source::MadeVoice, 1)])));
         // A day read with nothing run is still sent, its counts 0.
         days.acked(over);
         days.add(NOW + DAY_S, &with(3, 1));
         let (quiet, _) = days.oldest(NOW + 2 * DAY_S).unwrap();
         assert_eq!(quiet.date, "2026-10-19");
         assert!(quiet.runs.is_empty());
-        assert_eq!(quiet.on[&Source::MadeVoice], 3);
+        assert_eq!(quiet.on.as_ref().unwrap()[&Source::MadeVoice], 3);
         // Kept by key: a source this build doesn't know is left out, not
         // an unreadable state.
         let mut kept = serde_json::to_value(&days).unwrap();
@@ -720,7 +718,7 @@ mod tests {
         let places = |name: &str| Places {
             localtime: folder.path().join(name),
             timezone: folder.path().join("timezone"),
-            ..Places::product()
+            ..Places::product(None)
         };
         assert_eq!(offset_minutes(&places("none"), NOW), 0);
         let (_, zone) = jiff_tzdb::get("Asia/Ho_Chi_Minh").unwrap();
@@ -729,8 +727,120 @@ mod tests {
         assert_eq!(offset_minutes(&places("localtime"), NOW), 7 * 60);
     }
 
+    /// #10709: with pai-skills not answering `skills/state`, which skills
+    /// are on is not known: the reading counts none on or off, never every
+    /// skill on, and the day keeps what an earlier reading showed.
+    #[test]
+    fn a_reading_with_pai_skills_not_answering_counts_no_skill_on() {
+        let page = crate::skills::tests::places("off-unknown");
+        for name in ["water", "eyes"] {
+            crate::skills::tests::skill(&page, name, name, "", "[permissions]\nbody = true");
+        }
+        fs::write(crate::skills::tests::off_file(&page), "eyes\n").unwrap();
+        let answering = Places {
+            state: page.state.clone(),
+            manage: page.manage.clone(),
+            addons: false,
+            localtime: page.folder.with_file_name("no-localtime"),
+            timezone: page.folder.with_file_name("no-timezone"),
+        };
+        let known = read(&answering, NOW).unwrap();
+        assert!(!known.off_unknown);
+        assert_eq!(known.on.values().sum::<u32>(), 1);
+        assert_eq!(known.kept_off.values().sum::<u32>(), 1);
+        // A bus with nobody serving it: the ask goes unanswered.
+        let quiet = page.folder.with_file_name("quiet-bus");
+        fs::create_dir_all(&quiet).unwrap();
+        let silent = Places {
+            state: Some(quiet),
+            ..answering.clone()
+        };
+        let unknown = read(&silent, NOW).unwrap();
+        assert!(unknown.off_unknown);
+        assert!(unknown.on.is_empty() && unknown.kept_off.is_empty());
+        let mut days = Days::default();
+        days.add(NOW, &known);
+        days.add(NOW + 60, &unknown);
+        let (day, over) = days.oldest(NOW + DAY_S).unwrap();
+        assert_eq!(
+            (day.on, day.kept_off),
+            (Some(known.on.clone()), Some(known.kept_off.clone()))
+        );
+        days.acked(over);
+        // The next day read only while pai-skills was not answering carries
+        // the last known reading; with none known ever, they are left out,
+        // never zeros.
+        days.add(NOW + DAY_S, &unknown);
+        let (next, _) = days.oldest(NOW + 2 * DAY_S).unwrap();
+        assert_eq!(
+            (next.on, next.kept_off),
+            (Some(known.on), Some(known.kept_off))
+        );
+        let mut never = Days::default();
+        never.add(NOW, &unknown);
+        let (day, _) = never.oldest(NOW + DAY_S).unwrap();
+        assert_eq!((&day.on, &day.kept_off), (&None, &None));
+        let sent = serde_json::to_value(&day).unwrap();
+        assert!(sent.get("on").is_none() && sent.get("kept_off").is_none());
+    }
+
+    /// #10709 E3: pai-skills answering `skills/state` but not saying which
+    /// skills there are (no `skills/catalog` served, or its folder refused
+    /// `unreadable`): the reading counts none on or off, and the day keeps
+    /// what an earlier reading showed.
+    #[test]
+    fn a_reading_without_the_catalog_counts_no_skill_on() {
+        let page = crate::skills::tests::places("catalog-unknown");
+        for name in ["water", "eyes"] {
+            crate::skills::tests::skill(&page, name, name, "", "[permissions]\nbody = true");
+        }
+        let root = page.folder.parent().unwrap().to_path_buf();
+        fs::write(crate::skills::tests::off_file(&page), "eyes\n").unwrap();
+        let answering = Places {
+            state: page.state.clone(),
+            manage: page.manage.clone(),
+            addons: false,
+            localtime: page.folder.with_file_name("no-localtime"),
+            timezone: page.folder.with_file_name("no-timezone"),
+        };
+        let known = read(&answering, NOW).unwrap();
+        assert!(!known.off_unknown);
+        assert_eq!(known.on.values().sum::<u32>(), 1);
+        // `skills/state` alone on its bus.
+        let state_only = root.join("state-only-bus");
+        fs::create_dir_all(&state_only).unwrap();
+        crate::skills::tests::served_state(&state_only, &root);
+        // Both, the catalog's folder gone: refused `unreadable`.
+        let gone = root.join("gone");
+        let gone_bus = gone.join("bus");
+        fs::create_dir_all(&gone_bus).unwrap();
+        crate::skills::tests::served_state(&gone_bus, &root);
+        crate::skills::tests::served_catalog(&gone_bus, &gone);
+        for bus in [state_only, gone_bus] {
+            let unknown = read(
+                &Places {
+                    state: Some(bus.clone()),
+                    ..answering.clone()
+                },
+                NOW,
+            )
+            .unwrap();
+            assert!(unknown.off_unknown, "{bus:?}");
+            assert!(unknown.on.is_empty() && unknown.kept_off.is_empty());
+            let mut days = Days::default();
+            days.add(NOW, &known);
+            days.add(NOW + 60, &unknown);
+            let (day, _) = days.oldest(NOW + DAY_S).unwrap();
+            assert_eq!(
+                (day.on, day.kept_off),
+                (Some(known.on.clone()), Some(known.kept_off.clone())),
+                "{bus:?}"
+            );
+        }
+    }
+
     /// Thirteen's HOLD on #5096: six skills made, the first in the app,
-    /// read before and after, with the voice answering and not. Each made
+    /// read before and after, with and without the helper answering. Each made
     /// skill's maker is on its own card, so `run/made_app` and
     /// `run/made_voice` change only by the runs between readings, whatever
     /// the voice keeps or says; a card from before the marker is
@@ -739,31 +849,32 @@ mod tests {
     fn made_runs_split_by_the_card_whoever_answers() {
         use std::sync::atomic::Ordering;
         let page = crate::skills::tests::places("made-split");
-        let runs = page.off.with_file_name(pai_skills::usage::RUNS_FILE);
+        let runs = page.folder.with_file_name(pai_skills::usage::RUNS_FILE);
         let silent = Places {
-            folder: page.folder.clone(),
-            off: page.off.clone(),
-            runs: runs.clone(),
+            state: page.state.clone(),
             // Nothing listens: the voice doesn't answer.
-            voice: page.off.with_file_name("none.sock"),
             manage: page.manage.clone(),
             addons: false,
             // No zone here: the day is UTC.
-            localtime: page.off.with_file_name("no-localtime"),
-            timezone: page.off.with_file_name("no-timezone"),
+            localtime: page.folder.with_file_name("no-localtime"),
+            timezone: page.folder.with_file_name("no-timezone"),
         };
         let answering = Places {
-            voice: page.off.with_file_name("v.sock"),
+            manage: page.folder.with_file_name("v.sock"),
             ..silent.clone()
         };
-        let listener = std::os::unix::net::UnixListener::bind(&answering.voice).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(&answering.manage).unwrap();
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();
                 let _ = BufReader::new(stream.try_clone().unwrap()).read_line(&mut line);
                 let reply =
                     json!({"made_by_voice": {"kept": 5, "on": 5, "refused": 0, "left_off": 0}});
-                let _ = writeln!(stream, "{reply}");
+                assert_eq!(
+                    serde_json::from_str::<Value>(&line).unwrap(),
+                    json!({"page_counts":{}})
+                );
+                let _ = writeln!(stream, "{}", json!({"done":reply}));
             }
         });
         let make = |name: &str, front: &str| {

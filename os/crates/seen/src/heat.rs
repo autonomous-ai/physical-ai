@@ -119,13 +119,15 @@ impl HeatIn {
         let now = Instant::now();
         if self.looked.is_none_or(|at| now - at >= LOOK_EVERY) {
             self.looked = Some(now);
-            let now_us = pai_bus::monotonic_us();
+            // The time is read after the message: one said in between isn't from the future.
             self.level = self
                 .bus
                 .latest(TOPIC)
                 .ok()
                 .flatten()
-                .map_or(HeatLevel::Ok, |message| level_in(&message, now_us));
+                .map_or(HeatLevel::Ok, |message| {
+                    level_in(&message, pai_bus::monotonic_us())
+                });
         }
         self.level
     }

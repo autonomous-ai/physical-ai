@@ -30,6 +30,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+pub mod answer_times;
 pub mod counters;
 mod query;
 pub mod skills;
@@ -72,7 +73,13 @@ pub const ASKED: u64 = 1;
 /// knows by name, plus this one. Any other is only counted.
 pub const PARTS: &[&str] = &[
     "board",
+    "sound",
+    "hear",
+    "speak",
+    "stop",
+    // The old voice, on a lamp that still has it.
     "voice",
+    "volume",
     "eyes",
     "body",
     "policy",
@@ -89,6 +96,16 @@ pub const PARTS: &[&str] = &[
     "keeper",
     "skills",
     "cloud",
+    "gate",
+    "world",
+    "call",
+    "thought",
+    "act",
+    "attention",
+    "learn",
+    "posture",
+    "light",
+    "setup",
 ];
 
 /// The parts the self-test names (`pai_msgs::PartResult::part`).
@@ -114,13 +131,14 @@ pub const SELFTEST_PARTS: &[&str] = &[
 /// The units a report may name: the product's `lamp-*.service` files
 /// (`deploy/product/`). A test holds the two the same.
 pub const UNITS: &[&str] = &[
-    "pai-actions.service",
-    "pai-addons.service",
+    "pai-act-run@.service",
+    "pai-act.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",
     "pai-apps-manage@.service",
     "pai-apps-start.service",
+    "pai-attention.service",
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
@@ -131,36 +149,46 @@ pub const UNITS: &[&str] = &[
     "pai-expression.service",
     "pai-eyes-camera-helper.service",
     "pai-eyes.service",
+    "pai-gate.service",
     "pai-health.service",
+    "pai-hear.service",
     "pai-keeper-restart@.service",
+    "pai-learn.service",
+    "pai-light.service",
     "pai-memory.service",
-    "pai-mood.service",
+    "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
-    "pai-peek.service",
     "pai-phonon.service",
     "pai-play.service",
-    "pai-policy.service",
-    "pai-records.service",
+    "pai-posture.service",
     "pai-region.service",
+    "pai-same-voice.service",
     "pai-schedule.service",
+    "pai-search.service",
     "pai-seen.service",
     "pai-selftest.service",
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
+    "pai-setup-meeting.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
+    "pai-setup-settings.service",
     "pai-setup-wifi-restore.service",
     "pai-setup-wifi@.service",
     "pai-setup.service",
     "pai-skills-manage@.service",
     "pai-skills.service",
+    "pai-sound.service",
+    "pai-speak.service",
+    "pai-stop.service",
     "pai-tasks.service",
+    "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
-    "pai-voice.service",
     "pai-waking.service",
     "pai-world.service",
 ];
@@ -283,7 +311,7 @@ pub fn unit(name: &str) -> Option<&'static str> {
     UNITS.iter().copied().find(|known| *known == name)
 }
 
-/// The part a unit runs, if it is one: `pai-voice.service` is `voice`.
+/// The part a unit runs, if it is one: `pai-speak.service` is `speak`.
 fn part_of(unit: &str) -> Option<&'static str> {
     // `lamp-` too: the updater keeps its old unit names (`lamp-update.service`).
     let name = unit.strip_suffix(".service")?;
@@ -1892,13 +1920,6 @@ impl Reports {
         }
     }
 
-    /// An answer's wait, from `voice/turn_time`.
-    pub fn voice_turn(&mut self, after_ms: u64) {
-        if self.counts_now() {
-            self.kept.counts.voice_turn(after_ms);
-        }
-    }
-
     /// Observe the retained end independently of the optional timing histogram.
     /// Persist once per new failure, never once per bus refresh.
     pub fn update_seen(&mut self, status: &pai_msgs::UpdateStatus) {
@@ -2235,11 +2256,6 @@ pub trait Sources {
     fn forget_skill_counts(&mut self) -> bool {
         true
     }
-    /// The answers' waits taken from `voice/turn_time` since the last look
-    /// (report counters); none by default.
-    fn voice_turns(&mut self) -> Vec<u64> {
-        Vec::new()
-    }
     /// `update/status` now, if it is fresh (report counters); none by
     /// default.
     fn update_status(&mut self) -> Option<pai_msgs::UpdateStatus> {
@@ -2317,7 +2333,9 @@ pub fn step(
             was
         });
         put |= stopped;
-        timing.next_state = now;
+        // Said now: whoever asked waits for it, and `pai-skills` may take
+        // seconds to delete its counts below.
+        sources.tell(&shared.with(|reports| reports.state()));
     }
     // After a no, the parts' skill counts deleted: asked again until done,
     // each wait twice the last up to [`FORGET_MOST`]. One ask at a time:
@@ -2346,17 +2364,6 @@ pub fn step(
     }
     // Nothing is read without the person's yes.
     let share = shared.with(|reports| reports.consent().share);
-    // The report counters' readings: the voice's waits taken off the bus
-    // either way, and counted only with the yes ([`Reports::voice_turn`]).
-    if shared.with(|reports| reports.counting.is_some()) {
-        let turns = sources.voice_turns();
-
-        shared.with(|reports| {
-            for after_ms in turns {
-                reports.voice_turn(after_ms);
-            }
-        });
-    }
     if share && let Some(status) = sources.update_status() {
         shared.with(|reports| reports.update_seen(&status));
     }
@@ -2420,8 +2427,6 @@ pub async fn run(shared: Arc<Shared>, mut sources: impl Sources) {
 /// The lamp's bus and systemd, as the driver reads them.
 /// The name `pai-cloud` takes `reports/request` under.
 const REQUESTS_NAME: &str = "cloud_reports";
-/// The name `pai-cloud` takes `voice/turn_time` under.
-const TURN_TIMES_NAME: &str = "cloud_turn_times";
 
 pub struct Lamp {
     pub bus: Option<pai_bus::Bus>,
@@ -2438,8 +2443,6 @@ pub struct Lamp {
     units_read: Option<(Instant, UnitStates)>,
     /// Where the skills are counted from; none reads nothing.
     pub skills: Option<skills::Places>,
-    /// `voice/turn_time`, taken for the report counters.
-    turn_times: Option<pai_bus::Subscriber>,
     /// The build the lamp runs now ([`Sources::build`]); none says none.
     pub running: Option<crate::lamp::Running>,
 }
@@ -2447,6 +2450,7 @@ pub struct Lamp {
 impl Lamp {
     pub fn new(bus: Option<pai_bus::Bus>) -> Self {
         Self {
+            skills: Some(skills::Places::product(bus.as_ref())),
             bus,
             systemctl: "/usr/bin/systemctl".into(),
             systemctl_within: SYSTEMCTL_WITHIN,
@@ -2455,8 +2459,6 @@ impl Lamp {
             requests_refused: false,
             state: None,
             units_read: None,
-            skills: Some(skills::Places::product()),
-            turn_times: None,
             running: None,
         }
     }
@@ -2566,30 +2568,6 @@ impl Sources for Lamp {
         (found.restarts, found.failed_units)
     }
 
-    fn voice_turns(&mut self) -> Vec<u64> {
-        if self.turn_times.is_none()
-            && let Some(bus) = &self.bus
-        {
-            self.turn_times = bus
-                .subscribe_typed(
-                    pai_msgs::VoiceTurnTime::TOPIC,
-                    TURN_TIMES_NAME,
-                    pai_msgs::VoiceTurnTime::TYPE,
-                )
-                .ok();
-        }
-        let mut turns = Vec::new();
-        if let Some(taking) = self.turn_times.as_mut() {
-            // Bounded by the socket's own buffer; a second's worth at most.
-            while let Ok(Some(message)) = taking.recv(Duration::ZERO) {
-                if let Ok(turn) = message.parse::<pai_msgs::VoiceTurnTime>() {
-                    turns.push(turn.after_ms);
-                }
-            }
-        }
-        turns
-    }
-
     fn update_status(&mut self) -> Option<pai_msgs::UpdateStatus> {
         self.latest::<pai_msgs::UpdateStatus>(pai_msgs::UpdateStatus::TOPIC)
             .filter(|(_, expired)| !expired)
@@ -2597,9 +2575,8 @@ impl Sources for Lamp {
     }
 
     fn voice_resting(&mut self) -> bool {
-        self.latest::<pai_msgs::VoiceState>(pai_msgs::VoiceState::TOPIC)
-            .filter(|(_, expired)| !expired)
-            .is_none_or(|(state, _)| state.state == pai_msgs::Voice::Resting)
+        let rests = self.bus.as_ref().and_then(crate::by_the_world::voice_rests);
+        rests.unwrap_or(true)
     }
 
     fn requests(&mut self) -> Vec<pai_msgs::ReportsRequest> {
@@ -2674,7 +2651,7 @@ pub(crate) mod tests {
 
         let mixed = format!(
             "{failed}\nId=PRIVATE_FAILED_UNIT\nActiveState=failed\n\n\
-             Id=pai-voice.service\nNRestarts=7\nActiveState=active\n\n\
+             Id=pai-speak.service\nNRestarts=7\nActiveState=active\n\n\
              Id=pai-eyes.service\nNRestarts=2\nActiveState=failed\n"
         );
         assert_eq!(
@@ -2699,8 +2676,8 @@ pub(crate) mod tests {
         ] {
             assert!(failed_units(&ambiguous).is_empty(), "{ambiguous:?}");
             // A bad record cannot hide an unrelated, unambiguous failure.
-            let with_other = format!("{ambiguous}\nId=pai-actions.service\nActiveState=failed\n");
-            assert_eq!(failed_units(&with_other), ["pai-actions.service"]);
+            let with_other = format!("{ambiguous}\nId=pai-light.service\nActiveState=failed\n");
+            assert_eq!(failed_units(&with_other), ["pai-light.service"]);
         }
     }
 
@@ -2756,7 +2733,7 @@ pub(crate) mod tests {
         .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
         let failed = "Id=lamp-update.service\nNRestarts=0\nActiveState=failed\n\n\
-                      Id=pai-voice.service\nNRestarts=7\nActiveState=active\n\n\
+                      Id=pai-speak.service\nNRestarts=7\nActiveState=active\n\n\
                       Id=PRIVATE_FAILED_UNIT\nNRestarts=99\nActiveState=failed\n";
         fs::write(&states, failed).unwrap();
         let mut source = Observation {
@@ -2807,7 +2784,7 @@ pub(crate) mod tests {
         assert_eq!(first[0]["failed_units"], json!(["lamp-update.service"]));
         assert_eq!(
             first[0]["restarts"],
-            json!({"lamp-update.service": 0, "pai-voice.service": 7})
+            json!({"lamp-update.service": 0, "pai-speak.service": 7})
         );
         assert!(!first[0].to_string().contains("PRIVATE_FAILED_UNIT"));
         shared.with(|reports| reports.acked(first[0]["seq"].as_u64().unwrap()));
@@ -2837,7 +2814,7 @@ pub(crate) mod tests {
         // A command failure is cached too; it does not retain a success
         // or start another process when the second field is read.
         fs::write(&program, format!("#!/bin/sh\n{record_call}exit 7\n")).unwrap();
-        assert_eq!(source.lamp.restarts().get("pai-voice.service"), Some(&7));
+        assert_eq!(source.lamp.restarts().get("pai-speak.service"), Some(&7));
         source.lamp.units_read.as_mut().unwrap().0 = Instant::now() - Duration::from_secs(61);
         assert!(source.lamp.failed_units().is_empty());
         assert!(source.lamp.restarts().is_empty());
@@ -2945,7 +2922,7 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(places.own.parent().unwrap());
     }
 
-    /// Through a real bus, as the voice's `reports_stop` sends it: a no on
+    /// Through a real bus, as `pai-act` sends it: a no on
     /// `reports/request` reaches `pai-cloud` (lamp-06c1, 19 Oct: it didn't).
     #[test]
     fn a_no_on_the_bus_reaches_lamp_cloud() {
@@ -3005,7 +2982,7 @@ pub(crate) mod tests {
             reports.acked(1);
             reports.unhand(None);
         });
-        // The voice's "stop sending reports", as `reports_stop` sends it.
+        // A person's "stop sending reports", as `pai-act` sends it.
         let mut out = bus
             .publisher_declared(
                 pai_msgs::ReportsRequest::TOPIC,
@@ -3212,7 +3189,7 @@ pub(crate) mod tests {
         // As a lamp takes a crash: the unit's exit note, through `new_notes`.
         let note = write_exit_note(
             &places.exits,
-            &planted_note("pai-voice.service", 5_521_000_000),
+            &planted_note("pai-speak.service", 5_521_000_000),
         )
         .unwrap();
         let notes = reports.new_notes();
@@ -3340,7 +3317,6 @@ pub(crate) mod tests {
         let off = places("counters-off");
         yes(&off);
         let mut reports = Reports::open(off.clone());
-        reports.voice_turn(900);
         reports.link(counters::Link::TcpFailed);
         // A report without them is as before: no `metrics` key at all.
         assert!(reports.health(NOW, None, &Seen::default()).is_some());
@@ -3349,7 +3325,6 @@ pub(crate) mod tests {
         let no_yes = places("counters-no-yes");
         no(&no_yes);
         let mut reports = Reports::open(no_yes.clone()).counting(Some(wifi_file(&no_yes)));
-        reports.voice_turn(900);
         reports.link(counters::Link::TcpFailed);
         assert_eq!(reports.kept.counts, counters::Counts::default());
         assert!(reports.health(NOW, None, &Seen::default()).is_none());
@@ -3470,7 +3445,7 @@ pub(crate) mod tests {
         .unwrap();
         let mut reports = Reports::open(places.clone()).counting(Some(wifi_file(&places)));
         reports.link(counters::Link::Connected(counters::Transport::Tcp));
-        reports.voice_turn(1_200);
+        reports.kept.counts.ota_download(45);
         reports.link(counters::Link::TcpFailed);
         reports.link(counters::Link::ToWss);
         reports.link(counters::Link::Connected(counters::Transport::Wss));
@@ -3478,23 +3453,23 @@ pub(crate) mod tests {
         assert_eq!(
             metrics_of(&mut reports).unwrap(),
             serde_json::json!({
-                "voice_turn_ms": {"edges": [500,1000,1500,2000,3000,5000], "counts": [0,0,1,0,0,0,0]},
+                "ota_download_s": {"edges": [30,60,120,300,600], "counts": [0,1,0,0,0,0]},
                 "wifi_setup": {"attempts": 2, "ok": 1, "fail_password": 1, "fail_no_ip": 0, "fail_other": 0},
                 "mqtt": {"transport": "wss", "reconnects": 1, "tcp_fail": 1, "wss_switches": 1}
             })
         );
         // Handed, not yet acknowledged: the next carries only what came since.
-        reports.voice_turn(6_000);
+        reports.kept.counts.ota_download(900);
         let second = reports.health(NOW + 900, None, &Seen::default()).unwrap();
         assert_eq!(
             metrics_of(&mut reports).unwrap(),
             serde_json::json!({
-                "voice_turn_ms": {"edges": [500,1000,1500,2000,3000,5000], "counts": [0,0,0,0,0,0,1]},
+                "ota_download_s": {"edges": [30,60,120,300,600], "counts": [0,0,0,0,0,1]},
                 "mqtt": {"transport": "wss", "reconnects": 0, "tcp_fail": 0, "wss_switches": 0}
             })
         );
         reports.acked(first);
-        assert_eq!(reports.kept.counts.voice_turn_ms, [0, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(reports.kept.counts.ota_download_s, [0, 0, 0, 0, 0, 1]);
         // The second lost on the way: sent again with the third, kept across
         // a restart.
         reports.unhand(Some(second));
@@ -3502,8 +3477,8 @@ pub(crate) mod tests {
         let mut reports = Reports::open(places.clone()).counting(Some(wifi_file(&places)));
         let third = reports.health(NOW + 1_800, None, &Seen::default()).unwrap();
         assert_eq!(
-            metrics_of(&mut reports).unwrap()["voice_turn_ms"]["counts"],
-            serde_json::json!([0, 0, 0, 0, 0, 0, 1])
+            metrics_of(&mut reports).unwrap()["ota_download_s"]["counts"],
+            serde_json::json!([0, 0, 0, 0, 0, 1])
         );
         reports.acked(third);
         assert_eq!(reports.kept.counts, counters::Counts::default());
@@ -3527,16 +3502,16 @@ pub(crate) mod tests {
         yes(&places);
         fs::write(wifi_file(&places), r#"{"attempts":4,"fail_other":4}"#).unwrap();
         let mut reports = Reports::open(places.clone()).counting(Some(wifi_file(&places)));
-        reports.voice_turn(700);
+        reports.link(counters::Link::TcpFailed);
         reports.set(false, NOW).unwrap();
         assert_eq!(reports.kept.counts, counters::Counts::default());
-        reports.voice_turn(700);
+        reports.link(counters::Link::TcpFailed);
         assert_eq!(reports.kept.counts, counters::Counts::default());
         reports.set(true, NOW + 60).unwrap();
         reports.health(NOW + 120, None, &Seen::default()).unwrap();
         let metrics = metrics_of(&mut reports).unwrap();
         assert!(metrics.get("wifi_setup").is_none(), "{metrics}");
-        assert!(metrics.get("voice_turn_ms").is_none(), "{metrics}");
+        assert_eq!(metrics["mqtt"]["tcp_fail"], 0, "{metrics}");
         let _ = fs::remove_dir_all(places.own.parent().unwrap());
     }
 
@@ -3578,7 +3553,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_voices_waits_and_a_download_come_off_the_bus_and_count_only_with_the_yes() {
+    fn a_download_comes_off_the_bus_and_counts_only_with_the_yes() {
         let places = places("counters-bus");
         no(&places);
         let root = places.own.parent().unwrap().join("bus");
@@ -3601,13 +3576,6 @@ pub(crate) mod tests {
             shared.with(|reports| reports.kept.counts)
         };
         at(&mut timing, &mut lamp, 0);
-        let mut turns = bus
-            .publisher_declared(
-                pai_msgs::VoiceTurnTime::TOPIC,
-                &pai_msgs::VoiceTurnTime::declaration(),
-                "voice",
-            )
-            .unwrap();
         let mut update = bus
             .publisher_declared(
                 pai_msgs::UpdateStatus::TOPIC,
@@ -3621,21 +3589,14 @@ pub(crate) mod tests {
                 "round": {"started_at_unix_ms": 1_000, "step_started_at_unix_ms": step_ms},
             })
         };
-        // A kept no: the wait is taken off the bus and not counted.
-        turns
-            .publish_json(
-                pai_ipc::monotonic_us(),
-                &pai_msgs::VoiceTurnTime { after_ms: 800 },
-            )
-            .unwrap();
-        assert_eq!(at(&mut timing, &mut lamp, 1), counters::Counts::default());
+        // A kept no: a download is not counted.
+        for (step_ms, now) in [(2_000, "fetching"), (92_000, "switching")] {
+            update
+                .publish_json(pai_ipc::monotonic_us(), &status(now, step_ms))
+                .unwrap();
+            assert_eq!(at(&mut timing, &mut lamp, 1), counters::Counts::default());
+        }
         yes(&places);
-        turns
-            .publish_json(
-                pai_ipc::monotonic_us(),
-                &pai_msgs::VoiceTurnTime { after_ms: 800 },
-            )
-            .unwrap();
         update
             .publish_json(pai_ipc::monotonic_us(), &status("fetching", 2_000))
             .unwrap();
@@ -3644,7 +3605,6 @@ pub(crate) mod tests {
             .publish_json(pai_ipc::monotonic_us(), &status("switching", 92_000))
             .unwrap();
         let counts = at(&mut timing, &mut lamp, 3);
-        assert_eq!(counts.voice_turn_ms, [0, 1, 0, 0, 0, 0, 0]);
         assert_eq!(counts.ota_download_s, [0, 0, 1, 0, 0, 0]);
         let _ = fs::remove_dir_all(places.own.parent().unwrap());
     }
@@ -3750,7 +3710,7 @@ pub(crate) mod tests {
                 lamp: Some("lamp-Alice".into()),
             }),
             restarts: restarts(
-                "Id=pai-voice.service\nNRestarts=0\n\nId=Alice.service\nNRestarts=4\n\nId=pai-eyes.service\nNRestarts=1\n",
+                "Id=pai-speak.service\nNRestarts=0\n\nId=Alice.service\nNRestarts=4\n\nId=pai-eyes.service\nNRestarts=1\n",
             ),
             failed_units: vec![
                 "PRIVATE_FAILED_UNIT",
@@ -3809,7 +3769,7 @@ pub(crate) mod tests {
                 "online": true, "down_for_s": null,
                 "selftest": {"verdict": "fail", "failed": ["ring"], "other_failed": 1,
                              "not_checked": 1, "build": null},
-                "restarts": {"pai-eyes.service": 1, "pai-voice.service": 0},
+                "restarts": {"pai-eyes.service": 1, "pai-speak.service": 0},
                 "failed_units": ["lamp-update.service"]
             })
         );
@@ -3876,17 +3836,17 @@ pub(crate) mod tests {
         assert_eq!(serde_json::to_value(&crash).unwrap()["panic"], Value::Null);
         stopped.stop = Some(pai_ipc::stop_note::Note {
             kind: "panic".into(),
-            at: Some(line("crates/voice/src/main.rs", 40)),
+            at: Some(line("crates/mind/src/main.rs", 40)),
             main_thread: Some(false),
             pid: 9,
         });
-        stopped.unit = "pai-voice.service".into();
+        stopped.unit = "pai-mind.service".into();
         stopped.status = PANIC_EXIT_CODE.to_string();
         let crash = crash_body(&stopped, None).unwrap();
         let sent = serde_json::to_value(&crash).unwrap();
         assert_eq!(
             sent["panic"],
-            json!({"file": "crates/voice/src/main.rs", "line": 40, "main_thread": false})
+            json!({"file": "crates/mind/src/main.rs", "line": 40, "main_thread": false})
         );
         assert!(sent.get("stop").is_none());
         // The same panic's note, still in the folder of a run that lived
@@ -3951,7 +3911,13 @@ pub(crate) mod tests {
             .kept
             .skills
             .add(NOW - 86_400, &skills::read(&skill_places, NOW).unwrap());
-        fs::write(&skill_places.runs, runs_file(9, 7).to_string()).unwrap();
+        fs::write(
+            skill_places
+                .manage
+                .with_file_name(pai_skills::usage::RUNS_FILE),
+            runs_file(9, 7).to_string(),
+        )
+        .unwrap();
         reports
             .kept
             .skills
@@ -3959,7 +3925,7 @@ pub(crate) mod tests {
         let mut seen = planted();
         seen.skills = skills::read(&skill_places, NOW);
         reports.health(NOW, build.as_ref(), &seen).unwrap();
-        let mut forged = planted_note("pai-voice.service", 1);
+        let mut forged = planted_note("pai-speak.service", 1);
         forged.result = "Alice said HomeWiFi-5G".into();
         forged.code = "killed".into();
         forged.status = "s3cret at 192.168.1.42".into();
@@ -4072,12 +4038,12 @@ pub(crate) mod tests {
             "",
             "[permissions]\nbody = true",
         );
-        fs::write(&page.off, "alice-s3cret\n").unwrap();
-        let runs_file = page.off.with_file_name(pai_skills::usage::RUNS_FILE);
+        fs::write(crate::skills::tests::off_file(&page), "alice-s3cret\n").unwrap();
+        let runs_file = page.folder.with_file_name(pai_skills::usage::RUNS_FILE);
         fs::write(&runs_file, runs.to_string()).unwrap();
-        let voice = page.off.with_file_name("v.sock");
-        let _ = fs::remove_file(&voice);
-        let listener = std::os::unix::net::UnixListener::bind(&voice).unwrap();
+        let manage = page.folder.with_file_name("v.sock");
+        let _ = fs::remove_file(&manage);
+        let listener = std::os::unix::net::UnixListener::bind(&manage).unwrap();
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();
@@ -4093,17 +4059,14 @@ pub(crate) mod tests {
                     "app": ["Alice", "b".repeat(64)],
                     "words": "remind me",
                 });
-                let _ = writeln!(stream, "{reply}");
+                let _ = writeln!(stream, "{}", json!({"done":reply}));
             }
         });
         skills::Places {
             localtime: runs_file.with_file_name("no-localtime"),
             timezone: runs_file.with_file_name("no-timezone"),
-            folder: page.folder,
-            off: page.off,
-            runs: runs_file,
-            voice,
-            manage: page.manage,
+            state: page.state,
+            manage,
             addons: false,
         }
     }
@@ -4145,7 +4108,13 @@ pub(crate) mod tests {
         let skill_places = planted_skills("canary", &runs_file(5, 3));
         let first = skills::read(&skill_places, NOW).unwrap();
         reports.kept.skills.add(NOW - 86_400, &first);
-        fs::write(&skill_places.runs, runs_file(9, 7).to_string()).unwrap();
+        fs::write(
+            skill_places
+                .manage
+                .with_file_name(pai_skills::usage::RUNS_FILE),
+            runs_file(9, 7).to_string(),
+        )
+        .unwrap();
         let second = skills::read(&skill_places, NOW).unwrap();
         reports.kept.skills.add(NOW - 86_340, &second);
         let mut seen = planted();
@@ -4501,6 +4470,8 @@ pub(crate) mod tests {
         struct Bus {
             asked: Vec<pai_msgs::ReportsRequest>,
             told: Vec<pai_msgs::ReportsState>,
+            /// What had been told when the counts were asked deleted.
+            told_before_forgetting: Option<pai_msgs::ReportsState>,
         }
         let ask = |share, held| pai_msgs::ReportsRequest { share, held };
         impl Sources for Bus {
@@ -4516,6 +4487,10 @@ pub(crate) mod tests {
             fn tell(&mut self, state: &pai_msgs::ReportsState) {
                 self.told.push(*state);
             }
+            fn forget_skill_counts(&mut self) -> bool {
+                self.told_before_forgetting = self.told.last().copied();
+                true
+            }
         }
         let places = places("bus");
         // From a kept no: the bus's yes turns nothing on.
@@ -4526,6 +4501,7 @@ pub(crate) mod tests {
         let mut bus = Bus {
             asked: vec![ask(true, false)],
             told: Vec::new(),
+            told_before_forgetting: None,
         };
         step(&shared, &mut bus, &mut timing, now, NOW);
         assert!(!shared.with(|r| r.consent().share));
@@ -4545,6 +4521,11 @@ pub(crate) mod tests {
                 held: true,
                 at_s: Some(NOW + 1),
             })
+        );
+        // Said before `pai-skills` is asked, which may take seconds.
+        assert_eq!(
+            bus.told_before_forgetting.map(|s| (s.share, s.at_s)),
+            Some((false, Some(NOW + 1)))
         );
         // A held no beside one heard is the person's: not kept as held.
         yes_again(&places);

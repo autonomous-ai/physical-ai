@@ -1,0 +1,13 @@
+# Settings changed by voice (`set_setting`, contract 0.167, docs/act.md): each is asked of the program that keeps it, kept there,
+# and told as done only when it was. The reports can't be started again by voice, and a language can't be changed here (nothing keeps
+# it), so two of the six are told as not done. Run it with `pai-sim run DIR --brain --settings --mind-script settings.model.json`.
+0:04 camera open
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, stop watching my desk.
+0:24 say Hey Lamp, stop sending reports.
+0:36 say Hey Lamp, send the reports again.
+0:48 say Hey Lamp, speak up a bit.
+1:00 say Hey Lamp, speak Spanish from now on.
+1:12 say Hey Lamp, watch my desk again.
+1:26 end

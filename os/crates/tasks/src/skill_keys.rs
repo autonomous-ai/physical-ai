@@ -29,8 +29,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// The switch, `on` exactly, as pai-services, pai-cloud, pai-voice and
-/// pai-skills read it.
+/// The switch, `on` exactly, as pai-services and pai-cloud read it.
 pub const SWITCH: &str = "PAI_SKILL_SECRETS";
 /// pai-services' tools socket, where pai-tasks.service alone may ask a
 /// run's keys (`pai_services::skill_secrets::RUN_ASKER_CGROUP`).

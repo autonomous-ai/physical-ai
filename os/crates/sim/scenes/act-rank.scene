@@ -1,0 +1,9 @@
+# The shared action layer (PM 09:39, row 19 of the design page): reflexes, talk and the stream all ask on `act/request`,
+# and `pai-act` gives the head one turn at a time by one fixed rank: 1 stop and safety, 2 turning to you, 3 speaking,
+# 4 the brain's moves, 5 breathing. Someone comes in at the side and calls it as the stream, unasked, asks a nod and the
+# lamp is breathing: the turn to them must win the head, the nod and the breathing must wait or be cut, and the head
+# must never run two at once. Run it with `pai-sim run DIR --brain --thought-script act-rank.thought.json`, at one time.
+0:05 arrive right stays
+0:05 say Hey Lamp
+0:07 sit
+0:25 end

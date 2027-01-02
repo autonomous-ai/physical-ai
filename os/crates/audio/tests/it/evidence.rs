@@ -445,6 +445,8 @@ fn one_block_of_evidence_is_bounded_work() {
     for (render, capture) in &blocks {
         observer.render(render);
         std::hint::black_box(observer.capture(capture, capture));
+        // Asked for each block: the most it can be.
+        std::hint::black_box(observer.explains_the_newest());
     }
     let each = started.elapsed() / blocks.len() as u32;
     println!(

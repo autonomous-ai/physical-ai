@@ -1,0 +1,23 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "has come: laughter",
+      "first_ms": 1000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: still\nawareness: nothing new\nthought: nothing\nattending: thing, the mug by his hand\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: nothing\nactions: nothing"
+    },
+    {
+      "when": "It is 10:01, and you had wanted",
+      "first_ms": 1000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: still\nawareness: nothing new\nthought: nothing\nattending: person, him\nhabits: nothing\naction selection: look at him\nlearning: nothing\nwaits for: laughter\nactions:\n- body: look at him"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: still\nawareness: nothing new\nthought: nothing\nattending: person, him\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: at 10:01 him\nactions: nothing"
+    }
+  ]
+}

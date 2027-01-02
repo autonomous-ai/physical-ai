@@ -1,0 +1,11 @@
+# Brain v3 acceptance, scene 4 (`docs/brain-v3-acceptance.md`): scene 3 again,
+# with the scripted model stalled: run it with `--mind-script
+# reminder-stalled.model.json` (every turn of that script is silent, so the
+# mind never answers the moment). The lamp must say the reminder in its plain
+# words inside 3 s of the opening, once, and the mind's late answer, if it
+# comes, is not said too. The events are scene 3's.
+0:00 remind 0:30 Time for the call.
+0:05 arrive
+0:08 sit
+0:25 talk 0:40
+1:00 end

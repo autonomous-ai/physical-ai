@@ -21,3 +21,6 @@ export declare const say: Connection["say"];
 export declare const gesture: Connection["gesture"];
 export declare const move: Connection["move"];
 export declare const light: Connection["light"];
+export declare const world: Connection["world"];
+export { UNKNOWN } from "./world.js";
+export type { AppLine, InstalledApp, Unknown, World, WorldCan, WorldMe, WorldNow, WorldParts } from "./world.js";

@@ -1,5 +1,28 @@
 # Microphone privacy switch (#755)
 
+## Software V3
+
+Start with `pai-gate`. It serves `gate/mute`, publishes the mute state
+on `gate/muted` and tells the listeners what they may capture on
+`gate/senses`. A closed or unreadable slide keeps ordinary hearing shut.
+The [gate](../crates/gate/src/main.rs) reads the saved mute before it
+publishes its first state.
+
+Check [`pai-ears`](ears.md) for microphone 1 and
+[`pai-sound`](../crates/sound/src/serve.rs) for microphone 2. The latter
+distinguishes ordinary capture, listening for the name alone and a closed
+microphone. An expired permit cannot authorise capture. The old
+`pai-voice` journal messages and direct GPIO options below describe the
+earlier implementation.
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 This route is selected by `PAI_PRIVACY_CONTROLS=on` in **Controls, Voice and
 Ears together**. It is initially off for First's comparison minute. Once First
 accepts it on lamp-4ace, the default promotion belongs to First under
@@ -18,8 +41,8 @@ the camera and the microphone closing). So `deploy/product`'s pins file has
 the `privacy` section, and its Controls, Voice and Ears units set
 `PAI_PRIVACY_CONTROLS=on`. With the route off, the switch closes only the
 voice's microphone, and pai-ears keeps reading the room microphone for
-`ears/levels` and `ears/sudden`. With it on, Ears captures only under the
-voice's lease, which a closed switch withdraws. The first builder turns it on
+`ears/levels` and `ears/sudden`. With it on, Ears captures only while the
+gate says that the senses are open (`gate/senses`, [ears.md](ears.md)), which a closed switch ends. The first builder turns it on
 by default once lamp-52e6 has run it for an hour. A lamp's own pins file
 (the factory's head pads, a calibration), which an update keeps, gains the
 build's `privacy` section when it has none, with everything else in it kept
@@ -196,6 +219,11 @@ reason first:
   reading it is `ok` "(reading the privacy switch)", so a wait never opens
   on a fault that is not there (the reviewer and Jarvis on #1376);
 - `ok` "(asleep: a hand held on the head)", then "(muted)";
+- on the Controls route, the voice's own reading open and `gate/senses` not
+  (shut, unheard, older than 1.5 s, or not `pai-gate.service`'s): `warn` "the
+  microphones are off (until pai-gate says the senses may open)"
+  (`bus_out::Waiting::Gate`; [brain-v3-contract.md](brain-v3-contract.md),
+  0.29);
 - the switch read open and nothing holding it: an empty `ok`, `link`
   `connecting`, said once more as the wait ends, until the session's own
   report.
@@ -213,9 +241,9 @@ that was only muted.
 
 ## The second microphone
 
-Ears owns MIC1; Voice normally owns MIC2. `voice/privacy`
-(`pai_msgs/MicrophonePrivacy`, version 1) is Voice's short permission lease
-for Ears, with this structure:
+Ears owns MIC1 and goes by the gate's word (`gate/senses`, [ears.md](ears.md)); Voice normally owns MIC2. `voice/privacy`
+(`pai_msgs/MicrophonePrivacy`, version 1) is Voice's short permission lease for
+the readers it still has, with this structure:
 
 | Field | Meaning |
 |---|---|
@@ -239,7 +267,7 @@ The muted wait (`service_privacy_controls`) sends the worker its first
 authority as soon as it has read the worker's Ready, with no rate holding it
 back, and then in each look (`Waiting::step`) before its gate and between the
 gate's checks (the reminders, the say socket's refusal, the light, the
-controls, the owed reminder and the health), at most every 50 ms, as well as
+controls and the health), at most every 50 ms, as well as
 after the gate as before (#4332). A refused renewal says which it was at the
 end of its line: `(renewal after Ready)`, `(renewal before the gate)`,
 `(renewal in the gate after <check>)` or `(renewal after the gate)`.
@@ -292,8 +320,8 @@ switch on:
 - The privacy worker skips a granting authority that lapsed in its queue and
   rides a granting lease that lapsed while it held it, at both looks of a
   pass, publishing nothing until a fresh authority comes, for at most 1.5 s
-  from the expiry (`DENIED_LAPSE_MOST_US`). Ears and capture expire what they
-  hold on their own monotonic clocks meanwhile: every `voice/privacy` lease
+  from the expiry (`DENIED_LAPSE_MOST_US`). Capture expires what it
+  holds on its own monotonic clock meanwhile: every `voice/privacy` lease
   ends 50 ms after its stamp at the latest, capture closes on
   `AuthorityExpired`, and the speaker goes silent on its own lapse. The
   journal says `pai-voice: privacy worker re-armed its lease after <N> ms
@@ -365,6 +393,9 @@ switch on:
   last keep (`GapRide::last_pass_us`) was proposed and dropped: no stall
   position (0, 2, 6, 10, 20, 40, 60, 100, 200, 400 ms) was misjudged with
   the switch on.
+  Somebody's line under way is cut by it as by any gap, on the next pass, and
+  what is still said of it is dropped until a pause; the voice goes on. A line
+  whose lease ran out inside that pass ended the voice before (24 Dec 2026).
 - A ridden gap that ends read closed (the slide moved to mute in it) ends
   the speaker on its denied authority, and it closes the reference link.
   Capture, held through the gap, may then find its next send on that link
@@ -480,14 +511,10 @@ and the kill is the switch unreadable, read again after 1 s (lamp-06c1's cold
 boot on stock 9528, `Directory not empty`, #4332). Anything else at those
 paths stays, and stays a cleanup failure that ends the service.
 
-Ears also holds Voice to its latch: once a `voice/privacy` session has reported
-the switch closed, Ears refuses any later permit from that session, and only a
-new worker's session can reopen MIC1.
-
 Ears has one capture owner and one bounded Bus pump. Its selected capture reads
 are nonblocking; it checks permission before opening, before and after reading,
-and before handing on derived sound metadata. Revocation, expiry, generation
-change and queue loss discard held samples and drop the actual PCM handle.
+and before handing on derived sound metadata. A shut, a word that runs out, another
+gate and queue loss discard held samples and drop the actual PCM handle.
 Driver discard failure still drops that handle. No PCM is queued to the Bus
 pump. Slow Bus I/O cannot keep that handle alive; native ALSA open/configure,
 read/discard and process scheduling still require device timing measurements.
@@ -537,9 +564,8 @@ check a slide's state has. Its gate needs 60 ms of such steady observations,
 as for a slide read open. The lease then needs Voice's controller to allow
 the microphone. It says `no_slide: true`, `physical_muted` unknown,
 `observed_us` the publication's time, and expires no later than 50 ms after
-it. Ears captures only under that lease, with the same lineage, generation
-(`microphone_generation`), epoch and fence as with a slide; its observation
-regression check now applies to any lease with a nonzero `observed_us`.
+it. Ears captures by the gate's word here as well, with the same epoch and
+fence as with a slide.
 
 **What closes it.** The software mute: a long press, or a hand held on the
 head for sleep, sets Voice's controller to Denied, which revokes the lease and
@@ -575,37 +601,37 @@ hand's sleep", #1362). Controls never opens microphones or clears a
 software mute.
 
 **Expression's head touch.** `pai-expression serve --head-touch` reads
-`voice/privacy` and counts a valid lease as the switch open when it says
-`physical_muted: false`, or `no_slide` (`runtime::privacy_muted_in`): a lamp
-with no slide has no switch to close, so a head tap looks up as on a lamp
-without the route, muted by software or not. The unknown lease, with the
-Controls word stale, still counts as closed.
+`gate/senses` and counts the switch as open when the gate has read the slide
+open, or the lamp has none (`runtime::privacy_muted_in`): a lamp with no slide
+has no switch to close, so a head tap looks up, muted by software or not. A
+slide not known, as with the Controls word stale, counts as closed.
 
 **The yeses come on `consent/state`.** No part that acts on a yes reads the
-consent folder (`/var/lib/pai/consent`): it is the store of its two
-writers, pai-voice (a spoken yes or no, setup's walk, a forget) and root's
-one-shot helper (`pai-setup change`, the app's `consent.set`). The voice,
-the one of them that always runs, says every yes there on the bus's
+consent folder (`/var/lib/pai/consent`): it is the store of its
+writers: setup's settings program (`pai-setup settings`), root's one-shot
+helper (`pai-setup change`, the app's `consent.set`) and, while it is there,
+pai-voice (a spoken yes or no, a forget). The settings program, which always
+runs, says every yes there on the bus's
 `consent/state` (`pai_msgs::ConsentState`, [msgs.md](msgs.md)), each as
 `pai_msgs::consent::allowed` reads its file: at once on a change, again
 twice 10 ms later, and every second, each message good for 3 s. It sees
-the helper's changes by an inotify watch on the folder (`consent_out`, read
-again before each second's message too), so the helper asks nothing of the
-voice. The readers (the eyes' seems read and activity read, pai-ears'
-classes, pai-seen and pai-skills) take the topic only from `pai-voice.service` run as root, as
+the others' changes by an inotify watch on the folder (`consent_out`, read
+again before each second's message too), so they ask nothing of it. The readers (the eyes' activity read, pai-ears'
+classes, pai-seen and pai-skills) take the topic only from `pai-setup-settings.service` run as root, as
 the kernel names each datagram's sender, never from its kept file, and
 hold it on a thread of their own (`pai_msgs::ConsentFollow`: a look or the
 classes worker reads one atomic word, never the bus). They fail closed: no
 message yet, one that has run out, or one that can't be read is no to
 every yes. A no reaches them within a second (the change said at once, a
-reader's loop asking within 100 ms), a yes within two, and a stopped voice
+reader's loop asking within 100 ms), a yes within two, and a stopped writer
 is no to every yes within 3 s of its last message. pai-cloud still reads
 the folder to answer the app's `consent.get` with its revisions (the
-compare-and-set), and its skills list, which is why it stays `root:pai`
-0750; no reader of a yes does, and the four readers' units hide it
-(`InaccessiblePaths=-/var/lib/pai/consent`). A voice restart (4 s) outlasts a
-message (3 s), so every gate closes for that moment and opens again with
-the new voice's first message ([onboarding.md](onboarding.md), "The yeses on
+compare-and-set) and `desk_noticing.get`, which is why it stays `root:pai`
+0750; its skills list takes the desk-noticing yes on the topic
+(`cloud_consent`, #10709); no reader of a yes does, and the four readers' units hide it
+(`InaccessiblePaths=-/var/lib/pai/consent`). A restart of the voice closes
+none of them; the settings program down for over 3 s closes every gate until
+its next message ([onboarding.md](onboarding.md), "The yeses on
 the bus").
 
 **Classes stay off without a yes.** pai-ears' room sound classes (#1923)
@@ -621,28 +647,17 @@ a no (a forget, a redo of setup, the app's off) drops the window,
 starts it again, the first loading the model, with no restart of
 pai-ears.
 
-**Face reads stay off without a yes.** pai-eyes' read of how the near
-face seems (`--seems-blendshapes` in the product's unit, `--seems` for our
-own lamps' measure; `humans/seems`, eyes.md) is gated the same way, on every
-lamp, slide or not (the reviewer-lead's P2 on #2872): when a read is due,
-`seems::due` asks the face-expressions yes as `consent/state` holds it now.
-None heard, run out or a no: no face is read and nothing goes on
-`humans/seems`, and a Blendshape V2 read begun before the no and done after
-it is dropped. A due read asks again 2 s later, so a no stops the reads
-within a second of the voice saying it. With PAI_EYES_NPU's `,expression`,
-the mood is judged over the sitting's reads (`friend.rs`, eyes.md): a few
-numbers of each read, in memory only and never written, which the eyes drop
-as soon as they find no yes and when the camera closes; a sitting that ended
-(no read for 15 s, or someone else) is dropped by the next read, which comes
-only with the yes and a near face. The journal says once each time the yes
-comes or goes. The
-eyes still look: the camera, the gaze, presence, who is there and the
-speaking read are unchanged. Current eyes omit gaze and pitch estimates. Skills, which
+**What a face tells a skill stays off without a yes.** The eyes do not read
+how a face seems, yes or no (taken out on 24 Dec 2026, eyes.md), so the
+face-expressions yes gates nothing in them: the camera, the gaze, presence,
+who is there and the speaking read run without it. `pai-thought` judges the
+feeling from the pictures it sends the model, and reads no yes for it: a kept
+no to face expressions doesn't stop that (asked on #12464). Current eyes omit gaze and pitch estimates. Skills, which
 can send what they read off the lamp, see neither `looking` nor `pitch`
 without the yes: `pai-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless `consent/state` holds the yes
 (`Faces::for_skills`, the Reviewer-lead's P2 on #7450), and takes `felt`,
-what Mood felt, out of `mood/state` the same way (`MoodState::for_skills`,
+what the lamp feels, out of `expression/state` and `world/state` the same way (`Mood::for_skills`,
 #1671): a smile or someone low starts it, and no
 skill reads `humans/seems` at all (`NEVER_READ`). Neither `humans/seems` nor
 `felt` is sent to a client of the developer kit's bridge, yes or no
@@ -653,12 +668,11 @@ reads either, in a trigger or a `[[while]]`, either's `sooner` included
 less on the topics the bridge serves too (#1671). On `skills/events` it
 never names a trigger, what held one back or why a watch was reset, and a
 run one of its triggers held says only `made: what it did stays on the
-lamp` when it is done; the run's whole line goes to the journal and
-`robot/did`, which stay on the lamp. That run's moves reach the body, and so
-`body/gesture`, as `unnamed`, and its light is asked on `light/request`, and
+lamp` when it is done; the run's whole line goes to the journal, which
+stays on the lamp. That run's moves are asked with no `cause`, one of its own as `unnamed`, and its light is asked on `light/request`, and
 said on `light/reached`, as `skill:unnamed`. Still told to a client: the
-skill's name on `skills/events` and its counts on `skills/holds`, and on
-`body/gesture` as a move's source with `PAI_BODY_REQUESTS=on`; the breath's
+skill's name on `skills/events` and its counts on `skills/holds`, and, on
+`act/progress`, that a skill asked a move; the breath's
 period on `light/request`; and the timing (when a run's moves and light
 begin and end, and when it is done), which can tell one feeling from
 another. A
@@ -666,9 +680,9 @@ program deployed through the bridge (`apps/deploy`) runs on the lamp as `pai` wi
 the bus folder (`/run/pai-bus`, `pai-bridge.service`), so it can still read either, as it can a person's body sounds
 and what the lamp did; hiding the bus from those programs is still to do.
 The lamp's own parts, such as the voice deciding whether a line was said
-to it, read them on the lamp. [Onboarding](onboarding.md) skips the face
-expression question. The lamp still reads the choice saved by an earlier
-walk or the app. The setting covers everyone at that lamp.
+to it, read them on the lamp. Nothing at the lamp asks the face
+expression question. The lamp still reads the choice saved by the app or by
+the old setup walk ([onboarding.md](onboarding.md)). The setting covers everyone at that lamp.
 The owner can change this choice
 in the app through `consent.set` ([cloud.md](cloud.md), "The two yeses from
 the app"). Existing revocation and reset paths still apply.
@@ -679,7 +693,7 @@ product's unit; `humans/doing_now`, eyes.md, "The activity read") offers
 the look's picture to pai-npu only while a face is in view and seen
 activity's yes holds: when a read is due (at most every 5.25 s),
 `doing_now::due` asks the seen-activity yes as `consent/state` holds it
-now (the eyes' one follower, the face reads' own; none heard, run out or a
+now (the eyes' one follower; none heard, run out or a
 no is no), and with no yes no picture goes and the embeddings kept are
 dropped at once. The journal says once each time the yes comes or goes.
 Nothing of a read is kept but the last 4 embeddings, in memory, dropped
@@ -688,8 +702,7 @@ read. The yes is read at each due look even while the op's breaker is open
 (no picture copied then), so a yes gone drops them within 5.25 s. `humans/doing_now`
 is never sent to a client of the developer kit's bridge
 (`pai_msgs::STAYS_ON_THE_LAMP`) and no skill reads it (`NEVER_READ`); a
-program deployed through the bridge can still read it on the lamp, as it can
-`humans/seems`.
+program deployed through the bridge can still read it on the lamp.
 
 **One rule for the yeses, and the default (#7767).** The face-expressions
 and room-sounds files above and seen activity's (seen.md) are all read by
@@ -701,8 +714,8 @@ off, and a missing file is off unless `PAI_NOTICING_BY_DEFAULT=on`
 reading is what every reader is told). Health and crash reports'
 `share` (cloud.md) keeps the same rule with its own default: no record is
 on (the product owner, 25 Nov 2026). With the switch on, a missing
-face-expressions or room-sounds file reads as a yes, so faces are read and room sounds
-classified by default, while a kept `{"face_expressions":"no",...}` or
+face-expressions or room-sounds file reads as a yes, so skills see where a face looks and room sounds
+are classified by default, while a kept `{"face_expressions":"no",...}` or
 `{"room_sounds":"no",...}` (`consent::no_bytes`) stays no. Off, each reader
 answers exactly as described above. With the switch on, the voice's "stop
 looking" (`stop_looking_at_my_desk`) keeps a face-expressions no as well as
@@ -711,8 +724,7 @@ to a yes for the owner's own line (with both on already, anyone's ask is
 told it is on already, nothing written); forget everything removes only a kept
 yes, so a kept face-expressions or room-sounds no stays (told to the model
 as `"kept as a no"`) and the forget never turns either on. The voice's
-start and every progress write of setup's walk leave a kept no in place,
-and a "no" in the walk keeps one where it would remove the file
+start leaves a kept no in place
 ([onboarding.md](onboarding.md), "Room sounds"). A no from before
 the switch, whose file was removed (a walk's "no", or for seen activity
 the app's mark beside no yes), is kept as a no once by pai-voice's start
@@ -735,8 +747,8 @@ one on chip 1, line 9, `hardware-contract.md`) can't be detected here, and
 `no-slide` on such a lamp ignores it. Set it only on a lamp with none fitted,
 as lamp-4ace (`creature.md`).
 
-**Ears doesn't check its own route.** An Ears set to `on` takes a `no_slide`
-lease. That's safe: the voice makes one only on Controls' marker, which
+**Ears doesn't check its own route.** An Ears set to `on` opens on a lamp with
+no slide too. That's safe: the gate opens there only on Controls' marker, which
 needs `no-slide` in Controls and no `privacy` section.
 
 **Rollback.** Builds before `no-slide` read it as off, in all three services.

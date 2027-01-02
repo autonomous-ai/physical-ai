@@ -689,7 +689,7 @@ fn main() -> Result<()> {
                 // heard every look; no Light-ASD here), as the bus drives it.
                 let ids = &mut talk[way];
                 if let Some(mouths) = ids.mouths.as_mut() {
-                    mouths.set_line_heard(true);
+                    mouths.set_heard(pai_eyes::own_speech::Heard::Line(0));
                     mouths.set_mesh_scale(1.0);
                     mouths.set_head_moved(Some(false), 0);
                 }

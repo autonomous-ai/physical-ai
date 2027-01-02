@@ -1,7 +1,6 @@
-//! From the faces in a picture to what the body is told: where the one face
-//! the lamp should look at is.
+//! From the faces in a picture to the one that is somebody at the lamp, and
+//! where it is. Where the head looks is `pai-attention`'s.
 use crate::faces::Face;
-use serde::{Deserialize, Serialize};
 
 /// A face smaller than this share of the picture's height is somebody across
 /// the room, not somebody at the lamp. V1 measured it in this office with
@@ -10,9 +9,8 @@ use serde::{Deserialize, Serialize};
 /// guess, under which a colleague's face counted as someone at the lamp.
 pub const LEAST_SIZE: f32 = 0.15;
 
-/// Where a face is. This is everything that leaves the process.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// Where a face is.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sight {
     /// Its centre from the middle of the picture: -1 at the left edge to 1
     /// at the right, and -1 at the top to 1 at the bottom.
@@ -23,13 +21,6 @@ pub struct Sight {
     /// Its nose from the point between its eyes, in eye distances: about 0
     /// for a face turned to the camera, toward -1 or 1 for one turned away.
     pub turned: f32,
-}
-
-/// One datagram to the body: the face to look at, or that there is none.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Seen {
-    pub face: Option<Sight>,
 }
 
 /// The largest face that is near enough. `filled` is how much of the picture
@@ -109,28 +100,5 @@ mod tests {
         let away = choose(&[face(100.0, 60.0, 80.0, 0.75)], (320, 240)).unwrap();
         assert!(ahead.turned.abs() < 0.01);
         assert!((away.turned - 0.625).abs() < 0.01, "{away:?}");
-    }
-
-    #[test]
-    fn the_datagram_is_exactly_this_text() {
-        let seen = Seen {
-            face: Some(Sight {
-                x: 0.25,
-                y: -0.5,
-                size: 0.2,
-                turned: 0.0,
-            }),
-        };
-        let text = serde_json::to_string(&seen).unwrap();
-        assert_eq!(
-            text,
-            r#"{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}"#
-        );
-        assert_eq!(serde_json::from_str::<Seen>(&text).unwrap(), seen);
-        assert_eq!(
-            serde_json::to_string(&Seen { face: None }).unwrap(),
-            r#"{"face":null}"#
-        );
-        assert!(serde_json::from_str::<Seen>(r#"{"face":null,"frame":"x"}"#).is_err());
     }
 }

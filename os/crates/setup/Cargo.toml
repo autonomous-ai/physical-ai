@@ -34,8 +34,9 @@ pai-keeper = { path = "../keeper" }
 pai-checked-replace = { path = "../checked-replace" }
 serde.workspace = true
 serde_json.workspace = true
-# `net`: the keys helper's peer, by SO_PEERCRED (src/keys.rs, #2094).
-rustix = { version = "=1.1.5", features = ["fs", "net", "process", "system"] }
+# `net`: the keys helper's peer, by SO_PEERCRED (src/keys.rs, #2094). `event`:
+# the wait on the consent folder's watch (src/consent_out.rs).
+rustix = { version = "=1.1.5", features = ["event", "fs", "net", "process", "system"] }
 # The same HTTP stack as pai-surround: one small server, one thread.
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 # `signal` and `macros`: a stop ends serving as its end does (src/main.rs).
@@ -58,6 +59,8 @@ subtle = "2"
 # Only for reset's package-install and naming-contract tests: the reset itself
 # stays without the skills crate and the voice it brings (Third, 1 Nov 11:30).
 pai-skills = { path = "../skills" }
+# A test's `pai-act` (`pai_ipc::speak::fake_act`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tower = { version = "0.5", features = ["util"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 

@@ -255,6 +255,55 @@ class Contracts(unittest.TestCase):
         self.assertFalse(paths & {"!os/tools/virtual-lamp/**", "sdk/**", "team/**", "team/builders/**",
                                   ".github/scripts/**", "README.md"})
 
+    def test_a_brain_draft_builds_the_release_only_when_due(self):
+        """The job's own step, with the pull request's files from a stand-in gh."""
+        block = ARM.split("\n  release-due:\n", 1)[1].split("\n  arm64-release:\n", 1)[0]
+        pattern = block.split("          DUE: >-\n", 1)[1].split("\n", 1)[0].strip()
+        script = step_script(block, "what changed")
+        release = ARM.split("\n  arm64-release:\n", 1)[1].split("    runs-on:", 1)[0]
+        # Skipped off Brain v3's drafts, the job gives no answer, and the release is built as before.
+        self.assertIn("&& needs.release-due.outputs.due != 'no'", release)
+        self.assertIn("!cancelled()", release)
+
+        def due(files, status=0):
+            with tempfile.TemporaryDirectory() as folder:
+                gh = Path(folder, "gh")
+                gh.write_text("#!/bin/sh\n" + "".join(f"echo '{f}'\n" for f in files) + f"exit {status}\n")
+                gh.chmod(0o755)
+                out = Path(folder, "out")
+                subprocess.run(["bash", "-e", "-c", script], check=True, stdout=subprocess.DEVNULL, env=dict(
+                    PATH=f"{folder}:/usr/bin:/bin", DUE=pattern, PR="1", GITHUB_REPOSITORY="a/b",
+                    GITHUB_OUTPUT=str(out), GITHUB_STEP_SUMMARY=str(Path(folder, "summary"))))
+                return out.read_text()
+
+        plain = ["os/crates/mind/src/lib.rs", "os/crates/skills/tests/it/main.rs", "os/docs/mind.md",
+                 "os/tools/no-orphans/orphans.py", "skills/pose/SKILL.md", "os/crates/mind/src/main.rs"]
+        self.assertEqual(due(plain), "due=no\n")
+        for path in ("os/Cargo.lock", "os/Cargo.toml", "os/crates/mind/Cargo.toml", "os/crates/ears/build.rs",
+                     "os/deploy/product/pai-mind.service", "os/deploy/package-binaries.json", "os/.cargo/config.toml",
+                     "os/crates/mind/src/bin/pai-mind-eval.rs", "os/crates/ipc/src/lib.rs",
+                     "os/crates/turn-end-wire/tests/process.rs", "os/tools/unit-smoke/run.sh",
+                     "os/tools/package-binaries.sh", ".github/workflows/lampos-arm64.yml"):
+            self.assertEqual(due([*plain, path]), "due=yes\n", path)
+        self.assertEqual(due([]), "due=yes\n")
+        self.assertEqual(due(plain, status=1), "due=yes\n")
+
+    def test_the_tools_arm64_leaves_out_are_still_read(self):
+        """Every crate test that walks os/tools runs in the clippy job, on every pull request."""
+        paths = {name: re.findall(r"^      - '([^']+)'$", text.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0], re.M)
+                 for name, text in (("arm", ARM), ("clippy", CLIPPY))}
+        left_out = {"!os/tools/no-orphans/**", "!os/tools/brain-v3-*/**"}
+        self.assertTrue(left_out <= set(paths["arm"]))
+        self.assertFalse(left_out & set(paths["clippy"]))
+        walkers = {path for path in subprocess.check_output(
+            ["git", "grep", "-l", "-E", r'^ *(for dir in \[.*)?"(os/)?tools",', "--", "os/crates/*/tests/*.rs"],
+            cwd=ROOT, text=True).split()}
+        self.assertTrue(walkers)
+        for path in walkers:
+            crate, test = path.split("/")[2], Path(path).stem
+            line = [row for row in CLIPPY.splitlines() if f"cargo test --locked -p pai-{crate} " in row]
+            self.assertTrue(any(f"--test {test}" in row for row in line), path)
+
     def test_kit_and_product_admissions(self):
         checks = runpy.run_path(str(ROOT / ".github/scripts/lampos-required.py"))
 
@@ -314,7 +363,7 @@ class Contracts(unittest.TestCase):
         self.assertLess(build.index("lampos-pr-crates-test.py"), build.index("- name: Rust"))
         self.assertGreater(build.index("lampos-pr-crates-test.py"), build.index("actions/checkout@"))
         self.assertEqual(re.findall(r"^  ([a-z][a-z0-9-]*):$", ARM.split("jobs:\n")[1], re.M),
-                         ["ask", "route", "reuse", "arm64", "arm64-release", "arm64-test", "cache",
+                         ["ask", "route", "reuse", "arm64", "release-due", "arm64-release", "arm64-test", "cache",
                           "publish", "dev-feed", "promote-stable", "report-full-run-failure", "mirror-cdn"])
 
     def test_quick_check_only_runs_direct_owners(self):
@@ -355,20 +404,20 @@ class Contracts(unittest.TestCase):
         notice.assert_called_once()
         self.assertIn("::warning::Skipping x86 package tests (unknown-status)", notice.call_args.args[0])
 
-    def test_quick_budget_counts_voice_and_preserves_standalone_tests(self):
+    def test_quick_budget_counts_owners_and_preserves_standalone_tests(self):
         limit = selector.QUICK_OWNER_LIMIT
-        voice = ("os", ["-p", "pai-voice", "--no-run"])
+        speak = ["-p", "pai-speak"]
         others = ["-p", "pai-bus"]
         tools = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
         args = [arg for i in range(limit - 1) for arg in ("-p", f"pkg-{i}")]
         with patch.object(selector, "quick_tests") as quick, patch.object(
                 selector.subprocess, "run") as run, patch("builtins.print") as notice:
-            quick.return_value = [voice, ("os", args)]
+            quick.return_value = [("os", speak + args)]
             selector.main(["--quick"])
-            self.assertEqual(run.call_count, 3)  # clean, link voice, test others
+            self.assertEqual(run.call_count, 2)  # clean, test all owners
             run.reset_mock()
             notice.reset_mock()
-            quick.return_value = [voice, ("os", args + others)]
+            quick.return_value = [("os", speak + args + others)]
             selector.main(["--quick"])
             run.assert_not_called()
             notice.assert_called_once()
@@ -386,11 +435,11 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 selector.main(["--quick"])
 
-    def test_quick_voice_only_links_while_mixed_owners_still_run(self):
-        voice = ("M", ("os/crates/voice/src/lib.rs",))
+    def test_quick_mixed_owners_run_together(self):
+        speak = ("M", ("os/crates/speak/src/lib.rs",))
         bus = ("M", ("os/crates/bus/src/lib.rs",))
         tool = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
-        owners = {"crates/voice": "pai-voice", "crates/bus": "pai-bus"}
+        owners = {"crates/speak": "pai-speak", "crates/bus": "pai-bus"}
         with patch.object(selector, "changes") as changes, patch.object(
                 selector.subprocess, "check_output", return_value="{}"), patch.object(
                 selector, "workspace", return_value=(owners, {})), patch.object(
@@ -398,15 +447,14 @@ class Contracts(unittest.TestCase):
             changes.return_value = [("M", ("skills/startle/skill.toml",))]
             self.assertEqual(list(selector.quick_tests([])),
                              [("os", ["-p", "pai-skills", "-p", "pai-update"])])
-            changes.return_value = [voice]
+            changes.return_value = [speak]
             self.assertEqual(list(selector.quick_tests([])),
-                             [("os", ["-p", "pai-voice", "--no-run"])])
-            changes.return_value = [voice, bus, tool]
+                             [("os", ["-p", "pai-speak"])])
+            changes.return_value = [speak, bus, tool]
             selector.main(["--quick"])
         self.assertEqual([c.args[0] for c in run.call_args_list], [
             ["cargo", "clean", "--profile", "dev"],
-            ["cargo", "test", "--locked", "-p", "pai-voice", "--no-run"],
-            ["cargo", "test", "--locked", "-p", "pai-bus", "--", "--test-threads=1"],
+            ["cargo", "test", "--locked", "-p", "pai-bus", "-p", "pai-speak", "--", "--test-threads=1"],
             ["cargo", "test", "--locked", "--manifest-path",
              ".github/tools/lampos-promote/Cargo.toml", "--", "--test-threads=1"],
         ])

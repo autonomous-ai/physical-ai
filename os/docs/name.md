@@ -23,7 +23,7 @@ of the lines addressed to a similar name.
 
 ## The process
 
-    pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]
+    pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--bus-root ABSOLUTE_DIR]
     pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...
 
 | Option | What it is | If left out |
@@ -31,11 +31,9 @@ of the lines addressed to a similar name.
 | `--models` | A directory holding `melspectrogram.onnx`, `embedding_model.onnx` and, by default, `name.onnx` | required |
 | `--name-model` | Absolute path to one robot’s ONNX wake classifier, also accepted by `check` before the sound files | `name.onnx` in the models directory |
 | `--microphone` | Whose sound to listen to: the topic `mic1/audio` or `mic2/audio` | `mic2` |
-| `--least` | The score from which the name counts as heard, from 0.5 to 1 | 0.9 |
+| `--least` | The score from which a hearing is told, from 0.05 to 1. How sure it is goes with it, and who reads it decides what is sure enough | 0.5 |
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
 | `--wake` (offline `check` only) | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
-| `--near` | Publish scores from a lower threshold (0.05 to below `--least`) on `name/near` for diagnostics. This does not change transcripts or wake the lamp. | off |
-| `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`PAI_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
 | `--bus-root` | The bus's directory | `PAI_BUS_ROOT`, or `/run/pai-bus` |
 
 For a different call, pass the trained classifier at launch. For example,
@@ -55,36 +53,34 @@ end it with 1 before it listens to anything.
 | Topic | Type | |
 |---|---|---|
 | `mic2/audio` (or `mic1/audio`) | `pai_msgs/Audio` | Reads: what the microphone hears, as the voice publishes it |
-| `name/rising` | `pai_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
-| `name/heard` | `pai_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
-| `name/near` | `pai_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone |
-| `name/step` | `pai_msgs/NameHeard` | Publishes, with `--steps`: each step's score at that bar or over, and how long before the message its sound was. Never a call, and no hearing: many a second while the name is said |
+| `name/heard` | `pai_msgs/NameHeard` | Publishes: each hearing from its first sign, again each time it is surer, and once when it is over: a score, and how long ago it began |
 | `diagnostics` | `pai_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
 
-**Said twice (#782).** A hearing is said on `name/heard` when the score
-falls again, with the highest score it reached: 0.40 to 0.56 s after the
-score reached the bar for "Hey Lamp," on lamp-4ace on 15 October. That was
-0.08 to 0.19 s after a 600 ms end-of-speech window had already ended the
-call. So each hearing is also first signed on `name/rising`, as soon as
-the score reaches the bar, with the score so far. What only needs to know
-the name is being said (a call's wait, `--call-wait-ms` in the voice) reads
-`name/rising`; what weighs how sure the hearing was (the voice's rule for
-whom it answers, its 0.999 and 0.95) keeps reading `name/heard`. A first
-sign with no final word was a near miss. `Hearings::rising` in `said.rs`;
-its test is `a_hearing_is_first_signed_as_it_begins_and_said_when_it_falls`.
+**From its first sign (#782).** A hearing is over when the score falls again: 0.40 to 0.56 s after
+it reached 0.9 for "Hey Lamp," on lamp-4ace on 15 October. That is too late for whoever only needs
+to know that the name is being said: the head that turns, the light that lifts. So a hearing is told
+at once, with `rising` and the score so far, and again each time the score is higher than told; and
+once more without `rising` when it is over, with the highest. `hearing` is the same on each of them.
+
+**One hearing is one peak** (`Telling` in `said.rs`). It is over once the scores have stayed nearer to
+the least that is told than to its best for 0.32 s (`SAME_CALL`). What comes sooner belongs to it: a
+dip inside "Hey Lamp" makes no second call, and a weak sound just before the name hides nothing, as
+what is surer is told at once.
+
+**How sure is sure enough** is each reader's own ([contract 0.342](contract/0.342.md)). `pai-name` has no
+bar for what is a name: `--least` only keeps a quiet room's runs of scores to itself.
 
 **Under its bars (#3923).** A line that starts with "Lamp" is sometimes
 heard as "Ma'am, …" or "Blake, …", and its run of scores reaches neither
 bar. Whatever the switches are, a run of scores from 0.2
-(`UNDER_BARS_LEAST`; a quiet room scores runs of 0.06 to 0.18) whose best stayed under `--near` (under `--least`
-without it) is one journal line when it is over, never published:
-`under its bars: best=0.310 began_ms_ago=160`, beside `near its name:
-score=… began_ms_ago=…` for a run that reached the near bar. So a missed
+(`UNDER_BARS_LEAST`; a quiet room scores runs of 0.06 to 0.18) whose best stayed under `--least`
+is one journal line when it is over, never published:
+`under its bars: best=0.310 began_ms_ago=160`. So a missed
 call shows whether it scored about 0.3 or about 0. Runs are held off for
 1 s after each, as hearings are, which in a room that talks all day is
 still a line about every 1.1 s: so at most 10 are written a minute
 (`UNDER_BARS_A_MINUTE`), and the next line written after some were not
-ends `not_written_before=N`. A `--near` at or under 0.2 leaves nothing
+ends `not_written_before=N`. A `--least` at or under 0.2 leaves nothing
 between the floor and the bar, so no such line can be written; the journal
 then says so once, after `started`: `under its bars is off: bar=0.1 is at
 or under its floor 0.2`. `UnderBars` in `main.rs`; its tests are
@@ -99,26 +95,28 @@ Its log holds counts, times, scores and levels.
 
 ## Where the sound comes from
 
-The voice owns the microphone. With `PAI_BUS_AUDIO=on` in its unit, as
-well as `PAI_BUS=on`, it publishes what it hears on `mic2/audio`
-(`crates/voice/src/bus_out.rs`, `MicOut`): the sound after its echo
-canceller, 16 kHz, one channel, 20 ms to a message, each with a count
-that shows when a message was lost. With the microphone closed (the
-privacy switch, or a voice that is not permitted to listen) there is no
-sound to publish and none is.
-
-That switch is the voice's own and is off unless someone sets it. It is
-the one topic that carries sound: with it on, any program that runs in
-the lamp's group can hear the room. The always-on voice writes no sound
-down (it refuses its recording option), and this does not change that: a
-topic is not a file, and nothing on the lamp records it. But it is a door
-that was not there, and it is why it has a switch of its own.
+In Software V3, [`pai-sound`](programs/pai-sound.md) captures the head microphone
+and removes the lamp's own playback. While listening is permitted and the lamp
+is awake, `pai-name` reads the result on `mic2/audio`. Check [`gate/senses`](programs/pai-gate.md)
+if that stream is absent. Treat microphone samples as private even on a local bus.
 
 ## Sleep
 
-A hand's sleep closes the microphones. The voice stops publishing on
-`mic2/audio`, the only audio topic pai-name listens to. Neither service
-uses the legacy `mic2/sleep_audio` topic.
+Put to sleep, by a word or a hand, the lamp hears its name and nothing else ([0.521](contract/0.521.md)). `pai-sound` says the
+microphone's sound on `mic2/sleep_audio` then, for `pai-name` alone, and nothing on `mic2/audio`. `pai-name` listens to both, with the
+same models and bars; at most one of the two comes at a time. It says `name/heard` as ever, and at the end of
+one that began since and is at least 0.6 sure, `pai-gate` opens the ears alone: whether the lamp was called is told by the line, as awake. What was
+said until then only `pai-name` has. It keeps the newest 6 s while the lamp sleeps, and as the sound comes on `mic2/audio` it gives
+`pai-hear` what there is from 1.5 s before the name's first sign on, once (`hearing/its_name`, [0.543](contract/0.543.md), `src/asleep.rs`).
+Woken by a hand, nobody is told what it slept through. With the slide closed or a person's mute there is no sound on either.
+
+## Its own words
+
+The canceller leaves some of the lamp's voice in the microphone, so a "Hey Lamp" the lamp says itself can reach the
+model. `pai-name` reads from `pai-speak` what the lamp says and when each word sounds, as `pai-stop` does (`src/own.rs`,
+one code for both). A hearing that falls in the time of the lamp's own "Hey Lamp", "Hi Lamp", "Hello Lamp" or "Lamp ơi"
+is told on none of its topics, and the journal has `its own name`. A person's call in that same moment is left to its
+words. A plain "lamp" isn't one, as the model doesn't take it for a call.
 
 ## How it hears
 
@@ -175,6 +173,58 @@ the first grid cannot suppress the other seven. They score each 80 ms
 step without waiting for a threshold crossing. The standalone default
 remains one grid (80 ms).
 
+**Shared grids (`embed.rs`).** The eight grids repeat most of their work,
+and pai-name does it once. The second model is twenty convolutions over
+the frames, each three frames or one frame wide in time and unpadded in
+time, and five poolings, three of which halve time. So it gives one
+embedding every eight frames, and the eight grids, a frame apart, are its
+eight phases. Their windows overlap by 68 to 75 frames of 76, and a
+layer's row is the same in every window whose frames under it are.
+So each grid streams the model for itself (`embed::Net`), a frame in and
+only the new rows worked out, and all of them share the rows they have
+made (`embed::Shared`): each row is kept with the very rows it was worked
+out from, and a grid that comes with the same ones takes it. Those are the
+same sums as the model's on that window.
+
+- **Where they come from.** The layers are read from
+  `embedding_model.onnx` itself: its weights, its leaky ReLU of 0.2 with
+  its floor of -0.4, and its poolings. A file of any other shape is not
+  streamed.
+- **The check at load.** Before use, the streamed embeddings are checked
+  against the model run whole on 16 windows of made-up frames: they must
+  agree to 1 part in 10,000 of the largest number. Otherwise every grid
+  runs the whole model as before, and the started line says
+  `embedding=whole(why)`.
+- **When a grid's frames differ.** The first model scales each step's
+  frames by that step's loudest: its floor is 80 dB under it. So a frame
+  of near silence beside loud sound is not the same in every grid, as
+  when people talk near the lamp. Then only the rows over such a frame are
+  worked out again, for that grid. No grid takes another's row for frames
+  of its own, so every score is the one the whole model gives, but for
+  the rounding of sums made in another order (under 0.0001).
+- **Measured on Mac 3, 24 Dec**, `check --step-ms 10`, ms a step. Every
+  output line of the three recordings was the same. "Before" is the first shared
+  layers (#12674), where a grid whose frames differed ran the whole model;
+  each grid with the whole model took about 13.
+  - An office recording with much talk (kept part 3): 2.0, before 4.5.
+  - One with less (part 4): 1.7, before 2.3.
+  - A quiet one (part 6): 1.7, before 1.7.
+  - The 132 short lamp clips, nearly all beside the start's silence: 3.0,
+    before 11.8. One best score of 132 moved in its last decimal (0.6041
+    to 0.6040), and every hearing was the same.
+- **What the log says.** `last minute:` counts
+  `rows_worked_in_all=` (rows of the layers worked out) and
+  `rows_shared_in_all=` (rows a grid took that another had worked out)
+  since the start.
+  `Hearer::with_whole_model` turns the shared layers off, for
+  comparisons (`tests/it/shared_models.rs`).
+
+**Behind, it dates a hearing by its sound.** Sound waits in the socket's queue
+when a step takes too long. A hearing's `ago_ms` counts that wait too, from the
+block's own time (`message.header.at_us`), so the name belongs to the line it was
+said in, not to the one going on when its turn came. The minute line ends with
+`behind_ms`, the longest wait of the minute.
+
 **Woken grids (historical comparison, #694).** Offline `pai-name check`
 and the replay example still accept `--wake` to reproduce older scores.
 The live process does not accept it. The measurements below predate
@@ -199,7 +249,7 @@ says how many steps back the sound its name score is of (`Score::late`: 0
 for the first grid's own and a later grid's on time). pai-name dates a
 hearing from that sound (`Hearings::score_of`): the newest step is the one
 that just came, each step before it is 80 ms older, and a late score is
-`late` steps older again. So `name/heard`'s and `name/rising`'s `ago_ms`
+`late` steps older again. So `name/heard`'s `ago_ms`
 reach back to where the name was said, and the voice, which dates a hearing
 as its arrival less `ago_ms`, finds a "Lamp" at a line's start inside its
 start window, even when only a woken grid's score a second later reached
@@ -207,7 +257,7 @@ the bar (lamp-52e6, #6078: the first grid gave 0.27–0.79 at the start, and
 the 0.89–0.94 that came 2.0–2.7 s in were of that same "Lamp"). A late score
 within 320 ms of the fall belongs to the same call. The comparison uses
 the time of the sound, so scores arriving seconds late cannot repeat
-`name/rising` or `name/heard` for the same peak. High scores in this
+`name/heard` for the same peak. High scores in this
 interval extend it to 320 ms after the last such score. Quiet scores never
 extend it. A second call beyond that interval can still count in the same
 batch.
@@ -318,7 +368,7 @@ how long a step takes it, and how much sound was lost on the way.
 
 **Since 2 Dec 2026: heylamp-7** (#8907; gated on the 500-call test), placed by `deploy/product/models.json` from the release `models-2026-12-01` (`name.onnx`, SHA-256 `d09ea533…`, 124,135 bytes). Its source and its attribution and credit lines are beside it in that release (`name.SOURCE.md`, `name.NOTICE.txt`).
 - **What it hears:** "Hey Lamp", "Hi Lamp" and "Hello Lamp", alone or with an ask. "OK Lamp", a bare "Lamp" and the look-alikes aren't calls (the product owner, 30 Nov).
-- **The bar is unchanged:** `--least 0.9`, with near hearings from 0.5 (`--near 0.5`).
+- **Every hearing from 0.5 is told** with how sure it is (`--least 0.5`); at 0.9 it calls the lamp by itself, as before.
 - It replaces the October model (`models-2026-10-16`, `1d238ca7…`). On the evidence below it wakes far less on what isn't a call, and hears far more voices it never heard in training.
 
 | | October model | heylamp-7 |
@@ -337,8 +387,6 @@ how long a step takes it, and how much sound was lost on the way.
 | Quiet calls from a loudspeaker at about 0.5 m, one synthetic voice (52e6, 1 Dec) | 34 of 40 | 19 of 40 |
 
 **Why it ships, and at 0.9 (2 Dec):** on the full played wake test (500 calls and 200 non-calls in 34 voices on lamp-52e6, a lamp no model trained on), heylamp-7 heard 403 calls against the October model's 357 (paired, p = 0.001), with no more false wakes (33 against 29 of 200). Besides that, the lamp sits on a desk beside the person, on their left or right, while they work; calling it from across the room is out of scope (the product owner, 1 Dec, #8907). At the desk, heylamp-7 heard one person's real calls at least as well as the October model, and the lead's own 10 of 10; it wakes on what isn't a call two to five times less. A bar sweep from 0.5 to 0.95 found no bar under 0.9 that keeps the false wakes at half of the October model's at 0.9, so the bar stays 0.9.
-
-**What the words say beside a hearing (`PAI_NAME_WORDS_SHADOW=on`, #9697, off unless set).** On lamp-52e6's own recording of 30 Nov (800 plays in voices no model trained on, replayed offline at the product's settings), heylamp-7 heard 340 of 400 calls and woke on 19 of 400 lines that weren't calls. 36 of the 60 missed calls scored 0.5 to 0.9, and 15 of the 19 false wakes began with other words ("OK Lamp", "Hey Lynn"). The voice's switch counts, for each line with a hearing at its start, the hearing's band and score and what the words began with ([switches.md](switches.md)): a shadow that changes no verdict and writes no words. The replay is `crates/name/examples/name_replay.rs`.
 
 **Still open:** calls said while the lamp is answering (0 of 8 above), with a fix behind a switch that's off (#8907); and quiet real voices, which every model misses more often than loud ones, so the next model learns from real voices.
 

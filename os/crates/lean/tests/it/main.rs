@@ -3,5 +3,6 @@
 mod catalogue;
 mod cost;
 mod first_software;
+mod moving;
 mod paths;
 mod poses;

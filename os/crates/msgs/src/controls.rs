@@ -257,6 +257,12 @@ impl ControlsState {
     pub const TYPE: &str = "pai_msgs/ControlsState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/state";
+    /// Who runs `pai-controls`, as the kernel names it: its own service, and on a Reachy Mini, which
+    /// has no slide and no button, that robot's.
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-controls.service", "pai"),
+        pai_bus::Writer::new("pai-reachy-privacy.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -365,6 +371,9 @@ pub const TOUCH_EVENT_TTL_US: u64 = 500_000;
 pub const TOUCH_STATE_TTL_US: u64 = 300_000;
 pub const TOUCH_INPUT_TTL_US: u64 = 100_000;
 pub const TOUCH_MAX_LATEST: usize = 6;
+/// A hand kept on the head this long puts the lamp to sleep (`pai-controls`), and the breath it falls
+/// asleep with is out by then (`pai-expression`).
+pub const HEAD_SLEEP_US: u64 = 3_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -431,7 +440,7 @@ pub struct TouchEvent {
     pub contact_id: u64,
     /// Gesture recognized during the contact.
     pub gesture: TouchGesture,
-    /// Action requested if the robot is speaking when it handles the gesture.
+    /// Action requested if the robot is speaking when it handles the gesture, or does an act it was told to do.
     pub when_speaking: TouchIntent,
     /// Action requested if the robot is awake and quiet when it handles the gesture.
     pub when_quiet: TouchIntent,
@@ -839,15 +848,11 @@ fn touch_geometry(
     Ok(())
 }
 
-/// The pads must take turns at least this often for a pet (#3997).
-pub const HEAD_PET_SWAPS: u32 = 3;
-/// Within this, from the first counted swap to the [`HEAD_PET_SWAPS`]th.
-pub const HEAD_PET_WITHIN_US: u64 = 1_200_000;
-/// The most swaps a second a pet says: a hand can't slide faster than the
-/// pads' 40 ms alone phases let it count.
+/// The most swaps a second a pet says: a hand's place on the pads counts only
+/// once it has been there for 40 ms (#3997).
 pub const HEAD_PET_MOST_PER_SECOND: f32 = 25.0;
 
-/// A hand petting the head, the pads taking turns alone (#3997, Part of
+/// A hand stroking the head, once over it or to and fro (#3997, Part of
 /// #4133): its own type on its own topic, `controls/pet`, so no reader of
 /// `controls/touch` or `controls/touch_state` sees a new meaning. Said when
 /// the pet is told apart, again while it lasts (at most ten a second) with
@@ -867,13 +872,13 @@ pub struct HeadPet {
     pub contact_id: u64,
     /// Time the hand first touched the head on the event clock.
     pub began_us: u64,
-    /// Time of the swap that first qualified as a pet (three swaps within 1.2 s).
+    /// Time of the first swap, by which it was known for a stroking hand.
     pub petted_us: u64,
     /// Time of the sample behind this update on the same clock.
     pub observed_us: u64,
-    /// Number of swaps between head pads since contact began.
+    /// Number of swaps since contact began: how often the hand has gone a pad's way over the head, 1 for a single stroke.
     pub swaps: u32,
-    /// Average rate of head-pad swaps per second since contact began, capped at 25.
+    /// Average rate of those swaps per second since contact began, capped at 25.
     pub swaps_per_second: f32,
     /// Whether the hand has paused between swaps or lifted off.
     pub resting: bool,
@@ -899,7 +904,7 @@ impl HeadPet {
             || self.began_us > self.petted_us
             || self.petted_us > self.observed_us
             || self.observed_us > self.stamp.at_us
-            || self.swaps < HEAD_PET_SWAPS
+            || self.swaps == 0
             || !(0.0..=HEAD_PET_MOST_PER_SECOND).contains(&self.swaps_per_second)
             || (self.ended && !self.resting)
         {
@@ -918,11 +923,65 @@ impl HeadPet {
     }
 }
 
+/// A contact told on `controls/touch` is over (contract 0.572): when, and what it was. Once for each such contact, on a topic of its own, so
+/// that no reader of `controls/touch` takes it for one more gesture.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TouchEnded {
+    /// Clock ID, publication time and sequence number for this event.
+    pub stamp: ClockStamp,
+    /// ID of the controls session that recognized the contact.
+    pub session_id: String,
+    /// ID of the hardware reader session that supplied the samples.
+    pub reader_session_id: String,
+    /// Whether touch controls were enabled for this event.
+    pub enabled: bool,
+    /// Physical input that detected the contact.
+    pub source: TouchSource,
+    /// Configured button name, or `head` or `strip` for a touch surface.
+    pub name: String,
+    /// ID of the same contact on `controls/touch`.
+    pub contact_id: u64,
+    /// What the contact was: the last gesture told of it.
+    pub gesture: TouchGesture,
+    /// Time contact began on the event clock.
+    pub began_us: u64,
+    /// Time of the first sample without it on the same clock. With `lost`, of the last one with it.
+    pub ended_us: u64,
+    /// The input stopped being read in the middle of the contact: whether it lasted longer isn't known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
+}
+
+impl TouchEnded {
+    pub const TYPE: &str = "pai_msgs/TouchEnded";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "controls/touch_ended";
+    /// It never runs out: that it's over is as true ten seconds later, and it is said once.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+    pub fn check(&self) -> Result<(), Invalid> {
+        self.stamp.check()?;
+        for name in [&self.session_id, &self.reader_session_id, &self.name] {
+            control_name(name)?;
+        }
+        if self.stamp.sequence == 0
+            || self.contact_id == 0
+            || self.began_us > self.ended_us
+            || self.ended_us > self.stamp.at_us
+        {
+            return Err(Invalid("ended touch identity or times are invalid".into()));
+        }
+        Ok(())
+    }
+}
+
 /// Explicit opt-in inventory; the shipped v1 controls topic list is unchanged.
 pub fn touch_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TouchEvent::TOPIC, TouchEvent::declaration()),
         (TouchState::TOPIC, TouchState::declaration()),
         (HeadPet::TOPIC, HeadPet::declaration()),
+        (TouchEnded::TOPIC, TouchEnded::declaration()),
     ]
 }

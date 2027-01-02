@@ -48,7 +48,7 @@ pub trait Lamp {
     /// Sets the volume to `volume` of 100 of the allowed range.
     fn set_volume(&mut self, volume: u8) -> Result<Volume, String>;
     fn mic(&mut self) -> Result<Mic, String>;
-    /// Asks the voice to clear its software mute or sleep (#9036, `mic.set`
+    /// Asks the gate to lift a sleep or any other mute (#9036, `mic.set`
     /// with `muted: false`): never the privacy switch.
     fn clear_mute(&mut self) -> Result<(), String>;
     /// `robot/health`'s level and message.
@@ -60,11 +60,11 @@ pub trait Lamp {
     }
     /// The person's own light as the ring shows it (`light/state`).
     fn light(&mut self) -> Result<Light, String>;
-    /// Asks for the person's light (`light/command`), after giving back a
-    /// preview still shown, and reads back what the ring shows.
+    /// Asks for the person's light, which ends a preview still shown: the light, once the ring
+    /// shows it.
     fn set_light(&mut self, light: &Light) -> Result<Light, String>;
     /// Shows `light` over the person's for [`PREVIEW_HOLDS`] unless asked
-    /// again, without keeping it (`light/request`), until the person asks
+    /// again, without keeping it, until the person asks
     /// for a light at the lamp.
     fn preview_light(&mut self, light: &Light) -> Result<(), String>;
     /// Whether setup's hotspot opens by itself when the saved network is
@@ -135,7 +135,7 @@ pub trait Lamp {
     fn devices_unsent(&mut self, _req_id: &str) {}
     /// One `devices.*` kind from the cloud: whether the bridge took it
     /// (always `false` when off, so the kind is refused as any unknown one).
-    fn devices_down(&mut self, _kind: &str, _data: &Value, _now_ms: u64) -> bool {
+    fn devices_down(&mut self, _kind: &str, _data: &Value) -> bool {
         false
     }
     /// Health and crash reports (#1683, `crate::reports`): there only with
@@ -179,8 +179,9 @@ pub trait Lamp {
         None
     }
 
-    /// When the setup walk handed out its done line, in Unix ms, from the
-    /// voice's `onboarding/pending` heartbeat (#5812): none while unknown.
+    /// When the lamp's first talk was over, in Unix ms, from `setup/meeting`
+    /// (#5812, contract 0.212); on a lamp set up before it, the date the app
+    /// was told. None while unknown.
     fn onboarding(&self) -> Option<u64> {
         None
     }
@@ -191,22 +192,9 @@ pub trait Lamp {
         None
     }
 
-    /// The setup walk's id and its steps ended, from the voice's
-    /// `onboarding/pending` heartbeat (#5979): none without an id.
+    /// When the first talk began, and which of the four ended, from
+    /// `setup/meeting` (#5979): none before it begins.
     fn onboarding_steps(&self) -> Option<(u64, Vec<pai_msgs::OnboardingStepEnded>)> {
-        None
-    }
-
-    /// The walk Lamp leads by voice (#8871): its steps after Wi-Fi, from the
-    /// voice's heartbeat, while the voice's `PAI_ONBOARDING_WALK_V2` is on;
-    /// empty otherwise.
-    fn onboarding_walk_steps(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    /// The walk step Lamp asks now (#8871), from the voice's heartbeat,
-    /// with [`Self::onboarding_walk_steps`] only.
-    fn onboarding_asking(&self) -> Option<pai_msgs::OnboardingStepAsked> {
         None
     }
 
@@ -224,14 +212,14 @@ pub trait Lamp {
         None
     }
 
-    /// pai-voice's app-make socket, for a skill typed in the owner's app
+    /// pai-tasks' skill-make socket, for a skill typed in the owner's app
     /// (with the skills page, #2813,
     /// `crate::make_skill`).
     fn make_skill(&self) -> Option<std::path::PathBuf> {
         None
     }
 
-    /// pai-voice's maker has a computer to hand the work to
+    /// The selected agent is ready to write a page
     /// (`crate::make_skill::is_ready`, fourteen-P15): `can` names
     /// `skills.make` only then.
     fn make_skill_ready(&self) -> bool {
@@ -265,7 +253,7 @@ pub trait Lamp {
 
     /// The lamp's timers and reminders (#2195, `crate::schedule`): none for
     /// a socket path that can't be used.
-    fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
+    fn schedule(&self) -> Option<&pai_schedule::door::Door> {
         None
     }
 
@@ -350,8 +338,8 @@ pub trait Lamp {
         Err(not_here("update.now"))
     }
 
-    /// Whether the setup walk is under way, as the voice's
-    /// `onboarding/pending` says it (#4367): false while unknown.
+    /// Whether the lamp's first talk is on, as `setup/meeting` says it
+    /// (#4367, contract 0.212): false while unknown.
     fn walk_under_way(&self) -> bool {
         false
     }
@@ -411,13 +399,6 @@ pub trait Lamp {
         None
     }
 
-    /// The owner's dev monitor (#5883,
-    /// `crate::monitor`): there only with `PAI_CLOUD=on` and
-    /// `PAI_SETTINGS_CHANGE=on`.
-    fn monitor(&self) -> Option<crate::monitor::Place> {
-        None
-    }
-
     /// The owner's installed apps (`PAI_STORE_APPS=on`, #7415 piece 4,
     /// `crate::apps`): there only with the switch.
     fn apps(&self) -> Option<std::sync::Arc<crate::apps::Apps>> {
@@ -433,7 +414,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 97] = [
+pub const KINDS: [(&str, Switch); 94] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -552,11 +533,6 @@ pub const KINDS: [(&str, Switch); 97] = [
     (crate::control::KINDS[3], CONTROL),
     (crate::control::KINDS[4], CONTROL),
     (crate::control::KINDS[5], CONTROL),
-    // The owner's dev monitor (#5883): its switch, and root's helper that
-    // `monitor.set` goes to.
-    (crate::monitor::KINDS[0], MONITOR),
-    (crate::monitor::KINDS[1], MONITOR),
-    (crate::monitor::KINDS[2], MONITOR),
     // The apps from the Store (#7415 piece 4): the word `apps`, then each
     // kind, with the switch.
     (crate::apps::CAN, APPS),
@@ -587,8 +563,6 @@ const VOICE: Switch = |lamp| lamp.changes().is_some_and(|c| c.voice_on());
 const SERVICES: Switch = |lamp| lamp.services().is_some_and(|s| s.here());
 /// The switch (`PAI_STORE_APPS=on`).
 const APPS: Switch = |lamp| lamp.apps().is_some();
-/// The switch, and root's change helper for `monitor.set`.
-const MONITOR: Switch = |lamp| lamp.monitor().is_some() && lamp.changes().is_some();
 /// The switch, the skills page, and pai-services there to ask.
 const SKILL_SECRETS: Switch =
     |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists());
@@ -622,7 +596,7 @@ pub const PREVIEW_HOLDS: std::time::Duration = std::time::Duration::from_secs(10
 pub const QUIET_WHEN_DONE: [&str; 1] = ["led.resting.preview"];
 
 /// Why `mic.set` is refused for anything but `muted: false` (#9036): the
-/// app may clear the voice's software mute or sleep, never mute it, and
+/// app may lift a sleep or a mute, never mute the lamp, and
 /// never open the privacy switch, which only a hand moves.
 pub const MIC_SET_REFUSED: &str =
     "the app can only unmute this lamp; its privacy switch is moved by hand";
@@ -685,13 +659,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 info["onboarding_page_supported"] = json!(true);
                 // Which page contract (#6366): 2 is per-tap Add and `done`.
                 info["onboarding_page_version"] = json!(crate::onboarding_page::VERSION);
-                // The walk Lamp leads by voice (#8871): only while the
-                // voice's switch is on, with its steps after Wi-Fi.
-                let walk = lamp.onboarding_walk_steps();
-                if !walk.is_empty() {
-                    info["onboarding_walk_version"] = json!(crate::onboarding_done::WALK_VERSION);
-                    info["onboarding_walk_steps"] = json!(walk);
-                }
             }
             // `update_events_supported` (#6284): this lamp sends
             // `update.started` and `update.ended`, so the app may show
@@ -749,8 +716,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         }
         "mic.get" => lamp.mic().map(|mic| Some(json!(mic))),
         // The app may clear a sleep or the software mute (#9036, the first
-        // builder's 09:20), never open the privacy switch: the voice's clear
-        // changes only its own record. Answered once asked, not once open.
+        // builder's 09:20), never open the privacy switch: `pai-gate` keeps the
+        // mute, and answers once its lift is kept.
         "mic.set" => {
             if data.get("muted").and_then(Value::as_bool) != Some(false) {
                 return Err(MIC_SET_REFUSED.to_owned());
@@ -909,7 +876,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             Ok(None)
         }
         // The app's voice preview (#7485), with PAI_CHOSEN_VOICE=on too:
-        // checked here, then said by the voice's say service, nothing kept.
+        // checked here, then said once, nothing kept.
         crate::settings::PREVIEW_KIND if on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
             changes.start_preview(data)?;
@@ -948,11 +915,11 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // The lamp's timers and reminders, for the app's Lamp 2 page
         // (#2195): only with the schedule's client.
         "schedule.list" | "schedule.cancel" if on(lamp, kind) => {
-            let adapter = lamp.schedule().ok_or_else(|| not_here(kind))?;
+            let door = lamp.schedule().ok_or_else(|| not_here(kind))?;
             if kind == "schedule.list" {
-                crate::schedule::list(adapter, data)
+                crate::schedule::list(door, data)
             } else {
-                crate::schedule::cancel(adapter, data)
+                crate::schedule::cancel(door, data)
             }
         }
         // An installed or made-here skill taken off on the person's tap
@@ -990,12 +957,8 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let places = lamp.skills().ok_or_else(|| not_here(kind))?;
             crate::skills::seen_more(&places, data).map(Some)
         }
-        // A skill typed in the owner's app (#2813): handed to pai-voice,
-        // which makes it as the voice's own; only a spoken yes at the lamp
-        // puts it on, never anything from the app.
-        // Taken on the switch alone: `can` waits for a computer as well
-        // (fourteen-P15), but an app that asks anyway is told the voice's
-        // own reason, as before.
+        // The app hands the person's own words to the agent. The request
+        // is permission to add a page. No second confirmation by voice.
         "skills.make" if lamp.make_skill().is_some() => {
             let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             crate::make_skill::make(&socket, data)
@@ -1170,25 +1133,6 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let door = lamp.control().ok_or_else(|| not_here(kind))?;
             crate::control::answer(&door, kind, data)
         }
-        // The owner's dev monitor (#5883): on and off through root's
-        // helper, answered `starting` and then its result, as `control.set`;
-        // read where the helper writes it; and a one-time link sealed to the
-        // app's own key.
-        crate::monitor::SET_KIND if on(lamp, kind) => {
-            let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
-            let (line, request_id) = crate::monitor::line(data)?;
-            changes.start(kind, line, request_id);
-            Ok(None)
-        }
-        kind if crate::monitor::KINDS.contains(&kind) && on(lamp, kind) => {
-            let place = lamp.monitor().ok_or_else(|| not_here(kind))?;
-            if kind == crate::monitor::LINK_KIND {
-                let host = lamp.host()["hostname"].as_str().unwrap_or("").to_owned();
-                crate::monitor::link(&place, &host, data).map(Some)
-            } else {
-                some(crate::monitor::get(&place))
-            }
-        }
         // An app installed from the Store (#7415 piece 4): its page's kinds,
         // answered from root's helper and pai-control, never carried out here.
         kind if crate::apps::KINDS.contains(&kind) && on(lamp, kind) => {
@@ -1240,7 +1184,7 @@ pub mod tests {
         /// The other switches `can` reads (#2864).
         pub photos: Option<crate::photos::Place>,
         pub faces: Option<crate::faces::Eyes>,
-        pub schedule: Option<pai_actions::schedule::Adapter>,
+        pub schedule: Option<pai_schedule::door::Door>,
         pub harness_sign_in: Option<crate::harness_sign_in::Place>,
         /// pai-tasks' app socket for the default agent (#6492); none is a
         /// path where nothing listens.
@@ -1255,7 +1199,7 @@ pub mod tests {
         /// `update.check` asks on, and the checks asked (#4153).
         pub update_bus: Option<pai_bus::Bus>,
         pub update_checks: crate::update::Checks,
-        /// The setup walk under way, as `onboarding/pending` would say (#7517).
+        /// The setup walk under way, as `setup/meeting` would say (#7517).
         pub walk: bool,
         pub restart: bool,
         pub shutdown: bool,
@@ -1280,7 +1224,6 @@ pub mod tests {
         /// What `onboarding` says, and the switch's file (#5812).
         pub onboarding: Option<u64>,
         pub onboarding_done: Option<std::path::PathBuf>,
-        pub onboarding_walk: Vec<String>,
         /// What `onboarding_steps` says (#5979).
         pub onboarding_steps: Option<(u64, Vec<pai_msgs::OnboardingStepEnded>)>,
         /// The switch's file for the update's events (#6284), and the
@@ -1373,7 +1316,7 @@ pub mod tests {
         fn faces(&self) -> Option<crate::faces::Eyes> {
             self.faces.clone()
         }
-        fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
+        fn schedule(&self) -> Option<&pai_schedule::door::Door> {
             self.schedule.as_ref()
         }
         fn harness_sign_in(&self) -> Option<crate::harness_sign_in::Place> {
@@ -1387,9 +1330,6 @@ pub mod tests {
         }
         fn onboarding_steps(&self) -> Option<(u64, Vec<pai_msgs::OnboardingStepEnded>)> {
             self.onboarding_steps.clone()
-        }
-        fn onboarding_walk_steps(&self) -> Vec<String> {
-            self.onboarding_walk.clone()
         }
         fn make_skill(&self) -> Option<std::path::PathBuf> {
             self.make_skill.clone()
@@ -1989,49 +1929,6 @@ pub mod tests {
         }
     }
 
-    /// The voice heartbeat is the walk switch's authority: app support
-    /// alone does not advertise v2, and the fields vanish when it turns off.
-    #[test]
-    fn system_info_walk_contract_follows_the_voice_walk_switch() {
-        let mut lamp = Fake {
-            onboarding_done: Some("/nonexistent/onboarding-done".into()),
-            ..Fake::default()
-        };
-        let off = answer(&mut lamp, "system.info", &Value::Null)
-            .unwrap()
-            .unwrap();
-        assert!(off.get("onboarding_walk_version").is_none());
-        assert!(off.get("onboarding_walk_steps").is_none());
-        lamp.onboarding_walk = [
-            "where_you_sit",
-            "who_you_are",
-            "touch",
-            "how_you_sound",
-            "try_skill",
-            "make_skill",
-        ]
-        .map(String::from)
-        .to_vec();
-        let mut on = answer(&mut lamp, "system.info", &Value::Null)
-            .unwrap()
-            .unwrap();
-        assert_eq!(on["onboarding_walk_version"], 2);
-        assert_eq!(on["onboarding_walk_steps"], json!(lamp.onboarding_walk));
-        on.as_object_mut()
-            .unwrap()
-            .remove("onboarding_walk_version");
-        on.as_object_mut().unwrap().remove("onboarding_walk_steps");
-        assert_eq!(on, off, "only the public walk fields are added");
-        lamp.onboarding_walk.clear();
-        assert_eq!(
-            answer(&mut lamp, "system.info", &Value::Null)
-                .unwrap()
-                .unwrap(),
-            off,
-            "switch off restores the old system.info shape"
-        );
-    }
-
     #[test]
     fn the_kinds_this_lamp_has_are_answered_by_its_parts() {
         let mut lamp = lamp();
@@ -2085,23 +1982,6 @@ pub mod tests {
         // #6366: the page contract's version beside it, same switch.
         assert_eq!(told["onboarding_page_version"], 2);
         assert!(info.get("onboarding_page_version").is_none(), "{info}");
-        // #8871: the walk Lamp leads by voice only while the voice says it,
-        // its steps beside it.
-        assert!(told.get("onboarding_walk_version").is_none(), "{told}");
-        assert!(told.get("onboarding_walk_steps").is_none(), "{told}");
-        let mut walking = Fake {
-            onboarding_done: Some("/nonexistent/onboarding-done".into()),
-            onboarding_walk: vec!["where_you_sit".into(), "make_skill".into()],
-            ..Fake::default()
-        };
-        let told = answer(&mut walking, "system.info", &Value::Null)
-            .unwrap()
-            .unwrap();
-        assert_eq!(told["onboarding_walk_version"], 2);
-        assert_eq!(
-            told["onboarding_walk_steps"],
-            json!(["where_you_sit", "make_skill"])
-        );
         // #6284: `update_events_supported` only with its own switch.
         assert!(info.get("update_events_supported").is_none(), "{info}");
         assert!(told.get("update_events_supported").is_none(), "{told}");
@@ -2372,8 +2252,8 @@ pub mod tests {
         crate::skills::tests::helper(&places);
         crate::skills::tests::skill(
             &places,
-            "dance",
-            "Dance",
+            "curtsy",
+            "Curtsy",
             "",
             "kind = \"core\"\n[permissions]\nbody = true",
         );
@@ -2382,12 +2262,14 @@ pub mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(listed["version"], 1);
-        assert_eq!(listed["skills"][0]["name"], "dance");
+        assert_eq!(listed["skills"][0]["name"], "curtsy");
         assert_eq!(listed["skills"][0]["can_remove"], false);
         // A core skill is not removed, and an installed one is.
         assert_eq!(
-            answer(&mut lamp, "skills.remove", &json!({"name": "dance"})),
-            Err("dance is a core skill: it comes with the lamp, so it can't be removed".to_owned())
+            answer(&mut lamp, "skills.remove", &json!({"name": "curtsy"})),
+            Err(
+                "curtsy is a core skill: it comes with the lamp, so it can't be removed".to_owned()
+            )
         );
         crate::skills::tests::skill(
             lamp.skills.as_ref().unwrap(),
@@ -2420,17 +2302,17 @@ pub mod tests {
             Err(pai_skills::package::NOT_A_STORE_URL.to_owned())
         );
         assert_eq!(after["skills"].as_array().unwrap().len(), 1);
-        assert_eq!(after["skills"][0]["name"], "dance");
+        assert_eq!(after["skills"][0]["name"], "curtsy");
         // Off, removing is refused as any kind this lamp lacks.
         lamp.skills = None;
         assert_eq!(
-            answer(&mut lamp, "skills.remove", &json!({"name": "dance"})),
+            answer(&mut lamp, "skills.remove", &json!({"name": "curtsy"})),
             Err("not on this lamp: skills.remove".to_owned())
         );
         // The other skills kinds are not built: refused as before.
         for kind in ["skills.catalog", "skills.install"] {
             assert_eq!(
-                answer(&mut lamp, kind, &json!({"name": "dance"})),
+                answer(&mut lamp, kind, &json!({"name": "curtsy"})),
                 Err(not_here(kind))
             );
         }
@@ -2731,6 +2613,7 @@ pub mod tests {
                     f.faces = Some(crate::faces::Eyes {
                         who: std::path::PathBuf::from("/nowhere/bus"),
                         memory: None,
+                        memory_on_bus: false,
                     })
                 },
                 &["face.list", "face.remove"],
@@ -2738,12 +2621,11 @@ pub mod tests {
             (
                 "schedule",
                 |f| {
-                    f.schedule = Some(
-                        pai_actions::schedule::Adapter::new(std::path::PathBuf::from(
-                            "/run/pai-schedule/call.sock",
-                        ))
-                        .unwrap(),
-                    )
+                    f.schedule = Some(pai_schedule::door::Door::new(
+                        "/nowhere/bus".into(),
+                        "cloud",
+                        pai_msgs::ActFrom::App,
+                    ))
                 },
                 &["schedule.list", "schedule.cancel"],
             ),
@@ -3390,12 +3272,11 @@ pub mod tests {
     fn places_of(store: bool) -> crate::skills::Places {
         crate::skills::Places {
             folder: std::path::PathBuf::from("/nowhere/skills"),
-            off: std::path::PathBuf::from("/nowhere/off"),
+            state: None,
             manage: std::path::PathBuf::from("/nowhere/manage.sock"),
             store,
             addons: false,
             seen_more: false,
-            desk_noticing: std::path::PathBuf::from("/nowhere/seen-activity.json"),
             link: None,
             parts: Default::default(),
         }
@@ -3521,8 +3402,8 @@ pub mod tests {
             "kind = \"installable\"\nversion = \"1.0.0\"\n[permissions]\nbody = true";
         crate::skills::tests::skill(
             &places,
-            "dance",
-            "Dance",
+            "curtsy",
+            "Curtsy",
             "",
             "kind = \"core\"\n[permissions]\nbody = true",
         );
@@ -3546,7 +3427,7 @@ pub mod tests {
         )
         .unwrap();
         let skills = vec![
-            ("dance", "built-in", places.folder.join("dance")),
+            ("curtsy", "built-in", places.folder.join("curtsy")),
             ("sip", "store", places.folder.join("sip")),
             ("water", "made", places.folder.join("water")),
             ("wave", "pushed", dev.join("wave")),
@@ -3580,7 +3461,7 @@ pub mod tests {
     fn the_skills_files_list_and_read_every_group_never_through_a_link() {
         let mut lamp = lamp();
         assert_eq!(
-            answer(&mut lamp, "skills.files", &json!({"name": "dance"})),
+            answer(&mut lamp, "skills.files", &json!({"name": "curtsy"})),
             Err(not_here("skills.files"))
         );
         let (places, skills) = every_group("files");
@@ -3607,18 +3488,18 @@ pub mod tests {
         }
         // A subfolder, a binary, a dot file, the signature, a link to a
         // file outside the skill and a link to a folder outside it.
-        let dance = places.folder.join("dance");
-        std::fs::create_dir_all(dance.join("moves")).unwrap();
-        std::fs::write(dance.join("moves/wave.json"), "{\"frames\": []}\n").unwrap();
-        std::fs::create_dir_all(dance.join("sounds")).unwrap();
-        std::fs::write(dance.join("sounds/hello.wav"), [0xff, 0xfe, 0x00, 0x01]).unwrap();
-        std::fs::write(dance.join(".package.json"), "{}").unwrap();
-        std::fs::write(dance.join("lamp-skill.sig"), "sig").unwrap();
-        let outside = places.off.parent().unwrap().to_path_buf();
+        let curtsy = places.folder.join("curtsy");
+        std::fs::create_dir_all(curtsy.join("moves")).unwrap();
+        std::fs::write(curtsy.join("moves/wave.json"), "{\"frames\": []}\n").unwrap();
+        std::fs::create_dir_all(curtsy.join("sounds")).unwrap();
+        std::fs::write(curtsy.join("sounds/hello.wav"), [0xff, 0xfe, 0x00, 0x01]).unwrap();
+        std::fs::write(curtsy.join(".package.json"), "{}").unwrap();
+        std::fs::write(curtsy.join("lamp-skill.sig"), "sig").unwrap();
+        let outside = places.folder.parent().unwrap().to_path_buf();
         std::fs::write(outside.join("secret.txt"), "the lamp's own").unwrap();
-        std::os::unix::fs::symlink(outside.join("secret.txt"), dance.join("link.txt")).unwrap();
-        std::os::unix::fs::symlink(&outside, dance.join("elsewhere")).unwrap();
-        let listed = files_of(&mut lamp, "dance");
+        std::os::unix::fs::symlink(outside.join("secret.txt"), curtsy.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(&outside, curtsy.join("elsewhere")).unwrap();
+        let listed = files_of(&mut lamp, "curtsy");
         let files = listed["files"].as_array().unwrap();
         let paths: Vec<&str> = files
             .iter()
@@ -3640,12 +3521,12 @@ pub mod tests {
         assert_eq!(files[5], json!({"path": "sounds/hello.wav", "size": 4}));
         // One file read, as it is.
         assert_eq!(
-            file_of(&mut lamp, "dance", "moves/wave.json"),
+            file_of(&mut lamp, "curtsy", "moves/wave.json"),
             Ok(json!({"path": "moves/wave.json", "text": "{\"frames\": []}\n"}))
         );
         // The refusals, each in its own words.
         assert_eq!(
-            file_of(&mut lamp, "dance", "sounds/hello.wav"),
+            file_of(&mut lamp, "curtsy", "sounds/hello.wav"),
             Err("not a text file: sounds/hello.wav".to_owned())
         );
         for tricky in [
@@ -3659,22 +3540,22 @@ pub mod tests {
             "",
         ] {
             assert_eq!(
-                file_of(&mut lamp, "dance", tricky),
+                file_of(&mut lamp, "curtsy", tricky),
                 Err("not a path in the skill".to_owned()),
                 "{tricky}"
             );
         }
         assert_eq!(
-            file_of(&mut lamp, "dance", "lamp-skill.sig"),
-            Err("no file lamp-skill.sig in dance".to_owned())
+            file_of(&mut lamp, "curtsy", "lamp-skill.sig"),
+            Err("no file lamp-skill.sig in curtsy".to_owned())
         );
         assert_eq!(
-            file_of(&mut lamp, "dance", "moves"),
-            Err("no file moves in dance".to_owned())
+            file_of(&mut lamp, "curtsy", "moves"),
+            Err("no file moves in curtsy".to_owned())
         );
         assert_eq!(
-            file_of(&mut lamp, "dance", "nothing.txt"),
-            Err("no file nothing.txt in dance".to_owned())
+            file_of(&mut lamp, "curtsy", "nothing.txt"),
+            Err("no file nothing.txt in curtsy".to_owned())
         );
         assert_eq!(
             answer(&mut lamp, "skills.files", &json!({"name": "nobody"})),
@@ -3699,25 +3580,25 @@ pub mod tests {
         let mut lamp = lamp();
         let (places, _) = every_group("files-cut");
         lamp.skills = Some(places.clone());
-        let dance = places.folder.join("dance");
-        std::fs::create_dir_all(dance.join("tests")).unwrap();
+        let curtsy = places.folder.join("curtsy");
+        std::fs::create_dir_all(curtsy.join("tests")).unwrap();
         std::fs::write(
-            dance.join("tests/long.txt"),
+            curtsy.join("tests/long.txt"),
             "é".repeat(crate::share::PREVIEW_MOST + 1),
         )
         .unwrap();
         std::fs::write(
-            dance.join("tests/whole.txt"),
+            curtsy.join("tests/whole.txt"),
             "é".repeat(crate::share::PREVIEW_MOST),
         )
         .unwrap();
-        let long = file_of(&mut lamp, "dance", "tests/long.txt").unwrap();
+        let long = file_of(&mut lamp, "curtsy", "tests/long.txt").unwrap();
         assert_eq!(
             long["text"].as_str().unwrap().chars().count(),
             crate::share::PREVIEW_MOST
         );
         assert_eq!(long["cut"], true);
-        let whole = file_of(&mut lamp, "dance", "tests/whole.txt").unwrap();
+        let whole = file_of(&mut lamp, "curtsy", "tests/whole.txt").unwrap();
         assert_eq!(
             whole["text"].as_str().unwrap().chars().count(),
             crate::share::PREVIEW_MOST
@@ -3732,7 +3613,7 @@ pub mod tests {
         let listed = files_of(&mut lamp, "sip");
         assert_eq!(listed["files"].as_array().unwrap().len(), 500);
         assert_eq!(listed["cut"], true);
-        assert!(files_of(&mut lamp, "dance").get("cut").is_none());
+        assert!(files_of(&mut lamp, "curtsy").get("cut").is_none());
     }
 
     /// #8629: `skills.files` is named in `can` with the skills page and
@@ -3761,7 +3642,7 @@ pub mod tests {
     fn a_skill_whose_folder_is_a_link_is_no_skill_for_skills_files() {
         let mut lamp = lamp();
         let (places, _) = every_group("files-link");
-        std::os::unix::fs::symlink(places.folder.join("dance"), places.folder.join("ghost"))
+        std::os::unix::fs::symlink(places.folder.join("curtsy"), places.folder.join("ghost"))
             .unwrap();
         lamp.skills = Some(places.clone());
         assert_eq!(
@@ -3773,7 +3654,7 @@ pub mod tests {
             Err("no skill named ghost on this lamp".to_owned())
         );
         // The real folder is still a skill.
-        assert_eq!(files_of(&mut lamp, "dance")["source"], "built-in");
+        assert_eq!(files_of(&mut lamp, "curtsy")["source"], "built-in");
     }
 
     /// #8629, round 2: the walk itself is bounded, not only the entries: 600

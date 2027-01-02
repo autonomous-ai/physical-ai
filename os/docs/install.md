@@ -1,9 +1,15 @@
 # Installing pai on a new lamp
 
-Use the names for the build on the robot. In the renamed layout, the
-voice runs as `pai-voice.service` and reads `/etc/pai/voice/`. The robot
-keeps its network name, such as `lamp-1a2b.local`, and its product files
-stay under `robots/lamp/`.
+**Software V3 (our build).** The [voice path](voice-path.md) runs across
+`pai-sound`, `pai-hear`, `pai-mind` and `pai-speak`. Check each unit separately.
+An inactive or missing `pai-voice.service` is expected. The installer lists it
+in [`RETIRED`](../crates/update/src/install.rs). The shared settings still
+live in `/etc/pai/voice/`. Keep that folder and the data in `/var/lib/pai/voice/`.
+
+**Software V2 (customer builds).** Where the older installation and field
+notes below name `pai-voice.service`, use them only for a build that ships
+that unit. The robot keeps its network name, such as `lamp-1a2b.local`,
+and its product files stay under `robots/lamp/`.
 
 The updater keeps `lamp-update.service`, `/opt/lampOS/update/`,
 `/etc/lampOS/update/key.pub` and `/usr/local/lib/lampos/lamp-update-back`.
@@ -30,6 +36,9 @@ against it.
 Read on 2026-10-15 at `main` `462d04cee`; the updater's entry is
 brought up to date on 2026-10-28 for #4065, a part added over the air.
 
+(The two lamps' own units and the templates below were removed on 24 December
+2026: every lamp runs the product's units.)
+
 - **lamp-4ace's units** (`deploy/lamp-4ace/`, 15 units and a timer, the
   controls' and Expression's settings, `RUNBOOK.md`). Every part is its own
   unit under `multi-user.target`, run as the board's user `orangepi` (the
@@ -45,8 +54,7 @@ brought up to date on 2026-10-28 for #4065, a part added over the air.
   share is the product, what differs is either one lamp's own or one lamp
   being behind (below).
 - **The templates** (`deploy/units/`, 12 units, the target and two slices):
-  `@NAME@` placeholders filled by hand for each lamp
-  ([README](../deploy/units/README.md)). Taken: the target, the slices, the
+  `@NAME@` placeholders filled by hand for each lamp. Taken: the target, the slices, the
   order and the limits ([keeper.md](keeper.md)). Not taken: the
   placeholders. They mix three things: the build's hash (which an update
   must change), a lamp's measurements (which only that lamp has), and values
@@ -88,14 +96,16 @@ differs. Folders are what the unit makes or names.
 | Part | Binary | User | Folders it keeps | Settings it reads | Sockets and files it makes |
 |---|---|---|---|---|---|
 | bridge | `pai-bridge` (port 8765 on the local network, no pairing) | pai | `/var/lib/pai-bridge` (0700) | setup complete and Connect SDK on by default | bus and local service sockets |
-| voice | `pai-voice serve` | root | `/var/lib/pai/voice/` (sessions, first output, reminder delivery); `/run/pai-voice/` (0700, kept across restarts) | `/etc/pai/voice/provider.json` and the credential it names; the character file | the thread `/run/pai-voice/thread.json` |
+| sound | `pai-sound` (the microphone and the speaker, [hear-and-speak.md](hear-and-speak.md)) | pai | `/var/lib/pai-output-caps/` (0700: the volume, a mute and the caps) | none | the bus |
+| hear | `pai-hear` (words out of sound; `pai-turn-end` beside it judges the end of a turn) | pai | none | `/etc/pai/voice/second.json` and its key, as systemd credentials; two models beside it in `/opt/pai/hear/current/` | the bus |
+| speak | `pai-speak` (words into sound) | pai | none | the same setting, the person's own keys and voices (`/etc/pai/voice/own`) and the notices of `/opt/pai/speak/notices/` | the bus |
+| stop | `pai-stop` ([stop-word.md](stop-word.md)) | pai | none | the numbers of the name's models, `/opt/pai/name/models` | the bus |
+| same-voice | `pai-same-voice` ([same-voice.md](same-voice.md)): whose voice said a line, among those heard lately | pai | none | its model beside it in `/opt/pai/same-voice/current/` | the bus |
 | body | `pai-body` | orangepi, `dialout` | `/run/pai-body/` (0755); the servo lock folder | none: its poses are options | `mood.sock`, `gaze.sock` |
 | eyes | `pai-eyes` | orangepi, `video` | `/var/lib/pai-eyes/` (0700, `people.json`); `/run/pai-eyes/` (0755); the camera lock folder | two models, `/opt/pai/eyes/*.onnx`, outside the build's folder | `permit.sock`, `present` (no `who.sock`: every caller asks the eyes on the bus, `eyes/who` and `eyes/known`, #10152); `camera/image`'s file, `/run/pai-eyes-image/camera.jpg` (no `sight.jpg` since #10152; lamp-4ace's and lamp-52e6's pinned builds still write it) |
 | name | `pai-name` | orangepi | none | models, `/opt/pai/name/models`, outside the build's folder | the bus |
 | expression | `pai-expression serve` | orangepi | none | a catalogue; the product's is `/etc/pai/expression/expression.json` (install's, then each build's settings) | the bus |
-| actions | `pai-actions` | orangepi, `audio` (product: pai, `audio`) | `/run/pai-actions/` (0755, kept across restarts); product: `/var/lib/pai-output-caps/` (0700) | none | its folder; the bus |
 | memory | `pai-memory` | orangepi (`@MEMORY_USER@`: its own) | `/var/lib/pai-memory/` (0700); `/run/pai-memory/` | none | `memory.sock` |
-| policy | `pai-policy` | orangepi (template: `DynamicUser=yes`) | `/var/lib/pai-policy/` (0700) | the judge's key, `/etc/pai/policy/jev.key`, as a systemd credential | the bus |
 | health | `pai-health serve` | orangepi | none | none: what it expects is options | the bus |
 | controls | `pai-controls serve` | orangepi | none | `controls.json` and `controls-pins.json`, in `/etc/pai/controls/` in the product (install's, then each build's settings) | the bus |
 | ears | `pai-ears` | orangepi, `audio` | none | none | the bus |
@@ -103,14 +113,20 @@ differs. Folders are what the unit makes or names.
 | air | `pai-air` | orangepi, `/dev/i2c-0` | none | none | the bus |
 | air's bus clock | `pai-air limit-clock --bus-number 0` (a oneshot, before air and controls) | root | none | none | I2C bus 0's `device/freq` |
 | tasks | `pai-tasks serve` | orangepi | `/var/lib/pai-tasks/` (0700); `/run/pai-tasks/` (0700) | `targets.json` in its state folder (none at first: the product unit's `--set-up-later --targets-from-machines claude` writes it from the person's machines once Harness is signed in); the Harness program in the user's home | `request.sock`, `voice.sock` |
-| mood | `pai-mood serve --zone system` (see `mood.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`mood/state`) |
 | world | `pai-world --zone system --bus-root /run/pai-bus` (`world.md`) | pai | none | the lamp's zone, `/etc/localtime` | the bus (`world/state`) |
-| addons | `pai-addons serve` (off unless `PAI_ADDONS=on`, `addons.md`) | pai | none | none | the bus (`addon/proposal` and the lamp's state in, `light/request` out) |
+| posture | `pai-posture --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`body/posture`) |
+| gate | `pai-gate --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`gate/senses`, `gate/hold`) |
+| light | `pai-light --bus-root /run/pai-bus` (`light.md`) | pai | none | none | the bus (`light/show`, `light/outranked`) |
+| attention | `pai-attention --bus-root /run/pai-bus` (`attention-focus.md`) | pai | none | none | the bus (`attention/focus`) |
+| learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`memory/remember`, its list) |
+| act | `pai-act --bus-root /run/pai-bus` (`act.md`) | pai | none | none | the bus (`act/turns`, `policy/decisions`, `light/request`) |
+| mind | `pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d --judge talk` (`mind.md`) | `pai` | none | the voice's `second.json` and its key, and the person's own model keys, in `/etc/pai/voice/`, as systemd's credentials | the bus (`mind/hear`, `mind/decision`; `thought/step`; `call/verdict`) and the chat door on loopback |
+| thought | `pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json` (`thought.md`) | root | none | the voice's `second.json` and its key, in `/etc/pai/voice/`, read only | the bus (`thought/step`) |
+| search | `pai-search --bus-root /run/pai-bus` (`mind.md`, "Quick web searches") | pai | none | pai-cloud's `search-token`, as its systemd credential; without it yet, it tries again every 10 s | the bus (`search/ask`, private to `pai-mind` and `pai-voice`) and pai-cloud's proxy on loopback |
 | services | `pai-services --store /var/lib/pai-services --run /run/pai-services --run-calls` (on in the product unit, `PAI_SERVICES=on`, with writes and Google Calendar's moves and cancels; `services.md`) | root, group pai, no capability | `/var/lib/pai-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/pai-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`pai-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
 | control | `pai-control serve` (paired listener on by default after setup, `control.md`) | pai | `/var/lib/pai-control/` (0700, its `StateDirectory`: certificate, key, paired computers); `/run/pai-control/` (0700, the admin socket) | none | TCP 7731 (WebSocket over TLS, paired computers only); `admin.sock`; the body's `mood.sock`, the voice's `say.sock`, the bus |
-| peek | `pai-peek` (the owner's dev monitor, #5883: off unless `PAI_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `pai.target`, `pai-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | pai | `/run/pai-peek/` (0700, the admin socket); `/var/lib/pai-peek/` (0700, its `StateDirectory`: `turns.jsonl`, 0600, the turns kept 7 days and 32 MB at most in monitor mode only, words only of the turns the lamp answered; removed by root's change helper at the owner's Off once pai-peek stopped, and at any other start; the reset plan wipes it, #9211) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
 | play | `pai-play` remains installed for compatibility and exits successfully without listening. |
-| seen | `pai-seen serve` (`seen.md`); in the target before the eyes | pai | `/var/lib/pai-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: the line said back; the reset plan wipes it); no runtime folder | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/pai/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`, `seen/opt_in`); the voice's `say.sock`; `camera/image` and its file in `/run/pai-eyes-image`; the perception service, with the switch and the opt-in |
+| seen | `pai-seen serve` (`seen.md`); in the target before the eyes | pai | `/var/lib/pai-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: nothing is written there since the lamp says no line of its own about the opt-in; a build gone back to does; the reset plan wipes it); no runtime folder | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/pai/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`, `seen/opt_in`); the voice's `say.sock`; `camera/image` and its file in `/run/pai-eyes-image`; the perception service, with the switch and the opt-in |
 | npu | `pai-npu serve` (`PAI_NPU=on` in the unit, the first builder's DEFAULT-ON of 20 Nov; off, it idles, touching nothing; models from the Store's `cdn.autonomous.ai`; `npu.md`, #7415); in the target | pai (and `video`, which owns `/dev/vipcore` by the image's udev rule), `/dev/vipcore` only | `/var/lib/pai-npu/` (0700, its `StateDirectory`: the models fetched from the Store, kept once their signature and SHA-256 are checked; the image carries none; the reset plan wipes it); `/run/pai-npu/` (0700, removed as it stops) | the installed apps' manifests, `/opt/pai/apps`, read only; the bus, read only | `npu.sock` (pai-control only, which forwards `pose` with its own `PAI_NPU=on`); the Store, for a model |
 | phonon | `pai-phonon serve` (Phonon, the voice that runs on the lamp, `phonon.md`); in the target, and started only once a person chose it in the app (`ConditionPathExists=/etc/pai/voice/own/phonon.voice`, written by root's keys helper); English only | pai, in `pai-voice.slice` (two cores' time, `MemoryMax=600M`) | `/var/lib/pai-phonon/` (0700, its `StateDirectory`: the model, about 65 MB, fetched on its first start and kept once every file's size and SHA-256 match the pins; the image carries none; kept by a reset: the model and voices only, no person's data); `/run/pai-phonon/` (0700, removed as it stops) | the choice, as a credential (`own_phonon.voice`), never the person's keys | `phonon.sock` (the voice only); the model's pinned host, for the first fetch |
 | cloud | `pai-cloud --bus-root /run/pai-bus` (on in the product, `PAI_CLOUD=on` in its unit since #1815, `cloud.md`) | pai | `/var/lib/pai-cloud/` (0700, its `StateDirectory`) | setup's `backend.json`, the voice's key and update's `state.json`, through `LoadCredential=` | the company broker and the backend's ping; reads the bus |
@@ -129,8 +145,7 @@ update, records and surround publishes or reads there.
 
 Binaries the build carries with no unit, which an install leaves alone:
 `pai-turn-end` (a worker the voice starts from its own folder), `pai-bus`
-(a tool), `pai-audio`, `pai-observer`, `pai-voice-eval`,
-`pai-sound-fixtures` ([deploy/units/README.md](../deploy/units/README.md)).
+(a tool), `pai-audio`, `pai-observer`, `pai-sound-fixtures`.
 
 What else a part needs that no build carries: the voice's turn-end model
 and ONNX Runtime library (beside the voice in its folder,
@@ -158,7 +173,11 @@ the product; [updates.md](updates.md), "Settings and tmpfiles").
 
 ## Order at boot
 
-From [keeper.md](keeper.md) ("The parts and their order"), which names
+In Software V3 both [hearing](../deploy/product/pai-hear.service) and
+[speech](../deploy/product/pai-speak.service) have `After=pai-sound.service`.
+This orders start jobs. It does not prove the microphone or speaker works.
+
+The earlier proposal below used [keeper.md](keeper.md) ("The parts and their order"), which names
 eleven parts; the four it does not name are placed by what they serve
 (proposed here, for the fifth to correct):
 
@@ -166,13 +185,12 @@ eleven parts; the four it does not name are placed by what they serve
 |---|---|---|
 | 1 | memory, actions, health; **schedule, tasks** | The voice calls each of their sockets from its first turn (`PAI_SCHEDULE_SOCKET`, `PAI_TASKS_DIR`), as it does memory's |
 | 2 | voice | |
-| 3 | body, name, controls, policy; **ears, air, mood, world** | Ears, air, mood and world only publish on the bus, as name does |
+| 3 | body, name, controls, policy; **ears, air, mood, world, posture, gate, light, attention, learn, choice** | Ears, air, mood, world, posture, gate, light, attention, learn and choice only publish on the bus, as name does |
 | 4 | eyes, expression | |
 
 Outside `pai.target`, each started by `multi-user.target` on its own:
-the keeper (which starts the target), update, surround, the records
-timer, the dev monitor's `pai-peek.service` (#5883), which exits at
-once unless the owner turned it on in the app. Stop is the reverse.
+the keeper (which starts the target), update, surround and the records
+timer. Stop is the reverse.
 
 Only a `Type=notify` part makes an `After=` wait. Today that is the body on
 lamp-52e6 and in the template; every lamp-4ace part is `Type=exec` or
@@ -205,7 +223,7 @@ build hash taken out. Same board (Orange Pi 4 Pro), two lamps.
   two fast cores; keeper.md).
 - The body's speeds and limits: `--reach 150,15,1,250 --speed 300
   --servo-speed 1000 --servo-acceleration 60 --gaze-reach 480,120
-  --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle on
+  --stand-share 100 --stand-seconds 6 --awake-seconds 90 --idle off
   --force-limit 600 --wake on --rest-glance on --look-at-name on`.
 - The controls' wiring, `controls-pins.json`: a property of the board.
 
@@ -231,8 +249,7 @@ no port too, which every channel's helper takes since stable 8250 (#4077).
 The install test holds both units to it.
 
 **Different: one lamp behind the other.** lamp-4ace has switches lamp-52e6
-lacks: the voice's `PAI_TASKS_DIR`, `PAI_SCHEDULE_TOOLS`,
-`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`, `PAI_MEMORY_DAYS`,
+lacks: the voice's `PAI_TASKS_DIR`, `PAI_SCHEDULE_TOOLS`, `PAI_MEMORY_DAYS`,
 `PAI_EYES_WHO_SOCKET`; the actions'
 `PAI_SCHEDULE_TOOLS`; health's `--expect policy`. By joining.md's rule
 ("The switch is for that first minute, not for life") a switch on for
@@ -250,21 +267,15 @@ with its own enabled default. The 21 included skills are listed in
 The product no longer supplies `humans/posture` or `humans/doing_more`,
 so the bundle omits Posture and the four seen reactions. Sit back still
 uses the local leaning-in signal. Earlier installations retain their files.
-Night sleep (#940) is on: when the lamp sleeps at night, moved out of
-Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
-built-in sleep as the fallback for one release.
-Startle (#2822) is the startle's move, Expression's glance at a sudden
-sound: Expression reads its `[startle]` when it starts and plays it as its
-reflex ([expression.md](expression.md#the-startle-a-glance-at-a-sudden-sound));
-pai-skills only checks it, and the catalogue no longer carries it.
+Night sleep (#940) is still installed, and Expression refuses its rest: `pai-thought`
+says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)).
 Not feeling well (#1681) came with the product after its lamp check, row 8
 on lamp-52e6 with the lead (20 Oct 11:35): one slow droop for a failed
 part, and the light back after; it adds no function. Prepare-to-unplug is
 enabled but stays hidden and inactive unless `PAI_UNPLUG=on`, which the
 product's Skills, Body, Expression and Voice units set since #5747.
-Bedtime and Morning is included enabled since #5753, after its nights on
-lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the Actions, Skills
-and voice units for its night ceilings; it adds no advertised tool. Watches
+The night's low light and volume are the lamp's own ([the night](bedtime-morning.md)),
+with `PAI_OUTPUT_CAPS=on` in the Actions, Skills and voice units; no skill has them any more. Watches
 you leave (#1669) is on in the product since #2834, with
 the eyes' `PAI_ACTIVITY=place`, and Music sway (#1669) since #5770, with
 the ears' sound classes (since #5748, YAMNet's files
@@ -272,43 +283,19 @@ placed by `models.json`, #6232). Watches you leave follows the sitter
 by place only, never by a face print. With `room/activity` said, Stretch
 break, already on, also waits while a head is down (reading, writing) and
 lets that sitting's stretch go if they don't look up within its ten minutes.
-Light show (#1679), a show of slow-changing colours a person asks for,
-comes with the product since #5745, its `light_show` reached through
-`use_skill`. Light scenes and Point the light (#1679) come with the
+A light show or a dance a person asks for is an act of `pai-act`'s library
+(`os/acts/acts`), no skill. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
-`use_skill` too. Fresh installs and signed updates omit five trials.
+`use_skill`. Fresh installs and signed updates omit five trials.
 Light out could take the light from a reader looking down (#1677).
 Smoky air lacks false alarm measurements (#1684), and Feelings needs
 an observer trial (#3691). The sensor in the warm base cannot represent
 room temperature or humidity (#9608, [air.md](air.md)). Existing files and the person's stop list remain on the lamp.
 Install and updates prune retired names from the core turn-on record
 under #2585. Each included
-folder is installed whole but for its `tests/`. The voice's own paths still
-give way in the product's `pai-voice.service`: it has no hello of its own
-(#2825), and `PAI_SCHEDULE_SPEAK=skill` and
-`PAI_TASK_NEWS=skill` make a due reminder and the news of a task wait up
-to 10 s for the skill's ask (`from = "schedule"`, `from = "tasks"`). The
-voice says each once, with the skill's ticket when the skill asked, so the
-lamp looks up, sways or droops with them, or by itself when no ask came,
-in the skill's own words either way: it reads `[news.words]` and
-`[reminder.words]` from the installed `skill.toml` each time (#940), and
-says its built-in words, with a journal line, for this release only, when
-the installed file is missing, has none, can't be read, or has words that
-fail the check (`or_built_in`). Each skill asks once, and an ask is gone 20 s
-later (`say::FROM_LIVES_US`), so the two are timed to meet (the reviewer's
-P2 on #1667). Reminders asks only while the voice rests (`voice/state`),
-keeping a reminder due during a talk until the talk ends (`wait`), when
-the voice can say it too: said then, with the look. Task news asks the
-moment the work settles (its per-task trigger cannot wait), so the voice
-counts its 10 s from when it had the news, not from when it can first tell
-it: news that settled while nobody was there, or more than 20 s before a
-talk ended, is told at once when it can be, by the voice, without the sway.
-The voice says a reminder itself 10 s after it can when `pai-skills` is
-down, or when the ask came too early: at a pause after which the talk went
-on for over 20 s, or while the voice rested but could not say it (paused
-or muted: what `voice/state` says then was not checked). Task news takes news that
-stopped or asks something too (#1722), with a look, and a curious tilt for a
-question; the voice only words it, as it does done and failed. Left out, with
+folder is installed whole but for its `tests/`. In Software V2 the product
+disabled the old voice's own hello (#2825). What came of work and a due reminder are said by the brain
+([0.261](contract/0.261.md), [0.177](contract/0.177.md)), with no skill. Left out, with
 why (`install::NOT_PRODUCT_SKILLS`): Desk tutor, which reads handwriting
 from the full look (`pai-eyes --full-look`, in the
 product since #2791's product half) but whose two functions with its marks'
@@ -316,16 +303,14 @@ would take a Live session past its 32, and its marks, called only after its look
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
 fails on a folder in `skills/` that is in neither list. With them a
-product lamp has 52 functions of its own: the voice's own 34 (with
-`PAI_DESK_TIME=on`'s `desk_time` since #7694, and
+product lamp has 34 functions of its own: the voice's own 22 (with
 `make_skill`'s `change_skill` beside it since #8008, and
-`PAI_REPORTS=on`, #2862, `reports_stop` and `reports_state` among them,
 `PAI_SERVICES=on`'s `services_connected`, `service_read` and `service_write`,
 and `PAI_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
-`PAI_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and seen activity's
+seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
 `offer_desk_noticing` only with `PAI_SEEN_VOICE_OFFER=on`, off in the product), the
-actions part's 18 and `use_skill`, reaching Dance's `dance` and Pose's
+volume's and the timers' 11 and `use_skill`, reaching Pose's
 `set_pose`, which comes with the product since #4135, and Move's `move_lamp`
 (#10552) (`PRODUCT_FUNCTIONS` in
 `crates/update/tests/functions.rs`, which fails if one is left out or the
@@ -333,23 +318,23 @@ count changes). On the product's route a chat request takes 64
 (`second_provider::MAX_TOOLS`, 48 until #7433), and each offers every one, with the
 search's `web_search` and `fetch_page`
 (`a_product_lamp_declares_every_function_it_has_within_the_bound`,
-`a_product_chat_request_offers_dance_at_the_bound`). At the bound a core
+`a_product_chat_request_offers_the_core_skills_at_the_bound`). At the bound a core
 skill's function is never the one cut (the owner's rule, on #2614): a chat
 request leaves out the search's `fetch_page`, then `the_time` (asked only
 for elsewhere), then the skills' functions that are not a core skill's,
 the last first, then `web_search`; a Live session only the skills'
 not a core skill's. Core skills say theirs in the skills' tools file's
 `core` list (`pai_skills::tools_file`). A Live
-session (a per-lamp drop-in, not the product's route) is cut to 32, and its
-error line names `reports_state`; `reports_stop` and `dance` stay
-(`with_reports_on_dance_stays_at_the_bound`). The built-in
+session (a per-lamp drop-in, not the product's route) is cut to 32, and
+`set_pose` stays
+(`a_core_skill_stays_at_the_bound`). The built-in
 instruction tells the model its head sits on an arm that moves and that a
 dance is a call (lamp-0c89, 21 Oct, answered "I've no legs to dance with"
 with `dance` given; `crates/voice/src/config.rs`). The voice leaves out by that order what
 is past 32, so Desk tutor's two (installable) would push its marks'
-`show_verdict` out, never `dance`. lamp-4ace's
-own unit keeps `PAI_SCHEDULE_SPEAK=on` and the voice's own news until the
-skills have run there; the voice's own code for them is removed after.
+`show_verdict` out, never `set_pose`. lamp-4ace's
+own unit keeps the voice's own news until the
+skill has run there; the voice's own code for it is removed after.
 
 Install only writes skills, never removes one: a skill later moved out of
 `PRODUCT_SKILLS`, or a file dropped from a skill's folder, stays on every
@@ -366,13 +351,6 @@ skill they installed in the same folder. A core skill turned on stays on:
 install keeps it in `/var/lib/pai-skills-state/on` and writes its
 `skill.toml` turned on ([skills.md](skills.md), #2585).
 
-The core `onboarding` folder is installed too. It contributes no model tool;
-its privacy invitation bridge remains inactive without the voice's explicit
-onboarding switch, Controls' privacy receipts (`PAI_PRIVACY_CONTROLS=on`;
-the product's voice and controls units set both switches), valid hardware profile and pending
-invitation. Private progress lives under `/var/lib/pai/voice/onboarding/`;
-factory reset wipes that state, not the skill package.
-
 The product units also name private durable stores for
 [Bedtime and Morning](bedtime-morning.md). Skills is given
 `Environment=PAI_SKILLS_DAILY_FILE=/var/lib/pai-skills-state/daily.json`
@@ -386,7 +364,7 @@ Expression takes
 rest requests for Night sleep (#940): its rest leased to Expression
 and its claim on the night, with Expression's built-in sleep as the
 fallback for one release; `PAI_OUTPUT_CAPS=on` in the same units since
-#5753, for Bedtime and Morning's night caps. Actions
+#5753, for the night's caps. Actions
 requires its caps directory only when `PAI_OUTPUT_CAPS=on`.
 The paths come as `Environment=` lines, not as the binaries' `--daily-state`
 and `--caps-dir` options, so an older Actions or Skills from the channel
@@ -449,16 +427,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   before they were made (19 Oct) still installs every part, and install says
   once for each tool that it was left out, so a lamp can be put back on an
   older build (#2249). A test reads steps.sh's `*_BIN` defaults and fails when
-  a step runs a tool that install does not put there. The voice's same-voice
-  check `pai-same-voice` ([same-voice.md](same-voice.md)) goes beside
-  `pai-voice` the same way, when the build carries it; it runs only when
-  `PAI_SAME_VOICE_MODEL` is set, which the product's `pai-voice.service`
-  sets since 4 November, for the linked services alone
-  (`PAI_SAME_VOICE_FOR=services`). A round fills
-  a part's new folder from what is beside its binary now plus the build's
-  files (`round::wants_of`), so a lamp whose voice folder has no
-  `pai-same-voice` yet gets it only from its next `lamp-update install`,
-  not from a round.
+  a step runs a tool that install does not put there. A round fills
+  a part's new folder from what is beside its binary now plus the tools
+  the build carries (`round::wants_of`).
 - **What a build does not carry**, never inside a build's folder: models in
   `/opt/pai/<part>/models/` (the eyes' two, the name's), beside
   `current`; the product's settings in `/etc/pai/<part>/` (decided by the
@@ -556,7 +527,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   eyes require) in place of lamp-4ace's lock folders under the board user's
   home; `/var/lib/pai/voice/sessions` (root, 0700), which the voice's
   unit names and nothing else makes; and `/var/lib/pai/consent`
-  (root:pai, 0750), where the voice and root's helper keep the yeses
+  (root:pai, 0750), where the voice, setup's settings program and root's helper keep the yeses
   (#1722 item 1, #5500), said to their readers on `consent/state`
   ([onboarding.md](onboarding.md), "The yeses on the bus"); pai-cloud reads
   it for the app. The local agent's socket folder `/run/pai-agent`
@@ -575,7 +546,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   across a short restart (eyes.md, "A sitting kept across a restart"),
   `/run/pai-eyes-image` (`pai`'s, 0700), the
   folder of `camera/image`'s newest frame, seen only by the units that read
-  the camera (eyes.md, "The camera stream"), and the eyes' runtime folder
+  the camera (eyes.md, "The camera stream"), `/run/pai-hermes-pictures`
+  (`pai`'s, 0700), the pictures the lamp's agent was given ("Hermes on the
+  lamp"), hidden from pai-bridge, and the eyes' runtime folder
   `/run/pai-eyes` (`pai`'s, 0755), so pai-seen and pai-npu, which
   hide it, find it at their start, and the eyes keep it across a stop,
   emptied in place (eyes.md, "The runtime folder", #10243). And it keeps
@@ -767,9 +740,7 @@ units stopped:
    unprivileged worker`). Its lock folder must be the running user's,
    mode 0700, with no group- or world-writable folder above it, so neither
    `/tmp` nor the body's own `/run/pai-locks/motor` (owned by `pai`)
-   will do for another user. The product's factory unit,
-   `deploy/units/pai-body-measure.service`, runs it as the body's user for
-   the same reason. On lamp-75c9 (28 Oct) the root run and a `/tmp` lock
+   will do for another user. So it is run as the body's user. On lamp-75c9 (28 Oct) the root run and a `/tmp` lock
    folder each refused with only "did not complete" until #3919 made it say
    why.
 
@@ -942,8 +913,8 @@ however the step or the script ends, Ctrl-C included. Then the running
 mood socket, `/run/pai-body/mood.sock`, with `pai-body-mood`, five times
 0.2 s apart (an up voice tells it `resting` every 40 ms), and given 9 s
 (`HEAD_STAND_WAIT`) to stand and rest again, standing, before the self-test
-runs. It folds by itself 90 s after (`--awake-seconds`), however the steps
-end. Step 1 needs `pai-body` stopped and nothing after it starts it
+runs. With no `pai-act` running it folds by itself 90 s after (`--awake-seconds`), however the steps
+end; with one it stays up until it is asked down or paused. Step 1 needs `pai-body` stopped and nothing after it starts it
 again, so step 4 starts a `pai-body` that is not active
 (`systemctl start pai-body`), whatever step the run began at, before the
 stand, and waits up to 30 s (`BODY_START_WAIT`) for its mood socket; one
@@ -970,6 +941,9 @@ product does it with systemd alone (#811):
 | `pai-setup-done.path` | at boot, `WantedBy=multi-user.target` | starts `pai.target` once the marker exists: the moment setup writes it, and at every later boot. A target already active pulls nothing in again; setup itself starts what it left behind (above) |
 | `pai-body-port.service` | each time the servo port's device appears, `WantedBy=dev-ttyACM0.device`, only once the marker exists | starts `pai-body` again, after a `reset-failed`, only when it had stopped for good after three failed starts in ten minutes (its `StartLimitBurst`): a lamp whose servo port dropped and came back stayed still until a reboot (lamp-8ffc, 20 Nov, #8594). It looks at `pai-body`, then at `lamp-body`: a lamp still on the old product runs this updater from its own `lamp-body-port.service`, with the old name. A body running, starting or never started is left alone, and it never runs on a timer, so a port that is there but broken still stops after three tries. Each failed stop's reason is in pai-cloud's exit note (`/run/pai-exits`) |
 | `pai-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/pai-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `pai-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
+| `pai-setup-language.service` | in the target, after setup | a one-shot at each start of the lamp: `pai-setup language` publishes the owner's language from the language file as the kept `setup/language`, since the bus starts empty at boot; the change helper publishes each new language itself. Writes only under `/run/pai-bus` (#10709's A41) |
+| `pai-setup-meeting.service` | in the target, after setup | what a new lamp has met (contract 0.212): `pai-setup meeting` reads `pai-world`, keeps each fact in that file and says it as the kept `setup/meeting`, and ends once all of it has come true, or at once on a lamp whose setup walk was over before there was a file. Writes only under `/run/pai-bus` and `/var/lib/pai-setup` |
+| `pai-setup-settings.service` | in the target, after setup | setup's settings program ([setup.md](setup.md)): `pai-setup settings` says the lamp's yeses on `consent/state` and keeps what a person asks for on `voice/set`. Writes only under `/run/pai-bus`, `/etc/pai/setup` and `/var/lib/pai/consent`; no network |
 | `pai-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`pai-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"). Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
 Setup, its reset and the waking face start the same binary, `/opt/pai/setup/current/pai-setup`.
@@ -1134,8 +1108,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    the file, and says so, since schedule would not start on it.
    Writes the voice's service, `/etc/pai/voice/provider.json`
    (`deploy/product/settings/voice-provider.json`: V1's route, the
-   campaign-api proxy's Gemini Live path, `resumption` off because the proxy
-   does not forward it). The voice's key, `/etc/pai/voice/credential`, is
+   campaign-api proxy's Gemini Live path, a route removed on 23 December; the
+   voice still reads the file's character, voice name and key path). The voice's key, `/etc/pai/voice/credential`, is
    the user's (the owner on #806, 2026-10-16 16:13): setup takes it, and a
    reset wipes it. On a lamp that ran V1, install copies V1's `llm_api_key`
    from `/root/config/config.json`, but only into a lamp that never had one
@@ -1298,8 +1272,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `lamp-update-back.timer`, `pai-setup-done.path`, `pai-body-port.service`
    (#8594, the table above), `pai-region.service`
    and `pai-region.path` (#6256, below), and the helpers'
-   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`
-   and `pai-setup-wifi.socket` (`install::enabled`;
+   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`,
+   `pai-act-run.socket` and `pai-setup-wifi.socket` (`install::enabled`;
    a test holds this list to it; #2853; each template is started by its socket,
    never enabled; each timer's service is started by the timer
    alone; lamp-update-back's also by lamp-update's `OnFailure=`, #1680;
@@ -1419,9 +1393,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (`No such file or directory`) until systemd stopped restarting it.
    - **Signing in is the person's,** not done here: by a spoken code since
      Harness 0.4.23 (openharness#1410), with `pai-tasks serve
-     --sign-in-by-code` and the voice's `PAI_TASKS_SIGN_IN`, or from the
-     owner's app (`--app-socket`, `PAI_TASKS_SIGN_IN_APP` in the voice and
-     `pai-cloud`, #5198): all on in the product's units since 5 Nov.
+     --sign-in-by-code` and the talk ([0.235](contract/0.235.md)), or from the
+     owner's app (`--app-socket`, `PAI_TASKS_SIGN_IN_APP` in `pai-cloud`,
+     #5198): on in the product's units since 5 Nov.
    - **Shown only in tests** (`crates/update/tests/install.rs`): the steps
      in their order through stand-ins; a Harness already there kept; each
      failing step leaving no link and no record; run again, nothing; its
@@ -1536,8 +1510,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      - **Which lamp:** a product lamp is one whose `lamp-update.service` is a
        regular file starting `/opt/lampOS/update/current/lamp-update`, that
        link naming a build. That is the same test a round makes before
-       writing the product's settings. A builder's lamp on `deploy/units/`
-       (lamp-update from a build's own folder) is not one, and keeps
+       writing the product's settings. A lamp whose lamp-update
+       starts from a build's own folder is not one, and keeps
        #5197's behaviour.
      - **What a product lamp does:** with no `PAI_HARNESS_MANIFEST_*` set it
        uses the build's pin, so a home lamp never installs an unpinned
@@ -1797,7 +1771,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      voice is heard by a thread of `serve` that listens from its start
      (subscribed as `update_hermes`), by the round's own quiet gate
      (`voice/state`, `voice/heard`, `voice/said`, `voice/mute`,
-     `voice/privacy`, `crates/update/src/quiet.rs`).
+     `gate/senses`, `crates/update/src/quiet.rs`).
    - **Gives way while it runs** (the same thread, every 100 ms, while the
      record says `installing` and systemd says the one-shot is
      `activating`):
@@ -1839,18 +1813,18 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `openclaw-handoff.lock` until the selected gateway is active and
        listening or its start is deferred to the keeper. The watcher defers
        new voice and heat pauses during that interval and during rollback.
-       It checks the privacy lease first on every look, including while
+       It checks the privacy reading first on every look, including while
        the handoff lock is held.
-     - the privacy reading lost: once a fresh lease with the slide read
-       (or a lamp with no slide) was seen on `voice/privacy`, its newest
-       lease older than 250 ms (`LOST_AFTER`, its life being 50 ms), one
-       that no longer reads the slide, or one from another of the voice's
-       boots (it ended and started again): the one-shot is thawed and
+     - the privacy reading lost: once a fresh word of the gate that
+       knows the slide was seen on `gate/senses` (a lamp with no slide
+       reads open), its newest older than 3 s (`LOST_AFTER`, as long as it
+       lasts), one that no longer knows the slide, or one from another of
+       the gate's boots (it ended and started again): the one-shot is thawed and
        stopped at once (`systemctl stop`), and the record written `failed`
-       with `privacy_lost`. A lamp whose voice never said a reading is not
+       with `privacy_lost`. A lamp whose gate never said a reading is not
        judged by it. Looked at every 100 ms, a lapse shorter than that
-       between two looks can be missed; a restart of the voice by an
-       update round during the install stops it too. When no such lease
+       between two looks can be missed; a restart of the gate by an
+       update round during the install stops it too. When no such word
        was seen in the install's first second (`NO_LEASE_SAID_AFTER`),
        `serve` says once "Hermes's install runs with no privacy watch", so
        a bus permission or a renamed topic is not silent. The stop takes
@@ -1888,7 +1862,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      from the checkout's hash-locked `uv.lock`. `hermes` is published at
      `/var/lib/pai-hermes/.local/bin/hermes`, on no `PATH`.
      The build's own **lampos SDK** is written beside it, once for every
-     agent (#6507): `sdk_tree` embeds `crates/tasks/script-helper/src/lampos` and the
+     agent (#6507): `sdk_tree` embeds `crates/tasks/script-helper/src/lampos`, the
+     SDK's `pai` (`sdk/python/src/pai`: Hermes starts its `pai.agent_tools`, the
+     robot's own tools for the agent) and the
      pure-Python `websockets` (`crates/tasks/script-helper/runtime/`, 15.0.1) in
      lamp-update, and the same one-shot that writes Hermes's entry points
      writes them to `/usr/local/lib/pai/sdk-python` (root's, files 0644:
@@ -2725,10 +2701,16 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `${PAI_CONTROL_TOKEN}` in the MCP entry and no `shell_init_files`
        reach Hermes, and its approvals are answered at once by policy
        (once for the launcher alone, deny for the rest).
-     - pai-tasks keeps the kept session's id, turns and tokens in its own
-       state folder (`/var/lib/pai-tasks/hermes-direct.json`, 0600), so
-       the conversation survives a restart of pai-tasks, of the gateway or
-       of the lamp.
+     - The pictures its tools give it, the robot's camera's among them,
+       stay in memory: Hermes writes each to a file in `image_cache/` of its
+       own folder, and there the script shows it a memory disk of its own
+       (`/run/pai-hermes-pictures`, 64 MB, `pai`'s 0700, made by the unit),
+       emptying the folder on the disk first of what an earlier build left.
+       pai-tasks deletes a task's pictures there when its run ends, and
+       "forget everything" takes all of them; a reboot takes the rest.
+     - Each task has a session of its own, deleted when its run ends;
+       pai-tasks keeps the ids of those not deleted yet in its state folder
+       (`/var/lib/pai-tasks/hermes-direct.json`, 0600).
      Off, pai-tasks uses Harness and `hermes chat -q` for the lamp's Hermes
      as before.
    - **Shown only in tests** (`hermes_install::tests`,
@@ -3818,7 +3800,8 @@ itself, never reads half a file, and a changed file keeps its owner.
 here, on the lamp's own shell. Its ssh is key only (`BatchMode`);
 `PAI_SSH="sshpass -e ssh"` with `SSHPASS` reaches a lamp by password. It
 runs on a Mac's bash 3.2 too. It never carries an AppleDouble `._*` or a `.DS_Store`: a Mac's tar packs with `COPYFILE_DISABLE=1`, and `--apply` refuses to write either name, and says so; one already on the lamp is listed as safe to remove (23 Oct, seven written into lamp-06c1 from a Mac before this). Then restart the parts that read the folders at start
-(pai-voice, pai-expression; pai-skills reloads by itself) and check
+(pai-voice, pai-expression; pai-skills reloads once `--apply` says the
+folder on `skills/folder` with `pai-skills say-folder`, #10709) and check
 their journals for `skill.toml: No such file`. On lamp-75c9 (installed by
 `lamp-update install` of `ef1eb0cf2`), its dry run at that build found
 all 47 files the same, and at `ae4ab0022` eight to change.
@@ -3928,9 +3911,8 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   newer build moves each link and keeps the old folders. `useradd`,
   `systemctl` and `systemd-tmpfiles` themselves were not run.
 - No build carries the voice's turn-end model and ONNX Runtime library, the
-  eyes' four models (YuNet and SFace; Face Mesh V2 and Blendshape V2, which
-  `--mouth-model` and `--seems-blendshapes` read, both on in the product's
-  `pai-eyes.service` since #2799) or the name's models. `install` fetches each that is
+  eyes' three models (YuNet, SFace and Face Mesh V2, which `--mouth-model`
+  reads, on in the product's `pai-eyes.service` since #2799) or the name's models. `install` fetches each that is
   missing (#811, from lamp-06c1) from `deploy/product/models.json`: where
   it goes, its URL, size and SHA-256, the runtime's library out of its
   pinned release archive with `tar`. Each is written under a temporary name
@@ -3942,12 +3924,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   2 Dec 2026 it is heylamp-7 (`d09ea533…`, 124,135 bytes), from its own
   release `models-2026-12-01` with its source and credit lines beside it
   (#8907, #9226); the October one was `1d238ca7…`. The same-voice
-  check's CAM++ (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
-  `357a834f…`, 29,596,978 bytes, Apache-2.0) is in `models-2026-11-04`
-  with its licence beside it, placed beside the voice through `current/`;
-  the voice reads it only where `PAI_SAME_VOICE_MODEL` names it, as the
-  product's `pai-voice.service` does at that path since 4 November, for
-  the linked services alone ([same-voice.md](same-voice.md)). The voice's five
+  check's CAM++ (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`,
+  `53cab20b…`, 28,281,165 bytes, Apache-2.0) is in `models-2026-12-29`
+  with its licence beside it, placed beside `pai-same-voice` through
+  `current/` ([same-voice.md](same-voice.md)). The voice's five
   recorded lines and their manifest are in `notices-2026-11-03`, placed in
   `/opt/pai/voice/notices` (#1844, [failure-notices.md](failure-notices.md)). The ears'
   YAMNet pair, `yamnet.onnx` (`c7e50179…`, 29,489 bytes) and `yamnet.data`
@@ -3969,7 +3949,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   `models-2026-12-11`, placed in `/opt/pai/eyes/models`, the paths
   `asd::HEAD_FILE` and `own_speech::MODEL_FILE` read. Every release named
   above but `models-2026-12-11` is published: `models-2026-10-16` (26 Oct),
-  `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-11-11`
+  `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-12-29` (29 Dec), `models-2026-11-11`
   (12 Nov), `models-2026-12-01` (1 Dec) and `models-2026-12-08` (8 Dec), UTC
   (lampos-promote refuses a model whose release or asset is absent). **`models-2026-12-11` must be
   published before the change listing it merges into `main`:** a
@@ -4154,15 +4134,15 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     reboot keeps nothing of the old owner's boot at that shutdown (Twelve's
     P2 on #5365; a reset started in place empties the journal itself). The
     owner's own "forget everything about
-    me" removes them with the setup's (`pai-voice`'s
-    `setup_journal::forget_with_everything`), with their links, and leaves
+    me" removes them with the setup's (`pai-mind` asks `pai-setup change`:
+    `kept_logs::forget`), with their links, and leaves
     `.forgotten-boot` holding this boot's id
     (`/proc/sys/kernel/random/boot_id`), so this boot's shutdown keeps
     nothing of it, even with nothing kept yet; at the next boot's shutdown the mark is spent and the
     keep goes on as before. Tests: `image_ramlog.rs`'s
     `a_boot_the_owner_forgot_is_not_kept_at_its_shutdown` and
-    `the_kept_boots_are_kept_72_hours_at_most`; `pai-voice`'s
-    `setup_journal` tests; `pai-setup`'s reset tests list both folders,
+    `the_kept_boots_are_kept_72_hours_at_most`; `pai-setup`'s
+    `kept_logs` tests; its reset tests list both folders,
     and `a_reset_marks_this_boot_so_its_shutdown_keeps_no_journal`. The
     script tests run with a `journalctl`, `systemctl` and `pkill` that fail
     them if called, and with a `date` before 2026 that deletes nothing.
@@ -4189,17 +4169,19 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     so the lines are the dead run's last. A drop-in of its own, never
     `exit-note.conf`, which install owns and rounds never rewrite: a lamp's
     copy can be removed by name.
-  - **Only the voice:** each part more is one more of the image's files in
-    every variant, of `MOST_IMAGE`'s 64 (50 used before this one).
+  - **Who runs it.** Software V2 used the old voice drop-in. In Software V3,
+    `pai-sound`, `pai-hear`, `pai-mind` and `pai-speak` each run
+    the same command from their own unit. Five files a boot are
+    kept for all of them together.
   - **Privacy:** only lines the journal already holds, so it follows the
     kept boots' rules: none past 72 hours (`link` at boot and every
     `pai-journal-setup` run delete older, `… a fault's kept lines are
     deleted after 72 hours`), a reset wipes it (both plans wipe
     `/var/lib/pai-journal`), and the owner's "forget everything" removes
-    the folder (`setup_journal.rs`) and leaves `.forgotten-boot`, after
+    the folder (`pai-setup`'s `kept_logs.rs`) and leaves `.forgotten-boot`, after
     which no fault of that boot is kept.
   - **Tests:** `tests/it/image_journal_fault.rs` pins the drop-in and runs
-    the script; `pai-voice`'s `setup_journal` tests and `pai-setup`'s
+    the script; `pai-setup`'s `kept_logs` tests and its
     reset store list cover the folder.
   - **Existing lamps:** a build carries the drop-in and the script with
     the image's files (`LAMP_UPDATE_IMAGE=on`), then a daemon-reload: the
@@ -4230,8 +4212,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     of this boot's closed journal files (4M at most, an archived name with
     "@") is copied once to `/var/lib/pai-journal/setup` on the eMMC, oldest
     first. "Under way" is read as `lamp-update`'s `walk.rs` reads it: setup
-    done (`/var/lib/pai-setup/done`), and the voice's onboarding file
-    (`/var/lib/pai/voice/onboarding/progress.json`) not yet written or
+    done (`/var/lib/pai-setup/done`), and by setup's own record
+    (`/var/lib/pai-setup/meeting.json`) the lamp's first talk not over. A
+    lamp with no such record goes by the old voice's onboarding file
+    (`/var/lib/pai/voice/onboarding/progress.json`): not yet written or
     without an outcome for one of its 9 steps. Files closed before the walk
     was first seen hold nothing of it and are left. After the hour, the
     first file closed after it, which holds the walk's end, is copied, and
@@ -4240,7 +4224,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   - **How it is read:** each copy is linked into `/run/log/journal` as
     `pai-kept-setup-….journal` once its original has left the journal
     (the cap's vacuum), and at every boot by `link`, so `journalctl -u
-    pai-voice -u pai-eyes` reads the setup in the same boot and after a
+    pai-sound -u pai-hear -u pai-mind -u pai-speak` reads the setup in the same boot and after a
     reboot, and never reads a line twice.
   - **How long it is kept (privacy, the PM's call on #5342):** its lines can
     hold what the person said at setup, so it is deleted, links and all,
@@ -4251,10 +4235,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     before the lamp's clock was set (before 2026) is dated anew once it is.
     The owner's own "forget everything about me", once their memory is
     emptied (the same mark and rule as their place and voice print),
-    deletes it at once: `pai-voice`'s `setup_journal::forget_with_everything`
+    deletes it at once: `pai-setup`'s `kept_logs::forget`, asked by `pai-mind`,
     removes the copies and their links, with the last two boots' (#5358,
-    above), the answer says `kept_logs: "forgotten too"` (or `everything:
-    false` with the reason when one can't be removed), and it leaves
+    above), the lamp says that they are gone, or that they aren't yet
+    when one can't be removed, and it leaves
     `.forgotten`, so nothing more of that walk is copied, even a file being
     copied then; a redo after that walk ends starts anew.
   - **Its bound:** 24 MB on the eMMC, each file written once, stopping at
@@ -4279,10 +4263,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     start before the clock was set dated anew), nothing more of a forgotten
     walk; the script's steps are
     `pai_msgs::ONBOARDING_STEPS`; and the units pinned, read by
-    `systemd-analyze verify` where it exists. `pai-voice`'s
-    `setup_journal` tests: only the owner's emptied forget removes the
-    copies and links (never #2602's), and one that can't be removed is
-    said. `pai-setup`'s reset tests: both plans wipe the folder.
+    `systemd-analyze verify` where it exists. `pai-setup`'s
+    `kept_logs` tests: the copies and links go, the keep is told, and one
+    that can't be removed is said. Its reset tests: both plans wipe the
+    folder.
   - **Existing lamps:** a newly imaged lamp has it. A build carries the
     three files with the image's files (`LAMP_UPDATE_IMAGE=on`, then
     `systemctl daemon-reload`), and the timer starts at the next boot; by
@@ -4294,29 +4278,24 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   not checked.
 - `pai-surround` was not read beyond its unit, and `pai-records` has two
   unit texts (lamp-4ace's names `/opt/pai/records/`, the crate's
-  `/opt/pai/bin/`), while `deploy/units/README.md` says it has no unit on
-  any lamp.
+  `/opt/pai/bin/`).
 - `pai-skills` (#811, from lamp-06c1): installed with every product skill
   (since 19 October) and the voice's say service (`PAI_SAY=on`, its socket
   in the group `pai`), Welcome back the lamp's one hello (the voice's
-  own removed, #2825), its reminders and task news waiting for their
-  skills (`PAI_SCHEDULE_SPEAK=skill`, `PAI_TASK_NEWS=skill`), and
-  `PAI_SKILLS_ASK=skip` until the Policy's gate (#939). Only in tests: no
-  lamp has run the product unit with them yet, and Reminders and Task news
-  have not run as skills on any lamp.
-- Bedtime and Morning (#1672): an installed skill, enabled since #5753.
-  Host installation tests check that it is live with no function of its
-  own, that the Skills and Actions units declare their private durable
-  paths, and that `PAI_OUTPUT_CAPS=on` is in the Actions, Skills and voice
-  units (`the_product_runs_bedtime_and_morning_with_its_night_caps`). Its
-  nights on lamp-06c1 are #2803 and #2804; a played row on the product
-  build is still owed (#5753).
+  own removed, #2825); on Brain v3
+  it sets no ask switch, since every run a skill starts by itself is
+  raised as an impulse for `pai-choice`. Only in tests: no
+  lamp has run the product unit with them yet.
+- The night's low light and volume (#1672): the lamp's own, by its owner's quiet hours.
+  Host installation tests check that no skill brings them, that the Skills and Actions units
+  declare their private durable paths, and that `PAI_OUTPUT_CAPS=on` is in the Actions, Skills
+  and voice units (`the_product_keeps_its_nights_low`).
 
-## Prepare-to-unplug core skill (#1674)
+## Preparing to unplug
 
-Install includes `skills/prepare-unplug/{SKILL.md,skill.toml}`. It stays hidden
-and inactive unless `PAI_UNPLUG=on` is set on Skills, Body, Expression and
-Voice after the lamp checks in [unplug.md](unplug.md). The product sets it in
-all four units since #5747 (lamp-52e6's row 1 on #1699, 20 Oct). This skill prepares the physical arm; it is not OS shutdown.
+The body includes the [guarded fold](unplug.md). The product sets
+`PAI_UNPLUG=on` on Skills, Body, Expression and Voice. Installing or
+removing a skill cannot switch the fold on or off. An upgrade may leave
+the old folder on disk. The loader ignores it.
 
 The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.

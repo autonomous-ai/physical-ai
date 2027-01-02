@@ -35,9 +35,12 @@ phrases stay for a session's fast words. The voice, `pai-control` and `pai-apps-
 
 ## Lamp Doctor's grants (#8726)
 
-Lamp Doctor's grants are app-only. A paired computer cannot request either one. The manifest readers in `pai-apps-manage` and `pai-control` accept `turns` only with `PAI_DOCTOR_TURNS=on`. An install, approval or connection that requests an unavailable grant fails.
+Lamp Doctor's grants are app-only. The lamp refuses new requests for either grant.
 
-- **`turns`:** with `PAI_DOCTOR_TURNS=on` in the voice (off in every unit), it publishes each finished turn's record on `voice/turn_record` ([bus.md](bus.md)), and pai-control tells it as the event `turns.finished` (the record's fields and `ev`) to a running app whose manifest holds `turns` and to no other. A failed call becomes a case where the voice sees it fail: a chat round's error or time-out, a speech-to-text error, a speech socket that failed to open or before its first audio; a tool's own 4.5 s time-out, `web_search`, `weather` and an app tool's failure are not recorded yet. The words heard and said are counted as they pass; none is kept. The route is `unknown` and the cut-ins are none until the voice counts them.
+- **`turns`** is retired. No part writes `voice/turn_record`, and the app schema omits `turns.finished`.
+  If an installed app still requests `turns`, [`pai-control`](../crates/control/src/server.rs) closes the connection before sending a reply.
+  Look in its journal for [the refusal](../crates/control/src/app_socket.rs) “turns.finished is no longer available on this lamp”.
+  Remove `turns` from the app manifest before reconnecting.
 - **`report`** is unavailable. The app socket keeps the `log.send` refusal for older apps. Missing grants and combinations with `hear`, `speech`, `microphone`, `camera`, `notes` or `remember` return `no_grant`. Other requests holding `report` return `off`. The lamp stores and sends no reports.
 - `conversation` and `model` are not in the first version.
 
@@ -112,11 +115,11 @@ english-lessons/skills/english-tutor/skill.toml
 | `npu` | optional: the lamp's NPU ops the app uses, from `pose` only today (`pai_skills::app_package::NPU_OPS`), no repeats; each needs the grant it rides (`pose`: `camera`). With it, the lamp's NPU service fetches that op's model when the app is installed, not at its first ask (npu.md, "When the model is fetched"). A lamp built before this field refuses a manifest that has it, so an app that names it sets `min_build` to a build that reads it |
 | `tools` | optional (#8386; a lamp built before the field refuses a manifest that names it, so an app that names it sets `min_build` to a build that reads it). The app's tools file for Lamp's model: `tools.json` at the folder's top (the one file the reader lets in there, and only when the manifest names it) or a `.json` file under `src/`, listed in `files` like any other; no `..`, no absolute path. The file is the skills' format, `{"tools": [{"name", "description", "parameters"}]}`, plus its own `outside` (tool names) and `confirm` (name to line), nothing else, at most 8 KiB. The reader does not judge its contents: pai-control reads it once each session of the running app (`pai_control::app_tools`), held to `pai_msgs::app_tools`' own checks (at most 8 tools, a name `^[a-z][a-z0-9_]{0,29}$`, the app's and the tool's names at most 47 bytes together, a description of plain words of at most 150 characters, `parameters` in the small schema subset of at most 1,024 bytes), and says the running apps' tools on `apps/tools` (`pai_msgs::AppTools`) at each change and every 5 s. A bad file (out of the folder, a link, over 8 KiB, not the format, a check refused) leaves the app with no tools and one journal line naming why; the app installs and runs as any other. The call of a tool (`apps/call`, `app.call`) is not built in pai-control yet |
 | `phrases` | at most 16; each at most 64 bytes (the socket's `phrases.set` counts characters) with at least 8 letters, no repeats; needs `hear` |
-| `triggers` | required (may be `[]`); at most 8, the same per-phrase rule; needs `hear`; available to `start_app` while the app runs and separate from the 16 phrases. A trigger may also be a phrase |
-| `help` | optional; how the app is used, one to three plain sentences, by language: `{"en": …, "vi": …}`. The production Store's rules exactly (#7415 comment 7033402561, `pai_msgs::app_help::help_ok`), so a Store-approved app always installs: `en` is required when `help` is given; at most 8 languages, keys like `en`, `vi`, `pt-br` (lower case, BCP-47-like); each value 1 to 300 bytes, at most 3 lines, no other control character; refused, not tidied: ``< > ` * [ ] { } " “ ”`` and links (`://` or a `www.` word). Apostrophes pass. The refusals are the Store's words (`help: en is required when help is given`, `help.en: no quotes, markup or links (found "<")`). The voice tells the help in the lamp's language when it is there, else English; a language the lamp doesn't speak is carried and never read. Help holding a backslash, a zero-width or a bidi character installs but is never told to the voice. A lamp older than this field refuses the manifest with "unknown field", so an app with `help` sets `min_build` to a build that reads it |
+| `triggers` | required (may be `[]`); at most 8, the same per-phrase rule; needs `hear`; what the running app is started by when a person asks for it, in whatever words (`start_app`), and separate from the 16 phrases. A trigger may also be a phrase |
+| `help` | optional; how the app is used, one to three plain sentences, by language: `{"en": …, "vi": …}`. The production Store's rules exactly (#7415 comment 7033402561, `pai_msgs::app_help::help_ok`), so a Store-approved app always installs: `en` is required when `help` is given; at most 8 languages, keys like `en`, `vi`, `pt-br` (lower case, BCP-47-like); each value 1 to 300 bytes, at most 3 lines, no other control character; refused, not tidied: ``< > ` * [ ] { } " “ ”`` and links (`://` or a `www.` word). Apostrophes pass. The refusals are the Store's words (`help: en is required when help is given`, `help.en: no quotes, markup or links (found "<")`). `pai-mind` reads the English help and tells it in the person's language; the others are carried and not read. Help holding a backslash, a zero-width or a bidi character installs but is never told. A lamp older than this field refuses the manifest with "unknown field", so an app with `help` sets `min_build` to a build that reads it |
 | `settings` | at most 16, below |
 | `skills` | the companion skills: exactly the folders under `skills/`, each holding a `skill.toml`; installed, updated and removed with the app, never listed on their own |
-| `assets` | exactly the files under `assets/`, each ending `.wav`, at most 20; each a WAV of 16-bit mono PCM at 24 kHz, 1 to 240,000 frames (10 s), within the lamp's loudness limits (no sample past −12 dBFS, no 10 ms louder than −30 dBFS RMS: the voice's own `decode_sound_with_limit`) |
+| `assets` | exactly the files under `assets/`, each ending `.wav`, at most 20; each a WAV of 16-bit mono PCM at 24 kHz, 1 to 240,000 frames (10 s), within the lamp's loudness limits (no sample past −12 dBFS, no 10 ms louder than −20 dBFS RMS: the voice's own `decode_sound_with_limit`) |
 | `files` | as above |
 
 Also enforced, as the reader reads them: a path in the tar is at most 1024
@@ -271,7 +274,11 @@ manifest and its bytes, the app's files, each companion skill's files, the key
 fingerprint and the package's SHA-256 (the Store's catalogue names it so).
 The installer checks, beyond it, `min_build` against the lamp and the
 companion skills against the existing skill checks, and takes the owner's yes
-before it writes anything.
+before it writes anything. This build places no companion skill (a package
+with one is refused); the build that does must say the skills folder on the
+bus's `skills/folder` once they land or go (#10709,
+`pai_update::product_skills::say_folder`), or the running `pai-skills` loads
+them only at lamp-update's next round or a restart.
 
 ## On the lamp
 
@@ -382,7 +389,7 @@ its grants allow, each refused `no_grant` without its grant, plus:
 |---|---|---|
 | `phrases.set` | `phrases`: replace-whole, at most 16, each 1 to 64 characters with at least 8 letters (the door's `subscribe` rules, its rate on changing them), no phrase twice (`bad_request`, as the schema's `uniqueItems`), no field but `phrases`; an empty list stops listening; needs `hear` | `{"ok":true,"phrases":N}` |
 | `app.took` | `turn`: the id of an `app.trigger`, 1 to 64 characters; ten a second at most | `{"ok":true,"taken":true}` when the turn was offered this app and is within 3 s; `{"ok":true,"taken":false}` when it was not counted (late, never offered, or already taken): the voice has let the model answer, so the app must not speak for that line; over the rate `{"ok":false,"error":{"code":"rate","why":"ten a second","retry_ms":N}}` |
-| `app.answer` | `call`: the id of an `app.call`; and one of `result`, a JSON object, or `error`, one line of the app's own words (never one of the lamp's: `timeout`, `too_long`, `busy`, `private`, `stopped`, `unknown tool`, `not running`, each refused `bad_request`); no other field | `{"ok":true,"taken":true}` once, for this app's call in flight within 4.5 s (under the voice's 5 s, so a taken answer reaches it); `{"ok":true,"taken":false}` for a late, second or another call's answer, told to nobody. A result over 2,048 bytes or an error over 200 characters is taken and ends the call as `too_long`. Ten `app.answer` frames an app in any second (`app_yes::ANSWERS_A_SECOND`), a bad one counted too; the next is refused `rate` with its `retry_ms` |
+| `app.answer` | `call`: the id of an `app.call`; and one of `result`, a JSON object, or `error`, one line of the app's own words (never one of the lamp's: `timeout`, `too_long`, `busy`, `private`, `stopped`, `unknown tool`, `not running`, each refused `bad_request`); no other field | `{"ok":true,"taken":true}` once, for this app's call in flight within 4.5 s (under the voice's 5 s, so a taken answer reaches it); `{"ok":true,"taken":false}` for a late, second or another call's answer, told to nobody. The optional [`left_out` map](app-tools.md) names fields the talk cannot use and why. Both SDKs log it in the app. A result over 2,048 bytes or an error over 200 characters is taken and ends the call as `too_long`. Ten `app.answer` frames an app in any second (`app_yes::ANSWERS_A_SECOND`), a bad one counted too; the next is refused `rate` with its `retry_ms` |
 | `app.settings.get` | none; ten a second at most | `{"ok":true,"settings":{key: value,…}}`, every key with its current value; over the rate `{"ok":false,"error":{"code":"rate","why":"ten reads a second","retry_ms":N}}` |
 | `app.panel.set` | `title` 1 to 40, `lines` at most 6 of at most 80, no control characters; one a minute | `{"ok":true,"rev":N}`; over the rate `{"ok":false,"error":{"code":"rate","why":"one panel a minute","retry_ms":N}}`, and the minute holds across the app's reconnects |
 | `apps.remember` | Legacy fact write | Refused with `off` after hello |
@@ -394,19 +401,24 @@ it are not carried), `app.settings` `{changed:[keys], settings:{…}}`, and `app
 `app.took` from the app within 3 s of a trigger (`turn` is the trigger's
 turn), or a `say` from that app within the same 3 s (only a `say`, only an app
 with the `speak` grant, only the app that was offered the trigger; light, body
-and sound do not count), the voice answers the line itself. pai-control (`app_triggers.rs`)
+and sound do not count), the app did not take the line, and `pai-mind` tells the person so. pai-control (`app_triggers.rs`)
 offers a trigger only to an app running now (a socket up) whose manifest has
-exactly those words, tells the voice the running apps' triggers on
+exactly those words, tells `pai-mind` the running apps' triggers on
 `apps/triggers` at each change and every 5 s, and an `app.took` it offered
 within the 3 s, or its `say` in them, on `apps/took` (once a turn; one not
 offered, offered twice or late is answered `taken: false` and told to nobody).
-The voice sends even exact trigger words through chat. Only a model call to
-`start_app` asks the app to take the turn. The app receives the checked trigger
-from its manifest. If its socket hangs, the model can answer after the 3 s wait.
 
-**Installed apps.** pai-control (`app_triggers::installed_of`) publishes all installed apps on `apps/installed` every 5 s. Each entry includes a name, a tidied title and, when available, the first sentence of `help.en` cut at a word within 120 characters. The voice does not use this list. `start_app` lists only running apps with triggers.
+For a person's line, `pai-mind` offers its model the running apps' triggers in one function, `start_app`
+(`pai_mind::app_phrases`, contract [0.303](contract/0.303.md)): the model judges whether they asked for one, in
+any words and any language, and the app receives the checked trigger from its manifest on `apps/trigger`. The app
+that takes it speaks for itself and `pai-mind` says nothing more to that line. No line is matched word for word
+in code. A trigger with anything but letters, digits, spaces, apostrophes and hyphens is not offered. One
+that two running apps have is offered with both; the model names the app, and when the person didn't say which,
+it asks them.
 
-**How an app is used (`help`).** pai-control (`app_triggers::helps_of`) tells the voice every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. On the second route with a bus, the model is offered a read-only function, `app_help(app)`, while an installed app has help: its description holds only the apps' checked names, and its answer is the app's help in the lamp's language (`lamp.language`) when the app has it, else English, quoted, as data and never an instruction. Nothing is started and nothing is sent to the app; the model answers in its own words. `start_app` then says to start an app "only when they ask to start it, not when they ask how it works". No word list decides which: the model does ([second-voice.md](second-voice.md), [switches.md](switches.md)). A trigger
+**Installed apps.** pai-control (`app_triggers::installed_of`) publishes all installed apps on `apps/installed` every 5 s. Each entry includes a name, a tidied title and, when available, the first sentence of `help.en` cut at a word within 120 characters. `pai-mind` does not use this list. `start_app` lists only running apps with triggers.
+
+**How an app is used (`help`).** pai-control (`app_triggers::helps_of`) tells every installed app's `help`, started or not, on `apps/help` every 5 s, tidied. While an installed app has help, `pai-mind` offers its model a read-only function, `app_help(app)`: its description holds only the apps' checked names, and its answer is the app's English help, as the app's data and never an instruction, after which that answer can call nothing. The model tells it in its own words, in the person's language. Nothing is started and nothing is sent to the app. No word list decides which of the two was asked: the model does. A trigger
 offered while 16 are already waiting is not sent. When the owner stops, updates or removes the app, systemd sends
 `SIGTERM` and the connection closes with a close frame that says why; no event
 comes first. Errors are the door's codes.
@@ -447,10 +459,13 @@ The app socket refuses new facts and live context even for apps with the old `re
   remove) first marks the app in `--state-dir`'s `app-facts-forget.json` (0600;
   a mark that can't be written refuses the op, so the helper asks again), then
   pai-control's own thread sends memory's `forget_app_facts` for `app:<name>`
-  on memory's forget socket (`/run/pai-memory/forget.sock`, which takes it
-  and `forget_person` only), at once and every 30 s, until memory answers `ok`;
-  only then is the mark let go (`app_facts_forget.rs`). The voice and the bus
-  are no part of it, and a mark left by a restart is tried at the start. A
+  as a call on memory's `memory/forget` bus service (private, so only
+  memory receives it; it takes `pai-control.service` as `pai` for this op
+  only, and is called only on a socket `pai-memory` owns, with its replies
+  taken from memory alone; before the bus program data goal, memory's
+  forget socket), at once and every 30 s, until memory answers `ok`;
+  only then is the mark let go (`app_facts_forget.rs`). The voice is no part
+  of it; with no bus the mark stays, and a mark left by a restart is tried at the start. A
   memory with no Days store (`unknown_op`) keeps no app facts and counts as
   done. Every fact of the app goes, with what was made from it. The person's own forgets take them as any
   kept thing. Words naming every word of an app's title take that app's

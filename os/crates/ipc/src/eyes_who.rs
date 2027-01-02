@@ -71,6 +71,8 @@ type Clients = Vec<(PathBuf, &'static str, Arc<Shared>)>;
 static CLIENTS: Mutex<Clients> = Mutex::new(Vec::new());
 
 /// The client for `root` and `service`, shared by this process's threads.
+/// The key leaves out `ask_at`'s `servers`: the first caller's pinning holds
+/// for the service in this process (each service has one asker's list).
 fn client_for(root: &Path, service: &'static str) -> Arc<Shared> {
     let mut clients = lock(&CLIENTS);
     if let Some((_, _, shared)) = clients
@@ -153,7 +155,15 @@ fn call_id() -> String {
 /// the socket. Another thread's call out on the same client is waited for
 /// within `within` too (`TimedOut` past it).
 pub fn ask(root: &Path, source: &str, body: &Value, within: Duration) -> io::Result<Value> {
-    ask_at(root, (WHO_SERVICE, WHO_TYPE), source, body, within, None)
+    ask_at(
+        root,
+        (WHO_SERVICE, WHO_TYPE),
+        source,
+        body,
+        within,
+        None,
+        None,
+    )
 }
 
 /// [`ask`] given up as soon as `keep` is false (read every
@@ -175,6 +185,7 @@ pub fn ask_while(
         body,
         within,
         Some(keep),
+        None,
     )
 }
 
@@ -190,6 +201,7 @@ pub fn wait(root: &Path, source: &str, rev: Option<u64>, within: Duration) -> io
         &pai_msgs::known::known_wait(rev),
         within,
         None,
+        None,
     )
 }
 
@@ -204,6 +216,7 @@ pub fn photo(root: &Path, source: &str, body: &Value, within: Duration) -> io::R
         body,
         within,
         None,
+        None,
     )
 }
 
@@ -217,16 +230,20 @@ pub fn ask_service(
     body: &Value,
     within: Duration,
 ) -> io::Result<Value> {
-    ask_at(root, (service, WHO_TYPE), source, body, within, None)
+    ask_at(root, (service, WHO_TYPE), source, body, within, None, None)
 }
 
-fn ask_at(
+/// `servers`, when given, are the only ones an answer is taken from where
+/// the lamp's users are ([`crate::private_call::client`]); none, the one
+/// server bound answers, as the eyes' callers have always asked.
+pub(crate) fn ask_at(
     root: &Path,
     (service, type_name): (&'static str, &'static str),
     source: &str,
     body: &Value,
     within: Duration,
     keep: Option<&dyn Fn() -> bool>,
+    servers: Option<&'static [pai_bus::Writer]>,
 ) -> io::Result<Value> {
     let deadline = Instant::now()
         .checked_add(within)
@@ -234,6 +251,53 @@ fn ask_at(
     let shared = client_for(root, service);
     let mut held = turn(&shared, deadline).ok_or(io::ErrorKind::TimedOut)?;
     let kept: &mut Kept = &mut held.kept;
+    let client = made(kept, root, (service, type_name), source, servers)?;
+    let left = deadline.saturating_duration_since(Instant::now());
+    let answer = match keep {
+        Some(keep) => client.call_while(&call_id(), body, left, keep),
+        None => client.call(&call_id(), body, left),
+    };
+    // A client whose reply socket may be gone is made again next time. No
+    // server there (`NotConnected`) says nothing of it: kept, so a service
+    // that is down costs no new client at each ask.
+    if answer.as_ref().is_err_and(|error| {
+        !matches!(
+            error.kind(),
+            io::ErrorKind::TimedOut | io::ErrorKind::Interrupted | io::ErrorKind::NotConnected
+        )
+    }) {
+        *kept = None;
+    }
+    answer
+}
+
+/// This process's client for `service` at `root` as `source` made now, if
+/// it isn't, within `within`, and nothing asked: a client takes
+/// milliseconds to make (a publisher declared, a reply socket bound), so a
+/// part makes it before its first ask needs it ([`crate::private_call::make`]).
+pub(crate) fn make_at(
+    root: &Path,
+    (service, type_name): (&'static str, &'static str),
+    source: &str,
+    within: Duration,
+    servers: Option<&'static [pai_bus::Writer]>,
+) -> io::Result<()> {
+    let deadline = Instant::now()
+        .checked_add(within)
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let shared = client_for(root, service);
+    let mut held = turn(&shared, deadline).ok_or(io::ErrorKind::TimedOut)?;
+    made(&mut held.kept, root, (service, type_name), source, servers).map(drop)
+}
+
+/// The client `kept`, made for `source` when it has none or another's.
+fn made<'a>(
+    kept: &'a mut Kept,
+    root: &Path,
+    (service, type_name): (&'static str, &'static str),
+    source: &str,
+    servers: Option<&'static [pai_bus::Writer]>,
+) -> io::Result<&'a mut Client> {
     if kept.as_ref().is_none_or(|(from, _)| from != source) {
         // One reply socket a process: the old client's goes before a new
         // one is made.
@@ -241,25 +305,15 @@ fn ask_at(
         let bus = Bus::new(root)?;
         *kept = Some((
             source.to_owned(),
-            Client::new_private(&bus, service, type_name, source)?,
+            match servers {
+                Some(servers) => {
+                    crate::private_call::client(&bus, service, type_name, source, servers)?
+                }
+                None => Client::new_private(&bus, service, type_name, source)?,
+            },
         ));
     }
-    let (_, client) = kept.as_mut().expect("made above");
-    let left = deadline.saturating_duration_since(Instant::now());
-    let answer = match keep {
-        Some(keep) => client.call_while(&call_id(), body, left, keep),
-        None => client.call(&call_id(), body, left),
-    };
-    // A client whose reply socket may be gone is made again next time.
-    if answer.as_ref().is_err_and(|error| {
-        !matches!(
-            error.kind(),
-            io::ErrorKind::TimedOut | io::ErrorKind::Interrupted
-        )
-    }) {
-        *kept = None;
-    }
-    answer
+    Ok(&mut kept.as_mut().expect("made above").1)
 }
 
 /// For tests of the parts that ask: a bus root of its own under `/tmp`, short
@@ -371,7 +425,7 @@ pub fn fake_photo_eyes_by(
 }
 
 #[cfg(any(test, feature = "test-seam"))]
-fn fake_service_by(
+pub(crate) fn fake_service_by(
     root: &Path,
     (service, type_name): (&'static str, &'static str),
     unit: &str,
@@ -426,6 +480,18 @@ mod tests {
         let root = Path::new("/tmp").join(format!("who-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         root
+    }
+
+    /// No server there (`NotConnected`) says nothing of the client's own
+    /// reply socket: it is kept, so the next ask of a service that is down
+    /// makes no new client (#10709: milliseconds each).
+    #[test]
+    fn no_server_keeps_the_client_for_the_next_ask() {
+        let at = root("kept");
+        let asked = ask(&at, "voice", &json!({"list":true}), Duration::from_secs(1));
+        assert_eq!(asked.unwrap_err().kind(), io::ErrorKind::NotConnected);
+        assert!(lock(&client_for(&at, WHO_SERVICE).kept).is_some());
+        let _ = std::fs::remove_dir_all(at);
     }
 
     /// An ask is the line as a call, answered as the eyes answer it; each

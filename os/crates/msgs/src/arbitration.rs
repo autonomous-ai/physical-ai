@@ -8,6 +8,7 @@
 use crate::{Invalid, Light};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 /// The order requests give way in, lowest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -36,6 +37,8 @@ pub struct Claim {
 impl Claim {
     /// The longest a single request may hold: a skill renews what it keeps.
     pub const MOST_US: u64 = 30_000_000;
+    /// The longest a source's name may be.
+    pub const SOURCE_MOST: usize = 64;
     /// How much older than the request a reader's `now` may be: a ring reads
     /// its clock, then what has arrived, so a request for the whole
     /// [`Claim::MOST_US`] sent between the two ends further ahead than that.
@@ -44,7 +47,9 @@ impl Claim {
     /// Shape only; whether it still holds is [`Claim::holds_at`].
     pub fn check(&self) -> Result<(), Invalid> {
         let named = |text: &str| {
-            !text.is_empty() && text.len() <= 64 && !text.chars().any(char::is_control)
+            !text.is_empty()
+                && text.len() <= Self::SOURCE_MOST
+                && !text.chars().any(char::is_control)
         };
         if !named(&self.source) || !named(&self.clock_id) {
             return Err(Invalid(
@@ -93,6 +98,108 @@ pub struct LightRequest {
     /// and `light/drawn` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixels: Option<Vec<[u8; 3]>>,
+    /// A light over time, if the asker draws one: `pai-light` plays it, and the
+    /// ring is given `pixels` alone. Never with `pixels` or a pattern.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<DrawnLight>,
+    /// This ask's own id (Brain v3's contract 0.23): the ring then ends it
+    /// with exactly one end on `act/progress` whose `ask` is this. Without one it
+    /// is told as before, on `light/reached` and `light/outranked`. A
+    /// renewal keeps the id of the ask it renews.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// What it was asked for (a line's or an impulse's id), carried to the
+    /// outcome. Only with an `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// Why a light goes before its time, on a request that gives it back (contract 0.477): the end of the ask that had it
+    /// then says so. Without it that ask was done, as one whose time is up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gone: Option<LightGone>,
+}
+
+/// What ended a light before its time ([`LightRequest::gone`]), in the words of an act's end.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightGone {
+    /// `stop`, or another why of an end.
+    pub why: String,
+    /// Who ended it, and which ask of theirs, where that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ask: Option<String>,
+}
+
+/// A light over time, sent whole as a drawn move is, so that a script needn't send each picture in
+/// time: the ring at each step, blended from one to the next. The last stays while the claim holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DrawnLight {
+    /// Between two frames.
+    pub step_ms: u16,
+    /// Each one colour for the whole ring, or one for each of its pixels.
+    pub frames: Vec<Vec<[u8; 3]>>,
+}
+
+impl DrawnLight {
+    /// As a drawn move's.
+    pub const LEAST_STEP_MS: u16 = 40;
+    /// Ten seconds of 100 ms steps, and the first frame. With every pixel drawn this many still go
+    /// in one message of the bus.
+    pub const MOST_FRAMES: usize = 101;
+    /// As long as a claim may hold.
+    pub const MOST_MS: u64 = Claim::MOST_US / 1_000;
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !(2..=Self::MOST_FRAMES).contains(&self.frames.len()) {
+            return Err(Invalid(format!(
+                "a drawn light has {} frames, not 2 to {}",
+                self.frames.len(),
+                Self::MOST_FRAMES
+            )));
+        }
+        if self.step_ms < Self::LEAST_STEP_MS || self.lasts_ms() > Self::MOST_MS {
+            return Err(Invalid(format!(
+                "a drawn light has steps of {} ms or more, and lasts {} ms at most",
+                Self::LEAST_STEP_MS,
+                Self::MOST_MS
+            )));
+        }
+        let whole = |frame: &Vec<_>| [1, LightRequest::PIXELS].contains(&frame.len());
+        if !self.frames.iter().all(whole) {
+            return Err(Invalid(format!(
+                "a frame of a drawn light has 1 pixel or {}",
+                LightRequest::PIXELS
+            )));
+        }
+        Ok(())
+    }
+
+    /// From its first frame to its last.
+    pub fn lasts_ms(&self) -> u64 {
+        u64::from(self.step_ms) * self.frames.len().saturating_sub(1) as u64
+    }
+
+    /// The ring `at_ms` after its first frame.
+    pub fn at(&self, at_ms: u64) -> Vec<[u8; 3]> {
+        let step = u64::from(self.step_ms).max(1);
+        let n = usize::try_from(at_ms / step).unwrap_or(usize::MAX);
+        let last = self.frames.len().saturating_sub(1);
+        let frame = |n: usize| self.frames.get(n.min(last)).map_or(&[][..], Vec::as_slice);
+        let pixel = |frame: &[[u8; 3]], at: usize| {
+            let own = frame.get(at).or(frame.first());
+            own.copied().unwrap_or_default()
+        };
+        let (from, to, past) = (frame(n), frame(n.saturating_add(1)), at_ms % step);
+        let blend = |a: u8, b: u8| {
+            ((u64::from(a) * (step - past) + u64::from(b) * past + step / 2) / step) as u8
+        };
+        (0..LightRequest::PIXELS)
+            .map(|at| {
+                let (a, b) = (pixel(from, at), pixel(to, at));
+                std::array::from_fn(|c| blend(a[c], b[c]))
+            })
+            .collect()
+    }
 }
 
 /// The ways a skill's light may move (#940 item 3), V1's effects judged by
@@ -114,6 +221,10 @@ pub enum PatternKind {
     /// the ring when the light is first drawn, then the steady light. Only
     /// at level 2 and up, where the arc can be seen.
     Pulse,
+    /// A point of the light's colour goes round and round with a tail fading
+    /// behind it, for as long as the light is asked: the lamp thinks
+    /// (contract 0.264). No skill is offered it, so it says that and nothing else.
+    Circle,
 }
 
 /// A light's movement: its kind, its time (a breath's, a candle's wander,
@@ -125,6 +236,13 @@ pub struct LightPattern {
     pub kind: PatternKind,
     pub period_ms: u32,
     pub low: u8,
+    /// A breath that beats as often as this, for the act the head makes meanwhile (`act/now`'s `beat`): in place of its own
+    /// beats, and all the while.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beat_ms: Option<u32>,
+    /// A moment when the head is high in that beat, on the lamp's one clock: there the light is at its brightest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high_us: Option<u64>,
 }
 
 impl LightPattern {
@@ -132,6 +250,9 @@ impl LightPattern {
     /// 6 s when a skill names none (the first builder on #940).
     pub const BREATHE_MS: std::ops::RangeInclusive<u32> = 4_000..=12_000;
     pub const BREATHE_DEFAULT_MS: u32 = 6_000;
+    /// How often a breath may beat with an act: at most twice a second, so always under the three flashes that trouble some
+    /// people's eyes.
+    pub const BEAT_MS: std::ops::RangeInclusive<u32> = 500..=4_000;
     /// A candle's wander: 1 s at the quickest (the reviewer on #1494: at
     /// 0.5 s the swing came twice a second).
     pub const CANDLE_MS: std::ops::RangeInclusive<u32> = 1_000..=4_000;
@@ -140,6 +261,9 @@ impl LightPattern {
     /// slower than the thinking face's point (1.15 s a turn).
     pub const PULSE_MS: std::ops::RangeInclusive<u32> = 3_000..=6_000;
     pub const PULSE_DEFAULT_MS: u32 = 4_000;
+    /// The thinking point's way around, the pace it has always had.
+    pub const CIRCLE_MS: std::ops::RangeInclusive<u32> = 1_000..=2_000;
+    pub const CIRCLE_DEFAULT_MS: u32 = 1_150;
     /// The lowest level a candle may flicker at: under it, a fifth of a
     /// level is less than a step of the ring's channels at the product's
     /// ceiling, and a pixel's colour changes as it rounds.
@@ -152,12 +276,24 @@ impl LightPattern {
     /// twice in a row is a nag, not a creature (the first builder on #940).
     pub const PULSE_GAP_US: u64 = 60_000_000;
 
+    /// Since when one that beats with an act goes, taken at `now_us`: its last low moment, half a beat from the head's high one.
+    /// None for one that goes by itself.
+    pub fn in_the_beat_since(&self, now_us: u64) -> Option<u64> {
+        let every_us = u64::from(self.beat_ms?).max(1) * 1_000;
+        let low_us = self
+            .high_us
+            .map_or(now_us, |high_us| high_us % every_us + every_us / 2);
+        let into_us = (now_us % every_us + every_us - low_us % every_us) % every_us;
+        Some(now_us.saturating_sub(into_us))
+    }
+
     /// Its time when a skill names none.
     pub fn default_ms(kind: PatternKind) -> u32 {
         match kind {
             PatternKind::Breathe => Self::BREATHE_DEFAULT_MS,
             PatternKind::Candle => Self::CANDLE_DEFAULT_MS,
             PatternKind::Pulse => Self::PULSE_DEFAULT_MS,
+            PatternKind::Circle => Self::CIRCLE_DEFAULT_MS,
         }
     }
 
@@ -168,7 +304,20 @@ impl LightPattern {
             PatternKind::Breathe => Self::BREATHE_MS,
             PatternKind::Candle => Self::CANDLE_MS,
             PatternKind::Pulse => Self::PULSE_MS,
+            PatternKind::Circle => Self::CIRCLE_MS,
         };
+        if (self.beat_ms)
+            .is_some_and(|beat| self.kind != PatternKind::Breathe || !Self::BEAT_MS.contains(&beat))
+        {
+            return Err(Invalid(format!(
+                "a breath alone beats, every {} to {} ms",
+                Self::BEAT_MS.start(),
+                Self::BEAT_MS.end()
+            )));
+        }
+        if self.high_us.is_some() && self.beat_ms.is_none() {
+            return Err(Invalid("a high moment is that of a beat".into()));
+        }
         if !bounds.contains(&self.period_ms) {
             return Err(Invalid(format!(
                 "a {:?} pattern takes {} to {} ms",
@@ -197,7 +346,51 @@ impl LightPattern {
     }
 }
 
+impl Light {
+    /// Answer in the colour that stands. At the ceiling it dips instead
+    /// of lifting. On an unlit lamp the sign alone comes on in amber.
+    pub fn answering_call(&self, thinking: bool) -> Self {
+        let mut sign = if self.on {
+            self.clone()
+        } else {
+            Self {
+                on: true,
+                colour: "warm".into(),
+                level: 1,
+            }
+        };
+        if thinking {
+            // At ceiling 24 the moving point at level 1 rounds to the
+            // same single step as the tail. Only the point needs level 2.
+            sign.level = sign.level.max(2);
+        } else if self.on {
+            sign.level = if self.level == Self::BRIGHTEST {
+                Self::BRIGHTEST - 2
+            } else {
+                self.level + 1
+            };
+        }
+        sign
+    }
+}
+
 impl LightRequest {
+    /// The lift and the travelling point passed on by pai-act for a call.
+    pub const CALLED: &str = "expression-called";
+    /// The source of the light that shows what the lamp feels, as `pai-act` passes it on. It says that it is one, and
+    /// never which.
+    pub const FEELING: &str = "expression-feeling";
+    /// The lamp's lights by whose they are: the ring keeps one for each name, and the rank decides between names. So
+    /// what one of them asks never takes the place of another's: the lower waits under the higher, and is told.
+    ///
+    /// A light for a while that a person asked for ("blue for ten minutes"): the talk's to hand on.
+    pub const THEIRS: &str = "light-theirs";
+    /// A light for a while that the lamp thought of by itself.
+    pub const OWN: &str = "light";
+    /// A light marked in the lamp's words.
+    pub const SAID: &str = "pai-act-said";
+    /// The three: no program's.
+    pub const NAMES: [&str; 3] = [Self::THEIRS, Self::OWN, Self::SAID];
     pub const TYPE: &str = "pai_msgs/LightRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/request";
@@ -236,11 +429,118 @@ impl LightRequest {
                 return Err(Invalid("pixels are drawn as given, with no pattern".into()));
             }
         }
+        if let Some(drawn) = &self.drawn {
+            drawn.check()?;
+            if self.pixels.is_some() || self.pattern.is_some() || !self.light.on {
+                return Err(Invalid(
+                    "a drawn light is lit, with no pixels or pattern beside it".into(),
+                ));
+            }
+        }
+        for (id, what) in [(&self.id, "id"), (&self.cause, "cause")] {
+            if id.as_deref().is_some_and(|id| !crate::is_id(id)) {
+                return Err(Invalid(format!(
+                    "a light's {what} is 1 to 64 letters, digits or -_.:@"
+                )));
+            }
+        }
+        if let Some(gone) = &self.gone {
+            let codes = [Some(&gone.why), gone.by.as_ref()];
+            if codes
+                .into_iter()
+                .flatten()
+                .any(|code| !crate::is_code(code))
+                || gone.by_ask.as_deref().is_some_and(|id| !crate::is_id(id))
+            {
+                return Err(Invalid("what ended a light is told in codes".into()));
+            }
+        }
+        if self.cause.is_some() && self.id.is_none() {
+            return Err(Invalid("a light's cause goes with its id".into()));
+        }
         match &self.pattern {
             Some(_) if !self.light.on => Err(Invalid("a light that is off has no pattern".into())),
             Some(pattern) => pattern.check(self.light.level),
             None => Ok(()),
         }
+    }
+}
+
+/// What the ring of light shows at rest (`light/show`), as `pai-light` settled
+/// it from `light/command` and every `light/request`: the person's own light,
+/// and the one light asked for that is shown over it, while its claim holds.
+/// Its reader draws it and settles nothing itself. A `light/show` past its
+/// lifetime says nothing: a request in it is shown no longer, whatever its
+/// claim has left.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightShow {
+    /// The person's own light, as last asked for on `light/command`. Absent
+    /// while nobody has asked since the lamp started: the reader goes on with
+    /// the one it kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Light>,
+    /// When they asked for it, as the bus stamped that `light/command` (wall
+    /// clock): another time is the person asking again. Always with a
+    /// `person`, never without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_at_ms: Option<u64>,
+    /// The request shown over the person's light while its `claim` holds.
+    /// For a call it carries the sign in the colour that stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<LightRequest>,
+    /// When `request` was last taken, on its claim's clock: another time is
+    /// a renewal. Always with a `request`, never without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_at_us: Option<u64>,
+    /// The light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459):
+    /// it is then drawn in the feeling's shape, as the feeling's own light is ([`LightRequest::FEELING`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<Light>,
+    /// When somebody last asked for the most light there is (wall clock). A limit on the light that began
+    /// before it lets it go (contract 0.510).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_at_ms: Option<u64>,
+    /// While `request` is a sign ([`crate::LightOwner::is_a_sign`]), the request it is shown over: the
+    /// light anybody means by the lamp's, also one asked for while the sign was up (#13320). Of a drawing,
+    /// only its light. Absent with nothing under it but the person's, and from an older `pai-light`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<LightRequest>,
+}
+
+impl LightShow {
+    pub const TYPE: &str = "pai_msgs/LightShow";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "light/show";
+    /// Said again this often when nothing changes.
+    pub const EVERY_MS: u64 = 1_000;
+    /// What one says holds this long after it was said.
+    pub const LASTS_MS: u64 = 3_000;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.person.is_some() != self.person_at_ms.is_some() {
+            return Err(Invalid(
+                "the person's light goes with when they asked for it".into(),
+            ));
+        }
+        if self.request.is_some() != self.taken_at_us.is_some() {
+            return Err(Invalid(
+                "a request shown goes with when it was taken".into(),
+            ));
+        }
+        if self.chosen.is_some() && self.request.is_none() {
+            return Err(Invalid("a light chosen goes with the request shown".into()));
+        }
+        if self.under.is_some() && self.request.is_none() {
+            return Err(Invalid("a light under a sign goes with the sign".into()));
+        }
+        self.person.as_ref().map_or(Ok(()), Light::check)?;
+        self.chosen.as_ref().map_or(Ok(()), Light::check)?;
+        self.under.as_ref().map_or(Ok(()), LightRequest::check)?;
+        self.request.as_ref().map_or(Ok(()), LightRequest::check)
     }
 }
 
@@ -266,6 +566,127 @@ impl LightReached {
     /// Each is a message of its own: one asker's must not hide another's.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+}
+
+/// What the ring shows over the light, why and since when (`light/sign`): said by the program that draws, after the ring took
+/// the frame, as it changes and once a second. With nothing in it the ring shows the light itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightSign {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<SignWhat>,
+    /// When the ring took its first frame, on the lamp's monotonic clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks: Option<SignLooks>,
+    /// The ask it came of, where it came of one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
+}
+
+/// Why a sign shows, by whoever chose to show it. The colour says it to nobody: one colour has several reasons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignWhat {
+    /// Somebody called the lamp ([`crate::ActRequest::CALLED`]), and so on for each `cause` of a sign's request.
+    Called,
+    Touched,
+    Notice,
+    Startled,
+    Thinks,
+    /// Work waits for a person's answer.
+    WaitsForThem,
+    Speaks,
+    /// A line is being said and there is no internet.
+    Offline,
+    Slide,
+    Muted,
+    Asleep,
+    Updating,
+    Updated,
+    UpdateFailed,
+    /// A hand on the head.
+    Hand,
+    /// A button is held, and this is what letting go does.
+    WillSleep,
+    WillTurnOff,
+    WillOpenSetup,
+    WillReset,
+    /// It gets ready to be unplugged.
+    Folds,
+}
+
+impl SignWhat {
+    /// The sign a light is for that was asked for with `cause`, if it is one.
+    pub fn asked(cause: &str) -> Option<Self> {
+        Some(match cause {
+            crate::ActRequest::CALLED => Self::Called,
+            crate::ActRequest::TOUCHED => Self::Touched,
+            crate::ActRequest::NOTICED => Self::Notice,
+            crate::ActRequest::STARTLED => Self::Startled,
+            crate::ActRequest::THINKS => Self::Thinks,
+            "waits_for_them" => Self::WaitsForThem,
+            _ => return None,
+        })
+    }
+}
+
+/// How a sign was drawn, for somebody who asks after "that red light".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignLooks {
+    /// One of [`Light::COLOURS`]. Absent: the colour of the light under it, or one with no such name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    pub moves: SignMoves,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignMoves {
+    Still,
+    /// The light under it, brighter or darker for a while.
+    Brighter,
+    Darker,
+    Breathes,
+    Round,
+    Blinks,
+    WithVoice,
+    Dark,
+}
+
+impl LightSign {
+    pub const TYPE: &str = "pai_msgs/LightSign";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "light/sign";
+
+    /// A sign means nothing three seconds after it was said, as the ring's light does.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Duration::from_millis(LightShow::EVERY_MS))
+            .lasting(Duration::from_millis(LightShow::LASTS_MS))
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let there = self.what.is_some();
+        if self.since_us.is_some() != there || self.looks.is_some() != there {
+            return Err(Invalid(
+                "a sign has its time and its looks, and no sign has neither".into(),
+            ));
+        }
+        if (self.of.as_deref()).is_some_and(|of| !there || !crate::is_id(of)) {
+            return Err(Invalid(
+                "a sign's ask is 1 to 64 letters, digits or -_.:@".into(),
+            ));
+        }
+        let colour = self
+            .looks
+            .as_ref()
+            .and_then(|looks| looks.colour.as_deref());
+        if colour.is_some_and(|colour| !Light::COLOURS.contains(&colour)) {
+            return Err(Invalid("a sign's colour is one of the light's".into()));
+        }
+        Ok(())
     }
 }
 
@@ -304,7 +725,9 @@ impl LightOutranked {
 pub fn arbitration_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (LightRequest::TOPIC, LightRequest::declaration()),
+        (LightShow::TOPIC, LightShow::declaration()),
         (LightReached::TOPIC, LightReached::declaration()),
+        (LightSign::TOPIC, LightSign::declaration()),
         (LightOutranked::TOPIC, LightOutranked::declaration()),
         (RingMark::TOPIC, RingMark::declaration()),
         (RingMarkDrawn::TOPIC, RingMarkDrawn::declaration()),
@@ -393,75 +816,39 @@ impl RingMarkDrawn {
     }
 }
 
-/// The user a part runs as, by its product unit's `User=`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RunsAs {
-    Root,
-    Lampos,
-}
-
-/// The most each part's caller may ask at, by its systemd unit (phase 0 of
-/// the lamp programming protocol, #3504): a claim above it is held to it.
-pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 7] = [
-    ("pai-voice.service", RunsAs::Root, Priority::Person),
-    // The app's light preview asks at conversation (`cloud/src/lamp.rs`).
-    ("pai-cloud.service", RunsAs::Lampos, Priority::Conversation),
-    // The voice's light and volume tools go through it.
-    (
-        "pai-actions.service",
-        RunsAs::Lampos,
-        Priority::Conversation,
-    ),
-    ("pai-skills.service", RunsAs::Lampos, Priority::Skill),
-    // The programming door (#3715), not `pai-controls`, the touch pads.
-    ("pai-control.service", RunsAs::Lampos, Priority::Skill),
-    ("pai-addons.service", RunsAs::Lampos, Priority::Idle),
-    ("pai-expression.service", RunsAs::Lampos, Priority::Idle),
-];
-
-/// The most a caller may ask at, as the kernel named it (`pai_ipc::caller`):
-/// its unit's in [`MOST_BY_UNIT`], only while it runs as that unit's user
-/// (`lampos`: that user's uid, if known); `None`, no bound, for root's own
-/// helpers, which keep what they ask; and idle for anyone else, a known
-/// unit with another user's uid among them.
-pub fn most_for(unit: Option<&str>, uid: u32, lampos: Option<u32>) -> Option<Priority> {
-    let named = MOST_BY_UNIT.iter().find(|(name, _, _)| Some(*name) == unit);
-    match named {
-        Some((_, RunsAs::Root, most)) if uid == 0 => Some(*most),
-        Some((_, RunsAs::Lampos, most)) if Some(uid) == lampos => Some(*most),
-        Some(_) => Some(Priority::Idle),
-        None if uid == 0 => None,
-        None => Some(Priority::Idle),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Colours blend from frame to frame, a frame of one colour is the whole ring, and the largest
+    /// one goes in a message of the bus.
     #[test]
-    fn each_unit_asks_at_most_at_its_own_and_only_as_its_own_user() {
-        use Priority::*;
-        let lampos = Some(990);
-        let most = |unit, uid| most_for(unit, uid, lampos);
-        assert_eq!(most(Some("pai-voice.service"), 0), Some(Person));
-        assert_eq!(most(Some("pai-cloud.service"), 990), Some(Conversation));
-        assert_eq!(most(Some("pai-actions.service"), 990), Some(Conversation));
-        assert_eq!(most(Some("pai-skills.service"), 990), Some(Skill));
-        assert_eq!(most(Some("pai-control.service"), 990), Some(Skill));
-        assert_eq!(most(Some("pai-addons.service"), 990), Some(Idle));
-        assert_eq!(most(Some("pai-expression.service"), 990), Some(Idle));
-        // Root's own helpers keep what they ask.
-        assert_eq!(most(Some("pai-waking.service"), 0), None);
-        assert_eq!(most(None, 0), None);
-        // A known name with another unit's user is nobody's.
-        assert_eq!(most(Some("pai-voice.service"), 990), Some(Idle));
-        assert_eq!(most(Some("pai-skills.service"), 1000), Some(Idle));
-        assert_eq!(most(Some("pai-skills.service"), 0), Some(Idle));
-        assert_eq!(most_for(Some("pai-skills.service"), 990, None), Some(Idle));
-        // Anyone else asks at idle.
-        assert_eq!(most(None, 1000), Some(Idle));
-        assert_eq!(most(Some("pai-eyes.service"), 990), Some(Idle));
+    fn a_drawn_light_blends_its_frames_and_fits_a_message() {
+        let whole = vec![[255; 3]; LightRequest::PIXELS];
+        let two = DrawnLight {
+            step_ms: 100,
+            frames: vec![vec![[0, 10, 255]], whole.clone()],
+        };
+        two.check().unwrap();
+        assert_eq!(two.at(0)[31], [0, 10, 255]);
+        assert_eq!(two.at(50)[0], [128, 133, 255]);
+        assert_eq!(
+            (two.at(100), two.at(u64::MAX)),
+            (whole.clone(), whole.clone())
+        );
+        let of = |step_ms, frames| DrawnLight { step_ms, frames };
+        let most = of(100, vec![whole.clone(); DrawnLight::MOST_FRAMES]);
+        most.check().unwrap();
+        let bytes = serde_json::to_vec(&most).unwrap().len();
+        assert!(bytes < 50_000, "{bytes}: room for the ask round it");
+        for wrong in [
+            of(100, vec![whole.clone()]),
+            of(39, vec![whole.clone(); 2]),
+            of(301, most.frames.clone()),
+            of(100, vec![vec![[1; 3]; 2]; 2]),
+        ] {
+            wrong.check().unwrap_err();
+        }
     }
 
     fn claim(priority: Priority, until_us: u64) -> Claim {
@@ -513,6 +900,10 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            drawn: None,
+            id: None,
+            cause: None,
+            gone: None,
         };
         let text = serde_json::to_string(&request).unwrap();
         assert_eq!(
@@ -545,6 +936,8 @@ mod tests {
             kind: PatternKind::Breathe,
             period_ms: LightPattern::BREATHE_DEFAULT_MS,
             low: 1,
+            beat_ms: None,
+            high_us: None,
         };
         let request = LightRequest {
             claim: claim(Priority::Skill, 10_000_000),
@@ -552,6 +945,10 @@ mod tests {
             pattern: Some(breath),
             fade_ms: None,
             pixels: None,
+            drawn: None,
+            id: None,
+            cause: None,
+            gone: None,
         };
         let text = serde_json::to_string(&request).unwrap();
         assert!(
@@ -575,11 +972,15 @@ mod tests {
             (PatternKind::Candle, 999),
             (PatternKind::Pulse, 2_999),
             (PatternKind::Pulse, 6_001),
+            (PatternKind::Circle, 999),
+            (PatternKind::Circle, 2_001),
         ] {
             let pattern = LightPattern {
                 kind,
                 period_ms: ms,
                 low: 1,
+                beat_ms: None,
+                high_us: None,
             };
             assert!(wrong(pattern, true), "{kind:?} {ms}");
         }
@@ -598,6 +999,8 @@ mod tests {
                 kind,
                 period_ms: LightPattern::default_ms(kind),
                 low: 2,
+                beat_ms: None,
+                high_us: None,
             };
             assert!(pattern.check(3).is_ok(), "{kind:?}'s default");
         }
@@ -606,6 +1009,8 @@ mod tests {
             kind: PatternKind::Candle,
             period_ms: LightPattern::CANDLE_DEFAULT_MS,
             low: 1,
+            beat_ms: None,
+            high_us: None,
         };
         assert!(candle.check(2).is_err());
         assert!(candle.check(3).is_ok());
@@ -613,9 +1018,51 @@ mod tests {
             kind: PatternKind::Pulse,
             period_ms: LightPattern::PULSE_DEFAULT_MS,
             low: 1,
+            beat_ms: None,
+            high_us: None,
         };
         assert!(pulse.check(1).is_err(), "unseen at level 1");
         assert!(pulse.check(2).is_ok());
+    }
+
+    /// Contract 0.23: an ask with an id ends with one outcome, and its cause
+    /// goes with it; without them the message is written as before.
+    #[test]
+    fn a_light_request_may_carry_its_id_and_cause() {
+        let plain = LightRequest {
+            claim: claim(Priority::Skill, 10_000_000),
+            light: Light::new(true, "warm", 3).unwrap(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            drawn: None,
+            id: None,
+            cause: None,
+            gone: None,
+        };
+        assert!(!serde_json::to_string(&plain).unwrap().contains("cause"));
+        let asked = LightRequest {
+            id: Some("light-7f:12".into()),
+            cause: Some("line-88".into()),
+            ..plain.clone()
+        };
+        let text = serde_json::to_string(&asked).unwrap();
+        assert!(
+            text.ends_with(",\"id\":\"light-7f:12\",\"cause\":\"line-88\"}"),
+            "{text}"
+        );
+        assert_eq!(serde_json::from_str::<LightRequest>(&text).unwrap(), asked);
+        assert!(asked.check().is_ok());
+        let only = |id: Option<&str>, cause: Option<&str>| LightRequest {
+            id: id.map(Into::into),
+            cause: cause.map(Into::into),
+            ..plain.clone()
+        };
+        assert!(only(Some("light-7f:12"), None).check().is_ok());
+        assert!(only(None, Some("line-88")).check().is_err());
+        // Never a person's words: an id has no space.
+        assert!(only(Some("turn it blue"), None).check().is_err());
+        assert!(only(Some("light-7f:12"), Some("")).check().is_err());
     }
 
     /// #1677: a light going out asks the ring to fade into it, from a
@@ -628,6 +1075,10 @@ mod tests {
             pattern: None,
             fade_ms: Some(30_000),
             pixels: None,
+            drawn: None,
+            id: None,
+            cause: None,
+            gone: None,
         };
         let text = serde_json::to_string(&out).unwrap();
         assert!(text.ends_with(",\"fade_ms\":30000}"), "{text}");
@@ -706,9 +1157,11 @@ mod tests {
                 .collect()
         };
         assert_eq!(names("colour"), crate::Light::COLOURS);
-        // A new kind does not build here until it is listed below and in the schema.
+        // A new kind does not build here until it is listed below and in the schema, or is the
+        // lamp's own sign, which no program is offered.
         let _listed = |kind: PatternKind| match kind {
             PatternKind::Breathe | PatternKind::Candle | PatternKind::Pulse => (),
+            PatternKind::Circle => (),
         };
         let patterns: Vec<String> = [
             PatternKind::Breathe,

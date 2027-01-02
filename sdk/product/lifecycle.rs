@@ -249,6 +249,30 @@ impl Paths {
         }
     }
 
+    /// The change on a lamp with nothing left over from before: no part of the
+    /// robot is restarted, so its own agent and what it is doing go on.
+    /// Control's reload ends well only once its network door is as the setting
+    /// says. Eyes and pai-skills read the setting at each ask, and Tasks not at
+    /// all. Any failure leaves the record, and [`Self::change`] goes on with
+    /// the restarts.
+    fn change_live(
+        &self,
+        on: bool,
+        run: &mut impl FnMut(&[&str]) -> Result<bool, String>,
+    ) -> Result<(), String> {
+        self.keep_debt(&Debt::default())?;
+        run(&["stop", BRIDGE])?;
+        self.write(&self.flag, if on { ON } else { OFF }.as_bytes())
+            .map_err(|error| error.to_string())?;
+        run(&["daemon-reload"])?;
+        run(&["reload", CONTROL])?;
+        if on {
+            run(&["restart", BRIDGE])?;
+        }
+        self.remove(&self.pending)
+            .map_err(|error| error.to_string())
+    }
+
     /// Called by root under the updater lock. Stop Bridge first, commit the
     /// flag, reload and restore readers, then start Bridge last. Failure closes
     /// the shared setting and retains durable recovery debt. The app and organiser
@@ -283,6 +307,13 @@ impl Paths {
             return self
                 .remove(&self.pending)
                 .map_err(|error| error.to_string());
+        }
+        if !pending
+            && !self.needs_reconcile()
+            && !self.flag.with_file_name("agent.conf").exists()
+            && self.change_live(on, run).is_ok()
+        {
+            return Ok(());
         }
         for unit in RESTART {
             if run(&["active", unit])? && !debt.restore.iter().any(|name| name == unit) {

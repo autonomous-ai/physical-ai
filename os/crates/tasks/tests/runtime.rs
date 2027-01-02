@@ -1,6 +1,6 @@
 use pai_bus::Bus;
 use pai_msgs::{
-    AgentState, BrainEvent, Diagnostic, HandOver, Level, Sign, TaskEngines, TaskStatus,
+    AgentState, Diagnostic, Level, Sign, TaskEngines, TaskStatus, TasksProgress, WorkStatus,
 };
 use pai_tasks::{
     engine::{CLOSE_RETRY_MS, CLOSE_TRIES, Clock as Sample, START_LOOK_EVERY_MS, WATCH_EARLY_MS},
@@ -12,8 +12,8 @@ use pai_tasks::{
     progress::SETTLED_FOR_MS,
     readiness::{Computer, engines_path, read_engines},
     runtime::{
-        Adapter, Clock, Config, EnginesLane, LampSide, SessionLane, SetUpLater, WaitLane,
-        lamp_side, request, serve_with_adapter,
+        Adapter, Clock, Config, EnginesLane, LampSide, MACHINES_EVERY_LOOKS, SessionLane,
+        SetUpLater, WaitLane, lamp_side, request, serve_with_adapter,
     },
     start_check::Started,
     store::Store,
@@ -88,6 +88,7 @@ impl Clock for Injected {
 }
 #[derive(Default)]
 struct Counts {
+    gateway: Mutex<Option<pai_tasks::gateway::Gateway>>,
     /// Each machine a task was shown on, in order (#5978).
     shown_on: Mutex<Vec<String>>,
     launches: AtomicUsize,
@@ -145,6 +146,9 @@ struct Counts {
     /// What `harness machines` lists, and how often it was asked (#1676).
     machines: Mutex<Vec<AccountMachine>>,
     machine_reads: AtomicUsize,
+    /// How many machines reads still go unanswered, as while Harness's
+    /// daemon starts again after an install (Nova lamp-74ff, 20 Dec).
+    machines_fail: AtomicUsize,
     /// Harness's sign-in lines still to come, the answers written and how
     /// many sign-ins were started (#1676).
     sign_in_lines: Arc<Mutex<std::collections::VecDeque<SignInRead>>>,
@@ -184,6 +188,10 @@ struct Counts {
     /// asked.
     times_out: AtomicBool,
     launched_names: Mutex<Vec<String>>,
+    /// The bus to read `tasks/progress` on as a hand-over begins, and what
+    /// it said then.
+    bus: Mutex<Option<Bus>>,
+    told: Mutex<Option<TasksProgress>>,
     started: Mutex<Vec<Started>>,
     started_reads: AtomicUsize,
     /// How long that `ps` takes, in ms, unless told to yield.
@@ -366,6 +374,9 @@ impl Script {
     }
 }
 impl Adapter for Script {
+    fn openclaw_gateway(&self) -> Option<pai_tasks::gateway::Gateway> {
+        self.counts.gateway.lock().unwrap().take()
+    }
     fn wait_lane(&self) -> Option<Arc<dyn WaitLane>> {
         Some(Arc::new(ScriptLane(self.counts.clone())))
     }
@@ -389,6 +400,10 @@ impl Adapter for Script {
             .push((launch.target.machine_id.clone(), launch.target.engine));
         self.counts.launches.fetch_add(1, Ordering::SeqCst);
         self.counts.order.lock().unwrap().push("launch");
+        if let Some(bus) = self.counts.bus.lock().unwrap().as_ref() {
+            let told = bus.latest(TasksProgress::TOPIC).unwrap();
+            *self.counts.told.lock().unwrap() = told.map(|told| told.parse().unwrap());
+        }
         self.counts
             .launched_names
             .lock()
@@ -452,6 +467,16 @@ impl Adapter for Script {
     }
     fn machines(&self) -> Result<Vec<AccountMachine>, String> {
         self.counts.machine_reads.fetch_add(1, Ordering::SeqCst);
+        if self
+            .counts
+            .machines_fail
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok()
+        {
+            return Err("daemon not running".into());
+        }
         Ok(self.counts.machines.lock().unwrap().clone())
     }
     fn start_daemon(&self) -> Result<(), String> {
@@ -626,6 +651,7 @@ impl Running {
             progress,
             push_wait: false,
             close_told,
+            answer_ended: false,
             targets_newer: None,
             set_up_later: None,
             // Its report every 50 ms, not each second: a test reading it
@@ -1665,22 +1691,16 @@ fn no_words(value: &Value) -> bool {
     }
 }
 
-/// #10724 steps 1-2: with `--progress`, `tasks/engines` (the lamp's own
-/// engines' readiness and the engine choice, a kept value from the start)
-/// and `brain/events` (each task's hand-over and newest result, at each
-/// change) are declared and published, with ids, numbers and fixed names
-/// only: never the agent's answer.
+/// #10724 step 1: with `--progress`, `tasks/engines` (the lamp's own engines' readiness and the
+/// engine choice, a kept value from the start) is declared and published, with ids, numbers and
+/// fixed names only.
 #[test]
-fn with_progress_the_brain_topics_are_declared_and_published_without_words() {
+fn with_progress_the_engines_are_declared_and_published_without_words() {
     let s = Running::with(false, true);
     let bus = Bus::new(&s.config.bus_root).unwrap();
     assert_eq!(
         bus.declaration(TaskEngines::TOPIC).unwrap(),
         Some(TaskEngines::declaration())
-    );
-    assert_eq!(
-        bus.declaration(BrainEvent::TOPIC).unwrap(),
-        Some(BrainEvent::declaration())
     );
     let begun = Instant::now();
     let engines = loop {
@@ -1693,54 +1713,6 @@ fn with_progress_the_brain_topics_are_declared_and_published_without_words() {
         thread::sleep(Duration::from_millis(10));
     };
     engines.check().unwrap();
-    let mut events = bus
-        .subscribe_typed(BrainEvent::TOPIC, "tasks_test", BrainEvent::TYPE)
-        .unwrap();
-    let prepared = s.prepare();
-    let id = prepared["id"].as_u64().unwrap();
-    assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
-    s.wait(&prepared["id"], |v| {
-        v["task"]["dispatch"]["state"] == "accepted"
-    });
-    assert_eq!(
-        s.ask(json!({"op":"observe","guard":s.guard(),"id":prepared["id"]}))["ok"],
-        true
-    );
-    let task = s.wait(&prepared["id"], |v| {
-        v["observations"].as_array().is_some_and(|v| !v.is_empty())
-    });
-    let observation = task["observations"][0]["id"].as_u64().unwrap();
-    let mut seen: Vec<BrainEvent> = Vec::new();
-    let begun = Instant::now();
-    while !seen.iter().any(|event| event.result.is_some()) {
-        assert!(begun.elapsed() < Duration::from_secs(5), "{seen:?}");
-        if let Some(message) = events.recv(Duration::from_millis(50)).unwrap() {
-            let value: Value = message.parse().unwrap();
-            assert!(no_words(&value), "{value}");
-            assert!(!value.to_string().contains("Private scripted"), "{value}");
-            let event: BrainEvent = serde_json::from_value(value).unwrap();
-            event.check().unwrap();
-            seen.push(event);
-        }
-    }
-    assert!(
-        seen.iter()
-            .all(|event| event.task == id && event.engine == "codex")
-    );
-    let last = seen.last().unwrap();
-    assert_eq!(last.hand_over, HandOver::Accepted);
-    let result = last.result.unwrap();
-    assert_eq!(result.observation, observation);
-    assert_eq!(result.state, AgentState::NeedsInput);
-    assert_eq!(
-        result.answer_bytes as usize,
-        "Private scripted answer".len()
-    );
-    // Each change once: revisions only go up.
-    assert!(
-        seen.windows(2)
-            .all(|pair| pair[0].revision < pair[1].revision)
-    );
 }
 
 #[test]
@@ -1769,7 +1741,12 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         .unwrap();
     *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
     let prepared = s.prepare();
-    assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
+    let owner = "p-0123456789abcdef";
+    let mut confirm = s.confirmation(&prepared);
+    confirm["person"] = json!(owner);
+    confirm["cause"] = json!("l-start");
+    let reply = s.trusted(confirm);
+    assert_eq!(reply["ok"], true, "{reply}");
     s.wait(&prepared["id"], |v| {
         v["task"]["dispatch"]["state"] == "accepted"
     });
@@ -1829,6 +1806,22 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         s.ask(json!({"op":"get_progress","id":99}))["error"],
         "not_found"
     );
+    // The new tasks/read form lives only on the trusted route. A regular
+    // read by the talk still gets no progress text.
+    let private = json!({"op":"read","id":id,"store_id":changed.store_id,"step_for":owner});
+    let word = s.trusted(private.clone());
+    assert_eq!(word["about"], "Fixed it; all tests pass", "{word}");
+    assert_eq!(word["read_unix_ms"], task.read_unix_ms);
+    assert!(!json!(changed).to_string().contains("Fixed it"));
+    let nobody = s.ask(private.clone());
+    assert_ne!(nobody["ok"], true, "{nobody}");
+    let wrong = s.trusted(
+        json!({"op":"read","id":id,"store_id":changed.store_id,"step_for":"p-fedcba9876543210"}),
+    );
+    assert_eq!(wrong["error"], "no_step", "{wrong}");
+    let regular = s.trusted(json!({"op":"read","id":id,"store_id":changed.store_id}));
+    assert_eq!(regular["ok"], true, "{regular}");
+    assert!(regular.get("about").is_none());
     // The reads are counted in the diagnostics.
     let mut diagnostic = bus
         .subscribe_typed(Diagnostic::TOPIC, "tasks_test", Diagnostic::TYPE)
@@ -1887,6 +1880,79 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         }
     };
     assert!(left.tasks.is_empty(), "{left:?}");
+}
+
+/// Hold the worker inside the readiness probe while the owner still
+/// answers the bus and the person's stop. No launch can follow that stop.
+#[test]
+fn waiting_for_the_agent_is_visible_on_the_bus_and_stoppable() {
+    use std::sync::mpsc;
+    struct Held(mpsc::Sender<()>, mpsc::Receiver<()>);
+    impl pai_tasks::gateway::Probe for Held {
+        fn ready(&mut self) -> bool {
+            self.0.send(()).unwrap();
+            self.1.recv_timeout(Duration::from_secs(5)).unwrap();
+            true
+        }
+    }
+
+    let mut s = Running::unstarted(false, true, false, false);
+    s.config.targets.get_mut("coding").unwrap().engine = EngineKind::Openclaw;
+    let (checking, entered) = mpsc::channel();
+    let (release, held) = mpsc::channel();
+    *s.counts.gateway.lock().unwrap() = Some(pai_tasks::gateway::Gateway::new(Box::new(Held(
+        checking, held,
+    ))));
+    s.start();
+    let prepared = s.prepare();
+    assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
+    let bus = Bus::new(&s.config.bus_root).unwrap();
+    let work: TasksProgress = bus
+        .latest(TasksProgress::TOPIC)
+        .unwrap()
+        .unwrap()
+        .parse()
+        .unwrap();
+    work.check().unwrap();
+    let task = &work.tasks[0];
+    assert_eq!(task.id, prepared["id"].as_u64().unwrap());
+    assert_eq!(task.waits_for, Some(pai_msgs::WaitsFor::Turn));
+    let reply = s.trusted(json!({"op":"stop","guard":s.guard(),"id":task.id}));
+    assert_eq!(reply["stop"], "not_started", "{reply}");
+    release.send(()).unwrap();
+    s.stop();
+    assert_eq!(s.counts.launches.load(Ordering::SeqCst), 0);
+}
+
+/// Work is on `tasks/progress`, with when it was asked for and whose line
+/// it was, by the time it is handed over: an act of it is never unknown.
+#[test]
+fn work_is_told_on_the_bus_before_it_is_handed_over() {
+    let s = Running::with(false, true);
+    *s.counts.bus.lock().unwrap() = Some(Bus::new(&s.config.bus_root).unwrap());
+    let prepared = s.prepare();
+    let mut yes = s.confirmation(&prepared);
+    yes["cause"] = json!("line-1");
+    yes["line_us"] = json!(7);
+    assert_eq!(s.trusted(yes)["ok"], true);
+    let until = Instant::now() + Duration::from_secs(5);
+    let told = loop {
+        if let Some(told) = s.counts.told.lock().unwrap().take() {
+            break told;
+        }
+        assert!(Instant::now() < until, "told before the hand-over");
+        thread::sleep(Duration::from_millis(5));
+    };
+    told.check().unwrap();
+    // Since when it runs, for whoever asked the one before it.
+    assert!(told.since_us.is_some());
+    let work = &told.tasks[0];
+    assert_eq!(work.id, prepared["id"].as_u64().unwrap());
+    assert_eq!(
+        (work.status, work.line_us, work.cause.as_deref()),
+        (WorkStatus::Started, 7, Some("line-1"))
+    );
 }
 
 /// Fourth on #1048, through the service with the watch on: a task the
@@ -2091,9 +2157,9 @@ fn without_progress_nothing_is_listed_the_topic_is_untouched_and_the_report_is_a
     let topic = s.config.bus_root.join(TaskStatus::TOPIC);
     assert!(!topic.join("declaration").exists());
     assert!(!topic.join("pubs").exists());
-    // Nor the brain's (#10724): `brain/events` goes with `--progress` too
-    // (the brain's mirrors, `brain/turn` and `brain/reply`, are always on).
-    assert!(!s.config.bus_root.join(BrainEvent::TOPIC).exists());
+    // Nor the engines' (#10724), which goes with `--progress` too
+    // (the agents' steps, `agent/step`, are always on).
+    assert!(!s.config.bus_root.join(TaskEngines::TOPIC).exists());
     assert!(bus.latest(TaskStatus::TOPIC).unwrap().is_none());
     // Asked for anyway, the words are not there.
     assert_eq!(
@@ -2106,33 +2172,38 @@ fn without_progress_nothing_is_listed_the_topic_is_untouched_and_the_report_is_a
 /// The coordinator's lamp run on #4342: a task told before a restart of
 /// the tasks part is told after it too, from the store, and leaves 30
 /// minutes after its telling, not 2 hours after it settled. Its last step
-/// is gone with the memory it was in.
+/// is gone with the memory it was in. One that waits for the person with a
+/// question isn't over, and stays: their stop finds it there.
 #[test]
 fn tasks_now_a_task_told_before_a_restart_stays_told_and_leaves_thirty_minutes_after() {
-    let mut s = Running::with(false, true);
-    *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
-    let id = handed(&s);
-    let observation = read(&s, &id);
-    tell(&s, &id, observation);
-    assert_eq!(s.ask(json!({"op":"tasks_now"}))["tasks"][0]["told"], true);
-    s.stop();
-    s.start();
-    let again = s.ask(json!({"op":"tasks_now"}));
-    let task = &again["tasks"][0];
-    assert_eq!(
-        (&task["task"], &task["told"]),
-        (&id, &json!(true)),
-        "{again}"
-    );
-    assert_eq!(task["state"], "needs_input");
-    assert_eq!(task["last_step"], Value::Null);
-    // Thirty minutes after the telling, by the boot clock, across another
-    // restart: gone, well before the two hours.
-    s.stop();
-    s.clock.0.lock().unwrap().monotonic_ms += pai_tasks::now::TOLD_KEPT_MS;
-    s.start();
-    let gone = s.ask(json!({"op":"tasks_now"}));
-    assert_eq!(gone["tasks"], json!([]), "{gone}");
+    for (over, state) in [(true, "idle"), (false, "needs_input")] {
+        let mut s = Running::with(false, true);
+        s.counts.idle.store(over, Ordering::SeqCst);
+        *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
+        let id = handed(&s);
+        let observation = read(&s, &id);
+        tell(&s, &id, observation);
+        assert_eq!(s.ask(json!({"op":"tasks_now"}))["tasks"][0]["told"], true);
+        s.stop();
+        s.start();
+        let again = s.ask(json!({"op":"tasks_now"}));
+        let task = &again["tasks"][0];
+        assert_eq!(
+            (&task["task"], &task["told"]),
+            (&id, &json!(true)),
+            "{again}"
+        );
+        assert_eq!(task["state"], state);
+        assert_eq!(task["last_step"], Value::Null);
+        // Thirty minutes after the telling, by the boot clock, across another
+        // restart: gone, well before the two hours.
+        s.stop();
+        s.clock.0.lock().unwrap().monotonic_ms += pai_tasks::now::TOLD_KEPT_MS;
+        s.start();
+        let later = s.ask(json!({"op":"tasks_now"}));
+        let kept = later["tasks"].as_array().unwrap().len();
+        assert_eq!(kept, usize::from(!over), "{later}");
+    }
 }
 
 /// Every file under `dir`, read whole, for words that must not be there.
@@ -2757,7 +2828,7 @@ fn targets_from_machines_are_written_and_used_while_signed_in() {
     // each choosing the machines or not, rather than just that the request
     // was answered. Not an idle report: the sign-in is asked every 20 ms
     // here, so on a slow runner the worker is busy at nearly every report
-    // (pai-voice's ARM64 at 07:58 and #2936's at 15:44, 22 Oct).
+    // (lamp-voice's ARM64 at 07:58 and #2936's at 15:44, 22 Oct).
     let reads = s.counts.sign_in_reads.load(Ordering::SeqCst);
     tasks_diagnostic_until(&s, |d| {
         unchanged();
@@ -2864,6 +2935,60 @@ fn a_restart_with_its_targets_settles_when_the_machines_answer_not_at_the_next_l
             "still starting 10 s after the machines answered: {told}"
         );
         thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A machines read Harness did not answer, as while its daemon starts again
+/// after an install, is read again at the next look, not five looks on:
+/// Nova lamp-74ff on 20 Dec was refused with `target` for five minutes
+/// after 22896's install, until the next read put its own target back.
+#[test]
+fn a_machines_read_not_answered_is_read_again_at_the_next_look() {
+    let mut s = Running::unstarted(false, false, false, false);
+    let path = s.root.path().join("targets.json");
+    s.config.targets = BTreeMap::new();
+    // Five looks are 2 s here, one look 400 ms.
+    let every = Duration::from_millis(400);
+    s.config.set_up_later = Some(SetUpLater {
+        targets: path,
+        every,
+        from_machines: Some(EngineKind::Claude),
+        engines: false,
+        lamp: None,
+    });
+    *s.counts.machines.lock().unwrap() = vec![AccountMachine {
+        machine_id: "b".repeat(32),
+        label: "Office iMac".into(),
+        current: false,
+        status: None,
+    }];
+    s.counts.machines_fail.store(1, Ordering::SeqCst);
+    s.start();
+    let start = Instant::now();
+    while s.counts.machine_reads.load(Ordering::SeqCst) == 0 {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "machines not read"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+    let failed = Instant::now();
+    while s.counts.machine_reads.load(Ordering::SeqCst) < 2 {
+        assert!(
+            failed.elapsed() < every * MACHINES_EVERY_LOOKS * 4 / 5,
+            "a read not answered waited for the fifth look"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+    let start = Instant::now();
+    while s.ask(json!({"op":"targets"}))["targets"]
+        != json!([{"alias":"office","engine":"claude","name":"Office iMac"}])
+    {
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "no target after the retry"
+        );
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -2993,7 +3118,7 @@ fn engines_from_machines_choose_an_engine_there_and_refuse_early() {
         assert!(start.elapsed() < Duration::from_secs(5), "no codex target");
         thread::sleep(Duration::from_millis(10));
     }
-    let refused = prepared_until(&s, Some("engine_not_signed_in"));
+    let refused = prepared_until(&s, Some("agent_not_signed_in"));
     assert_eq!(refused["ok"], false, "{refused}");
     let known = read_engines(&engines_path(&path)).unwrap();
     assert_eq!(known.keys().collect::<Vec<_>>(), ["office"]);
@@ -3009,7 +3134,7 @@ fn engines_from_machines_choose_an_engine_there_and_refuse_early() {
         assert!(start.elapsed() < LOOKED_AGAIN_WITHIN, "not looked again");
         thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(prepare_office(&s)["error"], "engine_not_signed_in");
+    assert_eq!(prepare_office(&s)["error"], "agent_not_signed_in");
     // Signed in there: prepared.
     office_engines(&s, Ok(vec![row("codex", Some(true), Some(true))]));
     let prepared = prepared_until(&s, None);
@@ -3334,7 +3459,7 @@ fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_install
             "Hermes"
         };
         assert!(
-            guidance.contains(&format!("You are {who}, running on the lamp")),
+            guidance.contains(&format!("You are {who}, the worker running on the lamp")),
             "{chosen:?}: {guidance}"
         );
         let prepared = prepared_for(&s, "lamp", |answer| answer["ok"] == true);
@@ -3416,7 +3541,7 @@ fn a_lamp_never_signed_in_hands_work_to_its_own_engine() {
     });
     assert_eq!(
         report.message,
-        "Harness is not signed in: tasks go to the lamp's own agent; sign in to hand tasks to your computers"
+        "Harness is not signed in; only the person's computers need it: the lamp's own work goes to its own agent"
     );
     // The voice's call with no `where` prepares for `lamp`, and it starts.
     let prepared = prepared_for(&s, "lamp", |answer| answer["ok"] == true);
@@ -3770,7 +3895,7 @@ fn an_engine_known_not_there_is_refused_and_told_and_unknown_proceeds() {
         ]),
     );
     s.start();
-    prepared_until(&s, Some("engine_missing"));
+    prepared_until(&s, Some("agent_missing"));
     // Claude Code installed and signed in there: its agent (#8664). A
     // prepare polled before Codex was known missing may have prepared a
     // task there: then its last one is said as `used`.
@@ -3793,7 +3918,7 @@ fn an_engine_known_not_there_is_refused_and_told_and_unknown_proceeds() {
 /// unknown, never 'not there'"; the computer's `installable` is
 /// `!installed && command && recipe`). Unknown: the office target is told
 /// without `installed: false`, so the voice keeps it in its staff, and a
-/// hand-over to it is prepared, never refused `engine_missing`.
+/// hand-over to it is prepared, never refused `agent_missing`.
 #[test]
 fn an_engine_harness_does_not_say_is_installed_is_unknown_never_missing() {
     let (mut s, path) = engines_running(true);
@@ -3844,10 +3969,10 @@ fn an_engine_harness_does_not_say_is_installed_is_unknown_never_missing() {
     let told = s.ask(json!({"op":"targets"}));
     assert_eq!(told["targets"], office, "{told}");
     assert_eq!(told["targets"][0].get("installed"), None, "{told}");
-    // Handed over: prepared, not refused `engine_missing`.
+    // Handed over: prepared, not refused `agent_missing`.
     let prepared = prepare_office(&s);
     assert_eq!(prepared["ok"], true, "{prepared}");
-    assert_ne!(prepared["error"], "engine_missing", "{prepared}");
+    assert_ne!(prepared["error"], "agent_missing", "{prepared}");
 }
 
 /// #5199: without `--engines-from-machines` nothing is asked or refused:
@@ -3985,6 +4110,83 @@ fn sign_in_code_claims_share_one_owner_and_keep_legacy_repeats_explicit() {
     assert!(after_legacy.get("code").is_none());
     assert_eq!(s.counts.sign_in_starts.load(Ordering::SeqCst), 1);
     assert!(s.counts.sign_in_answers.lock().unwrap().is_empty());
+}
+
+/// The action layer's answer to a sign-in names it: one for another sign-in, or before the question, is
+/// not taken, and it is passed on once.
+#[test]
+fn a_sign_ins_answer_from_the_action_layer_names_it() {
+    use pai_tasks::sign_in::Event;
+    let mut s = Running::unstarted(false, false, false, false);
+    s.config.sign_in_by_code = true;
+    s.start();
+    let bus = pai_bus::Bus::new(&s.config.bus_root).unwrap();
+    // How far it is, on the bus: never the code or the account.
+    let told = |stands: pai_msgs::SignInStands| {
+        let start = Instant::now();
+        loop {
+            let kept = bus.latest(pai_msgs::TaskSignIn::TOPIC).unwrap();
+            if let Some(message) = kept {
+                let words = String::from_utf8(message.payload.clone()).unwrap();
+                // The whole code: its first digits alone also stand in a time now and then.
+                assert!(
+                    !words.contains("12345678") && !words.contains("someone"),
+                    "{words}"
+                );
+                let said = message.parse::<pai_msgs::TaskSignIn>().unwrap();
+                said.check().unwrap();
+                if said.stands == stands {
+                    return said;
+                }
+            }
+            assert!(start.elapsed() < Duration::from_secs(5), "{stands:?}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    assert_eq!(told(pai_msgs::SignInStands::None).id, None);
+    let line = |event| s.counts.sign_in_lines.lock().unwrap().push_back(Ok(event));
+    line(Event::Code {
+        code: "12345678".into(),
+        expires_in: 120,
+    });
+    let id = s.trusted(json!({"op":"sign_in_start"}))["id"]
+        .as_u64()
+        .unwrap();
+    let code = told(pai_msgs::SignInStands::Code);
+    assert_eq!(code.id, Some(id));
+    assert!(
+        code.since_us
+            .is_some_and(|at| at <= pai_bus::monotonic_us())
+    );
+    let confirm = |id: u64, answer: &str| {
+        s.trusted(json!({"op":"sign_in_confirm","id":id,"answer":answer,"cause":"line-9"}))
+    };
+    assert_eq!(confirm(id, "yes")["error"], "not_asking");
+    line(Event::Confirm {
+        email: "someone@example.com".into(),
+    });
+    let start = Instant::now();
+    while s.trusted(json!({"op":"sign_in_state"}))["sign_in"] != "asking" {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(10));
+    }
+    let asking = told(pai_msgs::SignInStands::Asking);
+    assert_eq!(asking.id, Some(id));
+    assert!(asking.since_us > code.since_us);
+    // While nothing changes, neither does its time.
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(told(pai_msgs::SignInStands::Asking), asking);
+    assert_eq!(confirm(id + 1, "yes")["error"], "not_asking");
+    assert!(s.counts.sign_in_answers.lock().unwrap().is_empty());
+    assert_eq!(confirm(id, "yes")["sign_in"], "answered");
+    assert_eq!(confirm(id, "yes")["error"], "not_asking");
+    assert_eq!(*s.counts.sign_in_answers.lock().unwrap(), [true]);
+    told(pai_msgs::SignInStands::Answered);
+    line(Event::Result(pai_tasks::sign_in::Done::Error {
+        code: "DENIED".into(),
+    }));
+    let failed = told(pai_msgs::SignInStands::Failed);
+    assert_eq!(failed.why.as_deref(), Some("denied"));
 }
 
 /// #1676: Harness's sign-in by a spoken code through the service, on the
@@ -5247,12 +5449,56 @@ fn forget_sessions_holds_across_a_restart_of_lamp_tasks() {
     assert!(records_hold(&s, &id, "rice cookers", 3_000));
     let forgot = s.trusted(json!({"op":"forget_sessions"}));
     assert_eq!(forgot["ok"], true, "{forgot}");
+    // Handed over before the restart: one cut in the middle is looked for first, and that computer
+    // takes no other work until it is settled.
     s.counts.hold_launch.store(false, Ordering::SeqCst);
+    let handed = s.wait(&id, |v| v["task"]["dispatch"]["state"] == "accepted");
+    assert_eq!(handed["task"]["dispatch"]["state"], "accepted", "{handed}");
     s.stop();
     s.start();
     assert!(!records_hold(&s, &id, "rice cookers", 1_200));
     let later = held_task(&s, "Find a quiet cafe in Ba Dinh");
     assert!(records_hold(&s, &later, "quiet cafe", 3_000));
+    s.counts.hold_launch.store(false, Ordering::SeqCst);
+}
+
+/// Memory's own word of a forget reaches the work, whoever asked for it (contract 0.242): of one thing,
+/// work under way keeps its words; of everybody, it loses them. Off Linux alone: there a forget is
+/// taken from memory's own unit, which no test is.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_forget_told_by_memory_reaches_the_work() {
+    use pai_msgs::{MemoryForgot, MemoryForgotOne};
+    let _alone = works_alone();
+    let s = Running::new(false);
+    let bus = pai_bus::Bus::new(&s.config.bus_root).unwrap();
+    let mut one = bus
+        .publisher_declared(
+            MemoryForgotOne::TOPIC,
+            &MemoryForgotOne::declaration(),
+            "memory",
+        )
+        .unwrap();
+    let mut any = bus
+        .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+        .unwrap();
+    let id = held_task(&s, "Find a cake for the party");
+    assert!(records_hold(&s, &id, "the party", 3_000));
+    let mark = s.config.dir.join(pai_tasks::works::FORGOTTEN_FILE);
+    one.publish_json(pai_bus::monotonic_us(), &MemoryForgotOne::default())
+        .unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(3);
+    while !mark.exists() && std::time::Instant::now() < until {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(mark.exists(), "the forget was heard");
+    assert!(records_hold(&s, &id, "the party", 3_000), "under way");
+    any.publish_json(pai_bus::monotonic_us(), &MemoryForgot { person: None })
+        .unwrap();
+    while records_hold(&s, &id, "the party", 0) && std::time::Instant::now() < until {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!records_hold(&s, &id, "the party", 700));
     s.counts.hold_launch.store(false, Ordering::SeqCst);
 }
 
@@ -5351,8 +5597,9 @@ fn a_task_on_openclaw_is_held_in_the_queue_until_its_gateway_serves() {
     });
     // The scripted Harness gives every launch the same agent, so the second
     // ends `reused_remote_id`: what counts is that it was sent.
+    // It leaves the queue a moment before that.
     s.wait(&coding["id"], |v| {
-        v["task"]["dispatch"]["state"] != "queued"
+        v["task"]["dispatch"]["state"] != "queued" && s.counts.launches.load(Ordering::SeqCst) == 2
     });
     pai_tasks::gateway::asked_for_tests(false);
     assert_eq!(s.counts.launches.load(Ordering::SeqCst), 2);

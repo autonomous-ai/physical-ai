@@ -2,12 +2,12 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
-The lamp is a dozen processes, each its own systemd unit
+The lamp runs several processes, each with its own systemd unit
 ([brain-build.md](brain-build.md), "Components, processes and owners").
 This page says how they are started, watched, paused and stopped as one
 lamp: the units and their order, the slices, the restart limits, the
 watchdog each part keeps, and the states each part says. The units are in
-[`deploy/units/`](../deploy/units/README.md). The program that acts on
+[`deploy/product/`](../deploy/product/README.md). The program that acts on
 them, `pai-keeper` (`crates/keeper`), is described with its crate.
 
 ## What exists and what we take
@@ -80,15 +80,23 @@ started; for a `Type=notify` part that means it has said it is ready, so
 the target's start time is the lamp's "power-up to every part ready"
 once every part notifies.
 
-Start, in this order (each line after the one above it; parts on one line
-together):
+**Software V3 (our build).** Check the [voice path](voice-path.md) one
+unit at a time. The [hearing unit](../deploy/product/pai-hear.service)
+and [speech unit](../deploy/product/pai-speak.service) both start after
+`pai-sound.service` when started together. [The mind](../deploy/product/pai-mind.service)
+has its own dependencies. The three audio units conflict with the retired
+`pai-voice.service`. Starting it is never a way to recover a missing part.
+
+**Software V2 (customer builds).** The older start and stop sequence
+below and the watchdog examples for the single voice process apply to
+builds with that process. Parts on one line start together.
 
 | Step | Parts | Why |
 |---|---|---|
 | 1 | memory, actions, controls | The voice reads what is kept before its first session and calls the actions for its functions. It starts after Controls, so at a shutdown it stops before Controls (#3697) |
 | 2 | voice | The lamp's reason to be: listening as early as it can. The ring is the voice's own, so "the light" comes with it |
-| 3 | body, name, policy | The body's mood comes from the voice; name and policy read and write the voice's topics |
-| 4 | seen, then eyes and Expression | `pai-seen` (#6543) starts before the eyes: the opt-in it says on `seen/opt_in`, which the eyes count visits by, is there as they start (seen.md, "The opt-in on the bus"). The eyes send each look to the body's gaze socket; Expression's requests go to the body and the ring's owner |
+| 3 | body, name, policy | The body's mood comes from the voice (`voice/state`); name and policy read and write the voice's topics |
+| 4 | seen, then eyes and Expression | `pai-seen` (#6543) starts before the eyes: the opt-in it says on `seen/opt_in`, which the eyes count visits by, is there as they start (seen.md, "The opt-in on the bus"). The eyes say each look's faces on the bus, and send the body nothing; Expression's requests go to the body and the ring's owner |
 
 Health is ordered against none of them: it starts and stops with the
 target, at no fixed point in either order.
@@ -100,13 +108,12 @@ memory, actions and controls.
 
 What is known and what is not:
 
-- **Body before eyes**: checked in the code. `pai-eyes` sends each look as
-  a datagram to `--body-socket` and ignores a failure to send
-  (`crates/eyes/src/main.rs`), so eyes without a body work and their looks
-  are dropped. With the body `Type=notify`, the eyes start once the body is
-  ready, and its gaze socket is there for the first look.
+- **Body before eyes**: checked in the code. `pai-eyes` sends the body
+  nothing (`pai-attention` aims the head, on `body/gaze_command`), so eyes
+  without a body work. They read its joints (`body/joint_states`), and go on
+  without them.
 - **Voice before body**: as on lamp-4ace since 2026-10-13. Nothing needs it:
-  the voice sends moods without waiting. It is chosen so that the lamp can
+  the voice says what it is doing without waiting. It is chosen so that the lamp can
   talk before it can move, and a slow body start does not delay listening.
 - **Memory before voice**: from memory.md (what is kept is read before the
   first session). While memory is `Type=simple` this orders only the
@@ -124,16 +131,13 @@ What is known and what is not:
 
 | Slice | Parts | Weight | Why |
 |---|---|---|---|
-| `pai-voice.slice` | voice | `CPUWeight=1000`, `IOWeight=1000`, `MemoryMin=256M` | A late word is worse than anything else late. The voice's microphone and speaker threads are also round-robin real-time at 20 (lamp-4ace, 2026-10-13: with every core busy the voice ended four times at ordinary priority) |
+| `pai-voice.slice` | `pai-sound`, `pai-hear`, `pai-speak` and `pai-phonon` when running | `CPUWeight=1000`, `IOWeight=1000`, `MemoryMin=256M` | Keeps audio responsive under load |
 | `pai-parts.slice` | every other part | `CPUWeight=100` | Together no more than one ordinary service. Within it: eyes `Nice=10` (looking is never worth a late word); name, Expression, policy, health `Nice=5`; body and memory ordinary; controls `Nice=5` in these units, and in the product unit (`deploy/product/pai-controls.service`) its main loop and strip child round-robin real-time at 30, above the voice, so the switch and hand can be read while speech is busy. Each loop rests for at least its thread CPU work; reset-on-fork stays unset (#2602, [controls.md](controls.md)) |
 
-The voice's memory is kept from reclaim (#7383): `MemoryMin=256M` on
-`pai-voice.service`, `pai-voice.slice` and `pai.slice`, the voice's
-cgroup `/pai.slice/pai-voice.slice/pai-voice.service` at every level
-but the root, as systemd needs for the protection to hold. `pai.slice`
-is otherwise implicit; install writes it only for this. Under an agent's
-work the board swaps; protected, the voice's pages are reclaimed last.
-Measured: pai-voice `MemoryCurrent` 105-119 MB on lamp-c0a4 (17 Nov). The
+In Software V3 the [audio slice](../deploy/product/pai-voice.slice) and
+[its parent](../deploy/product/pai.slice) set `MemoryMin=256M`. The slice
+name survives the service. The 105–119 MB measured on lamp-c0a4 on
+17 November was the old process alone (#7383). The
 OpenClaw gateway (`pai-openclaw-gateway.service`, in `system.slice`) keeps
 only `MemoryMax=2500M` and no `MemoryHigh` (#6226).
 
@@ -146,6 +150,7 @@ lamp-4ace.
 |---|---|---|---|
 | voice | 4 s | 10 starts in 10 min | stays failed |
 | body | 15 s | 3 starts in 10 min (as on lamp-4ace) | stays failed until someone has looked: a body that stopped itself three times has found something wrong with the lamp |
+| the gate, the world, the mind, the thinking, act, attention, expression, learning, posture, the name, the controls, the ears, the eyes, the memory, the reminders, the light, the account, `pai-health` itself | 1 to 10 s | none | started again for as long as it takes: nobody would start it again before a reboot. `pai-health` says which one keeps falling ([health.md](health.md)) |
 | every other part | 5 s | 5 starts in 10 min | stays failed |
 
 A part over its limit is `failed` with `start-limit-hit`. `pai-keeper
@@ -247,7 +252,7 @@ still speaking after an end sent early goes on with the same request.
 `voice/state` then says resting as for any finished turn, which is what
 `stop lamp` waits for. A change is a line in the journal and `keeper_pause`
 in the session record. Expression, paused, publishes nothing on
-`expression/body` or `expression/light`; what it sent runs out with its
+`expression/body`; what it sent runs out with its
 200 ms lease, and the next request after resume is the planner's own.
 With nothing said on `robot/pause` both do exactly what they did before.
 
@@ -382,6 +387,9 @@ the migration. It prints the paths it wrote, never
 the key, not even its length. Checking the release (unit templates filled,
 programs present) is the adapter's, which renders the units.
 
+(The move from V1 is no longer offered, and its unit templates were removed on
+24 December 2026; what follows is what prepare still writes.)
+
 Then prepare writes what a V1 lamp lacks for the generic package (#2163,
 `profile::prepare`), each only where it is missing, so a lamp that has it
 keeps its own:
@@ -399,7 +407,7 @@ keeps its own:
   `"gaze": "default, not measured"`. A lamp without one is not refused: the
   generic body unit reads its poses from the files, and
   `pai-body-measure.service` reads them seated, at rest, after cutover
-  (#2163, `deploy/units/README.md`). That profile has no `BODY_POSES` and
+  (#2163). That profile has no `BODY_POSES` and
   says `"gaze": "not measured"`.
 - The settings the package carries in `provision/`: the voice's
   `provider.json` (0600), and the controls' `controls.json` and
@@ -487,7 +495,7 @@ lamp`, wipes and reboots, so a lamp cut off mid-reset comes back into setup.
 A lamp that still has the old software has two things in the way, both
 seen on lamp-52e6 on 2026-10-14; lamp-4ace has neither.
 
-- **Its units.** `pai-voice` refuses to start while `hal.service`,
+- **Its units.** The old `pai-voice` refused to start while `hal.service`,
   `os-server.service`, `led-boot.service` or `led-shutdown.service` is
   active (`refuse_legacy_owners`, in the voice and in its camera check).
   The updater stops `hal` and `os-server`, but `led-shutdown.service`, a
@@ -537,11 +545,6 @@ keeper's `health` says no more than that.
 
 ## What was not shown
 
-- The templates in `deploy/units/` have not run on a lamp as a whole: they
-  were checked with `systemd-analyze verify` (systemd 252, Debian bookworm,
-  in a container) with every placeholder filled, no complaint but the
-  missing binaries. lamp-52e6 ran its own three (voice, body, eyes) under
-  the target, above.
 - The updater installing the package: the layout and the unit were copied
   from it by hand; its activation, its own health check and a rollback
   through it were not run.

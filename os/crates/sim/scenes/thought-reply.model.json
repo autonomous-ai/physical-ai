@@ -1,0 +1,17 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "greet him",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Oh hi! How's your morning going?"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Glad to hear it. Enjoy the coffee."
+    }
+  ]
+}

@@ -9,7 +9,12 @@
 //! not answering (refused), or no longer knowing the run (404, a restart),
 //! ends it at once with [`crate::DROPPED`]: the person is told to try
 //! again, and nothing is run again.
+//!
+//! A session its turn still holds after the settle (`409
+//! session_active_turn`) is asked for again at each later look; when a drop
+//! ended its run here, the run is asked to stop, once ([`stop_dropped`]).
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -18,6 +23,7 @@ use serde_json::{Value, json};
 
 use super::http::{self, Chunk, HttpError, Req, Sse, SseParser};
 use super::runs::{Applied, Runs};
+use super::sessions::{self, Kept, Sessions};
 use super::{ApprovalPolicy, ApprovalRequest, Logger};
 use crate::{DROPPED, RunId};
 
@@ -51,6 +57,11 @@ pub(crate) struct Ctx {
     pub policy: ApprovalPolicy,
     pub log: Logger,
     pub stop: Arc<AtomicBool>,
+    /// The run's own session, deleted at its end.
+    pub session: String,
+    pub sessions: Arc<Sessions>,
+    /// The folders the pictures its tools gave it are in.
+    pub pictures: Vec<PathBuf>,
     /// The bound on one status read, stop or approval answer.
     pub call_timeout: Duration,
     /// No byte on the stream this long (the server writes a keepalive every
@@ -124,16 +135,100 @@ impl Ctx {
     }
 }
 
-/// Follows run `id` until it ends or `ctx.stop`.
+/// Follows run `id` until it ends or `ctx.stop`; ended, its session is
+/// deleted.
 pub(crate) fn follow(ctx: Ctx, id: RunId) {
+    to_its_end(&ctx, &id);
+    if !ctx.open(&id) {
+        delete_session(&ctx, &id);
+    }
+}
+
+/// Hermes says the run's end a moment before its turn lets go of the
+/// session, and refuses the delete until then: asked again every `poll`,
+/// within `settle`. Still there after that (or the gateway gone), it stays
+/// in the file for [`super::Session::ready`]'s next looks. A run a drop
+/// ended here may still go on in Hermes: asked to stop, once
+/// ([`stop_dropped`]).
+fn delete_session(ctx: &Ctx, id: &RunId) {
+    let until = Instant::now() + ctx.settle;
+    loop {
+        match sessions::delete(
+            &ctx.base,
+            &ctx.key,
+            &ctx.session,
+            &ctx.pictures,
+            ctx.call_timeout,
+        ) {
+            Ok(()) => return ctx.sessions.gone(&ctx.session),
+            Err(Kept::Busy(_)) if !ctx.stopped() && Instant::now() < until => ctx.pause(ctx.poll),
+            Err(Kept::Busy(why)) => {
+                let first = ctx.sessions.refused(&ctx.session);
+                let stop = if ctx.stopped() {
+                    String::new()
+                } else {
+                    stop_dropped(
+                        &ctx.base,
+                        &ctx.key,
+                        &ctx.shared,
+                        &ctx.sessions,
+                        &ctx.session,
+                        id,
+                        ctx.call_timeout,
+                    )
+                };
+                if first || !stop.is_empty() {
+                    (ctx.log)(&format!(
+                        "session {} not deleted yet: {why}{stop}",
+                        ctx.session
+                    ));
+                }
+                return;
+            }
+            Err(Kept::Failed(e)) => {
+                return (ctx.log)(&format!("session {} not deleted yet: {e}", ctx.session));
+            }
+        }
+    }
+}
+
+/// Session `session`'s delete was refused, its turn still holding it: when
+/// its run `id` was ended here by a drop (a 30 s status outage, say), not by
+/// its own end, that turn may still go on in Hermes, so it is asked to stop
+/// (`POST /v1/runs/{id}/stop`, Hermes' one cancel, `api_server_runs.py`
+/// `_handle_stop_run`), once: nothing is run twice. What came of it, for the
+/// log; empty when not asked.
+pub(crate) fn stop_dropped(
+    base: &str,
+    key: &str,
+    shared: &Shared,
+    sessions: &Sessions,
+    session: &str,
+    id: &RunId,
+    within: Duration,
+) -> String {
+    if !shared.lock().runs.dropped(id) || !sessions.stop_once(session) {
+        return String::new();
+    }
+    let path = format!("/v1/runs/{}/stop", id.0);
+    let req = Req::new("POST", &path).header("Authorization", format!("Bearer {key}"));
+    let came = match http::call(base, &req, Instant::now() + within) {
+        Ok(r) if r.status == 200 => "asked to stop".to_owned(),
+        Ok(r) => r.error_words(),
+        Err(e) => e.to_string(),
+    };
+    format!("; its run {}, ended here by a drop: {came}", id.0)
+}
+
+fn to_its_end(ctx: &Ctx, id: &RunId) {
     let mut poll_only = false;
     let mut trouble: Option<Instant> = None;
     loop {
-        if ctx.stopped() || !ctx.open(&id) {
+        if ctx.stopped() || !ctx.open(id) {
             return;
         }
         if !poll_only && trouble.is_none() {
-            match stream_once(&ctx, &id) {
+            match stream_once(ctx, id) {
                 Stream::Ended => return,
                 Stream::Broke(why) => {
                     if ctx.stopped() {
@@ -142,14 +237,14 @@ pub(crate) fn follow(ctx: Ctx, id: RunId) {
                     (ctx.log)(&format!("run {}: the event stream broke ({why})", id.0));
                 }
                 Stream::NotFound => poll_only = true,
-                Stream::Gone(why) => return ctx.end(&id, &why, true),
-                Stream::Refused(why) => return ctx.end(&id, &why, false),
+                Stream::Gone(why) => return ctx.end(id, &why, true),
+                Stream::Refused(why) => return ctx.end(id, &why, false),
             }
         }
         if ctx.stopped() {
             return;
         }
-        match status_once(&ctx, &id) {
+        match status_once(ctx, id) {
             Status::Ended => return,
             Status::Live => {
                 trouble = None;
@@ -163,15 +258,15 @@ pub(crate) fn follow(ctx: Ctx, id: RunId) {
                 let since = *trouble.get_or_insert_with(Instant::now);
                 if since.elapsed() >= ctx.settle {
                     return ctx.end(
-                        &id,
+                        id,
                         &format!("no run status for {} s: {why}", ctx.settle.as_secs()),
                         true,
                     );
                 }
                 ctx.pause(ctx.poll);
             }
-            Status::Gone(why) => return ctx.end(&id, &why, true),
-            Status::Refused(why) => return ctx.end(&id, &why, false),
+            Status::Gone(why) => return ctx.end(id, &why, true),
+            Status::Refused(why) => return ctx.end(id, &why, false),
         }
     }
 }
