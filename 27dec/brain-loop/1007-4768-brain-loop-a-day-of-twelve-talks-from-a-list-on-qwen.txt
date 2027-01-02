@@ -1,0 +1,50 @@
+A day of 12 talks and 1357 lines, 120 questions at 20:30.
+the right talk chosen: a line the answer rests on is brought in 94 of 96.
+all that are called the same part of the day: a line the answer rests on is brought in 91 of 96.
+all twelve: a line the answer rests on is brought in 74 of 96.
+
+**hour**
+
+| | of | |
+|---|---:|---:|
+| it chose at all | 120 | 120 |
+| the talk meant is among them | 120 | 110 |
+| a line the answer rests on is brought | 96 | 86 |
+| *the same without the words it added* | 96 | 86 |
+
+Talks it chose, the middle: 1, the most 1.
+
+the talk: HELD · the lines: HELD
+
+**HELD, and now the readers**
+
+**part**
+
+| | of | |
+|---|---:|---:|
+| it chose at all | 96 | 96 |
+| the talk meant is among them | 96 | 83 |
+| a line the answer rests on is brought | 96 | 70 |
+| *the same without the words it added* | 96 | 70 |
+
+Talks it chose, the middle: 4, the most 9.
+
+the talk: MISSED · the lines: MISSED
+
+**MISSED**
+
+**nothing**
+
+| | of | |
+|---|---:|---:|
+| it chose at all | 96 | 54 |
+| the talk meant is among them | 96 | 27 |
+| a line the answer rests on is brought | 96 | 18 |
+| *the same without the words it added* | 96 | 18 |
+
+Talks it chose, the middle: 1, the most 12.
+
+the talk: MISSED · the lines: MISSED
+
+**MISSED**
+The sheet: 312 rows, for two readers who each get a copy and the talks beside it, and not the key.
