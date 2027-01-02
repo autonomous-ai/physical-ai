@@ -83,6 +83,7 @@ thought/room_memory.rs TOP	plumbing	how many of the views that fit best are comp
 thought/room_memory.rs TRUST	signal	how much of what both show must be alike for a view to lie right
 thought/room_memory.rs TURNS	plumbing	how far the base and the head's roll move the picture sideways, measured on the lamp's own pictures
 thought/small.rs ACTS	plumbing	which acts of the library are small enough beside somebody at work, by whoever draws them (Peter-actor, #13392 and #13470); which of them it does, and whether any, the model says
+thought/still.rs BEFORE	plumbing	how many lines of the looks before stand beside the newest one in the question whether somebody is still at it, as it was counted (print 4790); whether they are the model says
 thought/stream.rs BESIDE_THEIR_WORDS	plumbing	which of the reasons a thought begins for are no words of theirs, so that what it says itself it says of what came isn't dropped as a second answer; it chooses nothing, the model still says whose the line was and whether to speak
 thought/stream.rs Began::DAY_S	plumbing	the seconds of a day, to work out at which minute something was
 thought/stream.rs HAPPENED	plumbing	the program's own reasons for a thought that are something that happened, to tell it so: they choose nothing of what it does (Echo and Reviewer 1, 30 December)
