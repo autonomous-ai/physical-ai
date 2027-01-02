@@ -8,7 +8,8 @@
 //! reopens the stream from the last `seq` (`Last-Event-ID`); the gateway
 //! not answering (refused), or no longer knowing the run (404, a restart),
 //! ends it at once with [`crate::DROPPED`]: the person is told to try
-//! again, and nothing is run again.
+//! again, and nothing is run again. A run picked up again after a restart
+//! of pai-tasks ends failed with the reason instead of any drop.
 //!
 //! A session its turn still holds after the settle (`409
 //! session_active_turn`) is asked for again at each later look; when a drop
@@ -72,6 +73,12 @@ pub(crate) struct Ctx {
     pub settle: Duration,
     /// The pause between status reads while settling.
     pub poll: Duration,
+    /// Picked up again after a restart of pai-tasks
+    /// ([`super::Session::resume`]): every end that would be a drop (the
+    /// gateway refused, no status in the settle, 404) ends it failed with
+    /// its reason instead ([`Ctx::end`]), never a drop that ends the turns
+    /// queued here.
+    pub resumed: bool,
 }
 
 enum Stream {
@@ -120,6 +127,9 @@ impl Ctx {
     }
 
     fn end(&self, id: &RunId, why: &str, dropped: bool) {
+        // A run picked up again after a restart ends failed with its reason,
+        // never as a drop: a drop ends every turn queued since (#13137).
+        let dropped = dropped && !self.resumed;
         let mut st = self.shared.lock();
         st.runs.fail(id, if dropped { DROPPED } else { why });
         if dropped {

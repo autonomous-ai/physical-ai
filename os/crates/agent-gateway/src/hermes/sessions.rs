@@ -2,7 +2,9 @@
 //! A session holds the person's words, so it is written in a file before
 //! its turn is handed over and stays there until Hermes has deleted it: one
 //! left behind (the gateway gone, pai-tasks restarted, a turn still holding
-//! it) is still known, and asked for again at each later look.
+//! it) is still known, and asked for again at each later look. The run
+//! each turn was handed over as is kept there too, with the turn's task,
+//! so a restarted pai-tasks follows it again (#13137, [`Handed`]).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -13,6 +15,7 @@ use serde_json::Value;
 
 use super::Logger;
 use super::http::{self, HttpError, Req, Resp};
+use super::runs::KEEP_ENDED;
 use crate::RunId;
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -23,6 +26,18 @@ struct File {
     /// others are.
     #[serde(default, skip_serializing)]
     session_id: String,
+    /// The newest runs handed over, kept past their sessions' delete.
+    #[serde(default)]
+    runs: Vec<Handed>,
+}
+
+/// A run Hermes took (its 202), as the file keeps it: pai-tasks' task (the
+/// store's launch name), the session's key and the run's id. No words.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Handed {
+    pub task: String,
+    pub session: String,
+    pub run: String,
 }
 
 pub(crate) struct Sessions {
@@ -31,6 +46,9 @@ pub(crate) struct Sessions {
     ids: Mutex<Vec<String>>,
     /// The run each session of this start was handed over as.
     runs: Mutex<HashMap<String, RunId>>,
+    /// The newest runs handed over, in this start or an earlier one, at
+    /// most [`KEEP_ENDED`]: written with the sessions.
+    handed: Mutex<Vec<Handed>>,
     /// The sessions whose delete a turn refused in this start: the refusal
     /// is logged once.
     refused: Mutex<HashSet<String>>,
@@ -53,6 +71,7 @@ impl Sessions {
             log,
             ids: Mutex::new(ids),
             runs: Mutex::default(),
+            handed: Mutex::new(file.runs),
             refused: Mutex::default(),
             stopped: Mutex::default(),
         }
@@ -84,9 +103,32 @@ impl Sessions {
         lock(&self.stopped).remove(id);
     }
 
-    /// Session `id` was handed over as `run`.
-    pub(crate) fn ran(&self, id: &str, run: &RunId) {
+    /// Session `id` was handed over as `run`, for pai-tasks' task `task`:
+    /// written in the file at once, before the run is followed.
+    pub(crate) fn ran(&self, id: &str, run: &RunId, task: &str) {
         lock(&self.runs).insert(id.to_owned(), run.clone());
+        let ids = self.lock();
+        {
+            let mut handed = lock(&self.handed);
+            handed.retain(|kept| kept.run != run.0);
+            handed.push(Handed {
+                task: task.to_owned(),
+                session: id.to_owned(),
+                run: run.0.clone(),
+            });
+            let over = handed.len().saturating_sub(KEEP_ENDED);
+            handed.drain(..over);
+        }
+        self.save(&ids);
+    }
+
+    /// The newest run kept for `task`, from this start or an earlier one.
+    pub(crate) fn handed(&self, task: &str) -> Option<Handed> {
+        lock(&self.handed)
+            .iter()
+            .rev()
+            .find(|kept| kept.task == task)
+            .cloned()
     }
 
     pub(crate) fn run_of(&self, id: &str) -> Option<RunId> {
@@ -109,6 +151,7 @@ impl Sessions {
         };
         let file = File {
             sessions: ids.to_vec(),
+            runs: lock(&self.handed).clone(),
             ..File::default()
         };
         if let Err(e) = write_private(path, &serde_json::to_vec(&file).unwrap_or_default()) {

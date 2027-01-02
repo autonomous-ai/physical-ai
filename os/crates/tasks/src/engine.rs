@@ -1816,6 +1816,9 @@ pub struct ObservationJob {
     /// machine's agent only when told which (`--machine`, since 0.4.2).
     pub machine_id: String,
     pub agent_id: String,
+    /// The task's launch name: a direct Hermes task's run from before a
+    /// restart is found by it (`crate::direct::lamp_observe`, #13137).
+    pub name: String,
     /// The task's engine ([`engine_of`]): a direct OpenClaw task is read
     /// from its gateway run, never by Harness's `show`
     /// (`crate::direct::lamp_observe`).
@@ -5258,6 +5261,7 @@ impl<P: Persistence> Engine<P> {
             request_id: read.request_id,
             machine_id: machine_of(task).to_owned(),
             agent_id: task.dispatch.agent_id.clone().expect("accepted task"),
+            name: task.launch.name.clone(),
             engine: engine_of(task),
         };
         self.save(next)?;
@@ -6076,6 +6080,18 @@ mod tests {
             monotonic_ms: 1,
         };
         assert!(engine.progress(&other, &none, None).tasks.is_empty());
+    }
+
+    /// A read's job names the task's launch name: a direct Hermes run from
+    /// before a restart is found by it (#13137, `direct::lamp_observe`).
+    #[test]
+    fn a_read_job_names_the_tasks_launch_name() {
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        let job = request_read(&mut engine, id, 20);
+        let task = &engine.state.tasks[find(&engine.state, id).unwrap()];
+        assert_eq!(job.name, task.launch.name);
+        assert!(job.name.starts_with("lamp-"), "{}", job.name);
     }
 
     /// The talk is told what its work is for, what it asks and what came of it; a stopped one's
