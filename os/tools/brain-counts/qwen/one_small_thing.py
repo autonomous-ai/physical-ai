@@ -23,6 +23,7 @@ right" and nobody says whose, so it might look away from what somebody looks at 
 | **all it does an hour, its thoughts' acts and repeats too** | **at most 80**, *S+B 125* |
 | answers that are a name of the list | 19 of 20 |
 | **both readers: would a living thing at that desk do this here, now?** | **4 of 5 of what it did by the small question** |
+Beside it `minutes.txt`, with no bar yet (Quiet 2, 8300806952: single rows can't show a rhythm): ten minutes of the desk in a row, twice, each by three lamps, S+B and the two rounds, which one is which in `minutes-key.csv` alone. The question to whoever reads it stands on top.
 Two more kinds stand on the sheet, and the key tells which: where it stayed as it is, and some 20 acts that S+B's own thoughts chose. They have no bar.
 *It can't show* what the acts look like (six of them are drawn, and no lamp has played them), whether an act every minute bothers somebody at work, or what comes of it over a day."""
 import argparse
@@ -152,6 +153,43 @@ def sheet(rounds, was, events, folder):
     print(f"The sheet: {len(rows)} rows, for two readers who each get a copy, and not the key.")
 
 
+# From which minute of it, ten each: the first third, and the one in which most happens (Quiet 2's moments lie there).
+STRETCHES = ((5, 15), (24, 34))
+ASKED = """A small robot lamp stands on a desk where somebody works. Below are two stretches of ten minutes, each three times, by three different lamps: what the lamp sees there, and what it does.
+For each of the six: does this lamp seem ALIVE, FIDGETY or SWITCHED OFF to you? One word, and a few words on why. Whoever worked at that desk: which of the three would they rather have beside them?
+"""
+
+
+def shown(what, lines):
+    name = " ".join(what) if what[0] == "look" else what[1]
+    return f"{name}: {NAMES.get(name) or lines.get(name) or 'turns its head or its light there'}"
+
+
+def minutes(rounds, was, events, began_s, folder):
+    """Ten minutes in a row, by each of the three."""
+    lines = {path.stem: found[1] for path in (N.M.LAMP.parents[2] / "acts/acts").glob("*.py") if (found := re.search(r'"""(.*?)(?:\n|""")', path.read_text(encoding="utf-8")))}
+    lamps = [("S+B", was), *((f"round {n}", did) for n, (did, *_) in enumerate(rounds, 1))]
+    out, key = [ASKED], [("stretch", "lamp", "which")]
+    for n, (since, until) in enumerate(STRETCHES, 1):
+        order = random.Random(n).sample(lamps, len(lamps))
+        within = lambda at: 60 * since <= at - began_s < 60 * until  # noqa: E731
+        for letter, (name, did) in zip("ABC", order):
+            key.append((n, letter, name))
+            out.append(f"\n=== Stretch {n}, lamp {letter} ===")
+            rows, before = [], None
+            for at, _, (_, messages, _) in events:
+                line, who = seen(messages), turned(messages)
+                if within(at) and (line != "nothing new" or who != before):
+                    rows.append((at, 0, f"it sees: {line}" + (f" ({who})" if who != before else "")))
+                    before = who
+            rows += [(at, 1, f"        it does: {shown(what, lines)}") for at, what in did if within(at)]
+            out += [f"{int(at - began_s) // 60:02}:{int(at - began_s) % 60:02} {text}" for at, _, text in sorted(rows)]
+    folder = pathlib.Path(folder)
+    (folder / "minutes.txt").write_text("\n".join(out) + "\n", encoding="utf-8")
+    with open(folder / "minutes-key.csv", "w", newline="", encoding="utf-8") as file:
+        csv.writer(file).writerows(key)
+
+
 def verdict(rounds, was, events, until):
     since = events[0][0]
     hours = (until - since) / 3_600
@@ -232,6 +270,11 @@ def test():
     assert not verdict([a_round(events[:20], lamp()) for _ in range(2)], was, events[:20], 3_280), "too few"
     with tempfile.TemporaryDirectory() as folder:
         sheet([(did, answers, 0)], was, events, folder)
+        minutes([(did, answers, 0)] * 2, was, events, 1_000, folder)
+        told = (pathlib.Path(folder) / "minutes.txt").read_text(encoding="utf-8")
+        assert told.count("=== Stretch") == 6 and "S+B" not in told and not re.search(r"round \d", told) and "it does: small_stretch: Rises" in told and told.count("they are busy.") == 6
+        which = list(csv.reader(open(pathlib.Path(folder) / "minutes-key.csv", encoding="utf-8", newline="")))[1:]
+        assert all({row[2] for row in which if row[0] == n} == {"S+B", "round 1", "round 2"} for n in "12")
         key, blank = (list(csv.reader(open(pathlib.Path(folder) / name, encoding="utf-8", newline=""))) for name in ("key.csv", "sheet.csv"))
     assert sum(row[1] == OWN for row in key) == 20 and sum(row[1] == STAYS for row in key) > 20 and not any(OWN in cell or SMALL in cell for row in blank for cell in row)
     fill = lambda noes: [blank[0]] + [[*row[:4], "no" if sum(k[1] == SMALL for k in key[1:at + 2]) <= noes and key[at + 1][1] == SMALL else "yes"] for at, row in enumerate(blank[1:])]  # noqa: E731
@@ -270,6 +313,7 @@ def main():
     verdict(rounds, was, events, until)
     if given.sheet:
         sheet(rounds, [one for one in was if events[0][0] <= one[0] < until], events, given.sheet)
+        minutes(rounds, was, events, began_s, given.sheet)
     return None
 
 
