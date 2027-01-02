@@ -606,6 +606,11 @@ impl Drop for Warming<'_> {
 pub struct Turn {
     pub request: u64,
     pub heard_at: Instant,
+    /// Which piece of the answer, from 1; 0 for words that are none of it.
+    /// One after the first is not what the person waits for while those
+    /// before it are said, so the person's own Gradium or HeyGen voice may
+    /// be waited for till its turn comes ([`super::PcmTts::reaches`]).
+    pub piece: usize,
 }
 
 /// One turn's pieces in the journal's summary ([`Tts::told`]).
@@ -1803,6 +1808,7 @@ mod tests {
         Turn {
             request,
             heard_at: Instant::now(),
+            piece: 1,
         }
     }
 

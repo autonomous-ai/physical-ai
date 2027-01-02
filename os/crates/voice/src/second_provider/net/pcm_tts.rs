@@ -9,14 +9,14 @@
 //! 2026).
 use super::{
     CHAT_POOL_IDLE, Error, Result, chunk, client_kept, refusal_head, send_post,
-    tts::{Packets, WARM_AFTER, without_tags},
+    tts::{Packets, Turn, WARM_AFTER, without_tags},
     warm_get,
 };
 use crate::second_config::PcmProvider;
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::sync::{Semaphore, SemaphorePermit, watch};
 
 /// At most this many requests in flight to one service at once, shared by
 /// live speech and the speech cache: a small Gradium plan refuses a third
@@ -27,17 +27,61 @@ static GRADIUM_GATE: Semaphore = Semaphore::const_new(IN_FLIGHT);
 static HEYGEN_GATE: Semaphore = Semaphore::const_new(IN_FLIGHT);
 /// HeyGen's documented limit: 30 requests a minute.
 const HEYGEN_PER_MINUTE: usize = 30;
-static HEYGEN_ASKED: Mutex<VecDeque<Instant>> = Mutex::new(VecDeque::new());
+/// HeyGen's minute, shared by every request to it from this process.
+#[derive(Default)]
+struct Minute {
+    /// When each of the last minute's requests went.
+    asked: Mutex<VecDeque<Instant>>,
+    /// How many pieces of answers, and lines asked to say, are asking now or
+    /// waiting to: a line made ahead of its need goes after them all.
+    pieces: watch::Sender<usize>,
+}
+
+/// One of [`Minute::pieces`], till dropped.
+struct Asking<'a>(&'a Minute);
+
+impl<'a> Asking<'a> {
+    fn on(minute: &'a Minute) -> Self {
+        minute.pieces.send_modify(|pieces| *pieces += 1);
+        Self(minute)
+    }
+}
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        self.0.pieces.send_modify(|pieces| *pieces -= 1);
+    }
+}
+
+/// The process's one count of them. The answers' process makes every line
+/// ahead too, the speech cache's fixed ones among them, so its count holds
+/// all of both. In a test each voice has its own: the tests beside it, run at the
+/// same time, would else use up its minute.
+fn heygen_minute() -> Arc<Minute> {
+    #[cfg(not(test))]
+    {
+        static ASKED: std::sync::LazyLock<Arc<Minute>> = std::sync::LazyLock::new(Arc::default);
+        ASKED.clone()
+    }
+    #[cfg(test)]
+    Arc::default()
+}
 
 /// The longest a piece waits on the service's own limit (a free slot, a
 /// 429, Gradium's concurrency 400) before it is said in the lamp's own
 /// voice instead; well inside the piece's first-sound window, so the lamp's
 /// voice still has its time.
 const LIMIT_WAIT: Duration = Duration::from_secs(2);
-/// The wait before asking again after a limit, when the service names none.
+/// The wait before asking again after a limit, when the service names none;
+/// twice as long each time after.
 const LIMIT_RETRY: Duration = Duration::from_millis(300);
-/// The error a piece fails with when the service's limit held it past
-/// [`LIMIT_WAIT`]: a limit, not a failure of the person's voice, so it
+/// Of [`HEYGEN_PER_MINUTE`], the most a minute holds when a line is made
+/// ahead ([`PcmTts::line_ahead`]): the other half stays for answers.
+const HEYGEN_AHEAD_MOST: usize = HEYGEN_PER_MINUTE / 2;
+/// One line made ahead at a time, so one of [`IN_FLIGHT`] stays for answers.
+static AHEAD: Semaphore = Semaphore::const_new(1);
+/// The error a piece fails with when the service's limit held it past its
+/// wait: a limit, not a failure of the person's voice, so it
 /// never counts toward giving way ([`super::super::services`]).
 pub const LIMITED: &str = "the service's limit";
 
@@ -99,6 +143,15 @@ const PIECE_MOST_BYTES: usize = 60 * 24_000 * 2;
 /// connection goes back to the pool.
 const WARM_BYTES: usize = 64 << 10;
 
+/// A piece whose turn to be heard has come: every one before it was given
+/// to the speaker whole, and that audio ends at `silent_at`.
+#[derive(Clone, Copy)]
+struct Reached {
+    request: u64,
+    piece: usize,
+    silent_at: Instant,
+}
+
 /// The person's own Gradium or HeyGen voice.
 pub struct PcmTts {
     client: reqwest::Client,
@@ -111,6 +164,10 @@ pub struct PcmTts {
     voice: String,
     /// When a piece or a warming last went.
     used: Mutex<Option<Instant>>,
+    /// The piece whose turn to be heard has come ([`Self::reaches`]).
+    reached: watch::Sender<Option<Reached>>,
+    /// HeyGen's minute ([`heygen_minute`]).
+    minute: Arc<Minute>,
 }
 
 impl PcmTts {
@@ -139,6 +196,8 @@ impl PcmTts {
             key: key.to_owned(),
             voice: voice.to_owned(),
             used: Mutex::new(None),
+            reached: watch::Sender::new(None),
+            minute: heygen_minute(),
         })
     }
 
@@ -190,104 +249,256 @@ impl PcmTts {
         Some((status, took))
     }
 
+    /// The turn of `request`'s `piece` to be heard has come: every piece
+    /// before it was given to the speaker, whose audio ends at `silent_at`.
+    pub fn reaches(&self, request: u64, piece: usize, silent_at: Instant) {
+        self.reached.send_replace(Some(Reached {
+            request,
+            piece,
+            silent_at,
+        }));
+    }
+
+    /// Ready when a piece asked for at `asked` waits no longer on the
+    /// service's limit. The first of an answer, which the person waits for:
+    /// after [`LIMIT_WAIT`]. One after it: once its turn to be heard has come
+    /// ([`Self::reaches`]) and the audio before it has run out, so the wait
+    /// is never heard, and a long answer keeps one voice. Before, its fourth
+    /// piece, behind two others, went to the lamp's own voice after 2 s
+    /// though seconds of audio were still to be heard (24 Dec 2026).
+    async fn patience_over(&self, asked: Instant, turn: Option<Turn>) {
+        let mut until = asked + LIMIT_WAIT;
+        if let Some(turn) = turn.filter(|turn| turn.piece > 1) {
+            let mut reached = self.reached.subscribe();
+            let came = reached
+                .wait_for(|at| {
+                    at.is_some_and(|at| at.request == turn.request && at.piece >= turn.piece)
+                })
+                .await;
+            // The sender is this voice's own, so it is never gone here.
+            if let Ok(Some(at)) = came.as_deref() {
+                until = until.max(at.silent_at);
+            }
+        }
+        tokio::time::sleep_until(until.into()).await;
+    }
+
+    /// Whether `wait` more on the limit is too long at once: for the first
+    /// piece of an answer, one that ends past its [`LIMIT_WAIT`].
+    fn too_long(wait: Duration, asked: Instant, turn: Option<Turn>) -> bool {
+        turn.is_none_or(|turn| turn.piece <= 1)
+            && Instant::now()
+                .checked_add(wait)
+                .is_none_or(|until| until >= asked + LIMIT_WAIT)
+    }
+
     /// Start speaking `text`; its samples come from the stream as they
     /// arrive. Dropping the stream stops the download.
     pub async fn speak(&self, text: &str) -> Result<PcmSpeech> {
+        self.speak_for(text, None, Duration::MAX)
+            .await
+            .map(|(speech, _)| speech)
+    }
+
+    /// [`Self::speak`] for a piece of `turn`'s answer, each asking given
+    /// `within` to be answered, and how much of it is left for the first
+    /// sound. The wait on the service's limit comes before, and is no part
+    /// of it.
+    pub async fn speak_for(
+        &self,
+        text: &str,
+        turn: Option<Turn>,
+        within: Duration,
+    ) -> Result<(PcmSpeech, Duration)> {
         let Some(body) = self.body(text) else {
-            return Ok(PcmSpeech::default());
+            return Ok((PcmSpeech::default(), within));
         };
         // Counted for the day, with PAI_VOICE_DAY_TALLY=on (#7347).
         crate::day_tally::spoken(text);
+        let body = body.to_string();
+        let _asking = Asking::on(&self.minute);
+        let asked = Instant::now();
+        let limited = || {
+            eprintln!(
+                "pai-voice second: {}'s limit held a piece past {:.1} s; the lamp's own voice says it, the person's voice stays",
+                self.name(),
+                asked.elapsed().as_secs_f32()
+            );
+            Error::Timeout(LIMITED)
+        };
+        let patience = self.patience_over(asked, turn);
+        tokio::pin!(patience);
+        let mut retry = LIMIT_RETRY;
+        loop {
+            let permit = tokio::select! {
+                biased;
+                permit = self.place(asked, turn) => permit.ok_or_else(limited)?,
+                () = &mut patience => return Err(limited()),
+            };
+            let went = Instant::now();
+            let retry_after = match self.ask(&body, within).await? {
+                Asked::Speaks(response) => {
+                    let left = within.saturating_sub(went.elapsed());
+                    return Ok((PcmSpeech::read_whole(response, permit), left));
+                }
+                Asked::Limited(retry_after) => retry_after,
+            };
+            drop(permit);
+            let wait = retry_after.unwrap_or(retry);
+            retry *= 2;
+            if Self::too_long(wait, asked, turn) {
+                return Err(limited());
+            }
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                () = &mut patience => return Err(limited()),
+            }
+        }
+    }
+
+    /// `text`, a line made ahead of its need, whole in the person's voice.
+    /// Answers take HeyGen's minute first ([`Self::after_answers`]), and it is
+    /// one line at a time. A refusal, the limit's too, is told at once: the
+    /// caller asks again later. The request is given `within` to be answered.
+    pub async fn line_ahead(&self, text: &str, within: Duration) -> Result<Vec<i16>> {
+        let Some(body) = self.body(text) else {
+            return Ok(Vec::new());
+        };
+        let _one = AHEAD.acquire().await.map_err(|_| Error::Timeout(LIMITED))?;
+        if self.provider == PcmProvider::HeyGen {
+            self.after_answers().await;
+        }
+        let permit = self
+            .place(Instant::now(), None)
+            .await
+            .ok_or(Error::Timeout(LIMITED))?;
+        crate::day_tally::spoken(text);
+        let Asked::Speaks(response) = self.ask(&body.to_string(), within).await? else {
+            return Err(Error::Timeout(LIMITED));
+        };
+        let mut speech = PcmSpeech::read_whole(response, permit);
+        let mut samples = Vec::new();
+        while let Some(packet) = speech.next().await? {
+            samples.extend(packet);
+        }
+        Ok(samples)
+    }
+
+    /// Ready when a line made ahead may take a request of HeyGen's minute: no
+    /// piece of an answer is asking or waiting to, and the minute holds fewer
+    /// than [`HEYGEN_AHEAD_MOST`] requests of any kind, so the next answer
+    /// finds the rest of it free.
+    async fn after_answers(&self) {
+        let mut pieces = self.minute.pieces.subscribe();
+        loop {
+            // The sender is this voice's own, so it is never gone here.
+            let _ = pieces.wait_for(|pieces| *pieces == 0).await;
+            let Some(wait) = room_in(&asked_lately(&self.minute), HEYGEN_AHEAD_MOST) else {
+                return;
+            };
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    /// A free slot of the service's own, and for HeyGen a place in its
+    /// minute, waited for; `None` when that wait is known to be too long
+    /// ([`Self::too_long`]).
+    async fn place(&self, asked: Instant, turn: Option<Turn>) -> Option<SemaphorePermit<'static>> {
+        let permit = gate(self.provider).acquire().await.ok()?;
+        while self.provider == PcmProvider::HeyGen
+            && let Some(wait) = minute_place(&self.minute)
+        {
+            if Self::too_long(wait, asked, turn) {
+                return None;
+            }
+            tokio::time::sleep(wait).await;
+        }
+        Some(permit)
+    }
+
+    /// One request, `body`, given `within` to be answered.
+    async fn ask(&self, body: &str, within: Duration) -> Result<Asked> {
         let header = match self.provider {
             PcmProvider::Gradium => GRADIUM_KEY_HEADER,
             PcmProvider::HeyGen => HEYGEN_KEY_HEADER,
         };
-        let text = body.to_string();
-        let until = Instant::now() + LIMIT_WAIT;
-        let limited = || {
-            eprintln!(
-                "pai-voice second: {}'s limit held a piece past {} s; the lamp's own voice says it, the person's voice stays",
-                self.name(),
-                LIMIT_WAIT.as_secs()
-            );
-            Error::Timeout(LIMITED)
-        };
-        loop {
-            // A free slot of the service's own, within the wait.
-            let left = until.saturating_duration_since(Instant::now());
-            let Ok(Ok(permit)) = tokio::time::timeout(left, gate(self.provider).acquire()).await
-            else {
-                return Err(limited());
-            };
-            if self.provider == PcmProvider::HeyGen && !minute_slot(until).await {
-                return Err(limited());
+        if let Ok(mut used) = self.used.lock() {
+            *used = Some(Instant::now());
+        }
+        let response = tokio::time::timeout(
+            within,
+            send_post(&self.client, &self.url, (header, &self.key), body, false),
+        )
+        .await
+        .unwrap_or(Err(Error::Timeout("speech's first sound")))?;
+        if response.status().is_success() {
+            accepted_audio(self.provider, &response)?;
+            return Ok(Asked::Speaks(response));
+        }
+        let status = response.status().as_u16();
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .map(Duration::from_secs);
+        let reason = refusal_reason(&refusal_head(response).await, &self.key);
+        eprintln!(
+            "pai-voice second: {} answered HTTP {status} ({})",
+            self.name(),
+            if reason.is_empty() {
+                "no reason given".to_owned()
+            } else {
+                said_short(&reason)
             }
-            if let Ok(mut used) = self.used.lock() {
-                *used = Some(Instant::now());
-            }
-            let response =
-                send_post(&self.client, &self.url, (header, &self.key), &text, false).await?;
-            if response.status().is_success() {
-                accepted_audio(self.provider, &response)?;
-                return Ok(PcmSpeech::read_whole(response, permit));
-            }
-            let status = response.status().as_u16();
-            let retry_after = response
-                .headers()
-                .get("retry-after")
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.trim().parse::<u64>().ok());
-            let reason = refusal_reason(&refusal_head(response).await, &self.key);
-            drop(permit);
-            eprintln!(
-                "pai-voice second: {} answered HTTP {status} ({})",
-                self.name(),
-                if reason.is_empty() {
-                    "no reason given".to_owned()
-                } else {
-                    said_short(&reason)
-                }
-            );
-            if !is_limit(status, &reason) {
-                return Err(Error::Status(status));
-            }
-            let wait = retry_after
-                .map_or(LIMIT_RETRY, Duration::from_secs)
-                .min(LIMIT_WAIT);
-            if Instant::now() + wait >= until {
-                return Err(limited());
-            }
-            tokio::time::sleep(wait).await;
+        );
+        if is_limit(status, &reason) {
+            Ok(Asked::Limited(retry_after))
+        } else {
+            Err(Error::Status(status))
         }
     }
 }
 
-/// A place in HeyGen's 30 requests a minute, waited for until `until`;
-/// whether one was had (and it is then counted).
-async fn minute_slot(until: Instant) -> bool {
-    loop {
-        let wait = {
-            let mut asked = HEYGEN_ASKED
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let now = Instant::now();
-            while asked
-                .front()
-                .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(60))
-            {
-                asked.pop_front();
-            }
-            if asked.len() < HEYGEN_PER_MINUTE {
-                asked.push_back(now);
-                return true;
-            }
-            (asked[0] + Duration::from_secs(60)).saturating_duration_since(now)
-        };
-        if Instant::now() + wait >= until {
-            return false;
-        }
-        tokio::time::sleep(wait).await;
+/// What a service answered one request with.
+enum Asked {
+    Speaks(reqwest::Response),
+    /// Its limit, and how long it says to wait, if it does.
+    Limited(Option<Duration>),
+}
+
+/// The last minute's requests to HeyGen, those older let go.
+fn asked_lately(minute: &Minute) -> std::sync::MutexGuard<'_, VecDeque<Instant>> {
+    let mut asked = minute
+        .asked
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let now = Instant::now();
+    while asked
+        .front()
+        .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(60))
+    {
+        asked.pop_front();
     }
+    asked
+}
+
+/// `None` while fewer than `most` requests went in the last minute, else how
+/// long until that is so.
+fn room_in(asked: &VecDeque<Instant>, most: usize) -> Option<Duration> {
+    let over = asked.len().checked_sub(most)?;
+    Some((asked[over] + Duration::from_secs(60)).saturating_duration_since(Instant::now()))
+}
+
+/// A place in HeyGen's minute taken now (`None`), or how long until one is
+/// free.
+fn minute_place(minute: &Minute) -> Option<Duration> {
+    let mut asked = asked_lately(minute);
+    let wait = room_in(&asked, HEYGEN_PER_MINUTE);
+    if wait.is_none() {
+        asked.push_back(Instant::now());
+    }
+    wait
 }
 
 /// Whether the answer's head says the audio is what the voice plays: a body
@@ -576,6 +787,191 @@ mod tests {
         let error = tts.speak("Hello.").await.err().unwrap();
         assert!(matches!(error, Error::Timeout(LIMITED)), "{error}");
         assert!(started.elapsed() < LIMIT_WAIT + Duration::from_secs(1));
+    }
+
+    /// A `retry-after` past what the clock holds is too long for a first
+    /// piece, not a fault.
+    #[tokio::test]
+    async fn a_retry_after_past_the_clock_is_a_limit() {
+        let reply = format!(
+            "HTTP/1.1 429 Too Many Requests\r\nretry-after: {}\r\ncontent-length: 0\r\n\r\n",
+            u64::MAX
+        );
+        let (base, _server) = serve_once(reply.into_bytes()).await;
+        let error = heygen(&base).speak("Hello.").await.err().unwrap();
+        assert!(matches!(error, Error::Timeout(LIMITED)), "{error}");
+    }
+
+    fn turn(request: u64, piece: usize) -> Option<Turn> {
+        Some(Turn {
+            request,
+            heard_at: Instant::now(),
+            piece,
+        })
+    }
+
+    /// How long a piece waits on the limit: 2 s, with no turn or the first of
+    /// an answer; one after it till its own turn to be heard has come and the
+    /// audio before it has run out, however long ago it was asked. Another
+    /// answer's pieces and an earlier one's turn count nothing.
+    #[tokio::test]
+    async fn a_later_piece_waits_till_its_turn_to_be_heard() {
+        let tts = gradium("https://x.invalid");
+        let now = Instant::now();
+        let long_ago = now.checked_sub(Duration::from_secs(60)).unwrap();
+        let over = async |asked, turn| {
+            tokio::time::timeout(Duration::from_millis(50), tts.patience_over(asked, turn))
+                .await
+                .is_ok()
+        };
+        assert!(!over(now, None).await);
+        assert!(!over(now, turn(7, 1)).await);
+        assert!(over(long_ago, None).await);
+        assert!(over(long_ago, turn(7, 1)).await);
+        assert!(!over(long_ago, turn(7, 3)).await, "its turn has not come");
+        tts.reaches(7, 2, long_ago);
+        assert!(!over(long_ago, turn(7, 3)).await, "the one before it is on");
+        tts.reaches(8, 3, long_ago);
+        assert!(!over(long_ago, turn(7, 3)).await, "another answer's");
+        tts.reaches(7, 3, Instant::now() + Duration::from_secs(5));
+        assert!(!over(long_ago, turn(7, 3)).await, "audio is left before it");
+        tts.reaches(7, 3, long_ago);
+        assert!(over(long_ago, turn(7, 3)).await);
+        assert!(!over(Instant::now(), turn(7, 3)).await, "never under 2 s");
+    }
+
+    /// A line made ahead leaves half of HeyGen's minute to answers: it waits
+    /// for the oldest request to leave the minute, HeyGen not asked till then,
+    /// and an answer's piece has its place meanwhile.
+    #[tokio::test]
+    async fn a_line_made_ahead_leaves_half_of_heygens_minute_to_answers() {
+        let samples = [1i16, 2, 3];
+        let (base, server) = serve_once(pcm_reply("", &samples)).await;
+        let tts = heygen(&base);
+        let leaves = Duration::from_millis(400);
+        let oldest = Instant::now()
+            .checked_sub(Duration::from_secs(60) - leaves)
+            .unwrap();
+        tts.minute.asked.lock().unwrap().extend(
+            std::iter::repeat_n(oldest, 1)
+                .chain(std::iter::repeat_n(Instant::now(), HEYGEN_AHEAD_MOST - 1)),
+        );
+        let began = Instant::now();
+        let answers = async {
+            tokio::time::sleep(leaves / 4).await;
+            assert!(!server.is_finished(), "not asked yet");
+            // Taken by an answer: the line still waits for the same one.
+            assert!(minute_place(&tts.minute).is_none());
+            tts.minute.asked.lock().unwrap().pop_back();
+        };
+        let (made, ()) = tokio::join!(tts.line_ahead("Hold on.", Duration::from_secs(5)), answers);
+        assert_eq!(made.unwrap(), samples);
+        assert!(began.elapsed() >= leaves / 2, "{:?}", began.elapsed());
+        assert_eq!(tts.minute.asked.lock().unwrap().len(), HEYGEN_AHEAD_MOST);
+    }
+
+    /// A line made ahead goes after every piece of an answer that is asking or
+    /// waiting to, though the minute has room.
+    #[tokio::test]
+    async fn a_line_made_ahead_goes_after_the_answers_pieces() {
+        let (base, server) = serve_once(pcm_reply("", &[1, 2, 3])).await;
+        let tts = heygen(&base);
+        let (first, second) = (Asking::on(&tts.minute), Asking::on(&tts.minute));
+        let line = tts.line_ahead("Hold on.", Duration::from_secs(5));
+        tokio::pin!(line);
+        let mut waits = async || {
+            tokio::time::timeout(Duration::from_millis(50), &mut line)
+                .await
+                .is_err()
+        };
+        assert!(waits().await, "two pieces ask");
+        drop(first);
+        assert!(waits().await, "one still does");
+        assert!(tts.minute.asked.lock().unwrap().is_empty());
+        assert!(!server.is_finished());
+        drop(second);
+        assert_eq!(line.await.unwrap(), [1, 2, 3]);
+        // A piece counts from its asking till it is answered.
+        let piece = tts.speak_for("Hello.", turn(7, 1), Duration::MAX);
+        assert_eq!(*tts.minute.pieces.borrow(), 0);
+        let _ = piece.await;
+        assert_eq!(*tts.minute.pieces.borrow(), 0);
+    }
+
+    /// HeyGen's 31st request in a minute has no place: the first piece of an
+    /// answer goes to the lamp's own voice at once, and HeyGen is not asked.
+    #[tokio::test]
+    async fn heygens_31st_request_in_a_minute_is_limited() {
+        let tts = heygen("http://127.0.0.1:9");
+        for _ in 0..HEYGEN_PER_MINUTE {
+            assert!(minute_place(&tts.minute).is_none());
+        }
+        assert!(minute_place(&tts.minute).is_some());
+        let asked = Instant::now();
+        let said = tts.speak_for("Hello.", turn(7, 1), Duration::MAX).await;
+        assert!(matches!(said.err(), Some(Error::Timeout(LIMITED))));
+        assert!(asked.elapsed() < LIMIT_WAIT);
+    }
+
+    /// A limit that holds past 2 s: a later piece is said in the person's
+    /// voice once it lifts, while its turn to be heard has not come or audio
+    /// is left before it; the first of an answer goes to the lamp's own voice
+    /// as before, and so does a later one once there is nothing left to hear.
+    #[tokio::test]
+    async fn a_limit_past_2_s_keeps_a_later_pieces_voice_till_it_is_to_be_heard() {
+        let samples: Vec<i16> = (0..600).map(|i| i as i16).collect();
+        let lifts = Duration::from_millis(3_000);
+        // Whether its turn comes: when, and when the audio before it ends, in ms.
+        for (piece, comes, kept) in [
+            (3, None, true),
+            (3, Some((500, 9_000)), true),
+            (1, None, false),
+            (3, Some((500, 2_300)), false),
+            (3, Some((2_300, 1_000)), false),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let asked = Instant::now();
+            let spoken = pcm_reply("", &samples);
+            let server = tokio::spawn(async move {
+                loop {
+                    let (mut socket, _) = listener.accept().await.unwrap();
+                    let mut buffer = [0; 8192];
+                    let _ = socket.read(&mut buffer).await.unwrap();
+                    let reply = if asked.elapsed() < lifts {
+                        refusal(
+                            "400 Bad Request",
+                            r#"{"detail":"Concurrency limit exceeded: 2 active sessions"}"#,
+                        )
+                    } else {
+                        spoken.clone()
+                    };
+                    socket.write_all(&reply).await.unwrap();
+                }
+            });
+            let tts = gradium(&format!("{base}/api"));
+            let telling = async {
+                if let Some((when, silent_at)) = comes {
+                    tokio::time::sleep(Duration::from_millis(when)).await;
+                    tts.reaches(7, piece, asked + Duration::from_millis(silent_at));
+                }
+            };
+            let within = Duration::from_secs(1);
+            let (said, ()) = tokio::join!(tts.speak_for("Hello.", turn(7, piece), within), telling);
+            let case = format!("piece {piece}, its turn {comes:?}");
+            if kept {
+                let (speech, left) = said.unwrap_or_else(|error| panic!("{case}: {error}"));
+                assert!(left > Duration::ZERO, "{case}: the wait is no part of it");
+                assert_eq!(all(speech).await.unwrap().concat(), samples, "{case}");
+            } else {
+                assert!(
+                    matches!(said.err(), Some(Error::Timeout(LIMITED))),
+                    "{case}"
+                );
+                assert!(asked.elapsed() < lifts, "{case}: {:?}", asked.elapsed());
+            }
+            server.abort();
+        }
     }
 
     /// Any other refusal is the service's status, as before.

@@ -107,7 +107,7 @@ async fn stream_reply(
     playback: &Playback<'_>,
     scope: Option<&crate::memory_scope::ScopeLease>,
     said: String,
-    tx: mpsc::Sender<(String, Packets, bool)>,
+    tx: mpsc::Sender<super::Queued>,
 ) -> Result<(), Stop> {
     let Playback {
         shared,
@@ -123,6 +123,7 @@ async fn stream_reply(
     shared.services.open_speech_ahead(request);
     let mut stream = shared.services.agent_chat(said);
     let mut speech = JoinSet::new();
+    let mut pieces = 0;
     let mut splitter = Pieces {
         first: shared.first_words,
         ..Pieces::default()
@@ -178,9 +179,18 @@ async fn stream_reply(
             while let Some(result) = speech.try_join_next() {
                 result.map_err(|_| Stop::Failed(Fault::Local))?;
             }
-            let packets =
-                start_speech(shared, &mut speech, spoken, net::Turn { request, heard_at });
-            tx.send((piece, packets, false))
+            pieces += 1;
+            let packets = start_speech(
+                shared,
+                &mut speech,
+                spoken,
+                net::Turn {
+                    request,
+                    heard_at,
+                    piece: pieces,
+                },
+            );
+            tx.send((piece, packets, false, pieces))
                 .await
                 .map_err(|_| Stop::Gone)?;
         }

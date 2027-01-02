@@ -85,6 +85,20 @@ pub trait Services: Send + Sync + 'static {
     }
     /// `text` spoken, as 24 kHz mono packets; dropping it stops the download.
     fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>>;
+    /// `text`, a line said ahead with [`Self::speak`] in another voice than
+    /// the answers', made in theirs, as long as that takes: `Ok(true)` once
+    /// it is new made, and [`Self::speak`] says it so from now on; `Ok(false)`
+    /// with nothing to make. An error: asked again later.
+    fn make_ahead(&self, text: String) -> BoxFuture<'static, Result<bool, String>> {
+        let _ = text;
+        Box::pin(async { Ok(false) })
+    }
+    /// The speech cache's fixed lines, in the owner's words, when the voice
+    /// they are said in is one only the answers' process makes lines ahead in
+    /// ([`Self::make_ahead`]): the speech cache plays each once it is made.
+    fn speech_cache_lines(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
     /// As [`Services::speak`], a piece of `turn`'s answer, which the voice
     /// may journal ([`net::Tts::speak_for`]).
     fn speak_for(
@@ -94,6 +108,12 @@ pub trait Services: Send + Sync + 'static {
     ) -> BoxStream<'static, net::Result<Vec<i16>>> {
         let _ = turn;
         self.speak(text)
+    }
+    /// The turn of `request`'s `piece` ([`net::Turn::piece`]) to be heard has
+    /// come, and the audio before it ends at `silent_at`: how long it may
+    /// still wait for its voice ([`net::PcmTts::reaches`]).
+    fn reaches(&self, request: u64, piece: usize, silent_at: std::time::Instant) {
+        let _ = (request, piece, silent_at);
     }
     /// `request`'s turn is over: the voice's line on its pieces, if it
     /// keeps one ([`net::Tts::told`]).
@@ -213,6 +233,10 @@ pub struct Net {
     /// relay's; the lamp's one voice says what it can't, from its refusal or
     /// second failure on, as [`Self::own_gemini`]'s does.
     own_pcm: Option<(Arc<PcmTts>, Arc<net::OwnVoiceLost>)>,
+    /// The lines said ahead in the person's own HeyGen voice, each made once
+    /// and kept ([`crate::say::tts_cache::own_lines`]); the lamp's one voice
+    /// says one till then. None for any other voice, which says them itself.
+    own_lines: Option<Arc<crate::say::tts_cache::TtsCache>>,
     /// Phonon, the voice on the lamp (`own_phonon.voice`, #8754): first for
     /// every piece, at `pai-phonon`'s socket; the lamp's one voice says a
     /// piece it can't (not ready, stopped, failed).
@@ -547,6 +571,7 @@ impl Net {
             gemini_tts: None,
             own_gemini: None,
             own_pcm: None,
+            own_lines: None,
             phonon: None,
             declare,
             warm_chat: false,
@@ -996,7 +1021,32 @@ impl Net {
             )?),
             net::own_voice_lost(),
         ));
+        if own.provider == crate::second_config::PcmProvider::HeyGen {
+            let at = own.provider.base_url();
+            self.own_lines = Some(Arc::new(crate::say::tts_cache::own_lines_here(at, &own)));
+        }
         Ok((self, true))
+    }
+
+    /// The person's HeyGen lines ([`Self::own_lines`]) made at `base_url` and
+    /// kept in `dir`; nothing for another voice: tests only.
+    #[cfg(test)]
+    fn keeping_their_lines_in(mut self, dir: &std::path::Path, base_url: &str) -> Self {
+        self.own_lines = self
+            .config
+            .hosted
+            .own_pcm_voice
+            .as_ref()
+            .filter(|own| own.provider == crate::second_config::PcmProvider::HeyGen)
+            .map(|own| Arc::new(crate::say::tts_cache::own_lines(dir, base_url, own)));
+        self
+    }
+
+    /// [`Self::own_lines`] while a piece asked now is said in that voice.
+    fn their_lines(&self) -> Option<&Arc<crate::say::tts_cache::TtsCache>> {
+        self.own_lines
+            .as_ref()
+            .filter(|_| self.speaks_the_persons_pcm())
     }
 
     /// [`Self::speaking_in_the_persons_pcm_voice`] at `base_url`, with `lost`
@@ -1099,11 +1149,13 @@ async fn gemini_first(
 async fn pcm_first(
     tts: &PcmTts,
     text: &str,
+    turn: Option<net::Turn>,
+    within: std::time::Duration,
 ) -> net::Result<BoxStream<'static, net::Result<Vec<i16>>>> {
-    let mut speech = tts.speak(text).await?;
-    let first = speech
-        .next()
-        .await?
+    let (mut speech, left) = tts.speak_for(text, turn, within).await?;
+    let first = tokio::time::timeout(left, speech.next())
+        .await
+        .unwrap_or(Err(net::Error::Timeout("speech's first sound")))?
         .ok_or(net::Error::Protocol("speech with no sound"))?;
     let rest = stream::try_unfold(speech, |mut speech| async move {
         Ok(speech.next().await?.map(|packet| (packet, speech)))
@@ -1191,7 +1243,7 @@ impl Voice {
             // then give way.
             Self::OwnPcm(own, lamps, lost) => {
                 if !lost.is_lost() {
-                    match pcm_first(own, text).await {
+                    match pcm_first(own, text, turn, self.start_within()).await {
                         Err(net::Error::Status(status @ (401 | 403))) => {
                             lost.refused_by(status, own.name());
                         }
@@ -1200,7 +1252,7 @@ impl Voice {
                         // notice, and the next piece tries the person's
                         // voice again; never a failure that gives way.
                         Err(net::Error::Timeout(net::LIMITED)) => {
-                            return Box::pin(lamps.first(text, turn)).await;
+                            return lamps.first_in_time(text, turn).await;
                         }
                         spoken => return spoken,
                     }
@@ -1209,7 +1261,7 @@ impl Voice {
                     Some(_) => lost.told_by(text, own.name()),
                     None => text.to_owned(),
                 };
-                Box::pin(lamps.first(&text, turn)).await
+                lamps.first_in_time(&text, turn).await
             }
             // #8754: Phonon says it if it can start; else the lamp's one
             // voice does, with no notice (the model may still be fetching).
@@ -1270,11 +1322,31 @@ impl Voice {
         }
     }
 
+    /// [`Voice::first`] of the lamp's own voice behind the person's Gradium
+    /// or HeyGen one, within its whole [`START_WITHIN`].
+    async fn first_in_time(
+        &self,
+        text: &str,
+        turn: Option<net::Turn>,
+    ) -> net::Result<BoxStream<'static, net::Result<Vec<i16>>>> {
+        tokio::time::timeout(START_WITHIN, Box::pin(self.first(text, turn)))
+            .await
+            .unwrap_or(Err(net::Error::Timeout("speech's first sound")))
+    }
+
     /// Whether [`Voice::first`] bounds each of its own steps, so the caller
     /// adds no [`START_WITHIN`] of its own: Phonon, whose wait for its turn
-    /// and first sound come before the lamp's one voice's window.
+    /// and first sound come before the lamp's one voice's window; and the
+    /// person's own Gradium or HeyGen voice ([`Self::waits_on_a_limit`]).
     fn times_itself(&self) -> bool {
-        matches!(self, Self::Phonon(..))
+        matches!(self, Self::Phonon(..)) || self.waits_on_a_limit()
+    }
+
+    /// Whether a piece may first wait on the service's own limit, which is
+    /// no part of its window: the person's own Gradium or HeyGen voice while
+    /// it speaks, asked the first time or again.
+    fn waits_on_a_limit(&self) -> bool {
+        matches!(self, Self::OwnPcm(_, _, lost) if !lost.is_lost())
     }
 
     /// [`Voice::first`] asked again after a piece failed to start (#4338):
@@ -1353,6 +1425,25 @@ impl Voice {
                 HEYGEN_START_WITHIN
             }
             _ => START_WITHIN,
+        }
+    }
+
+    /// The voice a line of no turn is said in ([`Services::speak`]: the wait's
+    /// sounds, the fixed lines and the care line, rendered ahead): the lamp's
+    /// own while the person's own HeyGen voice speaks and theirs is not made
+    /// yet ([`Services::make_ahead`]), this one else. HeyGen takes 30 requests
+    /// a minute, and the lines rendered as the route starts took them all, so
+    /// the person's first answers were held at the limit and said in the
+    /// lamp's voice. The speech cache's fixed lines do the same
+    /// (`crate::say::tts_cache`).
+    fn for_a_line_ahead(self) -> Self {
+        match self {
+            Self::OwnPcm(own, lamps, _)
+                if own.provider() == crate::second_config::PcmProvider::HeyGen =>
+            {
+                *lamps
+            }
+            voice => voice,
         }
     }
 
@@ -1447,6 +1538,9 @@ fn in_one_voice_near(
             let text = text.clone();
             let voice = voice.clone();
             async move {
+                if voice.waits_on_a_limit() {
+                    return voice.first_fresh(&text, turn).await;
+                }
                 tokio::time::timeout(voice.start_within(), voice.first_fresh(&text, turn))
                     .await
                     .unwrap_or(Err(net::Error::Timeout("speech's first sound")))
@@ -1698,8 +1792,38 @@ impl Services for Net {
     }
 
     fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
+        if let Some(theirs) = self.their_lines().and_then(|lines| lines.kept(&text)) {
+            return stream::once(async { Ok(theirs) }).boxed();
+        }
         let (voice, own) = self.turn_voice();
-        in_one_voice_near(voice, own, text, None)
+        in_one_voice_near(voice.for_a_line_ahead(), own, text, None)
+    }
+
+    fn make_ahead(&self, text: String) -> BoxFuture<'static, Result<bool, String>> {
+        let Some(lines) = self.their_lines().cloned() else {
+            return Box::pin(async { Ok(false) });
+        };
+        Box::pin(async move {
+            if !PcmTts::speaks(&text) || lines.kept(&text).is_some() {
+                return Ok(false);
+            }
+            // On a thread of its own, never the runtime's: it may wait a
+            // minute for room, and must not hold the voice's stop.
+            let (made, waited) = tokio::sync::oneshot::channel();
+            std::thread::Builder::new()
+                .name("own-lines".into())
+                .spawn(move || {
+                    let _ = made.send(lines.make(&text));
+                })
+                .map_err(|why| why.to_string())?;
+            waited.await.unwrap_or(Err("its thread ended".to_owned()))
+        })
+    }
+
+    fn speech_cache_lines(&self) -> Vec<&'static str> {
+        self.their_lines()
+            .map(|lines| lines.warm_lines())
+            .unwrap_or_default()
     }
 
     fn speak_for(
@@ -1709,6 +1833,12 @@ impl Services for Net {
     ) -> BoxStream<'static, net::Result<Vec<i16>>> {
         let (voice, own) = self.turn_voice();
         in_one_voice_near(voice, own, text, Some(turn))
+    }
+
+    fn reaches(&self, request: u64, piece: usize, silent_at: std::time::Instant) {
+        if let Some((own, _)) = &self.own_pcm {
+            own.reaches(request, piece, silent_at);
+        }
     }
 
     fn spoken(&self, request: u64) {
@@ -2117,6 +2247,7 @@ pub(crate) mod tests {
         let turn = net::Turn {
             request: 4338,
             heard_at: std::time::Instant::now(),
+            piece: 1,
         };
         let samples = said(in_one_voice(
             Voice::Configured(tts, "OpenAI"),
@@ -2136,6 +2267,7 @@ pub(crate) mod tests {
         let turn = Some(net::Turn {
             request: 4345,
             heard_at: std::time::Instant::now(),
+            piece: 1,
         });
         let tts =
             Arc::new(Tts::with(TtsProvider::OpenAi, "http://127.0.0.1:9", "k", None).unwrap());
@@ -2297,6 +2429,7 @@ pub(crate) mod tests {
         Some(net::Turn {
             request,
             heard_at: std::time::Instant::now(),
+            piece: 1,
         })
     }
 
@@ -2808,6 +2941,124 @@ pub(crate) mod tests {
             net::own_voice_lost_line("HeyGen"),
             "Your HeyGen voice isn't working right now, so I'm back to my own voice."
         );
+    }
+
+    /// A line rendered ahead, of no turn, is never asked of the person's own
+    /// HeyGen voice, whose 30 requests a minute are its answers': the lamp's
+    /// own voice says it, and a failure of that one leaves the person's voice
+    /// theirs. An answer's piece is still the person's, and Gradium, with no
+    /// such limit, says both.
+    #[tokio::test]
+    async fn a_line_ahead_leaves_the_persons_heygen_requests_to_its_answers() {
+        use crate::second_config::{OwnPcmVoice, PcmProvider};
+        for provider in [PcmProvider::HeyGen, PcmProvider::Gradium] {
+            let name = provider.name();
+            let heygen = provider == PcmProvider::HeyGen;
+            for lamps_status in [200, 503] {
+                let (own_url, own_asked) = recording(
+                    answer_head(200, 4),
+                    bytes(&[3, 4]),
+                    PERSONS_PCM_KEY,
+                    std::time::Duration::ZERO,
+                )
+                .await;
+                let lamps_body = if lamps_status == 200 {
+                    bytes(&[5, 6])
+                } else {
+                    Vec::new()
+                };
+                let (lamps_url, lamps_asked) = recording(
+                    answer_head(lamps_status, lamps_body.len()),
+                    lamps_body,
+                    LAMPS_KEY,
+                    std::time::Duration::ZERO,
+                )
+                .await;
+                let mut config = config_at(
+                    &format!("line-ahead-{name}-{lamps_status}"),
+                    LAMPS_KEY,
+                    &lamps_url,
+                    "http://127.0.0.1:9",
+                );
+                config.hosted.own_pcm_voice = Some(OwnPcmVoice {
+                    provider,
+                    key: crate::second_config::Key::for_test(PERSONS_PCM_KEY),
+                    voice: "NoJdNY6JTz".into(),
+                });
+                let lost = Arc::new(net::OwnVoiceLost::default());
+                let net = Net::new(config, Arc::new(Vec::new))
+                    .unwrap()
+                    .speaking_in_the_persons_pcm_voice_at(&own_url, lost.clone());
+
+                let ahead = spoken(net.speak("Hold on.".into())).await;
+                let own_lines = own_asked.lock().unwrap().len();
+                if heygen {
+                    assert_eq!(own_lines, 0, "{name}: never asked for a line ahead");
+                    assert!(!lamps_asked.lock().unwrap().is_empty());
+                    assert_eq!(ahead.is_ok(), lamps_status == 200);
+                } else {
+                    assert_eq!(ahead, Ok(vec![3, 4]), "{name}: its own voice");
+                    assert_eq!(own_lines, 1);
+                    assert!(lamps_asked.lock().unwrap().is_empty());
+                }
+                assert!(net.speaks_the_persons_pcm(), "{name} {lamps_status}");
+                assert!(lost.said().is_empty(), "{name} {lamps_status}");
+
+                assert_eq!(
+                    spoken(net.speak_for("Hello there.".into(), turn_of(1).unwrap())).await,
+                    Ok(vec![3, 4]),
+                    "{name}: an answer's piece is the person's voice's"
+                );
+                assert_eq!(own_asked.lock().unwrap().len(), own_lines + 1);
+            }
+        }
+    }
+
+    /// A line said ahead is made in the person's own HeyGen voice once, kept,
+    /// and said in it from then on, by a lamp that starts again too; the
+    /// lamp's own says it till then, and again once theirs is refused.
+    #[tokio::test]
+    async fn a_line_ahead_is_the_persons_heygen_voice_once_made_and_is_made_once() {
+        use crate::second_config::{OwnPcmVoice, PcmProvider};
+        let none = std::time::Duration::ZERO;
+        let (own_url, own_asked) =
+            recording(answer_head(200, 4), bytes(&[3, 4]), PERSONS_PCM_KEY, none).await;
+        let (lamps_url, _) = recording(answer_head(200, 4), bytes(&[5, 6]), LAMPS_KEY, none).await;
+        let dir = std::env::temp_dir().join(format!("pai-own-lines-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let started = |provider| {
+            let mut config = config_at("lines-made", LAMPS_KEY, &lamps_url, "http://127.0.0.1:9");
+            config.hosted.own_pcm_voice = Some(OwnPcmVoice {
+                provider,
+                key: crate::second_config::Key::for_test(PERSONS_PCM_KEY),
+                voice: "NoJdNY6JTz".into(),
+            });
+            let lost = Arc::new(net::OwnVoiceLost::default());
+            let net = Net::new(config, Arc::new(Vec::new))
+                .unwrap()
+                .speaking_in_the_persons_pcm_voice_at(&own_url, lost.clone())
+                .keeping_their_lines_in(&dir, &own_url);
+            (net, lost)
+        };
+        let line = || "Hold on.".to_owned();
+        // The lamp's own voice, played at twice its level.
+        let lamps = Ok(vec![10, 12]);
+        let (net, _) = started(PcmProvider::HeyGen);
+        assert_eq!(spoken(net.speak(line())).await, lamps);
+        assert_eq!(net.make_ahead(line()).await, Ok(true));
+        assert_eq!(spoken(net.speak(line())).await, Ok(vec![3, 4]));
+        assert_eq!(net.make_ahead(line()).await, Ok(false), "made once");
+        let (net, lost) = started(PcmProvider::HeyGen);
+        assert_eq!(spoken(net.speak(line())).await, Ok(vec![3, 4]), "kept");
+        assert_eq!(net.make_ahead(line()).await, Ok(false));
+        assert_eq!(own_asked.lock().unwrap().len(), 1);
+        lost.refused_by(401, "HeyGen");
+        assert_eq!(spoken(net.speak(line())).await, lamps);
+        assert_eq!(net.make_ahead("Another.".into()).await, Ok(false));
+        // Gradium says its lines itself: nothing to make.
+        let (net, _) = started(PcmProvider::Gradium);
+        assert_eq!(net.make_ahead(line()).await, Ok(false));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// With the person's own Gradium or HeyGen voice, the turn's voice is
