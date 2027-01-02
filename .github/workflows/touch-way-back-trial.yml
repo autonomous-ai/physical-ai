@@ -1,0 +1,35 @@
+name: touch way back trial
+on:
+  push:
+    branches: ['touch/way-back-trial']
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: new, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: old, ref: abcf62df4db29795792037a7f95fcd86841ed982, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: before, ref: 7f602039a7430ec28343e954ca8c47449dabbcde, persist-credentials: false }
+      - name: build each from its own tree
+        env: { CARGO_PROFILE_DEV_DEBUG: 0, CARGO_INCREMENTAL: 0 }
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libasound2-dev pkg-config clang cmake >/dev/null
+          mkdir -p old/os/crates/voice/examples out/new out/before
+          cp new/os/tools/way-back-trial/old_mute.rs old/os/crates/voice/examples/
+          (cd new/os && cargo build -q -p pai-gate --bin pai-gate --example gate_ask)
+          (cd before/os && cargo build -q -p pai-gate --bin pai-gate)
+          (cd old/os && cargo build -q -p pai-voice --example old_mute)
+          cp new/os/target/debug/pai-gate new/os/target/debug/examples/gate_ask new/os/deploy/product/pai-gate.service out/new/
+          cp before/os/target/debug/pai-gate new/os/target/debug/examples/gate_ask before/os/deploy/product/pai-gate.service out/before/
+          cp old/os/target/debug/examples/old_mute out/
+          sudo mkdir -p /opt/trial && sudo cp -r out/. /opt/trial/ && sudo chmod -R a+rX /opt/trial
+      - name: the gate as it was (has to go wrong)
+        run: '! sudo bash new/os/tools/way-back-trial/trial.sh /opt/trial/before /opt/trial/old_mute'
+      - name: the gate with both commits
+        run: sudo bash new/os/tools/way-back-trial/trial.sh /opt/trial/new /opt/trial/old_mute
