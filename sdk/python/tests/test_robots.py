@@ -2,10 +2,13 @@
 from contextlib import closing
 import json
 import shutil
+import socket
+import time
 import urllib.request
 
 import pytest
 
+import pai
 from pai import cli, client, robot_cli, robots, sim_background, testing
 from pai.testing import lamp_bridge
 
@@ -206,7 +209,7 @@ def on_network(monkeypatch):
 
         def connect(target, **options):
             asked.append(target)
-            return real(f"127.0.0.1:{bridge.port}" if target == "lamp-1a2b.local" else target, **options)
+            return real(f"127.0.0.1:{bridge.port}" if target in ("lamp-1a2b.local", "192.0.2.1:8765") else target, **options)
 
         look_up = robots.socket.getaddrinfo
 
@@ -273,6 +276,50 @@ def test_a_mistyped_name_asks_the_network_nothing(command, on_network, capsys):
     assert "pai robot ls" in capsys.readouterr().err and not on_network
     assert cli.main(["robot", "info", "lamp-1a2b"]) == cli.USAGE
     assert "run pai robot use lamp-1a2b" in capsys.readouterr().err and not on_network
+
+
+class Names:
+    """A network's names as a Mac looks them up: an address it doesn't get an answer for takes ``wait`` s."""
+
+    def __init__(self, monkeypatch, ipv4=None, ipv6=None, wait=1.0):
+        self.ipv4, self.ipv6, self.wait, self.asked, self.connected = ipv4, ipv6, wait, [], []
+        monkeypatch.setattr(robots.socket, "getaddrinfo", self.look_up)
+        monkeypatch.setattr(robots, "identify", lambda at: self.connected.append(at) or "lamp")
+
+    def look_up(self, host, port, family=0, kind=0, *rest):
+        self.asked.append(family)
+        found = [(each, kind, 6, "", (address, port)) for each, address in
+                 ((socket.AF_INET, self.ipv4), (socket.AF_INET6, self.ipv6)) if address and family in (0, each)]
+        if family != socket.AF_INET or not self.ipv4:
+            time.sleep(self.wait)
+        if not found:
+            raise socket.gaierror(8, "nodename nor servname provided, or not known")
+        return found
+
+
+def test_a_robots_name_is_looked_up_once_and_never_waits_for_ipv6(monkeypatch):
+    # 2 Jan, pai robot use on a Mac: 5 s for the IPv6 address, and again to connect, 12 s in all.
+    names = Names(monkeypatch, ipv4="192.0.2.7", ipv6="fe80::7")
+    started = time.monotonic()
+    assert robots.probe("lamp-1a2b") == ("lamp-1a2b.local", "lamp")  # kept by its name: its address may change
+    assert time.monotonic() - started < 0.5
+    assert names.connected == ["192.0.2.7:8765"]
+    assert robots.probe("lamp-1a2b:9000")[0] == "lamp-1a2b.local:9000" and names.connected[-1] == "192.0.2.7:9000"
+
+
+def test_a_robot_with_an_ipv6_address_alone_is_found(monkeypatch):
+    names = Names(monkeypatch, ipv6="2001:db8::7", wait=0.05)
+    assert robots.probe("lamp-1a2b") == ("lamp-1a2b.local", "lamp")
+    assert names.connected == ["lamp-1a2b.local"]
+
+
+def test_a_name_nobody_has_is_said_after_one_wait(monkeypatch):
+    names = Names(monkeypatch, wait=0.5)
+    started = time.monotonic()
+    with pytest.raises(pai.NotConnected, match="cannot resolve lamp-0000.local") as said:
+        robots.probe("lamp-0000")
+    assert time.monotonic() - started < 0.9 and names.connected == []
+    assert isinstance(said.value.__cause__, socket.gaierror)
 
 
 def test_working_folder_follows_rename_but_never_name_reuse(command, monkeypatch, tmp_path):
