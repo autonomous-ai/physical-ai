@@ -694,8 +694,8 @@ impl ReadsSaid {
             .collect::<Vec<_>>()
             .join(", ");
         Some(format!(
-            "pai-body: step {} bad reads so far: {reads}; retreats so far {}",
-            glimpse.step, glimpse.retreats
+            "pai-body: step {} bad reads so far: {reads}; retreats so far {}; no whole answer on {} steps, goals not sent on {}",
+            glimpse.step, glimpse.retreats, glimpse.unanswered, glimpse.unsent
         ))
     }
 }
@@ -1341,6 +1341,8 @@ mod tests {
             looks_dropped: None,
             toward_refused: None,
             bad_reads: [0; 5],
+            unanswered: 0,
+            unsent: 0,
             retreats: 0,
             hot_retreats: 0,
             resting_s: 0,
@@ -1564,13 +1566,15 @@ mod tests {
         let mut said = ReadsSaid::default();
         let at = |step: u64| Glimpse {
             bad_reads: [0, 0, 0, 3, 1],
+            unanswered: 7,
+            unsent: 4,
             retreats: 2,
             ..glimpse(step)
         };
         assert_eq!(
             said.step(&at(10)).as_deref(),
             Some(
-                "pai-body: step 10 bad reads so far: base_yaw 0, base_pitch 0, elbow_pitch 0, wrist_roll 3, wrist_pitch 1; retreats so far 2"
+                "pai-body: step 10 bad reads so far: base_yaw 0, base_pitch 0, elbow_pitch 0, wrist_roll 3, wrist_pitch 1; retreats so far 2; no whole answer on 7 steps, goals not sent on 4"
             )
         );
         assert_eq!(said.step(&at(10 + ReadsSaid::EVERY_STEPS - 1)), None);
