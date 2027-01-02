@@ -34,3 +34,4 @@ Node has to be 22.23.4, 24.22.1, 26.15.1 or later in the same line. Tried to the
 
 **Stopped among its questions?** `LETTA_KEEP=THE OLD OUT` with a new OUT takes up the agent as it was: it has heard no question, as those went to copies. Every
 piece of the record has to be in it, word for word, and answered; else it says so and ends before it has asked the model anything. All questions are asked anew.
+A question that comes before the record's last piece ends the run, as the agent knows what came after it.

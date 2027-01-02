@@ -175,7 +175,7 @@ class Letta:
                 one = [json.loads(row) for row in file]
             if len(one) > len(rows):
                 rows = one
-        self.talk, self.kept, answered = rows[0]["id"], set(), False
+        self.talk, self.kept, self.told, answered = rows[0]["id"], set(), set(), False
         for row in reversed(rows):  # a piece counts only if it has answered something after it
             said = row.get("message") or {}
             answered |= said.get("role") == "assistant"
@@ -192,6 +192,7 @@ class Letta:
         if self.kept is not None:
             if text not in self.kept:
                 raise SystemExit(f"letta: piece {self.talks} isn't in the run that was to be taken up, or was never answered; begin from the start")
+            self.told.add(text)
             return
         for again in range(3):
             try:
@@ -213,6 +214,8 @@ class Letta:
             time.sleep(1)
 
     def ask(self, asked):
+        if self.kept is not None and any(text.startswith("[") and text not in self.told for text in self.kept):  # a piece begins with its first line's time
+            raise SystemExit("letta: it is asked before the record's last piece, and the run taken up knows what comes after; begin from the start")
         self.asked += 1
         copy = Agent(os.path.join(self.folder, "asked", str(self.asked)))
         for name in ("home", "state"):
