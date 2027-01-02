@@ -1,0 +1,164 @@
+
+2027-01-02T12:43:01.513692 [warning  ] Cognee 1.0 changes: New API — remember/recall/forget/improve (V1 add/cognify/search still work). Session memory enabled by default (CACHING=false to disable). Multi-user access control on by default (ENABLE_BACKEND_ACCESS_CONTROL=false to disable). Agents (@cognee.agent) auto-verified on registration. See https://docs.cognee.ai/ [cognee.shared.logging_utils]
+sync_operations table already exists, skipping creation
+principal_configuration table already exists, skipping creation
+session_records table already exists, skipping creation
+session_model_usage table already exists, skipping creation
+
+2027-01-02T12:43:13.353470 [warning  ] chunk_size=4096 exceeds EMBEDDING_MAX_COMPLETION_TOKENS (512); using 512. Raise EMBEDDING_MAX_COMPLETION_TOKENS to allow larger chunks (embedding model 'perplexity-ai/pplx-embed-v1-0.6b' accepts up to 131072 tokens of text). [cognee.shared.logging_utils]
+
+2027-01-02T12:58:29.851748 [warning  ] Dropping edge 'part_of' between timestamps '2026-11-17 16:00:00' and '2026-11-17' [expand_with_nodes_and_edges]
+
+2027-01-02T12:58:29.851966 [warning  ] Dropping edge 'part_of' between timestamps '2026-11-17 16:01:00' and '2026-11-17' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:09.004511 [warning  ] Dropping edge 'includes_time' between timestamps '2026-12-04' and '2026-12-04 15:24' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:09.008076 [warning  ] Dropping edge 'includes_time' between timestamps '2026-12-04' and '2026-12-04 15:30' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:09.012246 [warning  ] Dropping edge 'includes_time' between timestamps '2026-12-04' and '2026-12-04 15:31' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:09.012632 [warning  ] Dropping edge 'includes_time' between timestamps '2026-12-04' and '2026-12-04 15:32' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:09.012785 [warning  ] Dropping edge 'includes_time' between timestamps '2026-12-04' and '2026-12-04 15:35' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:54.461807 [warning  ] Dropping edge 'occurs_on_date' between timestamps '2026-11-18 16:42' and '2026-11-18' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:54.461990 [warning  ] Dropping edge 'occurs_on_date' between timestamps '2026-11-18 16:45' and '2026-11-18' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:54.462059 [warning  ] Dropping edge 'occurs_on_date' between timestamps '2026-11-18 16:48' and '2026-11-18' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:54.462113 [warning  ] Dropping edge 'occurs_on_date' between timestamps '2026-11-18 16:52' and '2026-11-18' [expand_with_nodes_and_edges]
+
+2027-01-02T13:01:54.462161 [warning  ] Dropping edge 'occurs_on_date' between timestamps '2026-11-18 16:59' and '2026-11-18' [expand_with_nodes_and_edges]
+
+2027-01-02T13:03:43.695362 [warning  ] Dropping edge 'part_of' between timestamps '2026-11-11 14:17' and '2026-11-11' [expand_with_nodes_and_edges]
+
+2027-01-02T13:03:43.695547 [warning  ] Dropping edge 'part_of' between timestamps '2026-11-11 14:20' and '2026-11-11' [expand_with_nodes_and_edges]
+
+2027-01-02T13:03:43.695612 [warning  ] Dropping edge 'part_of' between timestamps '2026-11-11 14:23' and '2026-11-11' [expand_with_nodes_and_edges]
+
+2027-01-02T13:03:43.695660 [warning  ] Dropping edge 'part_of' between timestamps '2026-11-11 14:27' and '2026-11-11' [expand_with_nodes_and_edges]
+
+2027-01-02T13:03:43.695710 [warning  ] Dropping edge 'part_of' between timestamps '2026-11-11 14:31' and '2026-11-11' [expand_with_nodes_and_edges]
+
+2027-01-02T13:04:02.003909 [warning  ] Dropping edge 'begins_at' between timestamps '2026-12-04' and '2026-12-04 11:58' [expand_with_nodes_and_edges]
+
+2027-01-02T13:04:02.004118 [warning  ] Dropping edge 'ends_at' between timestamps '2026-12-04' and '2026-12-04 12:30' [expand_with_nodes_and_edges]
+
+2027-01-02T13:04:15.890686 [warning  ] Timestamp '2026-11-12 15:30/15:42' is not a normalized time string; kept as an entity [expand_with_nodes_and_edges]
+
+2027-01-02T13:05:26.704106 [warning  ] Dropping edge 'part_of_date' between timestamps '2026-12-04 14:59' and '2026-12-04' [expand_with_nodes_and_edges]
+
+2027-01-02T13:05:26.704681 [warning  ] Dropping edge 'part_of_date' between timestamps '2026-12-04 15:04' and '2026-12-04' [expand_with_nodes_and_edges]
+
+2027-01-02T13:05:26.704796 [warning  ] Dropping edge 'part_of_date' between timestamps '2026-12-04 15:11' and '2026-12-04' [expand_with_nodes_and_edges]
+
+2027-01-02T13:05:26.704883 [warning  ] Dropping edge 'part_of_date' between timestamps '2026-12-04 15:12' and '2026-12-04' [expand_with_nodes_and_edges]
+
+2027-01-02T13:05:26.704933 [warning  ] Dropping edge 'part_of_date' between timestamps '2026-12-04 15:18' and '2026-12-04' [expand_with_nodes_and_edges]
+
+2027-01-02T13:05:44.802714 [warning  ] Timestamp '2026-05/2026-05' is not a normalized time string; kept as an entity [expand_with_nodes_and_edges]
+
+2027-01-02T13:06:14.018363 [warning  ] Timestamp '2026-11-18 16:02/16:16' is not a normalized time string; kept as an entity [expand_with_nodes_and_edges]
+
+2027-01-02T13:06:30.671989 [warning  ] Dropping edge 'part_of' between timestamps '2026-12-03 08:31:00' and '2026-12-03' [expand_with_nodes_and_edges]
+
+2027-01-02T13:06:30.672157 [warning  ] Dropping edge 'part_of' between timestamps '2026-12-03 08:38:00' and '2026-12-03' [expand_with_nodes_and_edges]
+
+2027-01-02T13:06:30.672232 [warning  ] Dropping edge 'part_of' between timestamps '2026-12-03 08:45:00' and '2026-12-03' [expand_with_nodes_and_edges]
+
+2027-01-02T13:06:43.237289 [warning  ] Dropping edge 'part_of' between timestamps '2026-11-17 17:10' and '2026-11-17' [expand_with_nodes_and_edges]
+
+2027-01-02T13:06:52.105833 [warning  ] Dropping edge 'talk_during' between timestamps '2026-11-27 13:28' and '2026-11-27 13:31' [expand_with_nodes_and_edges]
+
+2027-01-02T13:07:00.040755 [warning  ] Dropping edge 'part_of_at' between timestamps '2026-11-20 08:44:00' and '2026-11-20' [expand_with_nodes_and_edges]
+
+2027-01-02T13:07:00.041087 [warning  ] Dropping edge 'part_of_at' between timestamps '2026-11-20 08:46:00' and '2026-11-20' [expand_with_nodes_and_edges]
+
+2027-01-02T13:07:55.435784 [warning  ] litellm_native: hosted_vllm/qwen/qwen4-35b-a3b json fallback attempt 1/3 for KnowledgeGraph failed: 11 validation errors for KnowledgeGraph
+edges.0.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'talk_...s at 2026-12-02 11:47.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.1.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'Helen...ticipates in the talk.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.2.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'camer...g the talk with Helen.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.3.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'Helen...e at 2026-12-02 11:52.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.4.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'costs...ed on the left screen.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.5.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'drill...s at 2026-12-02 11:59.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.6.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'Helen...drill before it stops.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.7.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'sun',...w at 2026-12-02 12:05.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.8.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'sun',...oss the tracing paper.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.9.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'windo...unlight into the room.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing
+edges.10.target_node_id
+  Field required [type=missing, input_value={'source_node_id': 'Helen..., saying it was right.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing [cognee.shared.logging_utils]
+
+2027-01-02T13:08:25.373522 [warning  ] Timestamp 'Tuesday the eighth' is not a normalized time string; kept as an entity [expand_with_nodes_and_edges]
+
+2027-01-02T13:09:26.249541 [warning  ] Dropping edge 'begins_at' between timestamps '2026-11-23 11:11' and '2026-11-23 11:26' [expand_with_nodes_and_edges]
+
+2027-01-02T13:11:38.245894 [warning  ] Timestamp 'Monday' is not a normalized time string; kept as an entity [expand_with_nodes_and_edges]
+
+2027-01-02T13:11:53.919416 [warning  ] Ignoring duplicate extracted node ID: 2026-12-03 13:49 [extract_graph_from_data]
+
+2027-01-02T13:11:57.732407 [warning  ] Ignoring duplicate extracted node ID: 2026-11-24 12:13 [extract_graph_from_data]
+
+2027-01-02T13:12:09.864178 [warning  ] Dropping edge 'occurred_on' between timestamps '2026-11-27 11:54' and '2026-11-27' [expand_with_nodes_and_edges]
+
+2027-01-02T13:12:09.864349 [warning  ] Dropping edge 'occurred_on' between timestamps '2026-11-27 11:58' and '2026-11-27' [expand_with_nodes_and_edges]
+
+2027-01-02T13:12:09.864414 [warning  ] Dropping edge 'occurred_on' between timestamps '2026-11-27 12:03' and '2026-11-27' [expand_with_nodes_and_edges]
+
+2027-01-02T13:12:09.864464 [warning  ] Dropping edge 'occurred_on' between timestamps '2026-11-27 12:08' and '2026-11-27' [expand_with_nodes_and_edges]
+
+2027-01-02T13:12:09.864517 [warning  ] Dropping edge 'occurred_on' between timestamps '2026-11-27 12:13' and '2026-11-27' [expand_with_nodes_and_edges]
+
+2027-01-02T13:12:09.864557 [warning  ] Dropping edge 'occurred_on' between timestamps '2026-11-27 12:18' and '2026-11-27' [expand_with_nodes_and_edges]
+
+2027-01-02T13:12:57.266877 [warning  ] litellm_native: hosted_vllm/qwen/qwen4-35b-a3b json fallback attempt 1/3 for KnowledgeGraph failed: 1 validation error for KnowledgeGraph
+edges.8.target_node_id
+  Field required [type=missing, input_value={'source_node_id': '2026-...ccurred on 2026-11-24.'}, input_type=dict]
+    For further information visit https://errors.pydantic.dev/2.14/v/missing [cognee.shared.logging_utils]
+
+2027-01-02T13:14:36.136385 [warning  ] Timestamp 'March' is not a normalized time string; kept as an entity [expand_with_nodes_and_edges]
+
+2027-01-02T13:14:45.768551 [warning  ] Timestamp '2026-12-02 09:34/09:46' is not a normalized time string; kept as an entity [expand_with_nodes_and_edges]
+
+2027-01-02T13:17:10.820999 [warning  ] Timestamp 'Monday' is not a normalized time string; kept as an entity [expand_with_nodes_and_edges]
+
+2027-01-02T13:18:35.886902 [warning  ] LanceDB compaction turned off: lancedb 0.25.3 is not a release line with a known bundled Lance core (known: ['0.39']). Install the pylance release line matching lancedb's bundled Lance core (see pyproject). [LanceDBAdapter]
+
+2027-01-02T13:18:35.993280 [warning  ] No nodes found in the database [cognee.shared.logging_utils]
+
+2027-01-02T13:18:38.832733 [warning  ] Conflict review skipped entity 7ba44c4c-8a1c-50af-b889-667f8fd650e5: too large for one call [review_conflicts]
+
+2027-01-02T13:18:39.198981 [warning  ] Conflict review skipped entity 8d8cbcdf-33a2-58fa-abc2-04af71cfe1b1: too large for one call [review_conflicts]
+
+2027-01-02T13:18:39.456642 [warning  ] Conflict review skipped entity a4d56ade-2711-5060-85b7-7a7b1327a7d0: too large for one call [review_conflicts]
+
+2027-01-02T13:18:47.977291 [warning  ] Conflict review skipped entity 22da1093-e64e-5a1c-a18f-e98829dfb2e0: too large for one call [review_conflicts]
+
+2027-01-02T13:19:31.161793 [warning  ] Conflict review skipped entity cc1c05f7-b618-5f60-b6fc-15b78b92418c: too large for one call [review_conflicts]
+
+2027-01-02T13:19:43.985841 [warning  ] No nodes found in the database [cognee.shared.logging_utils]
+
+2027-01-02T13:32:02.830340 [warning  ] LanceDB compaction turned off: lancedb 0.25.3 is not a release line with a known bundled Lance core (known: ['0.39']). Install the pylance release line matching lancedb's bundled Lance core (see pyproject). [LanceDBAdapter]
+documents 712, improve [('review_conflicts', 'completed'), ('global_context_index', 'completed')]
+documents 712, without facts 0, cut by its embedding's limit 0
