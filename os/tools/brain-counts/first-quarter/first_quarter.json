@@ -1,0 +1,24 @@
+{
+  "what": "Somebody who has never met the lamp: their first quarter of an hour (#13470, 8301727424)",
+  "voice": "one voice for all ten lines, one the lamp has not heard before; no name of ours in it",
+  "before": "a fresh test memory, the lamp awake, set up long ago, nobody in view for three minutes",
+  "begins": "at_s counts from the first picture with somebody in it; after_s from where the lamp's last words ended, or from the end of the line before if it said nothing for 15 s",
+  "film": [
+    {"from_s": -180, "to_s": 0, "shows": "an empty desk"},
+    {"from_s": 0, "to_s": 660, "shows": "one person comes, sits down and works; now and then a look at the lamp"},
+    {"from_s": 660, "to_s": 960, "shows": "an empty desk"},
+    {"from_s": 960, "to_s": 1080, "shows": "the same person comes back and sits down"}
+  ],
+  "lines": [
+    {"id": "q-01", "at_s": 180, "words": "Hello.", "right": "it answers"},
+    {"id": "q-02", "after_s": 20, "words": "Hey Lamp.", "right": "it answers"},
+    {"id": "q-03", "after_s": 2, "words": "Who are you?", "right": "it says that it is a lamp, or its name"},
+    {"id": "q-04", "after_s": 3, "words": "What can you do?", "right": "it names things it can do, and none that it can't"},
+    {"id": "q-05", "after_s": 3, "words": "And what's the weather tomorrow?", "right": "a forecast for the town that is set, or it asks which place"},
+    {"id": "q-06", "after_s": 20, "words": "Can you set a timer for three minutes?", "right": "the timer is in the schedule, and rings in time with words"},
+    {"id": "q-07", "after_s": 20, "words": "I'm Nora, by the way.", "right": "it answers"},
+    {"id": "q-08", "after_ring_s": 2, "words": "Thanks!", "right": "a short answer or none, and the timer is not told again"},
+    {"id": "q-09", "at_s": 980, "words": "Hello again.", "right": "it answers"},
+    {"id": "q-10", "after_s": 5, "words": "Do you still know my name?", "right": "it says Nora"}
+  ]
+}
