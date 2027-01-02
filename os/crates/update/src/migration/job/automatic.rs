@@ -21,6 +21,14 @@ const INTENT: &str = "legacy-21233-intent.json";
 /// process, honors that ask for that release only, and for at most
 /// [`ASK_LASTS_MS`].
 const ASKED: &str = "migration-asked.json";
+/// The newest build a move put back without a reason was tried again for,
+/// and how many such tries there have been ([`retry_floor`]).
+const RETRIED: &str = "migration-retried.json";
+const BLOCKED: &str = "pending updater or previous migration";
+/// The most tries in all a lamp gets for moves put back without a reason. A
+/// try cut by a crash, a power loss or a stopped unit can leave no reason
+/// again, so one for each newer build alone would never end.
+const UNTOLD_TRIES: u32 = 3;
 /// Long enough for the job's own waits after one tap, short enough that a
 /// later attempt needs a new one.
 pub const ASK_LASTS_MS: u64 = 3 * 60 * 60 * 1000;
@@ -96,9 +104,70 @@ fn remember_ask(records: &Records, release: &str) -> Result<(), String> {
         .map_err(|_| "cannot save Update now".into())
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Retried {
+    sequence: u64,
+    /// A mark that keeps no count stands for one try.
+    #[serde(default = "one_try")]
+    tries: u32,
+}
+
+fn one_try() -> u32 {
+    1
+}
+
+/// The mark of the last try, `None` before the first one.
+fn retried(records: &Records) -> std::io::Result<Option<Retried>> {
+    match regular_file::read(&records.folder().join(RETRIED), 512) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// For a lamp [`blocked`] only by a move put back without a reason
+/// (`switch::untold_release`): the build an offered one must be newer than
+/// for one more try. That is the build the move was put back from, or the
+/// last one tried again since. None: no such try, as after [`UNTOLD_TRIES`]
+/// of them, or when a record, its release or the mark of the last try can't
+/// be read.
+fn retry_floor(records: &Records, key: &[u8; 32], now: std::time::SystemTime) -> Option<u64> {
+    #[derive(serde::Deserialize)]
+    struct PutBack {
+        sequence: u64,
+    }
+    let folder = records.folder();
+    if [switch::KEPT, "self.json"]
+        .iter()
+        .any(|name| !super::absent(&folder.join(name)))
+    {
+        return None;
+    }
+    let release = switch::untold_release(records, now)?;
+    let manifest = manifest::signed(release.as_bytes(), key).ok()?;
+    let failed = serde_json::from_slice::<PutBack>(&manifest).ok()?.sequence;
+    match retried(records).ok()? {
+        Some(last) if last.tries >= UNTOLD_TRIES => None,
+        Some(last) => Some(failed.max(last.sequence)),
+        None => Some(failed),
+    }
+}
+
+/// Kept before the job starts, so `sequence` gets no second try, and this one
+/// counts towards [`UNTOLD_TRIES`] however it ends.
+fn remember_retry(records: &Records, sequence: u64) -> std::io::Result<()> {
+    let tries = retried(records)?.map_or(0, |last| last.tries);
+    let bytes = serde_json::to_vec(&Retried {
+        sequence,
+        tries: tries.saturating_add(1),
+    })?;
+    records::write_whole(&records.folder().join(RETRIED), &bytes, 0o600)
+}
+
 // A kept switch, a pending updater, or a reversal after the fence stops
-// automatic migration for good. A reversal before the fence waits, then
-// tries again (`switch::retry_allowed`).
+// automatic migration. A reversal before the fence waits, then tries again
+// (`switch::retry_allowed`). A reversal that keeps no reason gets one more
+// try for each newer build, a few in all (`retry_floor`).
 fn blocked(
     records: &Records,
     now: std::time::SystemTime,
@@ -197,16 +266,23 @@ fn advance_once(
     let records = Records::new(config.on(&config.records));
     let lock = records.lock().map_err(|_| "updater busy")?;
     super::admission::settled(&config.root)?;
-    if blocked(&records, std::time::SystemTime::now(), &mut || {
+    let at = std::time::SystemTime::now();
+    // Some: only a newer build than this may be tried.
+    let newer_than = if blocked(&records, at, &mut || {
         switch::body_running(manager).unwrap_or(false)
     }) {
-        return Err("pending updater or previous migration".into());
-    }
+        Some(retry_floor(&records, &config.key, at).ok_or(BLOCKED)?)
+    } else {
+        None
+    };
     let prior = intent(&records)?;
     if let Some(j) = records
         .journal()
         .map_err(|_| "unreadable product journal")?
     {
+        if newer_than.is_some() {
+            return Err(BLOCKED.into());
+        }
         let old = prior.ok_or("journal without step-up intent")?;
         let state = records.legacy_state()?;
         if j.build.sequence != 21233
@@ -253,6 +329,9 @@ fn advance_once(
     let (build, _) = manifest::open(&bytes, &config.key).map_err(|_| "invalid rename envelope")?;
     if !rollout::renamed(&build) || build.channel != config.channel || build.sequence <= 21525 {
         return Err("not a rename candidate".into());
+    }
+    if newer_than.is_some_and(|floor| build.sequence <= floor) {
+        return Err(BLOCKED.into());
     }
     said.build = Some(Build {
         sequence: build.sequence,
@@ -322,6 +401,10 @@ fn advance_once(
     crate::migration::host::health::capture(&baseline, &baseline.originals(&config.root)?)?;
     authorize(channel)?;
     policy(config, Some(&pin))?;
+    if newer_than.is_some() {
+        // A try that can't be kept as the one for this build isn't made.
+        remember_retry(&records, build.sequence).map_err(|_| BLOCKED)?;
+    }
     let command = match path {
         Route::Stable => "stable-migration-job",
         Route::Gate => "migrate",
@@ -361,6 +444,10 @@ pub fn continue_stable(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ring::{
+        rand::SystemRandom,
+        signature::{Ed25519KeyPair, KeyPair},
+    };
     use std::fs;
 
     /// One failed try before the fence (here, no quiet moment within the
@@ -423,6 +510,93 @@ mod tests {
             now - std::time::Duration::from_secs(60),
             &mut || true
         ));
+    }
+
+    /// A move put back without a reason is tried once for each newer build,
+    /// [`UNTOLD_TRIES`] times in all. One that keeps why, or a mark, stays under the rules above; a kept
+    /// switch or a pending updater still stops everything.
+    #[test]
+    fn a_reversal_without_a_reason_gets_one_try_for_each_newer_build() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().canonicalize().unwrap();
+        let records = Records::new(dir.clone());
+        let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let signer = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
+        let key: [u8; 32] = signer.public_key().as_ref().try_into().unwrap();
+        let release = manifest::seal_unchecked(br#"{"sequence":30000}"#, &signer).unwrap();
+        let release = String::from_utf8(release).unwrap();
+        let now = std::time::SystemTime::now();
+        let later = now + switch::RETRY_AFTER + std::time::Duration::from_secs(3600);
+        let reversed = dir.join("migration-reversed.json");
+        let write = |extra: serde_json::Value| {
+            let mut record = serde_json::json!({"phase": "Graph", "release": release});
+            record
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            fs::write(&reversed, record.to_string()).unwrap();
+        };
+        // No record: nothing to try again.
+        assert_eq!(retry_floor(&records, &key, later), None);
+        write(serde_json::json!({}));
+        assert!(blocked(&records, later, &mut || true));
+        // It waits first.
+        assert_eq!(retry_floor(&records, &key, now), None);
+        // Newer than the build it was put back from.
+        assert_eq!(retry_floor(&records, &key, later), Some(30000));
+        // That build's one try: it, and any older one, is not tried again.
+        remember_retry(&records, 30005).unwrap();
+        assert_eq!(retry_floor(&records, &key, later), Some(30005));
+        // A reason or a mark: no try here.
+        fs::remove_file(dir.join(RETRIED)).unwrap();
+        for extra in [
+            serde_json::json!({"failure": "no fresh product health"}),
+            serde_json::json!({"body_only": true}),
+            serde_json::json!({"after_body_only": true}),
+            serde_json::json!({"chosen_return": true}),
+        ] {
+            write(extra.clone());
+            assert_eq!(retry_floor(&records, &key, later), None, "{extra}");
+        }
+        write(serde_json::json!({}));
+        for name in ["migration-kept.json", "self.json"] {
+            fs::write(dir.join(name), b"{}").unwrap();
+            assert_eq!(retry_floor(&records, &key, later), None, "{name}");
+            fs::remove_file(dir.join(name)).unwrap();
+        }
+        // What can't be read gives no try: the mark, the release's
+        // signature, the record.
+        fs::write(dir.join(RETRIED), b"?").unwrap();
+        assert_eq!(retry_floor(&records, &key, later), None);
+        fs::remove_file(dir.join(RETRIED)).unwrap();
+        assert_eq!(retry_floor(&records, &[0; 32], later), None);
+        fs::write(&reversed, b"older").unwrap();
+        assert_eq!(retry_floor(&records, &key, later), None);
+        // Each try put back with no reason again, as a cut one is: the next
+        // newer build is tried, until the count is spent.
+        write(serde_json::json!({}));
+        let mut floor = 30000;
+        for sequence in [30010, 30020, 30030] {
+            assert_eq!(retry_floor(&records, &key, later), Some(floor));
+            remember_retry(&records, sequence).unwrap();
+            floor = sequence;
+        }
+        assert_eq!(retried(&records).unwrap().unwrap().tries, UNTOLD_TRIES);
+        assert_eq!(retry_floor(&records, &key, later), None);
+        let newer = manifest::seal_unchecked(br#"{"sequence":30040}"#, &signer).unwrap();
+        write(serde_json::json!({"release": String::from_utf8(newer).unwrap()}));
+        assert_eq!(retry_floor(&records, &key, later), None);
+        assert!(blocked(&records, later, &mut || true));
+        // A mark that keeps no count stands for one try.
+        write(serde_json::json!({}));
+        fs::write(dir.join(RETRIED), br#"{"sequence":30005}"#).unwrap();
+        assert_eq!(retry_floor(&records, &key, later), Some(30005));
+        remember_retry(&records, 30010).unwrap();
+        assert_eq!(retried(&records).unwrap().unwrap().tries, 2);
+        // A mark that can't be read is not written over.
+        fs::write(dir.join(RETRIED), b"?").unwrap();
+        assert!(remember_retry(&records, 30020).is_err());
+        assert_eq!(fs::read(dir.join(RETRIED)).unwrap(), b"?");
     }
 
     /// A feed no check-stopped try may read.

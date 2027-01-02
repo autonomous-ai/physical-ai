@@ -5162,7 +5162,7 @@ try's `reason` also carries them after the step, as `;name=value`
 | `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return. A move that fails before the new OS starts writes why into its job's record first, before anything moves back, so the return it leaves keeps it; so does a return whose putting back failed too. A return made by an updater from before this, or from a record that could not take it, keeps none: then this is left out, and `journal` may say why instead |
 | `before_at` | the line that wrote the failure `before` names, found the same way as `at`, in this build's source: a record kept by an older updater may name a line that has moved since |
 | `record` | with `detail=migration_blocked`, the record that blocks: the first there of `kept` (`migration-kept.json`), `self` (`self.json`, an updater switch pending) and `reversed` (`migration-reversed.json`), in the order the try reads them, then `held` (`migration-held.json`) |
-| `phase` | with `record=reversed`, the job's step it was put back from: `programs`, `parking` (both before the fence: tried again after 6 h), `stopping`, `graph`, `settings`, `switch`, `started`, or `unknown` for a record that can't be read |
+| `phase` | with `record=reversed`, the job's step it was put back from: `programs`, `parking` (both before the fence: tried again after 6 h), `stopping`, `graph`, `settings`, `switch`, `started`, or `unknown` for a record that can't be read. From `stopping` on, a record with no failure and no flag is tried again after 6 h, once for each newer build and at most 3 times in all |
 | `flags` | with `record=reversed`, the marks it keeps, joined by `+`: `body_only` (put back with Body queued: tried again once Body is live), `after_body_only` (a second try after such a return: never again), `chosen_return` (the person's own return: never again) |
 | `journal` | with `record=reversed` that keeps no failure and was not the person's own return: why the job put the move back, as its own last line `migration failed (…), old product restored` in the journal of `lamp-product-migration.service` since the record was written names it, by the same names as `detail`; `unknown` when no such line is there or the journal can't be read. Read once for each record, with `journalctl -o json -n 50`, within 5 s and 1 MiB; the line's text is never said |
 | `guard` | `held`: this lamp-update took the migration guard as it started, while a job ran, and holds it until it restarts, so it makes no try meanwhile. Each round that refused says so as a try stopped at `checking` by `migration_blocked`, with the records as a try would find them. Only said, once that job's record is gone: the guard itself is unchanged |
@@ -5216,7 +5216,8 @@ agree (#12192).
 
 A kept switch (`migration-kept.json`), a pending updater (`self.json`) or
 a reversal after the fence (`migration-reversed.json` from Stopping, Graph,
-Settings or Switch) stops automatic migration for good. A reversal before
+Settings or Switch) stops automatic migration, apart from the two cases
+below. A reversal before
 the fence (Programs or Parking) moved nothing: no unit was stopped and no
 store renamed. Its cause is usually brief: a grant fetch, or an agent switched on while programs were staged.
 Automatic migration tries again 6 hours after that record's time
@@ -5234,6 +5235,23 @@ forward is marked `after_body_only`. A second Body-only return, or a
 person's own return from a kept switch (`chosen_return`), stops automatic
 migration for good, so a build that kills Body cannot loop. Any other
 failure after the fence stays as it was.
+
+A reversal that keeps no reason is also tried again, once for each newer
+build and at most 3 times in all on a lamp. Its `migration-reversed.json` has no `failure` and none of
+`body_only`, `after_body_only` and `chosen_return`. An updater from before
+the failure was written leaves such a record, as does a return whose record
+could not take it, or of a move cut by a crash, a power loss or a stopped
+unit. After 6 hours a try goes on only for a build newer than the one the
+move was put back from, and newer than the last one tried this way. That
+build's number and the count of such tries are kept in
+`migration-retried.json` just before the job starts, so the build gets no
+second try and the try counts, even if the job stops before moving
+anything. A try that stops earlier, as at the rollout grant, uses nothing
+up. A try that is itself cut can leave no reason again, which is why the
+count is bounded: after the third, no build is tried this way. The same or
+an older build stays refused as `migration_blocked`. A return that keeps why
+follows the rules above, and `migration-kept.json` and `self.json` stop
+every try.
 
 Once a return has proven the files back (the stores, settings and texts)
 and started the old product's units, the old product's own start never
