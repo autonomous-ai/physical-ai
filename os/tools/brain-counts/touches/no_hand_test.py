@@ -57,6 +57,13 @@ def main():
     got, said = counted(hour([*hands, hands[4] + 20], more=more))
     alone = got["nobody there"]
     check("what came behind it, and by chance", (alone["a thought"], alone["a move or sound it asks for itself"], alone["it speaks"], alone["ended"], alone["again"]) == ((6, 1), (1, 0), (1, 0), 1, 1), alone)
+    # Each move brings a thought by itself, 5 s behind its start, with a hand or without: then the hand has brought none.
+    move = lambda name, a: [(a, "act/progress", {"id": name, "what": "act.nod", "kind": "move", "status": "started"}), (a + 3, "act/progress", {"id": name, "what": "act.nod", "kind": "move", "status": "done"}), (a + 5, "thought/step", {})]
+    busy = [row for k, h in enumerate(hands) for row in move(f"with {k}", h - 1) + move(f"without {k}", h + 120)]
+    alone = counted(hour(hands, more=busy))[0]["nobody there"]
+    check("a move that brings a thought anyway isn't the hand's", alone["a thought"] == (11, 0) and alone["fair"] == 11 and alone["fair", "a thought"] == (11, 11.0), alone)
+    alone = counted(hour(hands, more=busy + [(h + 2, "act/request", {"from": "thought", "action": {"kind": "act"}}) for h in hands]))[0]["nobody there"]
+    check("and what only the hand brings is", alone["fair", "a move or sound it asks for itself"] == (11, 0), alone)
     check("the time of day is nowhere", not re.search(r"\d:\d\d", said), said)
     check("under ten no rate", "an hour" not in counted(hour(hands[:4]))[1])
     print(f"{failed} failed")

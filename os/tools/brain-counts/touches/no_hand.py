@@ -11,7 +11,9 @@ FILES as for `touches.py`, packed or not, one for all topics or one each: `body/
 With `--empty` whoever has the pictures says so of the whole stretch, and then only the pads and lines are looked at. `world/state`'s own "someone" is not asked:
 a hand makes that stay longer, so it would be judged by itself. The rest is told beside it, as "somebody, or not known".
 **The joint:** of the three that can say a hand the one that pushed hardest for its own bound (`BOUNDS`, `pai-body`'s) as it's said. *Taken:* it had gone away from its goal, as by a hand. *Stood:* its goal went on and it didn't.
-**What it does then:** what begins in the 10 s behind, beside the 10 s that began 40 s before the same hand, which nobody had set off: so much comes by chance.
+**What it does then:** what begins in the 10 s behind, beside the 10 s that began 40 s before the same hand. **That flatters nobody:** a hand
+comes while it moves, and where it moves more goes on anyway. So for those that came in a move the last column has the same point of the same move where no hand came,
+on average: only what's more than that is the hand's.
 A move ended `hand` within a second of it is what it broke off. *Another within a minute:* it may be the move that the first one brought.
 **No bar:** it's a count. Under ten of them, no rate."""
 import argparse, base64, bisect, collections, datetime, json, math, os, re, sys  # noqa: E401
@@ -73,7 +75,7 @@ def joint(states):
 
 
 def count(paths, since=0.0, until=float("inf"), empty=False, say=print):
-    at_hand, felt, signs, eyes, things = [], [], [], [], []
+    at_hand, felt, signs, eyes, things, moves = [], [], [], [], [], {}
     for at, topic, body in rows(paths, WANTED, lambda at: since - ALONE_S <= at <= until + THEN_S + BEHIND_S):
         if topic == "body/hand":
             at_hand.append((at, bool(body.get("pushed"))))
@@ -89,6 +91,11 @@ def count(paths, since=0.0, until=float("inf"), empty=False, say=print):
         elif topic == "thought/step":
             things.append((at, "a thought"))
         elif topic == "act/progress":
+            if body.get("kind") == "move" and body.get("id"):
+                if body.get("status") == "started":
+                    moves.setdefault(body["id"], [at, body.get("what"), None])
+                elif body["id"] in moves and body.get("status") in ("done", "stopped", "failed"):
+                    moves[body["id"]][2] = at
             if body.get("status") == "started" and body.get("kind") == "speech":
                 things.append((at, "it speaks"))
             elif body.get("status") == "stopped" and body.get("why") == "hand":
@@ -120,6 +127,16 @@ def count(paths, since=0.0, until=float("inf"), empty=False, say=print):
                     for at, _, body in rows(paths, (STATES,), near) if {"name", "commanded", "position", "effort"} <= set(body))
     times = [s[0] for s in states]
     began = lambda a, b, what: any(name == what for _, name in things[bisect.bisect_right(things, (a, "~")):bisect.bisect_right(things, (b, "~"))])
+    ran = sorted((a, what, b) for a, what, b in moves.values() if b)
+    same = collections.defaultdict(list)
+    for a, what, b in ran:
+        if not any(a - 1 <= at <= b + 1 for at in felt[bisect.bisect_left(felt, a - 1):][:1]):
+            same[what, nobody(a)].append((a, b))
+
+    def like(at):
+        """The same moment in every move of this name that no hand came into, in the same kind of hour; none if it came in no move, or there's no other."""
+        its = next(((a, what) for a, what, b in reversed(ran[:bisect.bisect_right(ran, (at, "~", 0))]) if at <= b + 0.5), None)
+        return [a + at - its[0] for a, b in same[its[1], nobody(at)] if a + at - its[0] <= b + 0.5] if its else []
     out = {}
     for alone, name in ((True, "nobody there"), (False, "somebody, or not known")):
         its = [at for at in felt if nobody(at) == alone]
@@ -140,12 +157,17 @@ def count(paths, since=0.0, until=float("inf"), empty=False, say=print):
             of = sorted(loads.get(key, []))
             mid = lambda k: sorted(x[k] for x in of)[len(of) // 2]
             say(f"| {' '.join(key).replace('_', ' ') if key else 'no joints on the record'} | {n} | {f'{mid(0):.0f}' if of else ''} | {f'{mid(1):.0f}' if of else ''} |")
-        say("| what begins within 10 s | behind the hand | by chance, 40 s before |\n|---|---:|---:|")
+        fair = [(at, others) for at in its for others in [like(at)] if others]
+        out[name]["fair"] = len(fair)
+        say(f"| what begins within 10 s | behind the hand | 40 s before it | of the {len(fair)} that came in a move: behind the hand | at the same point of the same move, no hand |\n|---|---:|---:|---:|---:|")
         out[name]["which"] = which
         for what in ("a thought", "a move or sound it asks for itself", "it speaks"):
             behind, chance = sum(began(at, at + THEN_S, what) for at in its), sum(began(at - CHANCE_S, at - CHANCE_S + THEN_S, what) for at in its)
             out[name][what] = behind, chance
-            say(f"| {what} | {behind} of {len(its)} | {chance} |")
+            with_it = sum(began(at, at + THEN_S, what) for at, _ in fair)
+            without = sum(sum(began(at, at + THEN_S, what) for at in others) / len(others) for _, others in fair)
+            out[name]["fair", what] = with_it, without
+            say(f"| {what} | {behind} of {len(its)} | {chance} | {with_it} | {without:.1f} |")
         out[name]["ended"] = sum(began(at - 1, at + 1, "ended") for at in its)
         out[name]["again"] = sum(0 < b - a <= AGAIN_S for a, b in zip(felt, felt[1:]) if a in set(its))
         say(f"it broke off a move: {out[name]['ended']} of {len(its)} · another hand within a minute: {out[name]['again']}")
