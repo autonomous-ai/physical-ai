@@ -23,7 +23,7 @@ letting go*, what it was saying not taken up again before the next hand, and awa
 Says it something else before the next hand, that is printed with its seconds and not judged: it may be the answer to whoever asked for the next story.
 A hand the lamp felt that is on no line of the sheet is a row of its own, `felt, not on the sheet`: it may be the lamp's fault or the toucher's, and is read by eye.
 **Bar, before any run:** 9 in 10 of a kind right, and a kind with fewer than ten occasions has no verdict. It prints kinds, counts and times: no word, name or id."""
-import argparse, base64, collections, datetime, glob, gzip, json, lzma, os, re, statistics, sys  # noqa: E401
+import argparse, base64, collections, datetime, glob, gzip, json, lzma, os, re, statistics, sys, zlib  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("controls/touch", "controls/touch_ended", "controls/pet", "gate/muted", "gate/senses", "act/request", "speaker/played")
@@ -53,6 +53,20 @@ def opened(path):
     return way(path, "rt", encoding="utf-8", errors="replace")
 
 
+CUT = set()      # said once a file
+
+
+def as_far(file, lines):
+    """`lines` of `file` as far as they go: one still being written, or copied while it was, ends in the middle. That's said, as what came after isn't there to
+    be counted, and a record that only ends early looks like a lamp that did nothing."""
+    try:
+        yield from lines
+    except (EOFError, zlib.error, lzma.LZMAError, gzip.BadGzipFile) as why:
+        if file not in CUT:
+            CUT.add(file)
+            print(f"CUT OFF, read as far as it goes: {os.path.basename(file)} ({why})")
+
+
 def rows_of(paths):
     """[(wall s, topic, body)] of the wanted topics, in order, and how many lines couldn't be read."""
     files = [f for p in paths for f in (sorted(glob.glob(os.path.join(p, "**"), recursive=True)) if os.path.isdir(p) else [p]) if os.path.isfile(f)]
@@ -71,21 +85,18 @@ def rows_of(paths):
             print(f"NOT READ: {why}")
             continue
         with lines:
-            try:
-                for text in lines:
-                    found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
-                    if not found or found[1] not in TOPICS or '"payload_b64"' not in text and '"b"' not in text:
-                        continue
-                    try:
-                        one = json.loads(text)
-                        if "payload_b64" in one:
-                            out.append((one["header"]["at_unix_ms"] / 1e3, one["header"]["topic"], json.loads(base64.b64decode(one["payload_b64"]))))
-                        else:
-                            out.append((one["at"] / 1e3, one["t"], one["b"]))
-                    except (ValueError, KeyError, TypeError):
-                        bad += 1
-            except EOFError:      # one still being written
-                pass
+            for text in as_far(file, lines):
+                found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
+                if not found or found[1] not in TOPICS or '"payload_b64"' not in text and '"b"' not in text:
+                    continue
+                try:
+                    one = json.loads(text)
+                    if "payload_b64" in one:
+                        out.append((one["header"]["at_unix_ms"] / 1e3, one["header"]["topic"], json.loads(base64.b64decode(one["payload_b64"]))))
+                    else:
+                        out.append((one["at"] / 1e3, one["t"], one["b"]))
+                except (ValueError, KeyError, TypeError):
+                    bad += 1
     return sorted(out, key=lambda row: row[0]), bad
 
 

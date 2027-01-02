@@ -172,7 +172,7 @@ def somebody(paths, hands):
             except ValueError:
                 continue
             with lines:
-                for text in lines:
+                for text in touches.as_far(file, lines):
                     if '"world/state"' not in text[:600]:
                         continue
                     ms = re.search(r'"(?:at_unix_ms|at)"\s*:\s*(\d{12,})', text[:600])

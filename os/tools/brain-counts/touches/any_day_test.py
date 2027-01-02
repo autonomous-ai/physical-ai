@@ -1,5 +1,5 @@
 """Made-up days for `any_day.py`, by the lamp of `touches_test.py`: one where all is right, and each way to be wrong or not counted."""
-import os, sys  # noqa: E401
+import contextlib, gzip, io, json, lzma, os, random, sys, tempfile  # noqa: E401
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import any_day, touches, touches_test  # noqa: E401, E402
@@ -49,6 +49,30 @@ def main():
         except StopIteration:
             got = None
         check(name, got is not None and got[2] is right, got)
+
+    # A record copied while it was still being written ends in the middle of a packed file: read as far as it goes, and said.
+    lines = [json.dumps({"t": topic, "at": int(at * 1e3), "b": {**body, "pad": random.Random(k).random()}}) for k, (at, topic, body) in enumerate(touches_test.Made(touches_test.sheet_of()).rows)]
+    lines += [json.dumps({"t": "world/state", "at": int((WALL + k) * 1e3), "b": {"here": {"someone": True}}}) for k in range(0, 400, 2)]
+    whole = "\n".join(sorted(lines, key=lambda line: json.loads(line)["at"])).encode()
+    for way, pack in (("gz", gzip.compress), ("xz", lzma.compress)):
+        packed = pack(whole)
+        for name, end in (("half of it", len(packed) // 2), ("but its last bytes", len(packed) - 4), ("whole", None)):
+            with tempfile.TemporaryDirectory() as folder:
+                file = os.path.join(folder, "bus.jsonl." + way)
+                with open(file, "wb") as out:
+                    out.write(packed[:end])
+                touches.CUT.clear()
+                said = io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(said):
+                        rows, bad = touches.rows_of([folder])
+                        hands = any_day.Day(rows).hands
+                        who = any_day.somebody([folder], hands)
+                except Exception as why:  # noqa: BLE001
+                    check(f"{way}, {name}", False, repr(why))
+                    continue
+                right = len(rows) > 50 and hands and any(who.values()) and said.getvalue().count("CUT OFF") == (end is not None)
+                check(f"{way}, {name}", bool(right), (len(rows), bad, len(hands), who, said.getvalue()))
     # The slide is shut at 120 s and opened at 130. Pushed open and back at 125, that one says nothing, and the others still do.
     fro = [one for one in verdicts(more=[(125.0, "gate/senses", {"open": True, "why": None})])[1] if one[1] == "slide"]
     check("the slide pushed to and fro is judged by where it stays", [(one[0], one[2]) for one in fro] == [("shut", True), ("open", None), ("shut", True), ("open", True)], fro)
