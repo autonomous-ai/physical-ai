@@ -20079,6 +20079,132 @@ fn a_firm_hand_on_the_base_ends_a_move_whoever_asked_for_it() {
     }
 }
 
+/// A slow, light hand that turns the base off its goal, under the base's own bound and under the contact floor, ends the
+/// move as well: it gave way and was said as a hand, and a move a person or the talk had asked for went on (Reviewer 4's
+/// 8297250909 on #13470). Safety's plays on.
+#[test]
+fn a_slow_hand_on_the_base_ends_a_move_whoever_asked_for_it() {
+    let ms = Duration::from_millis;
+    for (by, ended) in [
+        (Priority::Skill, true),
+        (Priority::Conversation, true),
+        (Priority::Person, true),
+        (Priority::Safety, false),
+    ] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(14));
+        lamp.arm_moves = true;
+        lamp.may_take_hold = true;
+        lamp.overload_clears = 1;
+        let (from, until) = (ms(6_000), ms(9_000));
+        lamp.hand = Some((from, until, YAW, f32::from(HOME[2]) + 220.0));
+        lamp.strains = vec![(from, until, YAW, 180)];
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mut asked = false;
+        let (mut fates, mut felt, mut over) = (Vec::new(), None, None);
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                limp: true,
+                force: Some(600),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Resting, 0)),
+            move || {
+                let due = !asked && time.get() >= ms(1_000);
+                asked |= due;
+                let asked = Asked {
+                    gesture: due.then_some(&crate::clips::STRETCHING),
+                    ..Asked::default()
+                };
+                (asked, by)
+            },
+            |glimpse| {
+                if glimpse.hand {
+                    felt.get_or_insert(seen_at.get());
+                }
+                let by_hand = ("stretching", crate::moves::ENDED_BY_HAND);
+                if glimpse.gesture_fates.iter().any(|fate| fate == by_hand) {
+                    over.get_or_insert(seen_at.get());
+                }
+                fates.extend(glimpse.gesture_fates);
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        let felt = felt.unwrap_or_else(|| panic!("{by:?}: no hand felt, {report:?}"));
+        assert!(felt >= from && felt <= until, "{by:?}: {felt:?}");
+        assert_eq!(over.is_some(), ended, "{by:?}: {fates:?} {felt:?}");
+        if let Some(over) = over {
+            assert!(
+                over <= felt + ms(40),
+                "{by:?}: felt {felt:?}, over {over:?}"
+            );
+        }
+    }
+}
+
+/// A base that stands still while its move's goal goes on, at 180 under its bound, may have stopped short by itself: a
+/// move somebody asked for goes on, as it did. In 21 of 22 acts on real lamps nobody had moved the joint (Reviewer 4's
+/// 8297462640 on #13470).
+#[test]
+fn a_base_that_stops_short_of_a_move_does_not_end_it_for_who_asked() {
+    static TURNS: Clip = Clip {
+        name: "turns",
+        step_ms: 2_000,
+        frames: &[[0; 5], [0, 0, 230, 0, 0], [0, 0, 230, 0, 0], [0; 5]],
+    };
+    let ms = Duration::from_millis;
+    for by in [Priority::Conversation, Priority::Person] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(18));
+        lamp.arm_moves = true;
+        lamp.may_take_hold = true;
+        lamp.overload_clears = 1;
+        let (from, until) = (ms(8_000), ms(11_000));
+        lamp.hand = Some((from, until, YAW, f32::from(HOME[2])));
+        lamp.strains = vec![(from, until, YAW, 180)];
+        let time = clock.time.clone();
+        let mut asked = false;
+        let (mut fates, mut eased) = (Vec::new(), 0);
+        let report = run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                limp: true,
+                force: Some(600),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 0)),
+            move || {
+                let due = !asked && time.get() >= ms(7_900);
+                asked |= due;
+                let asked = Asked {
+                    gesture: due.then_some(&TURNS),
+                    ..Asked::default()
+                };
+                (asked, by)
+            },
+            |glimpse| {
+                eased = eased.max(glimpse.eased[2]);
+                fates.extend(glimpse.gesture_fates);
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert!(eased > 0, "{by:?}: it never stopped short, {report:?}");
+        assert!(
+            !fates.contains(&("turns", crate::moves::ENDED_BY_HAND)),
+            "{by:?}: {fates:?}"
+        );
+    }
+}
+
 /// A hand on the head in the middle of a move, with a motor that may give no more than the product's 600 (#12964): it reads
 /// 280 to 430 there, over its 240 and far under the 700 a move was allowed, so no hand on a moving head was ever felt. It
 /// is one within a fifth of a second, and the head goes back without pushing into it again. The same move with nobody
