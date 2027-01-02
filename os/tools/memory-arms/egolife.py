@@ -8,7 +8,8 @@ camera and the microphone one of them wore, and the makers' 500 questions with f
     egolife.py make DATA RECORD         RECORD/lines.jsonl, RECORD/questions.jsonl, RECORD/choices.jsonl for `bench.py RECORD OUT -- ARM`
     egolife.py choose RECORD OUT…       for each arm's folder the model picks one of the four from what was found: OUT/chosen.jsonl
     egolife.py choose RECORD OUT --blind   the same with nothing found: what the question and its answers give away by themselves
-    egolife.py score RECORD OUT…        the table; no model, and nobody has to judge
+    egolife.py choose RECORD OUT… --turned N   the same with the four answers moved on by N places, N 1 to 3: OUT/chosen-N.jsonl, the letters those of choices.jsonl
+    egolife.py score RECORD OUT…        the table; no model, and nobody has to judge. With chosen-1 to chosen-3 there, each question counts a quarter for each time it is right
 
 BENCH_MODEL_URL is the broker's address (…/v1), as for answers.py; BENCH_AT_ONCE calls at a time.
 
@@ -229,6 +230,8 @@ def make(data, out):
 
 
 def choose(record, *outs):
+    turned = int(outs[outs.index("--turned") + 1]) if "--turned" in outs else 0
+    outs = outs[:outs.index("--turned")] + outs[outs.index("--turned") + 2:] if "--turned" in outs else outs
     blind = "--blind" in outs
     key = {row["id"]: row for row in rows(record, "choices.jsonl")}
     for out in (out for out in outs if out != "--blind"):
@@ -236,12 +239,12 @@ def choose(record, *outs):
 
         def one(row):
             now = datetime.fromtimestamp(row["at_ms"] / 1000, ZONE)
-            answers = "\n".join(f"{letter}. {text}" for letter, text in zip("ABCD", key[row["id"]]["answers"]))
+            answers = "\n".join(f"{letter}. {text}" for letter, text in zip("ABCD", key[row["id"]]["answers"][turned:] + key[row["id"]]["answers"][:turned]))
             said = model(CHOOSE, f"Now: {now:%A %Y-%m-%d %H:%M}\nJake asks: {row['text']}\n{answers}\n\nWhat his memory found:\n{row['found'] or '(nothing)'}")
             letter = re.match(r"\W*([ABCD])\b", said) or re.search(r"\b([BCD])\b", said)
-            return {"id": row["id"], "chosen": letter[1] if letter else None}
+            return {"id": row["id"], "chosen": "ABCD"[("ABCD".index(letter[1]) + turned) % 4] if letter else None}
         os.makedirs(out, exist_ok=True)
-        write(os.path.join(out, "chosen.jsonl"), each(one, found))
+        write(os.path.join(out, f"chosen-{turned}.jsonl" if turned else "chosen.jsonl"), each(one, found))
 
 
 def twice(row):
@@ -262,16 +265,20 @@ def score(record, *outs):
         if set(chosen) != every:
             print(f"| {os.path.basename(out.rstrip('/'))} | not whole: {len(chosen)} of {len(every)} |")
             continue
-        chosen = {name: letter for name, letter in chosen.items() if name in key}
-        right = {name for name, letter in chosen.items() if letter == key[name]["right"]}
-        part = lambda names: f"{len(right & set(names))} of {len(names)}"  # noqa: E731
+        more = [os.path.join(out, f"chosen-{n}.jsonl") for n in (1, 2, 3)]
+        asked = [chosen, *({row["id"]: row["chosen"] for row in rows(path)} for path in more)] if all(map(os.path.exists, more)) else [chosen]
+        if any(set(one) != every for one in asked):
+            print(f"| {os.path.basename(out.rstrip('/'))} | not whole |")
+            continue
+        times = {name: sum(one[name] == key[name]["right"] for one in asked) / len(asked) for name in key}
+        part = lambda names: f"{sum(times[name] for name in names):.4g} of {len(names)}"  # noqa: E731
         place = "-"
         if os.path.exists(os.path.join(out, "found.jsonl")):
             sourced = [row for row in rows(out, "found.jsonl") if row["evidence"] and row["ids"]]
             place = f"{sum(bool(set(row['ids']) & set(row['evidence'])) for row in sourced)} of {len(sourced)}"
         cells = [part([n for n, row in key.items() if row["category"] == kind]) for kind in kinds]
         cells += [part([n for n, row in key.items() if least <= row["hours_ago"] < most]) for _, least, most in ages]
-        print(f"| {os.path.basename(out.rstrip('/'))} | **{len(right)}** | " + " | ".join((*cells, place, str(sum(letter is None for letter in chosen.values())))) + " |")
+        print(f"| {os.path.basename(out.rstrip('/'))} | **{sum(times.values()):.4g}** | " + " | ".join((*cells, place, str(sum(one[name] is None for one in asked for name in key)))) + " |")
 
 
 if __name__ == "__main__":
