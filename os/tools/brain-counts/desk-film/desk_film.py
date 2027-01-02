@@ -2,6 +2,7 @@
 """A quiet desk, and three lamps beside it at once: how does each look to somebody who works there? The acts are the library's own, run on the simulated 3D lamp at the times a count gave them.
 
     python desk_film.py TIMES OUT.mp4 --stretch 1 --from 5:00 --until 9:00 [--speed 4] [--film DESK.mp4 --film-begins 5:00] [--acts FOLDER ...] [--seed 7]
+    ... --sheet SHEET.tsv in place of --film: no person in it, and a line of what they do at that moment
     python desk_film.py --test
     Python: the one that os/tools/mujoco/acts/setup.sh makes. It needs ffmpeg.
 
@@ -42,6 +43,12 @@ def times(text):
         elif its is not None and (match := re.match(r"(\d+:\d\d)\s+(\S.*)$", line.strip())):
             its.append((seconds(match[1]), match[2].strip()))
     return out
+
+
+def doing(sheet, t, least=4):
+    """What the one at the desk does at `t`, by a sheet somebody made by eye: from, till, kind, what."""
+    its = [what for since, until, what in sheet if since <= t < max(until + 1, since + least)]
+    return its[-1] if its else "sits at the table"
 
 
 def ease(k):
@@ -139,6 +146,8 @@ def whole(args):
     room.camera.distance, room.camera.lookat[2], room.camera.elevation = .6, .2, -8
     size = (1280, 800)
     source = None
+    sheet = [(seconds(one[0]), seconds(one[1]), one[3]) for one in (line.split("\t") for line in pathlib.Path(args.sheet).read_text().splitlines()) if len(one) == 4] if args.sheet else None
+    words = ImageFont.load_default(30)
     if args.film:
         skip = begins - seconds(args.film_begins)
         source = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-ss", str(skip), "-t", str(ends - begins), "-i", args.film, "-vf", f"setpts=PTS/{args.speed},fps={FPS},scale={film[0]}:{film[1]}:force_original_aspect_ratio=decrease,pad={film[0]}:{film[1]}:(ow-iw)/2:(oh-ih)/2",
@@ -151,8 +160,12 @@ def whole(args):
         if source:
             raw = source.stdout.read(film[0] * film[1] * 3)
             last = np.frombuffer(raw, np.uint8).reshape(film[1], film[0], 3) if len(raw) == film[0] * film[1] * 3 else last
-        page.paste(Image.fromarray(last), ((size[0] - film[0]) // 2, 10))
         draw = ImageDraw.Draw(page)
+        if sheet is None:
+            page.paste(Image.fromarray(last), ((size[0] - film[0]) // 2, 10))
+        else:
+            draw.text((size[0] // 2, 180), "Somebody at a desk, among others who talk", fill=(130, 136, 146), font=small, anchor="mm")
+            draw.text((size[0] // 2, 224), doing(sheet, t), fill="white", font=words, anchor="mm")
         for place, lamp in enumerate(lamps):
             x = place * (wide + 4)
             page.paste(Image.fromarray(room.picture(*lamp.at(t, strip))), (x, size[1] - high))
@@ -191,6 +204,8 @@ def test():
     assert abs(lamp.at(200 + 2.6 - 200 % 5.2, Strip)[0][0] - BREATH) < .1 and lamp.at(120.0001, Strip)[0][0] < .1, "it breathes at rest, and comes back to it softly"
     assert lamp.at(308, Strip)[0][0] == 150 and abs(lamp.at(310.99, Strip)[0][0]) < 1
     assert sorted(order(1, ["A", "B", "C"], 7)) == ["A", "B", "C"] and order(1, ["A", "B", "C"], 7) == order(1, ["A", "B", "C"], 7)
+    sheet = [(10, 10, "smiles"), (20, 40, "looks down")]
+    assert [doing(sheet, t) for t in (9, 10, 13, 14, 40, 41)] == ["sits at the table", "smiles", "smiles", "sits at the table", "looks down", "sits at the table"]
     print("the test holds")
 
 
@@ -200,6 +215,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("times"); ap.add_argument("out"); ap.add_argument("--stretch", type=int, required=True)
     ap.add_argument("--from", required=True); ap.add_argument("--until", required=True); ap.add_argument("--speed", type=float, default=4)
-    ap.add_argument("--film"); ap.add_argument("--film-begins", default="0:00"); ap.add_argument("--credit"); ap.add_argument("--acts", nargs="*", default=[])
+    ap.add_argument("--film"); ap.add_argument("--sheet"); ap.add_argument("--film-begins", default="0:00"); ap.add_argument("--credit"); ap.add_argument("--acts", nargs="*", default=[])
     ap.add_argument("--seed", type=int, default=7); ap.add_argument("--azimuth", type=float, default=165)
     whole(ap.parse_args())
