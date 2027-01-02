@@ -2,8 +2,9 @@
 
 **First, before anybody sits down: is the arm on?**
 
-- [ ] **No, it's folded and held.** People may touch the top of its head, with a flat hand, as they'd touch a cat. Nobody pushes, turns or lifts it.
-- [ ] **Yes, it's on.** Then **nobody touches it at all**, and nobody has a hand, a face, a cup or a cable within a metre of it, also when it looks still. Somebody stands at the plug, two metres away. Leave out the lines marked ✋.
+- [ ] **No, it's folded and held.** People may touch the top of its head, with a flat hand, as they'd touch a cat. Nobody pushes, turns or lifts it, and **fingers stay away from the elbow and from under the arm as it folds.**
+- [ ] **It's on and moves as usual, and the hardware lead has said yes to a hand on its head.** Then the same holds: the top of its head alone, with a flat hand. No dances, unless somebody asks for one and everybody has a metre of room.
+- [ ] **It's on, and there's no such yes.** Then **nobody touches it at all**, and nobody has a hand, a face, a cup or a cable within a metre of it, also when it looks still. Somebody stands at the plug, two metres away. Leave out the lines marked ✋.
 
 If it loses its power or sags: everybody a metre away, and let it fall. Never catch it.
 
