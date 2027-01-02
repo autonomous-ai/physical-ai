@@ -1,0 +1,47 @@
+A day of 12 talks and 1357 lines, 120 questions at 20:30.
+hour: the talk meant is left in 12 of 12 talks, 1 left at most; a line the answer rests on is brought in 94 of 96.
+part: the talk meant is left in 12 of 12 talks, 5 left at most; a line the answer rests on is brought in 81 of 96.
+nothing: the talk meant is left in 12 of 12 talks, 12 left at most; a line the answer rests on is brought in 74 of 96.
+
+**hour**
+
+| | of | |
+|---|---:|---:|
+| it says just that kind of time | 120 | 118 |
+| the talk meant is among those left | 120 | 113 |
+| a line the answer rests on is brought | 96 | 88 |
+
+Talks left, the middle: 1, the most 5.
+
+the talk: HELD · the lines: HELD
+
+**HELD**
+
+**part**
+
+| | of | |
+|---|---:|---:|
+| it says just that kind of time | 96 | 86 |
+| the talk meant is among those left | 96 | 96 |
+| a line the answer rests on is brought | 96 | 82 |
+
+Talks left, the middle: 5, the most 5.
+
+the talk: HELD · the lines: HELD
+
+**HELD**
+
+**nothing**
+
+| | of | |
+|---|---:|---:|
+| it says just that kind of time | 96 | 96 |
+| the talk meant is among those left | 96 | 96 |
+| a line the answer rests on is brought | 96 | 74 |
+
+Talks left, the middle: 12, the most 12.
+
+the talk: HELD · the lines: MISSED
+
+*told only*
+The sheet: 312 rows, for two readers who each get a copy and the talks beside it, and not the key.
