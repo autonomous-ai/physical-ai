@@ -17,3 +17,6 @@ and hands what it found to one model. No people's words are in here; what the sc
 `found.jsonl`, a line each: `id`, `q`, `now_ms`, `standing` (the last days and today as they stand before the talk at every line),
 `thinking_back` (what it finds by the question's own words, as the talk is told when it looks back), `whose` (each line's number: played, typed ...),
 `rows` and `standing_rows` (the log's ids behind them), `ms`; or `id`, `q`, `failed`.
+
+Sitting 3, the same memory and beside the talk all that stood in the lamp's list of what happened: `entries.py` (each entry once, out of the log), `all_that_was.py` (table, meaning, search),
+`exam_embed.rs` (the memory's own meaning model by itself); `at_that_time.py` is Sounds' and reads the time a question asks about.
