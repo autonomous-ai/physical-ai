@@ -251,6 +251,11 @@ FOUND: dict = {}
 LOOK_UP = "look it up"
 LOOKUP_S = 9.0  # the whole lookup: MusicBrainz's name, then the free sources (`look_up`)
 NAMES_S = 1.5  # MusicBrainz's part of it
+# The owner's word (1 Jan): a look-up longer than 3 to 4 s gets one short line, so nobody thinks the lamp didn't hear.
+WAIT_TOLD_S = 3.5
+# How long a found song waits for a wait line already sent to be said before its first clip: plumbing, a bound on a
+# one-line say, so a voice that never answers can't hold the song.
+SAID_WITHIN_S = 6.0
 
 
 def keep(song: dict, wanted: str) -> str:
@@ -299,17 +304,14 @@ def sings_its_title(song: dict, names: list[str]) -> bool:
     return False
 
 
-def look_up(wanted: str, tell=None) -> tuple[dict | None, str, dict | None]:
+def look_up(wanted: str) -> tuple[dict | None, str, dict | None]:
     """The song a name means, not among its own: (the song or None, what came of it, MusicBrainz's answer or None).
     MusicBrainz first (`names.resolve`) for the title it is written under and its year: a work it dates 1930 or
     later is not fetched ("protected"). Then its own songs by that title or the name as said ("have"), then the free
     sources by that title and then the name as said ("found"), in four lanes at once, each asking its sources in
     turn: English Wikipedia (`wiki.find`) then Wikisource and Wikibooks (`sources.sister`); the English article's
     other editions (`wiki.others`, once `wiki.find` has named them); the Open Hymnal (`sources.hymnal`); John
-    Chambers' ABC collection (`sources.jc`). The first song found whose words carry the name asked (`sings_its_title`) is taken.
-    `tell(stage, title)`, when given, hears where the search is, so the lamp says it aloud rather than going quiet:
-    `"sources"` as the free sources are asked (with the title MusicBrainz gave, or the name as said), and `"empty"` the
-    first time a source comes back without the song while others still look."""
+    Chambers' ABC collection (`sources.jc`). The first song found whose words carry the name asked (`sings_its_title`) is taken."""
     import queue as queues
 
     from sing import names, sources, wiki
@@ -379,12 +381,10 @@ def look_up(wanted: str, tell=None) -> tuple[dict | None, str, dict | None]:
                     break
         done.put((None, why))
 
-    if tell:
-        tell("sources", queries[0])
     for lane in lanes:
         threading.Thread(target=run, args=(lane,), daemon=True).start()
     why = not_found
-    for left in range(len(lanes) - 1, -1, -1):
+    for _ in lanes:
         try:
             song, said = done.get(timeout=max(0.0, deadline - time.monotonic()) + 0.5)
         except queues.Empty:
@@ -394,8 +394,6 @@ def look_up(wanted: str, tell=None) -> tuple[dict | None, str, dict | None]:
             return song, "found", resolved
         if said != not_found:
             why = said
-        if tell and left == len(lanes) - 1 and left:  # the first empty answer, others still looking
-            tell("empty", None)
     stop.set()
     return None, why, resolved
 
@@ -645,8 +643,7 @@ class App:
             singer.start(self.look_up_and_sing(dict(args), mine))
             return {"result": {"looking_up": str(args.get("song"))[:80],
                                "now": "it looks for that song's music, and the lamp's singing voice sings it once found",
-                               "your_reply": "a short line that you're looking that song up, such as "
-                                             "'Let me find that one, one moment'"}}
+                               "your_reply": "nothing: it sings once found, and says so itself if that takes a while"}}
         if score is None:
             log("not sung: its reason told")
             return {"error": said[:200]}
@@ -679,39 +676,30 @@ class App:
         """The song looked up (`look_up`), kept, queued and sung; or a line said when it isn't found or isn't free.
         It runs as the singer's one task, so a stop at any point ends it all (a look-up still running in its thread
         is left to time out and its answer dropped)."""
-        lamp = self.lamp
         wanted = str(args.get("song") or "")
         t0 = time.monotonic()
-        loop = asyncio.get_running_loop()
-        told: list[asyncio.Future] = []
-        ended = threading.Event()  # stopped: a stage the look-up's thread tells later is not said
-
-        def said(future: asyncio.Future) -> None:
-            if not future.cancelled() and future.exception() is not None:
-                log(f"say: {type(future.exception()).__name__}")
-
-        def say_soon(line: str) -> None:  # from the look-up's thread: sent on the loop, in order, none after a stop
-            if not ended.is_set():
-                told.append(asyncio.ensure_future(lamp.say(line)))
-                told[-1].add_done_callback(said)
-
-        def tell(stage: str, title: str | None) -> None:
-            line = (f"Looking through my old songbooks for {title}." if stage == "sources"
-                    else "Not there... still looking.")
-            loop.call_soon_threadsafe(say_soon, line)
-
+        told = asyncio.Event()  # set once the wait line is sent: from then it is let finish, so no clip covers it
+        waiting = asyncio.ensure_future(self.wait_told(mine, self.singer.stops, told))
         try:
-            song, how, resolved = await asyncio.to_thread(look_up, wanted, tell)
+            song, how, resolved = await asyncio.to_thread(look_up, wanted)
         except asyncio.CancelledError:
-            ended.set()  # a stage told after this isn't sent; one sent already may still be said
-            for future in told:
-                future.cancel()
+            waiting.cancel()  # stopped: a line not yet sent never is
             raise
         except Exception as error:
             song, how, resolved = None, type(error).__name__, None
         year = resolved and resolved.get("year")
-        named = "yes" if resolved else "no"
-        log(f"looked up in {time.monotonic() - t0:.1f} s: {how} (named: {named}, year {year})")
+        log(f"looked up in {time.monotonic() - t0:.1f} s: {how} (named: {'yes' if resolved else 'no'}, year {year})")
+        if not told.is_set():
+            waiting.cancel()  # found or not before the wait ran out: nothing said of it
+        try:
+            await self.found(args, mine, wanted, song, how, resolved, waiting if told.is_set() else None)
+        finally:
+            waiting.cancel()
+
+    async def found(self, args: dict, mine: int, wanted: str, song, how: str, resolved, saying) -> None:
+        """The look-up's answer: a line said when it isn't found or isn't free, else the song queued and sung. A
+        wait line still being said (`saying`) is let finish just before the first clip, not before the queue."""
+        lamp = self.lamp
         if self.singer.calls != mine:  # another song was asked for while this one was looked up: that one is sung
             return
         if how == "protected":
@@ -738,7 +726,25 @@ class App:
         if self.singer.calls != mine:  # another song was asked for while this one was queued: that one is sung
             asyncio.get_running_loop().run_in_executor(None, cancel, song_queued["id"])
             return
+        if saying is not None:
+            await asyncio.wait({saying}, timeout=SAID_WITHIN_S)
+            if self.singer.calls != mine:  # a newer song was asked for while the line was said
+                asyncio.get_running_loop().run_in_executor(None, cancel, song_queued["id"])
+                return
         await self.singer.sing(score, song_queued)
+
+    async def wait_told(self, mine: int, stops: int, told: asyncio.Event) -> None:
+        """Said once when the look-up outlasts `WAIT_TOLD_S`, so a person who asked isn't left wondering whether the
+        lamp heard; a quick look-up says nothing and just sings. Not said once another song was asked or it was
+        stopped; cancelled as the look-up ends, unless already sent, when the look-up waits for it to be said."""
+        await asyncio.sleep(WAIT_TOLD_S)
+        if self.singer.calls != mine or self.singer.stops != stops:
+            return
+        told.set()
+        try:
+            await self.lamp.say("Hang on, finding the words.", wait=True)
+        except Exception as error:
+            log(f"say: {type(error).__name__}")
 
     async def on_touch(self, event: dict) -> None:
         # A hand laid on the head (`pet`, `hold`) stops it. A `tap` alone doesn't: on the test lamp the head felt
