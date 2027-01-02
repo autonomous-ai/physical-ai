@@ -59,8 +59,9 @@ def test_all_that_count_come_after_this_computers_list_filament_first_each_with_
     out = capsys.readouterr().out
     assert out.startswith(TODAY)                    # as before, and the hidden ones stay hidden
     more = out[len(TODAY):].strip().splitlines()
-    assert "count for your total" in more[0] and "code run on your computer" in more[0]
-    assert more[1:] == ["  pai env open dj-club", *(f"  pai env open {name} --trust" for name in SEVEN if name != "dj-club")]
+    assert "count for your total" in more[0]
+    assert more[1:] == ["  pai env open dj-club", *(f"  pai env open {name}" for name in SEVEN if name != "dj-club")]
+    assert "--trust" not in out                     # opening one says first whose code it is, and then how
     assert "Ann" not in out and site["asked"] == [("/api/hackathon", None)]
 
 

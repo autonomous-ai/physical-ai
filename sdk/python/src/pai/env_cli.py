@@ -101,9 +101,9 @@ def run(args):
                 return 0
             sys.stdout.flush()          # (what is here is read while the site is asked)
             if count := sorted(counting.names(COUNTING_S), key=lambda name: name not in here):     # (FILAMENT comes with the kit)
-                print(f"\nThe rooms that count for your total, by {env_submit.site()}. --trust lets a room's own code run on your computer:")
+                print(f"\nThe rooms that count for your total, by {env_submit.site()}. The first time you open one from the site, pai tells you who made it and how to go on:")
                 for name in count:
-                    print(f"  pai env open {name}{'' if name in here else ' --trust'}")
+                    print(f"  pai env open {name}")
         return 0
     from . import sim_background
     try:
