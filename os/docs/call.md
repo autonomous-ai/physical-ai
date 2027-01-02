@@ -264,7 +264,7 @@ are read from all of it. A noise had opened a line, the answer "One oh four at n
 the lamp broke it off and said it once more (29 December). The judge itself isn't told of a voice that came behind their last sound.
 Where words of the line had been read before the lamp said anything in it, they are somebody's, and that isn't asked: "Good night." is
 theirs also when the lamp says it back before the line is over.
-What it was saying is told from where the line's words were read (`read_from_us`, [0.623](contract/0.623.md)): beside its own voice that can be 3 s before the line began. Whether they answer the lamp, or spoke over it, goes by when they began.
+For this question alone, what it was saying begins where the line's words were read from (`read_from_us`, [0.623](contract/0.623.md)): beside its own voice that can be 3 s before the line began. Whom it was said to goes by when they began.
 
 ## How fast
 
