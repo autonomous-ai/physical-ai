@@ -2721,6 +2721,52 @@ mod tests {
         assert_eq!(found, 0);
     }
 
+    /// `lines` (heard, said) kept for a known person (`person`) or for the room (`None`), then a
+    /// forget of `about`: what it answered, and every exchange left (heard, said), oldest first. In
+    /// a store of its own, `name`.
+    fn forget_by_words_in(
+        name: &str,
+        person: Option<&str>,
+        lines: &[(&str, &str)],
+        about: &[&str],
+    ) -> (crate::days::ByWords, Vec<(String, String)>) {
+        let (_scratch, mut store) = Scratch::new(&format!("{name}-{}", person.is_some()));
+        for (at, &(heard, said)) in lines.iter().enumerate() {
+            let at = NOW - 60_000 + at as u64 * 1_000;
+            let line = match person {
+                Some(who) => {
+                    json!({"op":"append_linked","person":who,"at_unix_ms":at,"heard":heard,"said":said,"source_ids":[]})
+                }
+                None => json!({"op":"append","at_unix_ms":at,"heard":heard,"said":said}),
+            };
+            let told = answer(&mut store, line.to_string().as_bytes(), at).line;
+            assert!(told.contains("\"ok\":true"), "{told}");
+        }
+        let about = vec![about.iter().map(|&word| word.to_owned()).collect()];
+        let forgot = match person {
+            Some(who) => store.exchanges_forget(&Person::new(who).unwrap(), &about),
+            None => store.room_forget_about(&about, None),
+        }
+        .unwrap();
+        let left = store
+            .db
+            .prepare("SELECT heard,said||text FROM entries WHERE kind='exchange' ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        (forgot, left)
+    }
+
+    /// A known person's own scope and the room's, for [`forget_by_words_in`].
+    const SCOPES: [Option<&str>; 2] = [Some("p-0123456789abcdef"), None];
+
+    fn owned(lines: &[(&str, &str)]) -> Vec<(String, String)> {
+        let owned = |&(heard, said): &(&str, &str)| (heard.to_owned(), said.to_owned());
+        lines.iter().map(owned).collect()
+    }
+
     /// A forget by words reads a heard line past the lamp's call: every heard line begins "Hey Lamp,
     /// ...", so "forget what I said about the lamp" took every exchange the person ever had. Only the
     /// line that names the lamp past the call goes; a line that is only the call stays too. So for a
@@ -2735,44 +2781,41 @@ mod tests {
             ("Hey Lamp, my coat is blue.", "A blue coat, nice!"),
             ("Hey Lamp.", "Yes?"),
         ];
-        let minh = "p-0123456789abcdef";
-        for person in [Some(minh), None] {
-            let (_scratch, mut store) = Scratch::new("forget-past-the-call");
-            for (at, (heard, said)) in lines.into_iter().enumerate() {
-                let at = NOW - 60_000 + at as u64 * 1_000;
-                let line = match person {
-                    Some(who) => {
-                        json!({"op":"append_linked","person":who,"at_unix_ms":at,"heard":heard,"said":said,"source_ids":[]})
-                    }
-                    None => json!({"op":"append","at_unix_ms":at,"heard":heard,"said":said}),
-                };
-                let told = answer(&mut store, line.to_string().as_bytes(), at).line;
-                assert!(told.contains("\"ok\":true"), "{told}");
-            }
-            let about = vec![vec!["lamp".to_owned()]];
-            let (removed, kept_lines, unsure) = match person {
-                Some(who) => store.exchanges_forget(&Person::new(who).unwrap(), &about),
-                None => store.room_forget_about(&about, None),
-            }
-            .unwrap();
+        for person in SCOPES {
+            let (forgot, left) =
+                forget_by_words_in("forget-past-the-call", person, &lines, &["lamp"]);
+            assert_eq!(forgot, (1, 0, Vec::new()), "{person:?}");
+            assert_eq!(left, owned(&lines[1..]), "{person:?}");
+        }
+    }
+
+    /// A call-only line found by the lamp's reply alone keeps its line, written back as it was heard,
+    /// call and all; only the reply goes (`line_of` reads the line past the call, where nothing names
+    /// the lamp).
+    #[test]
+    fn a_call_only_line_found_by_its_reply_keeps_the_line_as_heard() {
+        let lines = [("Hey Lamp.", "Your desk lamp is on.")];
+        for person in SCOPES {
+            let (forgot, left) = forget_by_words_in("forget-call-only", person, &lines, &["lamp"]);
+            assert_eq!(forgot, (0, 1, Vec::new()), "{person:?}");
             assert_eq!(
-                (removed, kept_lines, unsure),
-                (1, 0, Vec::new()),
+                left,
+                [("Hey Lamp.".to_owned(), String::new())],
                 "{person:?}"
             );
-            let left: Vec<(String, String)> = store
-                .db
-                .prepare("SELECT heard,said FROM entries WHERE kind='exchange' ORDER BY id")
-                .unwrap()
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-                .unwrap()
-                .collect::<rusqlite::Result<_>>()
-                .unwrap();
-            let kept: Vec<(String, String)> = lines[1..]
-                .iter()
-                .map(|&(heard, said)| (heard.to_owned(), said.to_owned()))
-                .collect();
-            assert_eq!(left, kept, "{person:?}");
+        }
+    }
+
+    /// A word past the call that folds like the call's "ơi" is a word of the line: "ổi" (guava) right
+    /// after the lamp's name goes with a forget of [ổi] (Vietnamese fixture: "Hey Lamp, where is the
+    /// guava?" answered "The guava is in the fridge.").
+    #[test]
+    fn a_word_after_the_name_that_folds_like_oi_is_the_lines_own() {
+        let lines = [("Hey Lamp, ổi để ở đâu?", "Ổi ở trong tủ lạnh.")];
+        for person in SCOPES {
+            let (forgot, left) = forget_by_words_in("forget-oi", person, &lines, &["ổi"]);
+            assert_eq!(forgot, (1, 0, Vec::new()), "{person:?}");
+            assert!(left.is_empty(), "{person:?}: {left:?}");
         }
     }
 

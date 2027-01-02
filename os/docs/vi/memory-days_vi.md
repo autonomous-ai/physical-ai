@@ -1852,8 +1852,14 @@ mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Lờ
 quên cũng theo): câu nghe được nào cũng mở đầu "Hey Lamp, ...", nên quên
 theo [lamp] đã xóa mọi lượt nói người đó từng có. "Hey Lamp, my desk lamp
 flickers." vẫn nêu tên nó, còn câu chỉ có lời gọi ("Hey Lamp.") không nêu
-gì; `forget_about` của căn phòng cũng đọc lời nghe của nó như vậy
-(`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`).
+gì: nếu chỉ khớp nhờ lời đáp ("Your desk lamp is on.") thì lời đáp bị xóa và
+câu được ghi lại đúng như đã nghe, cả lời gọi (`kept_lines`). "ổi" ngay sau
+tên là từ của chính câu, không phải "ơi" của lời gọi ("Hey Lamp, ổi để ở
+đâu?" bị xóa khi quên theo [ổi]). `forget_about` của căn phòng cũng đọc lời
+nghe của nó như vậy
+(`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`,
+`a_call_only_line_found_by_its_reply_keeps_the_line_as_heard`,
+`a_word_after_the_name_that_folds_like_oi_is_the_lines_own`).
 Một lượt nói mà
 lời nghe không có từ nào của bất kỳ chủ đề nào (mỗi từ được tìm như phép
 khớp tìm nó), chỉ khớp nhờ lời đáp của đèn, thì mất lời đáp và giữ lời nghe

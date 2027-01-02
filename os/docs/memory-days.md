@@ -2136,8 +2136,14 @@ heard line is read past the lamp's call (`search::past_call`, the rule a
 forget's page words follow): every heard line begins "Hey Lamp, ...", so a
 forget of [lamp] took every exchange the person ever had. "Hey Lamp, my
 desk lamp flickers." still names it, and a line that is only the call
-("Hey Lamp.") names nothing; the room's `forget_about` reads its heard
-lines so too (`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`).
+("Hey Lamp.") names nothing: found by its reply alone ("Your desk lamp is
+on."), the reply goes and the line is written back as heard, call and all
+(`kept_lines`). "ổi" (guava) right after the name is the line's own word,
+not the call's "ơi" ("Hey Lamp, ổi để ở đâu?" goes with a forget of [ổi]).
+The room's `forget_about` reads its heard lines so too
+(`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`,
+`a_call_only_line_found_by_its_reply_keeps_the_line_as_heard`,
+`a_word_after_the_name_that_folds_like_oi_is_the_lines_own`).
 An exchange whose heard line has no word of any subject (each word found as
 the match finds it), found by the lamp's reply alone, loses the reply and
 keeps the line (`line_of`; Jade, 30 Dec: the reply to "my husband
