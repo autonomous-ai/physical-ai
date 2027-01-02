@@ -69,12 +69,17 @@ class Request(unittest.TestCase):
     def test_other_base_builds_immediately_without_a_rerun(self):
         workflow = (Path(__file__).resolve().parents[1] / "workflows/lampos-arm64.yml").read_text()
         self.assertIn("first/voice-cascade-gemini", workflow)
+        # Brain v3's drafts build and test at once too, in both Rust workflows.
+        clippy = (Path(__file__).resolve().parents[1] / "workflows/lampos-clippy.yml").read_text()
+        for text in (workflow, clippy):
+            prs = text.split("\n  pull_request:\n", 1)[1].split("\n    paths:", 1)[0]
+            self.assertIn("'first/brain-v3'", prs)
         condition = workflow.split("  ask:\n    if: ", 1)[1].splitlines()[0]
         self.assertEqual(condition, "github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch "
                                     "&& !startsWith(github.head_ref, 'first/train-')")
-        for job in ("arm64", "arm64-release"):
+        for job, needs in (("arm64", "route, reuse, ask"), ("arm64-release", "route, reuse, ask, release-due")):
             block = workflow.split(f"\n  {job}:\n", 1)[1].split("    runs-on:", 1)[0]
-            self.assertIn("needs: [route, reuse, ask]", block)
+            self.assertIn(f"needs: [{needs}]", block)
             self.assertIn("needs.ask.result == 'skipped' || (needs.ask.result == 'success' "
                           "&& needs.ask.outputs.ready == 'yes')", block)
         ask["api"] = Mock(return_value=dict(PR, base={"ref": "first/voice-cascade-gemini"}))

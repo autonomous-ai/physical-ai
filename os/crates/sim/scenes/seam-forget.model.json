@@ -1,0 +1,9 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "is on friday", "first_ms": 400, "say": "A picnic on Friday, lovely."},
+    {"when": "forget about", "first_ms": 400, "calls": [{"name": "forget", "arguments": {"words": ["picnic"]}}]},
+    {"role": "tool", "first_ms": 300, "say": "The picnic is gone."},
+    {"again": true, "first_ms": 300, "say": "Nothing I still have."}
+  ]
+}

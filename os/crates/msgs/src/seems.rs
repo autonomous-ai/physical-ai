@@ -1,7 +1,8 @@
 //! How the person at the lamp seems from their face (`humans/seems`, #1671,
 //! `docs/eyes.md`): a kind and a confidence, and with the expression read a
 //! mood (happy, sad, stressed, tired, focused or none). No name, no face, no
-//! picture; the topic stays on the lamp (`crate::STAYS_ON_THE_LAMP`).
+//! picture; the topic stays on the lamp (`crate::STAYS_ON_THE_LAMP`). Said by
+//! nothing since 24 Dec 2026, when the eyes' read was taken out.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -17,8 +18,8 @@ pub enum SeemsKind {
     Unsure,
 }
 
-/// Which reader said it: FER+ (`pai-eyes --seems`, for the measure on our
-/// own lamps only), Google's Blendshape V2 (`--seems-blendshapes`, the
+/// Which reader said it, in eyes from before 24 Dec 2026: FER+ (`pai-eyes
+/// --seems`, for the measure on our own lamps only), Google's Blendshape V2 (`--seems-blendshapes`, the
 /// product's), or the expression read (#1671): the expression model on the
 /// NPU with Blendshape V2 beside it, the product's whenever pai-npu
 /// answers it (`PAI_EYES_NPU`'s `,expression`). Both of the first two may
@@ -49,8 +50,8 @@ pub enum SeemsMood {
     None,
 }
 
-/// One read of the near face. Said only with `pai-eyes --seems` or
-/// `--seems-blendshapes`, while a face is near. A reader treats no fresh
+/// One read of the near face. Said only by eyes from before 24 Dec 2026,
+/// with `--seems` or `--seems-blendshapes`, while a face is near. A reader treats no fresh
 /// value as not known; with both readers on, a value is either's, so a
 /// reader that wants one takes the stream, not `latest`, and looks at
 /// `from`: on a look where both read, `latest` holds only the second.

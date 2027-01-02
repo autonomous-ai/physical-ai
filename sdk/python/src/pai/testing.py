@@ -330,7 +330,7 @@ class FakeBridge:
         self._made: dict[str, str] = {}  # topic a client made -> its kind, latest or event
         self._unpublished: dict[str, float] = {}  # one of those no client publishes on -> since when
         self._closed = threading.Event()
-        self.refused_topics: dict[str, str] = {"robot/did": "private activity stays on the robot"}  # topic -> why the bus won't take a publisher there
+        self.refused_topics: dict[str, str] = {}  # topic -> why the bus won't take a publisher there
         # Who may speak for the room: with ``trust``, a client that does not open with it in TRUST_HEADER is a
         # program's, and may not publish what the simulated robot says (SIM_SAYS), nor, while a moment a trusted
         # client started plays, what the room says (``judged_topics``) or work the simulator's own services.
@@ -1682,8 +1682,8 @@ class FakeAgent:
     ``says``), the answer
     {"task_id": "42", "store": <32-hex>} once pai-tasks confirmed it, and then the task's events
     on the bridge-made think/slow/events, which keeps none: each
-    {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (the
-    lamp's own tasks/step message, without words), a finished one with its "answer" and
+    {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (a
+    tool its agent took up, by name, without words), a finished one with its "answer" and
     "untrusted": true; failed and stopped may say an "error", needs_input none, and unknown ends
     the watch only with an "error"."""
 
@@ -1706,7 +1706,7 @@ class FakeAgent:
         # answer out, a RuntimeError the task's failure.
         self.ask = ask
         self._asked = itertools.count(42)
-        # Fast: at once, its steps tasks/step's (call, reply). Else as the robot's agent: queued,
+        # Fast: at once, its steps a tool's call and a reply. Else as the robot's agent: queued,
         # starting, a progress line about every second (kind progress, about), then its end.
         self.fast = bridge.fast if fast is None else fast
         self.end = end  # the final state: finished, failed, stopped, needs_input or unknown
@@ -1786,7 +1786,7 @@ class FakeAgent:
         return {"task_id": task_id, "store": store, "state": state, "completion": "unverified", **more}
 
     def _step(self, n: int, kind: str, tool: str = "", **more: Any) -> dict[str, Any]:
-        # A tasks/step message as the bus carries it (#9231): its args and result without words.
+        # A step as the bridge tells it: its args and result, where there are any, without words.
         return {
             "task": 42,
             "engine": "openclaw",

@@ -3,6 +3,10 @@
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
+use std::{
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 
 /// A stage of one run of a skill, in the order they come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -212,6 +216,118 @@ impl SkillTools {
     }
 }
 
+/// The skills folder and what it holds (`skills/folder`, #10709): said by
+/// its writers, the manage helper after each install or remove and
+/// lamp-update after a round, so `pai-skills` and the voice learn the
+/// folder, and that it changed, from the bus. Its files never go on the
+/// bus.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillFolder {
+    /// The folder's absolute path, as the lamp names it.
+    pub folder: String,
+    /// What it holds now ([`folder_fingerprint`]): another value, another
+    /// folder's worth of files.
+    pub fingerprint: String,
+}
+
+impl SkillFolder {
+    pub const TYPE: &str = "pai_msgs/SkillFolder";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/folder";
+
+    /// A value said at each change; never stale.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    /// `folder` as it is now, its files read at `at` (the same folder
+    /// under another root, as lamp-update's tests have it).
+    pub fn now(folder: &str, at: &Path) -> Self {
+        Self {
+            folder: folder.to_owned(),
+            fingerprint: folder_fingerprint(at),
+        }
+    }
+}
+
+/// The skill push `pai-control` keeps for the manage helper
+/// (`skills/push_kept`, #10709): the folder its `push.json` and
+/// `package.tar` are in, and the package's SHA-256, said once both are
+/// written, before the helper is asked to install it. The helper takes the
+/// push said for its own push folder; the files stay on disk, never on the
+/// bus.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillPush {
+    /// The push folder's absolute path (`/var/lib/pai-control/push`).
+    pub folder: String,
+    /// The kept package's SHA-256, 64 lowercase hex.
+    pub sha256: String,
+}
+
+impl SkillPush {
+    pub const TYPE: &str = "pai_msgs/SkillPush";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "skills/push_kept";
+
+    /// A value said at each push kept; never stale.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+}
+
+/// Whether a file or folder is hidden: its name begins with a dot. A folder
+/// copied from a Mac carries `._NAME` AppleDouble files beside each file,
+/// binary and named like it (lamp-4ace, 2026-10-16); they are not the
+/// skill's.
+pub fn hidden(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+}
+
+/// What a skills folder holds, to see that it changed: every file but the
+/// hidden ones and those under a `tests` folder, by its path under `dir`,
+/// with its size and when it was written, in path order.
+pub fn folder_files(dir: &Path) -> Vec<(PathBuf, u64, Option<SystemTime>)> {
+    let mut found = Vec::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if hidden(&path) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                if entry.file_name() != "tests" {
+                    folders.push(path);
+                }
+            } else {
+                let under = path.strip_prefix(dir).unwrap_or(&path).to_path_buf();
+                found.push((under, meta.len(), meta.modified().ok()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// [`folder_files`] as one SHA-256, in hex: the same for the same files
+/// under any root, another once one is added, removed or written.
+pub fn folder_fingerprint(dir: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for (path, size, written) in folder_files(dir) {
+        let written = written
+            .and_then(|at| at.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .map_or_else(|| "-".to_owned(), |since| since.as_nanos().to_string());
+        hash.update(format!("{}\t{size}\t{written}\n", path.display()));
+    }
+    hash.finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// The skills part's optional topics, apart from the first topics.
 pub fn skills_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -219,5 +335,7 @@ pub fn skills_topics() -> Vec<(&'static str, Declaration)> {
         (SkillTask::TOPIC, SkillTask::declaration()),
         (SkillHolds::TOPIC, SkillHolds::declaration()),
         (SkillTools::TOPIC, SkillTools::declaration()),
+        (SkillFolder::TOPIC, SkillFolder::declaration()),
+        (SkillPush::TOPIC, SkillPush::declaration()),
     ]
 }

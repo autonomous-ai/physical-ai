@@ -58,18 +58,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/AppHelps"
   },
-  "apps/remember": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/AppRemember"
-  },
-  "apps/remembered": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/AppRemembered"
-  },
   "apps/took": {
    "count": 0,
    "lamp_kind": "event",
@@ -93,12 +81,6 @@
    "lamp_kind": "latest",
    "seconds": 4.0,
    "type": "pai_msgs/AppTriggers"
-  },
-  "attention/addressed": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
   },
   "board/heat": {
    "count": 1,
@@ -352,12 +334,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/ExpressionBody"
   },
-  "expression/light": {
-   "count": 200,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/ExpressionLight"
-  },
   "expression/rest_request": {
    "count": 0,
    "lamp_kind": "event",
@@ -381,24 +357,6 @@
    "lamp_kind": "latest",
    "seconds": 4.0,
    "type": "pai_msgs/ExpressionState"
-  },
-  "eyes/camera_closed": {
-   "count": 0,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/CameraClosed"
-  },
-  "goals/set": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
-  },
-  "goals/state": {
-   "count": 1,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/Goals"
   },
   "humans/doing": {
    "count": 0,
@@ -587,35 +545,11 @@
    "seconds": 4.0,
    "type": "pai_msgs/Audio"
   },
-  "mood/state": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
-  },
   "name/heard": {
    "count": 0,
    "lamp_kind": "event",
    "seconds": 4.0,
    "type": "pai_msgs/NameHeard"
-  },
-  "name/near": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/NameHeard"
-  },
-  "name/rising": {
-   "count": 0,
-   "lamp_kind": "event",
-   "seconds": 4.0,
-   "type": "pai_msgs/NameHeard"
-  },
-  "onboarding/pending": {
-   "count": 9,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/OnboardingPending"
   },
   "output/caps": {
    "count": 5,
@@ -743,12 +677,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/TaskStatus"
   },
-  "tasks/step": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
-  },
   "think/slow/events": {
    "count": 0,
    "lamp_kind": "event",
@@ -778,12 +706,6 @@
    "lamp_kind": "latest",
    "seconds": 4.0,
    "type": "pai_msgs/PersonActivity"
-  },
-  "voice/arrival": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
   },
   "voice/decision": {
    "count": 0,

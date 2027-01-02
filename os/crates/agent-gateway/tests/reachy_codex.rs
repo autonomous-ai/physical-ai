@@ -14,6 +14,7 @@ fn reachy_codex_turn() {
     let mut session = codex::session(config);
     let run = session
         .send(&Turn {
+            work: None,
             task_id: "reachy-check".into(),
             message: "Reachy check 5617".into(),
             kind: TurnKind::Spoken,
@@ -27,7 +28,8 @@ fn reachy_codex_turn() {
     }
     assert!(session.running().is_empty());
     // A completed event may arrive before the CLI exits. The production
-    // adapter removes its turn folder only after waiting for the child.
+    // adapter removes its turn folder, empty here, only after waiting for
+    // the child (one the turn wrote files in stays, #13400).
     let folder = work.path().join(&run.0);
     let until = std::time::Instant::now() + Duration::from_secs(20);
     while folder.try_exists().unwrap() {

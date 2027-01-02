@@ -1,6 +1,6 @@
 """Step 3 of make.sh: the recordings of real people, cut and sorted into sets of clips.
 
-    python clips.py sc|mswc|words|libri|more|piper
+    python clips.py sc|mswc|words|libri|more|vi|piper
 
 Every set is split by speaker, never by clip, and a speaker in a "test" set
 is in no "train" set:
@@ -302,9 +302,35 @@ def librispeech_more() -> None:
     save("libri-more-talk-train", talk, talk_meta)
 
 
+def vietnamese() -> None:
+    """Vietnamese talk to train and test against: FLEURS vi_vn (CC BY 4.0), its own train and test
+    splits. A lamp hears people talk to each other in it, and no word of it is a target."""
+    import io
+    import tarfile
+
+    for split in ["train", "test"]:
+        folder = CACHE / "downloads" / "fleurs-vi"
+        text_of = {}
+        for line in (folder / f"{split}.tsv").read_text().splitlines():
+            row = line.split("\t")
+            text_of[row[1]] = row[2].lower()
+        talk, talk_meta = [], []
+        with tarfile.open(folder / f"{split}.tar.gz", "r|gz") as archive:
+            for member in archive:
+                name = member.name.split("/")[-1]
+                if not member.isfile() or name not in text_of or has_target(text_of[name]):
+                    continue
+                x, rate = sf.read(io.BytesIO(archive.extractfile(member).read()), dtype="float32")
+                assert rate == RATE
+                talk.append(to_int16(x))
+                # The set names no speaker: each clip counts as its own.
+                talk_meta.append({"id": f"fleurs-vi/{split}/{name}", "speaker": f"fleurs-{name[:-4]}", "text": text_of[name]})
+        save(f"fleurs-vi-talk-{split}", talk, talk_meta)
+
+
 def piper() -> None:
     """The generated speech of speak.py, gathered into sets."""
-    for kind in ["asking", "near", "listening", "talk"]:
+    for kind in ["asking", "near", "listening", "talk", "calling", "calling-to-stop"]:
         for split in ["train", "test"]:
             folder = CACHE / "made" / "piper" / f"{kind}-{split}"
             clips, metas = [], []
@@ -320,4 +346,4 @@ def piper() -> None:
 
 if __name__ == "__main__":
     for what in sys.argv[1:]:
-        {"sc": speech_commands, "mswc": mswc, "words": other_words, "libri": librispeech, "more": librispeech_more, "piper": piper}[what]()
+        {"sc": speech_commands, "mswc": mswc, "words": other_words, "libri": librispeech, "more": librispeech_more, "vi": vietnamese, "piper": piper}[what]()

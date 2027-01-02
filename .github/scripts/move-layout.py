@@ -360,8 +360,8 @@ def main():
     roots = {p.split("/")[0] for p in git("ls-files").decode().splitlines()
              if "/" in p and not p.startswith(".")}
     expected = {"os", "sdk", "models", "robots", "skills", "team"}
-    if not apply:  # The historical migration predates agents and environments.
-        expected.update({"agents", "environments"})
+    if not apply:  # The historical migration predates these three.
+        expected.update({"agents", "environments", "monitor"})
     if roots != expected:
         sys.exit(f"Unexpected layout: {sorted(roots)}")
     for new in MOVES.values():

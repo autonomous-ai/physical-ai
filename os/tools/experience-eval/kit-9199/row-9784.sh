@@ -70,7 +70,7 @@ case ${AB_ARM:-9861} in
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-F,A,B,C,D,E} ;;
   # 9941 (9 Dec, Leo's OK 11:5x): #9941 alone, pai-voice from its artifact (head ed7a2aa771, base d2b0bddbbc = stable
   # 18765's train), PAI_NAME_ALONE_LOOKS=on: a bare name is looked at, not answered; a line within 5 s is the call's.
-  # Its other switch, PAI_SECOND_NAME_CARRIES=on, is already in the product unit (deploy/product/pai-voice.service:126).
+  # Its other switch, PAI_SECOND_NAME_CARRIES=on, is already in the product unit (crates/voice/pai-voice.service:126).
   9941) AB_PR=9941 AB_HEAD=ed7a2aa77137b06b325ec350dec21a0803d1a1d3 AB_BUILD=18765
     AB_RUN=48242661963 AB_ART_ID=16255459334
     ART_PIN=4107002aaa775730798dcb19781df3bf4d532bc20f327f003015fd6cd3c1ebde

@@ -1,0 +1,14 @@
+# On the phone, three things come up at once: the work they had asked for is done, somebody's laugh gives the lamp a remark of its own,
+# and they ask the lamp something in the middle of the call. What they ask is answered there and then. The news of the work and the remark
+# are not told into the call; the news is told once they are off it, once.
+# Run it with `pai-sim run DIR --kit --full --brain --settings --tasks --tasks-for 25 --mind-script news-on-the-phone.model.json
+# --thought-script news-on-the-phone.thought.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, ask the agent to tidy my notes.
+0:24 phone 1:36
+0:28 say Yes, I have it in front of me.
+0:50 laugh 0:51
+1:08 say Hey Lamp, how long is a mile?
+1:26 say All right, speak to you tomorrow.
+2:10 end

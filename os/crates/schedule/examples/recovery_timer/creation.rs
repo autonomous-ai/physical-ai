@@ -185,6 +185,7 @@ fn create(
     // The exact guard and operation key are durable before the sole Set write.
     save(store, &ledger)?;
     let reply = rpc(Request::Set {
+        wake: false,
         guard: Guard {
             store_id: intent.store.clone(),
             revision: intent.revision,

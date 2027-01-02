@@ -28,7 +28,7 @@ class Export(unittest.TestCase):
                     target["name"] = product(target["name"])
         names = {name for name, _ in P["EXPORT"]["inventory"](targets).values()}
         self.assertIn("lamp-update", names)
-        self.assertIn("pai-voice", names)
+        self.assertIn("pai-speak", names)
         self.assertNotIn("pai-update", names)
         relative = "os/deploy/package-binaries.json"
         groups = json.loads((P["SOURCE"] / relative).read_text())
@@ -38,7 +38,8 @@ class Export(unittest.TestCase):
             path.write_text(json.dumps({k: list(map(product, v)) for k, v in groups.items() if k != "_comment"}))
             pub = P["PUBLISH"]["Publisher"](tmp, tmp, {})
             retained = pub.release_binaries(dict.fromkeys(names))
-            self.assertIn("pai-voice", retained)
+            self.assertIn("pai-speak", retained)
+            self.assertNotIn("pai-voice", retained)
             self.assertIn("lamp-update", retained)
             self.assertNotIn("pai-station", retained)
             self.assertEqual(P["PUBLISH"]["CHANNEL"], "lamp-voice")

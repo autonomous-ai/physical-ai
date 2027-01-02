@@ -239,14 +239,10 @@ impl Fixture {
     fn pulse(&mut self) {
         let at = monotonic_us();
         self.voice
-            .publish_json(
-                at,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(at, &VoiceState::of(Voice::Resting))
             .unwrap();
         let state = ExpressionState {
+            mood: None,
             stamp: ClockStamp {
                 clock_id: CLOCK.into(),
                 at_us: if self.fresh_owner {

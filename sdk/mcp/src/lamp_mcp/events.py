@@ -17,7 +17,7 @@ from .gaps import unavailable
 STATES = {
     "presence": ("room/presence", "world/state"),
     "light": ("light/state", "light/drawn"),
-    "mood": ("mood/state",),
+    "mood": ("world/state",),
     "robot": ("voice/state", "robot/pause", "privacy/state", "voice/mute"),
     "air": ("air/state",),
     "device": ("board/state", "board/heat"),
@@ -44,6 +44,8 @@ EDGES = {"person.arrived", "person.left", "person.facing"}
 # `nobody_s` is 20 (pai_msgs's SOMEONE_WITHIN_S), and a value after a gap of
 # more than its 3 s life holds nothing (pai_msgs::HeldPresence, docs/presence.md).
 HELD_S = 20
+# How sure the lamp is when its name was heard, as `pai-control` tells a program (`ITS_NAME`).
+ITS_NAME = 0.9
 LASTS_S = 3
 
 
@@ -107,7 +109,9 @@ class Stream:
                     value = self.lamp.latest(topic, timeout=0.35) if topic in available else None
                 except UnknownTopic:
                     value = None
-                if topic == "world/state" and isinstance(value, dict):
+                if name == "mood" and isinstance(value, dict):
+                    value = (value.get("self") or {}).get("mood")
+                elif topic == "world/state" and isinstance(value, dict):
                     value = {k: value[k] for k in ("people_in_view", "facing_lamp") if k in value}
                 parts[topic] = _without_media(value)
             if name == "light":
@@ -185,6 +189,10 @@ class Stream:
         if topic not in EVENTS:
             return
         event = EVENTS[topic]
+        # Each hearing is told from its first sign, however unsure (contract 0.342): an agent is told
+        # once, when it is over and was the name.
+        if topic == "name/heard" and (data.get("rising") or not data.get("score", 0) >= ITS_NAME):
+            return
         if event.endswith(".changed"):
 
             def fields(row):

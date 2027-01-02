@@ -67,9 +67,9 @@ MOST_SETTINGS = 16
 MOST_ASSETS = 20
 ASSET_RATE = 24_000
 ASSET_MOST_FRAMES = 240_000
-# lamp-voice's `decode_sound_with_limit`: no sample past -12 dBFS, no 10 ms louder than -30 dBFS RMS.
+# lamp-voice's `decode_sound_with_limit`: no sample past -12 dBFS, no 10 ms louder than -20 dBFS RMS.
 ASSET_PEAK_DBFS = -12.0
-ASSET_LOUDEST_DBFS = -30.0
+ASSET_LOUDEST_DBFS = -20.0
 ASSET_WINDOW = 240
 # The manifest's fields, in the order `pack` writes them.
 FIELDS = (

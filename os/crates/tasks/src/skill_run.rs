@@ -762,7 +762,11 @@ pub fn answer(
         handed.elapsed().as_millis()
     );
     let to_runner = handed.elapsed();
+    let bound = crate::person_asks::bind(hand, &run_id, &run.cancel);
     let ran = runner.run(&run, &|| {});
+    if let Some(bound) = bound {
+        bound.end(ran.is_ok() && !run.cancelled());
+    }
     // Ok: how long into its run its script started; with the hand-over's
     // own, what a ROW reads (#8158's latency).
     if let Ok(into_run) = &ran {

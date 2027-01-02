@@ -633,7 +633,7 @@ fn steady_talk(
             assert!(feed.flush(&mut spans));
         }
         if (looks_from..talk.end).contains(&k) {
-            looks.push(spans.speech_at(at(k)));
+            looks.push(spans.span_at(at(k)).is_some());
             if let Some(newest) = feed.last_window_end_us {
                 behind = behind.max(at(k).saturating_sub(newest));
             }

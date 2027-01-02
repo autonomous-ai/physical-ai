@@ -8,9 +8,9 @@ ConditionPathExists=|/etc/pai/parts/ears
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
-After=sound.target local-fs.target pai-voice.service
-StartLimitIntervalSec=600
-StartLimitBurst=5
+After=sound.target local-fs.target pai-gate.service
+# Started again for as long as it takes (docs/keeper.md, "Restart limits"): nothing is heard while it is gone.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -20,7 +20,7 @@ Slice=pai-parts.slice
 SupplementaryGroups=audio
 Nice=5
 # The privacy route (docs/privacy-switch.md): Controls reads the lamp's privacy switch (chip 1 line 9, the pins file's
-# privacy section), Voice leases the microphones from it and Ears captures only under that lease. Set in Controls,
+# privacy section), and Ears captures only while pai-gate says that the senses are open (gate/senses). Set in Controls,
 # Voice and Ears together (the lead on #1711, 20 Oct 09:33: the lamps have the switch; the first builder at 09:51).
 Environment=PAI_PRIVACY_CONTROLS=on
 # Room sound classes (#1669, docs/sound-events.md): speech, music, laughter, a door and footsteps scored on the lamp
@@ -35,6 +35,12 @@ Environment=PAI_NOTICING_BY_DEFAULT=on
 # card's `Mic` capture 4 (-8 dB), lamp-4ace's. lamp-75c9 was left at 20 (+8 dB) and its quiet read 16 dB louder,
 # -37.6 against -53.6 at 4. Said once in the journal at each start; a lamp without the card starts ears all the same.
 ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4
+# HAT v2's room microphone is on the board's own codec (sndi2s4), its gain 10 (3 dB a step). The board maker's
+# start script sets it by card number, so where the camera's sound part came up first it stayed 0 and the room was heard
+# 30 dB too low: on 2 of 5 lamps read (#12192). By the card's name here, both sides, at each start; HAT v1 has the codec
+# and doesn't use it.
+ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset "name='ADCL PGA Volume'" 10
+ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset "name='ADCR PGA Volume'" 10
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 # The consent folder is the voice's and root's helper's own: this part takes its yes on consent/state (#11414).

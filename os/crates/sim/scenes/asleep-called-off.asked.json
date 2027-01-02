@@ -1,0 +1,7 @@
+{
+  "model": "lamp-asked",
+  "turns": [
+    {"first": "The person has just told it to go to sleep", "again": true, "first_ms": 200, "every_ms": 10, "say": "awake"},
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "person"}
+  ]
+}

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from lampos import Keyring, Lamp, LampError, NotPaired, Subscription, WrongLamp, errors, poses_to_frames, schema
-from lampos.testing import FakeLamp
+from lampos.testing import CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS, FakeLamp
 
 REPO_SCHEMA = Path(__file__).resolve().parents[4] / "docs" / "control.schema.json"
 REPO_MODEL = REPO_SCHEMA.with_name("lamp.model.json")
@@ -77,6 +77,8 @@ def test_proofs_name_what_they_are_for():
 
 def test_every_op_has_a_call_and_every_error_code_a_class():
     calls = {"lease.take", "lease.renew", "lease.release", "pair", "hello", "subscribe", "unsubscribe", "get"}
+    # The robot's own tools, for its agent: `pai.agent_tools` calls them, not this helper.
+    calls.add("tool.call")
     # A dotted op that is a program's own action is a call named for what it
     # does, as a Python name can't hold a dot (the JS SDK's test has the same).
     named = {
@@ -1242,7 +1244,10 @@ def test_the_move_rules_are_the_bodys_and_lamp_controls_own():
     shortest = numbers(re.search(r"const SHORTEST_US: u64 = ([0-9_]+);", body).group(1))[0]
     longest = numbers(re.search(r"const LONGEST_US: u64 = ([0-9_]+);", body).group(1))[0]
     assert (shortest / 1000, longest / 1000) == moves.MOVE_LASTS_MS
-    body_step = numbers(re.search(r"if !\(([0-9_]+)\.\.=([0-9_]+)\)\.contains\(&file\.step_ms\)", body).group(0))[:2]
+    # A move's shortest step is given to `check_ends`, which positions share with a shorter one; the longest is the same for both.
+    least = re.search(r"check_ends\(file, ([0-9_]+), LONGEST_US\)", body).group(1)
+    most = re.search(r"if !\(shortest_step_ms\.\.=([0-9_]+)\)\.contains\(&file\.step_ms\)", body).group(1)
+    body_step = numbers(least) + numbers(most)
     door_step = numbers(re.search(r"pub const STEP_MS: [^=]*= ([0-9_]+)\.\.=([0-9_]+);", door).group(0))[-2:]
     frames = numbers(re.search(r"pub const FRAMES_MIN: usize = ([0-9_]+);", door).group(1))[0]
     assert body_step == door_step == list(moves.MOVE_STEP_MS)
@@ -2846,6 +2851,9 @@ def test_a_clip_is_uploaded_in_parts_played_listed_and_removed(tmp_path):
                 assert [p["part"] for p in parts] == [0, 1, 2] and {p["parts"] for p in parts} == {3}
                 assert all(len(p["data"]) <= 49_152 for p in parts)
                 assert await lamp.sounds() == [kept]
+                # The lamp says how loud a clip may be, and holds it to that.
+                said = lamp.limits["sounds"]
+                assert (said["loudest_dbfs"], said["peak_dbfs"]) == (CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS)
                 await lamp.sound("chime")
                 await lamp.sound("hum")
                 assert fake.asked("sound") == [{"name": "chime"}, {"name": "hum"}]
@@ -2858,8 +2866,8 @@ def test_a_clip_is_uploaded_in_parts_played_listed_and_removed(tmp_path):
                 # The lamp's loudness cap, in its words (sounds.rs `check_clip`;
                 # lamp-75c9 refused a louder clip so, 9 Nov).
                 with pytest.raises(errors.BY_CODE["bad_request"]) as raised:
-                    await lamp.upload_sound("loud", _wav(0.5, level=1_100))
-                assert raised.value.why == "clip: louder than -30 dBFS RMS over 10 ms"
+                    await lamp.upload_sound("loud", _wav(0.5, level=3_500))
+                assert raised.value.why == "clip: louder than -20 dBFS RMS over 10 ms"
                 click = bytearray(_wav(0.5, level=0))
                 click[44:46] = (9_000).to_bytes(2, "little", signed=True)
                 with pytest.raises(errors.BY_CODE["bad_request"]) as raised:

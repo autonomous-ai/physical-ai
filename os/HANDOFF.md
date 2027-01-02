@@ -136,7 +136,7 @@ parallel edits or integrating another agent's changes.
   historical-plan fixes.
   Source `30263f21` passed **712 host tests, zero failed or ignored**,
   formatting, strict Clippy and both release builds. See
-  [integration evidence](docs/voice-eval-integration-20261011.md) for the full
+  integration evidence for the full
   identity, exact gates, reproduced failures and remaining qualification.
   This adds no ARM64, cloud, device or acoustic result.
 
@@ -157,8 +157,8 @@ parallel edits or integrating another agent's changes.
   retained failures are in [provider flow control](docs/provider-flow-control.md)
   and `artifacts/provider-flow-20261011/`. No new cloud, ARM64 or physical result
   follows from this host qualification.
-- Evaluator integration now separates [completed playback and content review](docs/voice-eval-answer-review.md)
-  and [verifies room WAV evidence](docs/voice-eval-recording-evidence.md) before
+- Evaluator integration now separates completed playback and content review
+  and verifies room WAV evidence before
   acoustic scoring. Known irrelevant/incomplete or duplicate/split answers do
   not improve completion rates, and missing/changed recordings remain unscored.
   Unreviewed playback still cannot establish semantic success. Directed-mode

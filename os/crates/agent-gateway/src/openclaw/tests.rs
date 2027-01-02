@@ -36,6 +36,7 @@ fn ready(f: &Fake) -> Session {
 fn turn(task: &str, message: &str) -> Turn {
     Turn {
         task_id: task.to_owned(),
+        work: None,
         message: message.to_owned(),
         kind: TurnKind::Spoken,
         folder: None,

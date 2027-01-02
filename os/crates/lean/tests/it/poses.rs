@@ -68,6 +68,8 @@ fn rods() -> Geometry {
             angle_zero_rad: 0.0,
             mass_kg: 0.1,
             com_m: [0.0, 0.0, 0.1],
+            inertia_kg_m2: None,
+            stops_rad: None,
         }),
     }
 }

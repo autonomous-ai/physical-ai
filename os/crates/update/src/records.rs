@@ -473,6 +473,11 @@ pub struct SetAside {
     pub path: String,
     /// Its text, as it was.
     pub text: String,
+    /// A retired unit's file (#13093): whether the unit ran when it was set
+    /// aside, so a put-back starts it again only then. Absent from a journal
+    /// written before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub active: bool,
 }
 
 /// A product skill's file as it was before a round wrote it.
@@ -609,9 +614,28 @@ pub struct Records {
     folder: PathBuf,
 }
 
+/// A file whose lock ([`rustix::fs::flock`]) is held; let go when dropped, by name: closing the
+/// file alone would leave it held for as long as a program being started on another thread has
+/// its copy of it.
+#[derive(Debug)]
+pub(crate) struct Flocked(File);
+
+impl Flocked {
+    /// `file`, whose lock was just taken.
+    pub(crate) fn held(file: File) -> Self {
+        Self(file)
+    }
+}
+
+impl Drop for Flocked {
+    fn drop(&mut self) {
+        let _ = rustix::fs::flock(&self.0, rustix::fs::FlockOperation::Unlock);
+    }
+}
+
 /// Held while one lamp-update works; let go when dropped.
 pub struct Lock {
-    _file: File,
+    _file: Flocked,
     /// The records it is the lock of.
     folder: PathBuf,
 }
@@ -644,7 +668,7 @@ impl Records {
             |_| io::Error::new(io::ErrorKind::WouldBlock, "another lamp-update is at work"),
         )?;
         Ok(Lock {
-            _file: file,
+            _file: Flocked::held(file),
             folder: self.folder.clone(),
         })
     }

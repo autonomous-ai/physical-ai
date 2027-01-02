@@ -1,4 +1,6 @@
 ---
+group: While you're out
+position: 18
 name: who-was-here
 description: Call when someone asks whether anyone was at the lamp while they were away - "was anyone here while I was out?", "did someone come by?", "has anyone been at my desk?". The lamp answers from its record of the room over the last twelve hours, times only: when someone was there and for about how long. It cannot identify visitors. Only when asked.
 ---
@@ -22,6 +24,9 @@ What it keeps, and what it never does:
 - **It cannot tell who.** The time going on now is yours; a visit before it
   may have been you too, coming and going. It says what it noticed and
   never guesses a name.
+- **It says how far back it knows.** After a restart, or in a room so busy
+  that the oldest times had to go, its record begins later than twelve hours
+  ago. It says so, and doesn't call the time before empty.
 - **It says when it could not see.** While the camera was closed (the
   privacy switch, a mute) the lamp does not know who came, and says so.
 - **Only when asked.** It never tells you on its own who came by.

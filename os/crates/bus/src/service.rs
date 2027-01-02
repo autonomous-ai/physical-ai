@@ -1,6 +1,6 @@
 //! Short, deadline-bound calls on two declared event topics.
 //!
-//! Use the same nonempty call_id for retries of one write. The last 128
+//! A new call takes a new id ([`call_id`]); a retry of one write keeps its own. The last 128
 //! outcomes live in this server process, keyed by caller unit, uid and id.
 //! A restart or eviction ends that guarantee. Keep the Request for deferred
 //! work and pass it back to the same server. Poll the server via AsFd.
@@ -143,6 +143,27 @@ impl Protocol {
     }
 }
 
+/// An id for a new call of `caller`'s that no other call has, this start's or an earlier one's: a
+/// server gives an id it knows the answer it gave before. A retry of one write keeps its id.
+pub fn call_id(caller: &str) -> String {
+    use std::sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    };
+    static STARTED: OnceLock<u128> = OnceLock::new();
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    let started = STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    });
+    format!(
+        "{caller}.{}.{started}.{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 /// How often [`Client::call_while`] reads whether its call is still wanted.
 pub const KEEP_EVERY: Duration = Duration::from_millis(20);
 
@@ -181,7 +202,7 @@ impl Client {
         source: &str,
         servers: &'static [Writer],
     ) -> io::Result<Self> {
-        let servers = crate::writers::Writers::new(servers, None);
+        let servers = crate::writers::Writers::new(servers, None).on(bus.root());
         Self::open(bus, name, type_name, source, true, Some(servers))
     }
     /// [`Self::new_private_from`], each reply's sender named by `namer` in
@@ -195,7 +216,7 @@ impl Client {
         servers: &'static [Writer],
         namer: crate::Namer,
     ) -> io::Result<Self> {
-        let servers = crate::writers::Writers::new(servers, Some(namer));
+        let servers = crate::writers::Writers::new(servers, Some(namer)).on(bus.root());
         Self::open(bus, name, type_name, source, true, Some(servers))
     }
     fn open(
@@ -210,8 +231,8 @@ impl Client {
         let bus = bus.clone().rescan_every(Duration::ZERO);
         let mut requests = bus.publisher_declared(&p.request, &p.question, source)?;
         requests.stamp_monotonic_clock();
-        let endpoint =
-            private.then(|| Endpoint::Reply(reply_name(std::process::id(), requests.boot())));
+        let endpoint = (private || SIM_TABLE)
+            .then(|| Endpoint::Reply(reply_name(std::process::id(), requests.boot())));
         let owners = servers.as_ref().map(crate::writers::Writers::owners);
         let replies = Subscriber::bind(
             &bus,
@@ -311,7 +332,17 @@ impl Client {
                 // request folder is the bus group's to make, so another
                 // program of the group could bind first and read what is
                 // sent, attachments too.
-                if let Some(owners) = &self.owners
+                // On the virtual lamp the table is read at each call: a part
+                // the container's entry script starts gets its row a moment
+                // after it starts, and a caller pooled before then would
+                // otherwise refuse it for good (#11774).
+                #[cfg(feature = "sim-paths")]
+                let now = self.replies.owners_now();
+                #[cfg(feature = "sim-paths")]
+                let owners = now.as_ref().or(self.owners.as_ref());
+                #[cfg(not(feature = "sim-paths"))]
+                let owners = self.owners.as_ref();
+                if let Some(owners) = owners
                     && !owners
                         .iter()
                         .any(|&uid| dir.owned_by("service.sock", id, uid).unwrap_or(false))
@@ -334,6 +365,9 @@ impl Client {
                     e
                 }
             })?;
+        // The replies to other callers since the last call: read away first, so that a queue full of
+        // them has room for this call's own.
+        self.replies.read_away(deadline)?;
         let now = self.bus.now();
         let left = deadline.saturating_duration_since(Instant::now());
         if left.as_millis() == 0 {
@@ -484,7 +518,8 @@ impl Calls {
             return Ok(client);
         }
         let servers =
-            crate::writers::Writers::new(self.servers, self.namer.as_ref().map(|make| make()));
+            crate::writers::Writers::new(self.servers, self.namer.as_ref().map(|make| make()))
+                .on(self.bus.root());
         Client::open(
             &self.bus,
             &self.name,
@@ -598,6 +633,13 @@ fn reply_pid(bus: &Bus, replies: &Publisher, boot: &str) -> Option<u32> {
     pids.next().is_none().then_some(pid)
 }
 
+/// Whether this build is the virtual lamp's (`sim-paths`) off Linux: then a
+/// caller is found by its reply socket, as for `Writer::same_user`, to be
+/// named by pai-sim's table (#11774), and a public service's caller names
+/// its reply socket as a private one's does (`body/move` is public and
+/// judges its callers). Never otherwise.
+const SIM_TABLE: bool = cfg!(all(feature = "sim-paths", not(target_os = "linux")));
+
 /// Whether a service's callers include its own user's processes
 /// (`Writer::same_user`).
 #[cfg(not(target_os = "linux"))]
@@ -614,10 +656,15 @@ pub struct Server {
     replies: Publisher,
     done: Option<Publisher>,
     allowed: Vec<(&'static str, Option<u32>)>,
+    /// Each allowed writer's unit and user, for pai-sim's table (#11774).
+    #[cfg(feature = "sim-paths")]
+    named: Vec<(&'static str, &'static str)>,
     #[cfg(any(test, feature = "test-seam"))]
     fixture: Option<Caller>,
     pending: Vec<Pending>,
     kept: VecDeque<(Key, Outcome)>,
+    /// When a private service's callers were last looked through, by their folder's own time.
+    callers_changed: Option<(i64, i64)>,
 }
 
 impl AsFd for Server {
@@ -705,6 +752,8 @@ impl Server {
         private: bool,
     ) -> io::Result<Self> {
         let p = Protocol::new(name, ty)?;
+        // Who watches the receipts is looked for as on any topic, and told of no caller's wait.
+        let watched = bus.clone();
         let bus = bus.clone().rescan_every(Duration::ZERO);
         let replies = bus.publisher_declared(&p.reply, &p.answer, source)?;
         crate::declare::write(
@@ -716,7 +765,7 @@ impl Server {
             bus.directory_mode,
         )?;
         let done = if private {
-            Some(bus.publisher_declared(
+            Some(watched.publisher_declared(
                 &format!("{name}/done"),
                 &Declaration::new("pai_msgs/ServiceDone", 1, Kind::Event),
                 source,
@@ -724,6 +773,8 @@ impl Server {
         } else {
             None
         };
+        #[cfg(feature = "sim-paths")]
+        let named = allowed.iter().map(|w| (w.unit, w.user)).collect();
         let allowed = allowed
             .iter()
             .map(|w| {
@@ -748,10 +799,13 @@ impl Server {
             replies,
             done,
             allowed,
+            #[cfg(feature = "sim-paths")]
+            named,
             #[cfg(any(test, feature = "test-seam"))]
             fixture: None,
             pending: Vec::new(),
             kept: VecDeque::new(),
+            callers_changed: None,
         })
     }
 
@@ -789,7 +843,7 @@ impl Server {
         // ([`GUESSES_SAME_USER_CALLERS`]).
         #[cfg(not(target_os = "linux"))]
         let (identity, kernel) = match kernel {
-            None if self.done.is_some() && takes_same_user(&self.allowed) => {
+            None if SIM_TABLE || (self.done.is_some() && takes_same_user(&self.allowed)) => {
                 match reply_pid(&self.bus, &self.replies, &header.boot) {
                     Some(pid) => {
                         let uid = rustix::process::geteuid().as_raw();
@@ -818,12 +872,50 @@ impl Server {
                 caller::is_unit_as(kernel.as_ref(), *uid, unit)
             }
         });
+        // The virtual lamp (#11774): a caller the kernel names by pid (or, off
+        // Linux, its reply socket names) is the part pai-sim's table names
+        // it, if it names it, and that part is listed by unit and user.
+        // Its request then says that unit, as a lamp's kernel would: a server
+        // that judges an ask by its caller's unit (`body/move`) judges the
+        // same here. One that stands in for several parts is each of them, as
+        // for a topic's reader ([`crate::writers`]).
+        #[cfg(feature = "sim-paths")]
+        let (allowed, kernel) = {
+            let mut kernel = kernel;
+            let part = kernel.as_ref().filter(|_| !allowed).and_then(|caller| {
+                let (root, pid) = (self.bus.root(), caller.pid);
+                let first = crate::sim_units::named(root, pid);
+                let is = |unit: &str, user: &str| {
+                    first
+                        .as_ref()
+                        .is_some_and(|(its, as_user)| its == unit && as_user == user)
+                        || crate::sim_units::stands_for(root, pid, unit, user)
+                };
+                self.named.iter().find(|(unit, user)| is(unit, user))
+            });
+            let named = part.is_some();
+            if let (Some(caller), Some((unit, _))) = (&mut kernel, part) {
+                caller.unit = Some((*unit).to_owned());
+            }
+            (allowed || named, kernel)
+        };
         let target = if self.done.is_some() {
             let Some((pid, uid)) = identity else {
                 return Ok(None);
             };
             let path = self.bus.root().join(self.replies.topic()).join("subs");
             let dir = Held::open(self.bus.root(), &path)?;
+            // Each answer here goes straight to its caller, so no publish looks through the readers.
+            // A caller that was killed leaves its socket: cleared once somebody has come or gone since.
+            if self.callers_changed.is_none() || dir.changed_at().ok() != self.callers_changed {
+                self.callers_changed = dir.changed().ok().flatten();
+                // Only the finished name: a caller that comes binds another first.
+                for (left, _) in dir.names().unwrap_or_default() {
+                    if left.ends_with(".sock") {
+                        crate::subscribe::cleared_at(&dir, &left);
+                    }
+                }
+            }
             let name = reply_name(pid, &header.boot);
             let target = socket()?;
             let Ok(id) = dir.connect(&target, &name) else {
@@ -1022,6 +1114,10 @@ impl Server {
             let sent = self.replies.directed(at, &payload, false, |bytes| {
                 crate::attach::send(target, bytes, file).map(|_| ())
             });
+            // For whoever watches alone: with nobody there, nothing is made and nothing said.
+            if !done.listened_to() {
+                return sent.map(|_| ());
+            }
             // Never copy error text, ids or application data into receipts.
             let status = match (&sent, result) {
                 (Err(_), _) => "dropped",

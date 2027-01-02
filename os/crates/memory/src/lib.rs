@@ -5,8 +5,11 @@
 //! [`store`] is the files, [`protocol`] is what is asked of them and
 //! answered, one JSON line each way, and [`server`] is the socket the lines
 //! travel on.
+pub mod ahead;
 pub mod app_facts;
+pub mod asked;
 pub mod chapters;
+pub mod day_record;
 pub mod days;
 pub mod days_protocol;
 pub mod forgot;
@@ -15,19 +18,20 @@ pub mod health_counts;
 pub mod history_store;
 pub mod history_unsent;
 pub mod nightly;
+pub mod pages;
 pub mod protocol;
 pub mod search;
 pub mod semantic;
 mod sensitive;
 pub mod server;
-pub mod service_contacts;
-pub mod service_records;
 pub mod store;
 pub mod strength;
+mod subjects;
 pub mod summaries;
 pub mod tidy;
 pub mod tiers;
 pub mod tiers_log;
+pub mod told;
 
 pub use protocol::{Request, Response, handle};
 pub use server::Server;

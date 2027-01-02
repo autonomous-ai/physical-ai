@@ -5,10 +5,15 @@
 # Since the installed names' rename (#10966, the PM's c7765367041) a path is listed under its new name;
 # /run/lampos-x in the code or here is the same entry. The updater keeps its old names, so its own two
 # rows are written as they are on the lamp.
-/run/pai-actions	own	a folder
-/run/pai-actions/call.sock	move	calls
+/run/pai-act-run	own	the folder of pai-act's own player's socket (ruled c8063983025)
+/run/pai-act-run/run.sock	own	pai-act to its own player, one connection for each act; the player runs an act's file, so it has no bus and no network (ruled c8063983025)
+/run/pai-actions	moved	retired with pai-actions, no remaining user
+/run/pai-actions/call.sock	moved	calls
+/run/pai-acts	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
+/run/pai-acts/library	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
 /run/pai-agent	own	a folder
 /run/pai-agent/agent.sock	move	calls
+/run/pai-amp-mute-line	own	which pin mutes the loudspeaker's amplifier, a setting of the board that the speaker's program alone reads as it starts (ruled c8244202869)
 /run/pai-app-make	own	a folder
 /run/pai-app-make/make.sock	move	voice
 /run/pai-apps	own	a folder
@@ -45,13 +50,14 @@
 /run/pai-eyes/full-look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
 /run/pai-eyes/known	moved	who: an ask on the bus's eyes/who ({"known":true}, {"tellable_check":[ids]}) and waits on eyes/known, the siblings with it (#10152)
 /run/pai-eyes/look.jpg	moved	camera: take a look's picture is a camera/image frame (#10242); the eyes write no still (#10548)
-/run/pai-eyes/permit.sock	keep	the product no longer names it: the camera's grant is voice/camera_permit, taken only from lamp-voice.service as root by each message's kernel-named sender (#10764; the owner's strict topics, #10152 c7726864919). Only lamp-4ace's and lamp-52e6's own units still name it: they pin October voice and eyes builds that pair over it; moved once their owners (first, fifth) re-pin both parts together (ruled c7722683408)
+/run/pai-eyes/permit.sock	moved	the product no longer names it: the camera's grant is voice/camera_permit, taken only from lamp-voice.service as root by each message's kernel-named sender (#10764; the owner's strict topics, #10152 c7726864919). The two lamps' own units that still named it are gone (24 December): every lamp runs the product's
 /run/pai-eyes/present	moved	who: eyes/near (#10353)
 /run/pai-eyes/request.sock	moved	who: never served (the eyes answered on who.sock, now on the bus), gone from the code (#10534)
 /run/pai-eyes/sight.jpg	moved	camera: every reader takes camera/image, and the eyes write no sight file; the per-lamp units dropped it too (#10669; the PM's c7719145864)
-/run/pai-eyes/who.sock	move	who
+/run/pai-eyes/who.sock	moved	who: the eyes bind no socket, and every caller asks on the bus's eyes/who and eyes/known (#10152); lamp-4ace's units name it no longer either (the PM's c7879222928)
 /run/pai-gateway-bin	own	a folder
 /run/pai-gateway-bin/skill-start	own	one program's own
+/run/pai-hermes-pictures	own	a folder: the pictures the tools of the lamp's agent give it, in memory, from the Hermes gateway's unit; pai-tasks deletes a work's there (ruled c8063983025)
 /run/pai-keeper-restart	own	a folder
 /run/pai-keeper-restart/restart.sock	keep	a root helper's socket (keeper restart)
 /run/pai-locks	own	a folder
@@ -59,21 +65,18 @@
 /run/pai-locks/motor	move	body
 /run/pai-memory/forget.sock	keep	Private deletion requests stay on this service socket. The service owner and the lampos group may call it (0660). #10554 reports only start time, duration and result on memory/forget_calls (PM ruled c7691466550).
 /run/pai-memory/memory.sock	move	memory
+/run/pai-mind	own	the mind's own 0700 folder, for typed.sock (ruled c8242799718)
+/run/pai-mind/typed.sock	own	a line typed on the lamp itself, `pai-mind type` to the mind, root alone; it carries a person's words (ruled c8075430699)
 /run/pai-npu	own	a folder
-/run/pai-npu/faces.sock	moved	calls: pai-eyes asks pai-npu on the bus's private calls npu/look (a look's faces, mesh and print, the gaze's two and the hands' palm and hand), npu/asd, npu/body, npu/expression and npu/activity, each frame, crop, face or picture attached as a sealed memory file, taken only from pai-eyes.service and answered only by pai-npu.service, as the kernel names each (#10152)
+/run/pai-npu/faces.sock	moved	calls: pai-eyes asks pai-npu on the bus's private calls npu/look (a look's faces, mesh and print, the gaze's two and the hands' palm and hand), npu/asd, npu/body and npu/activity, each frame, crop, face or picture attached as a sealed memory file, taken only from pai-eyes.service and answered only by pai-npu.service, as the kernel names each (#10152)
 /run/pai-npu/npu.sock	moved	calls: pai-control asks pai-npu on the bus's private call npu/app, an app's JPEG attached as a sealed memory file (#10152)
-/run/pai-peek	own	a folder
-/run/pai-peek/admin.sock	move	voice
-/run/pai-peek/monitor	moved	voice: peek/monitor (#10330)
-/run/pai-peek/words.sock	move	voice
 /run/pai-phonon	own	a folder
 /run/pai-phonon/phonon.sock	move	voice
 /run/pai-photos	moved	photo: the app's photo goes to the eyes in parts on eyes/photo, held in memory only (#10152)
 /run/pai-records	own	the records program's own report folder; was /run/lamp-records, outside the family this list read (ruled c7765367041)
-/run/pai-records/last.json	own	the records program's last report, read back by its own report run; was /run/lamp-records/last.json (ruled c7765367041)
+/run/pai-records/last.json	moved	retired with pai-records, no remaining user
 /run/pai-say	own	a folder
 /run/pai-say/say.sock	move	voice
-/run/pai-schedule	own	the schedule's own folder, its socket listed below; was /run/lamp-schedule in one place (ruled c7765367041)
 /run/pai-schedule/call.sock	move	calls
 /run/pai-seen	own	a folder
 /run/pai-seen/eyes-visits.env	moved	visits: the eyes follow the owner's opt-in on the topic seen/opt_in (SeenOptIn), taken from pai-seen.service alone; pai-seen visits and the eyes unit's EnvironmentFile removed
@@ -96,7 +99,8 @@
 /run/pai-skills	own	a folder
 /run/pai-skills-manage	own	a folder
 /run/pai-skills-manage/manage.sock	keep	a root helper's socket (skills install)
-/run/pai-skills/call.sock	move	calls: pai-skills binds it under --tools-dir, pai-voice and pai-tasks dial it (it was marked moved because no line named it whole; ruled c7879222928)
+/run/pai-skills/call.sock	move	calls: pai-skills binds it under --tools-dir, pai-tasks dials it and pai-voice for audio_authorize and audio_finish alone; the voice's calls, made runs and stops are on skills/call (#10709 F4 F5) (it was marked moved because no line named it whole; ruled c7879222928)
+/run/pai-speak	own	pai-speak's own 0700 folder: where it panicked, for the crash report; no other program opens it (ruled c8222586115)
 /run/pai-surround/operator.sock	own	one program's own (the surround tool's operator console)
 /run/pai-tasks	own	a folder
 /run/pai-tasks/app.sock	move	tasks
@@ -116,16 +120,12 @@
 /run/lampos-update-apply/lamp-cmedia-speaker.service	own	one program's own
 /run/pai-voice	own	a folder
 /run/pai-voice-eyes/mfcc.sock	moved	gone from the code: the eyes always make Light-ASD's MFCCs from mic2/audio, and LAMP_EYES_ASD_MFCC is deleted (#10539)
-/run/pai-voice/code-yes-awaited.json	own	one program's own
-/run/pai-voice/day-used.json	own	one program's own
-/run/pai-voice/look.jpg	own	the voice's still for a look, kept from a camera/image frame in its own 0700 runtime folder and read only by its own worker (#10242; ruled c7672489157)
-/run/pai-voice/look.jpg.new	own	the voice's still written beside look.jpg at 0600 and renamed over it (#10242; ruled c7672489157)
-/run/pai-voice/make-queue.json	own	one program's own
-/run/pai-voice/room.json	own	one program's own
-/run/pai-voice/spoken-asks.json	own	one program's own
-/run/pai-voice/stop-words-counts.json	own	one program's own
-/run/pai-voice/task-asked.json	own	one program's own
+/run/pai-voice/code-yes-awaited.json	moved	retired with pai-voice, no remaining user
+/run/pai-voice/look.jpg	moved	retired with pai-voice, no remaining user
+/run/pai-voice/look.jpg.new	moved	retired with pai-voice, no remaining user
+/run/pai-voice/spoken-asks.json	moved	retired with pai-voice, no remaining user
+/run/pai-voice/task-asked.json	moved	retired with pai-voice, no remaining user
 /run/pai-voice/thread.json	move	voice
-/run/pai-voice/watches.json	own	one program's own
+/run/pai-voice/watches.json	moved	retired with pai-voice, no remaining user
 /run/pai-waking	own	a folder
 /run/pai-waking/release.sock	move	voice

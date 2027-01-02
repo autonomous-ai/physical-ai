@@ -348,7 +348,7 @@ mod tests {
                         "/etc/pai/parts/body",
                         "/etc/systemd/system/pai.slice",
                         "/etc/systemd/system/pai-region.path",
-                        "/opt/pai/voice/current/pai-voice",
+                        "/opt/pai/speak/current/pai-speak",
                     ] {
                         assert!(plan.contains(name), "{name}");
                     }
@@ -701,15 +701,59 @@ mod tests {
     #[test]
     fn real_21233_product_dropins_pass_shipped_or_changed() {
         let dropins = || {
+            // Not Brain v3's new parts, which the 21233 image never had
+            // (`catalog::BRAIN_V3_ADDED`).
             let mut all: Vec<(String, Vec<u8>)> = crate::install::EXIT_NOTE_UNITS
                 .iter()
+                .filter(|unit| {
+                    !crate::migration::catalog::BRAIN_V3_ADDED
+                        .contains(&unit.replacen("pai-", "lamp-", 1).as_str())
+                })
                 .map(|unit| {
                     (
-                        format!("{}.d/exit-note.conf", unit.replacen("pai-", "lamp-", 1)),
+                        format!(
+                            "{}.d/exit-note.conf",
+                            if *unit == "pai-speak.service" {
+                                "lamp-voice.service".to_owned()
+                            } else {
+                                unit.replacen("pai-", "lamp-", 1)
+                            }
+                        ),
                         fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
                     )
                 })
                 .collect();
+            // The old image also carried the hourly cleaner, since retired.
+            all.push((
+                "lamp-records.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
+            // The add-ons' judge is retired (`catalog::RETIRED`) and no build
+            // carries it now, but every 21233 lamp has its drop-in.
+            all.push((
+                "lamp-addons.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
+            // So is the old decision model (`catalog::RETIRED`).
+            all.push((
+                "lamp-policy.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
+            // And the page of what was heard and said.
+            all.push((
+                "lamp-peek.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
+            // And the mood, `pai-thought`'s now.
+            all.push((
+                "lamp-mood.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
+            // And the actions part: each setting is its own program's.
+            all.push((
+                "lamp-actions.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
             all.push((
                 "lamp-skills-manage@.service.d/store.conf".into(),
                 fs::read("tests/fixtures/21233/store.conf.fixture").unwrap(),

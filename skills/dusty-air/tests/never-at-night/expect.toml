@@ -1,5 +1,0 @@
-# 36 ug/m3 from 22:00 to 02:00, then clean: nothing, the chance kept
-# through the quiet hours is spent when the spell ends.
-clock = "22:00"
-
-none = true

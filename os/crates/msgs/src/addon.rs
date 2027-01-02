@@ -33,10 +33,9 @@ pub const ADDON_WHYS: [&str; 9] = [
 /// The topics an add-on may read: summaries only, never what a person
 /// said or typed, a face, a picture, a sound or the lamp's memory
 /// (`docs/addons.md`, "What an add-on may read").
-pub const ADDON_TOPICS: [&str; 6] = [
+pub const ADDON_TOPICS: [&str; 5] = [
     "voice/state",
     "room/presence",
-    "mood/state",
     "light/state",
     "ears/classes",
     "clock/local",
@@ -62,7 +61,7 @@ pub struct AddonLight {
     pub pattern: Option<LightPattern>,
 }
 
-/// A small nudge of the lamp's inner state (`mood/state`), for a while.
+/// A small nudge of the lamp's inner state, for a while.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AddonMood {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -268,7 +267,8 @@ impl AddonDecision {
 }
 
 /// An add-on's say, past the judge's rules, put to the policy (#2530 part
-/// 2, `addon/ask`): written only by the add-ons' judge (`pai-addons`), and
+/// 2, `addon/ask`): written only by the add-ons' judge (`pai-addons`, removed
+/// on Brain v3, 20 Dec 2026, so nothing writes it now), and was
 /// answered by a [`crate::Decision`] with `about` `addon` naming the
 /// `proposal`. It carries no words: the note stays with the judge, and the
 /// decision model is shown only why and how sure, as a skill's ask is.
@@ -318,7 +318,8 @@ impl AddonAsk {
 }
 
 /// A kept add-on's nudge of Mood (`mood/nudge`, #2530): written only by the
-/// add-ons' judge (`pai-addons`), read only by Mood. It moves energy both
+/// add-ons' judge (`pai-addons`, removed on Brain v3, 20 Dec 2026, so
+/// nothing writes it now), read only by Mood. It moves energy both
 /// ways and warmth up only, each by [`ADDON_MOOD_AT_MOST`] at most,
 /// inside Mood's own bounds, until `until_us`, fading over its last minute.
 /// The newest replaces the last. Manner only, as the mood itself.
@@ -401,6 +402,8 @@ mod tests {
                     kind: PatternKind::Breathe,
                     period_ms: 8_000,
                     low: 1,
+                    beat_ms: None,
+                    high_us: None,
                 }),
             }),
             gesture: None,
@@ -553,6 +556,8 @@ mod tests {
                         kind: PatternKind::Breathe,
                         period_ms: 2_000,
                         low: 1,
+                        beat_ms: None,
+                        high_us: None,
                     }),
                 }),
                 ..glow()

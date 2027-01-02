@@ -1,16 +1,33 @@
 # Bedtime and Morning (#1672)
 
-**Current product (#10573).** The core skill applies the local 21:00–06:00
-ceilings of 24 per light channel and 35 raw volume. It has no face or voice
-subscriptions, no triggers, and no action steps. A face arriving in the
-evening or morning cannot start a glow or hum from this skill. Welcome back
-handles its usual greeting independently. [Night sleep](alive.md#night-sleep-is-a-skill)
-and Expression still own sleep and waking.
+**The night is the lamp's own now (28 December 2026), and its owner's.** No skill has it any more. While it lasts the light is at
+most 12 per channel (two fifths of the day's 30) and the volume at most 35.
 
-The earlier presentation rules below document historical behavior and
-the generic routine tests.
+| The owner's quiet hours, in the app | The night |
+|---|---|
+| never set | 21:00 to 06:00 |
+| set, 23:00 to 08:00 | 23:00 to 08:00 |
+| switched off | none |
 
-The product installer includes the [core skill](../../skills/bedtime-morning/skill.toml)
+- **"Off" is kept** as `off` in `/etc/pai/setup/quiet-hours`. Without a line nobody ever set anything, and that is another case.
+- **A wake-up call** somebody set is as loud in that night as they have the lamp by day; after it the night is as before.
+- **Who does it:** `pai-skills`' limits client (`crates/skills/src/limits.rs`), under the source `quiet-at-night`. It reads the
+  setting each second. A changed window takes the place of the limit that stands, so what the talk says of its end is right.
+- **"Turn it off" from before counts on.** Somebody who had turned the skill `bedtime-morning` off has no night until they set one.
+- **On a lamp that is updated** the skill's folder goes with the update. If somebody changed something in it, it stays there and
+  does nothing: a core skill of that name is passed over. Only one that somebody installed on purpose runs.
+- **In the quiet hours that the owner set the lamp says nothing by itself,** as the setting says, but a warning of a danger.
+  `pai-act` holds back what the talk or a skill would say unasked (`quiet_night`), `pai-mind` keeps the lamp's own words, and the
+  thinking is told at each moment that it is their quiet night and until when. Answers, reminders, timers and what comes of a
+  computer's work are said. In the night of a lamp whose owner never set one it may still speak first.
+
+**Their newest word wins** (contract 0.510). Asked for the most light there is inside the window, the lamp lets the limit on the
+light go until the window is over. The one on the volume stays, and the next evening both are back.
+
+**All below is history:** how the skill `bedtime-morning` was before, and the rules that skills with limits and routines of their
+own still go by. Its folder is a fixture of the tests now (`crates/skills/tests/fixtures/bedtime-morning`).
+
+The product installer includes the [core skill](../crates/skills/tests/fixtures/bedtime-morning/skill.toml)
 at `/var/lib/pai/skills/bedtime-morning/`, enabled with `enabled = true`
 since #5753, after its nights on lamp-06c1 (#2803, #2804). Before that it
 shipped `enabled = false`, turned on by editing the installed `skill.toml`.
@@ -36,7 +53,7 @@ leaves that feature off.
 
 | Switch | Owner and effect |
 |---|---|
-| (Expression, always) | Expression accepts leased rest intents. While pai-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
+| (Expression, always) | Expression accepts leased rest intents. When the lamp sleeps is the one sleep rule's ([alive.md](alive.md#one-sleep-rule)). Its existing `--enable` remains necessary for actuator requests. |
 | `PAI_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
 
 These controls and the manifest's `enabled` field must be coordinated during
@@ -82,9 +99,16 @@ not restricted to core skills: an enabled installable skill with
 `output_limits = true` can declare the same bounded restrictions. Removing
 that grant can still release this service's already-owned exact tokens.
 Accepted cap definitions carry a generation: a reconciliation overtaken by reload
-cannot send a put or removal based on the old definitions. The final socket
+acts on no snapshot read under the old definitions. On Actions' socket it
+cannot send a put or removal based on the old definitions: the final socket
 write checks that generation without holding its lock over connection,
-readiness waits or replies. A complete request sent before reload may still
+readiness waits or replies. On the private bus service `actions/call`, which
+Skills uses where it runs as `pai-skills.service` (#10709), the generation
+is checked just before the call and not held through it (a bus call is one
+send and its wait), so a reload landing between that check and the send
+can let one put or removal from the old definitions go; the next round, a
+second later (`limits::INTERVAL`), reads the snapshot and undoes that stale
+operation. A complete request sent before reload may still
 finish in Actions; the new generation reconciles any owned token rather
 than claiming that in-flight work was rolled back. Disabled core folders
 remain listed and protected from removal or replacement, while contributing
@@ -97,18 +121,15 @@ excluding its end.
 
 | Part | Eligibility | Authored result |
 |---|---|---|
-| Night ceilings | 21:00–06:00, independently of presentation or presence | Maximum ordinary ring channel value 24 and raw mixer volume 35. These are device values, not measured brightness or loudness. |
+| Night ceilings | 21:00–06:00, independently of presentation or presence | Maximum ordinary ring channel value 12 and raw mixer volume 35. These are device values, not measured brightness or loudness. |
 | Evening | 21:00–23:00; a nearby person for 30 seconds | One step warmer and one step dimmer than the person's own light as the ring shows it (`light/state`): the light breathes from their level down one step and back, 10 s a breath, for 20 s, then is given back. Always a level under their light, never over, in their colour when it is already warm. At level 1, off or not known, nothing is shown and the journal says why. |
 | Morning | 06:00–11:00; a nearby person for three seconds and nothing heard on `voice/heard` since 06:00 | Ask Say for a hum. The lamp's wake is Expression's, at the first face (Night sleep, #940). |
 
 Evening and morning each have one daily chance and require Voice to
-have reported resting for 30 seconds. They retain the process's existing
-`PAI_SKILLS_ASK` mode. The product unit currently sets `skip`, so it does not
-ask Policy. With `policy`, their `nudge` declaration becomes an `unprompted`
-request: Policy may refuse it, including silent rest, because its existing
-question judges speaking up and its fallback refuses known absence and
-hours outside 08:00–22:00. There is no reminder exception or relaxed Policy
-rule for this skill. With neither mode, no automatic presentation starts.
+have reported resting for 30 seconds. On Brain v3 each run their triggers
+start starts nothing by itself: `pai-thought`, the lamp's stream, picks when a
+skill runs, and asks for it on `skills/run` ([skills.md](skills.md), "The
+stream picks when a skill runs").
 Record the ask mode in the lamp comparison; the policy-mode night path is
 not qualified by the host tests.
 
@@ -159,8 +180,8 @@ skill owns no rest to wake`) and the hum was skipped too.
 - **Never a sleeping lamp.** No `Already` answer, and so no stretch and no
   hum, while the lamp is put to sleep by hand (the newest `voice/mute` says
   muted with reason `sleep`) or kept private (the newest `voice/mute` says
-  muted with no reason, or the newest `voice/privacy` is not a valid open
-  lease: the slide closed). These are read as Expression reads them, and
+  muted with no reason, or the newest `gate/senses` has the slide closed
+  or not known). These are read as Expression reads them, and
   read again just before the stretch. The run is refused (`the lamp was put
   to sleep by hand, so it is not woken`).
 - **Already spoken to.** The morning trigger has `unless_heard = true`:
@@ -179,6 +200,9 @@ interrupted or refused chance is consumed; there is no later catch-up that
 day. Missing, malformed or stale faces never count as an empty desk.
 
 ### One greeting after a rested night
+
+> Welcome back went on 26 December 2026: the hello to whoever comes back is the thinking's
+> ([thought.md](thought.md#what-happens-at-the-desk)). What follows is how the two were kept apart before.
 
 On lamp-06c1 on 22 Oct, after a night it rested, Welcome back said its
 hello at 06:01:14 (`it appeared on humans/faces/tracked after 7451 s
@@ -335,9 +359,7 @@ text model and the answer to speech synthesis, without speech to text.
 The model is asked to say the exact words; this does not establish that a
 live model or a physical speaker produced them exactly.
 
-`PAI_SCHEDULE_SPEAK` controls due reminders from Schedule, including
-`say = { from = "schedule" }`. It does not gate this skill's local hum or
-its own `note`/`text` presentation. Neither feature relaxes Say's existing
+Nothing here relaxes Say's existing
 quiet, privacy, readiness, expiry or complete-playback checks. A `spoken`
 receipt still requires the entire admitted sound or answer to finish.
 
@@ -475,6 +497,9 @@ planning state, not proof that Body moved or unfolded.
 
 ## Durable output ceilings
 
+Somebody who turns the skill off, by voice or in the app, for good or until tomorrow, ends both ceilings within about a
+second, though it is still night. Turned on again, they are back.
+
 The night volume cap is on the software volume Actions already owns:
 `Speaker` on `allwinnerhdmi`, the mixer `volume_up` and the app slider
 change. The C-Media card stays where the hardware team set it. Two caps in
@@ -485,18 +510,14 @@ second mixer.
 Limits are restrictions, independent of light request priorities. All
 active restrictions combine by minimum with the product ceiling. Volume
 entry lowers an already louder mixer, preserves a quieter choice, and
-never unmutes. All volume setters, including the app slider and unmute,
-honor the effective ceiling. Any remembered pre-mute level is clamped too,
+never unmutes. An unmute honors the effective ceiling. Somebody who asks for more than it, by voice or with the app
+slider, gets that for the rest of the night ([volume.md](volume.md)). Any remembered pre-mute level is clamped too,
 while the cap holds.
 Relaxing a restriction never writes back an old setting. Removing the last
 one (the night cap's lift at 06:00, by removal or expiry) gives the Speaker
-back the level the cap lowered at entry, but only while the mixer still
-reads what the cap wrote: any volume change in the night, the app slider,
-up, down, mute or unmute, stands, and a muted Speaker stays muted (#5753).
-A change the cap holds at its ceiling is not the person's level (#9048): a
-"louder" or the slider at the top is kept, and given back at the lift, as
-what the person asked (one step up, or the slider's share of the whole
-range), and an unmute back to the ceiling keeps nothing and still gives back
+back the level from before it. What somebody asks for in the night, by the app slider or by voice, louder or quieter, is for
+that night (#13006). A muted Speaker stays muted.
+The cap's own level is never kept as the person's (#9048): an unmute back to the ceiling keeps nothing and still gives back
 the level from before, also when the control read the ceiling back a point
 under or the cap was tightened while muted. Before this, such a change kept 35 as the person's
 volume, so the lamp stayed at 35 by day. A lamp muted in the night stays
@@ -527,7 +548,9 @@ its exact token. Window endpoints are resolved in the configured zone,
 including skipped and repeated hours. This trust check governs Skills'
 scheduling; Actions and Ring retain their initialized-time expiry rules.
 
-The existing private Actions socket accepts these strict operations:
+The existing private Actions socket accepts these strict operations, and so
+does its private bus service `actions/call`, which Skills uses where it runs
+as `pai-skills.service` (#10709; elsewhere it keeps the socket):
 
 | Operation | Request fields | Meaning |
 |---|---|---|

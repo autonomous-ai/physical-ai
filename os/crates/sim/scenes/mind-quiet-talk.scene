@@ -1,0 +1,7 @@
+# Nothing of note happens while the lamp answers him (the PM's c8033189712 on #12831). The thinking half doesn't stop for the talk: it
+# is told his line and the lamp's answer. The lamp says its one answer and nothing beside it, and its eyes stay on him. Run it with
+# `pai-sim run DIR --brain --mind-script mind-arrives.model.json --thought-script mind-quiet-talk.thought.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me about the history of lamps.
+0:50 end

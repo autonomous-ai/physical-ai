@@ -1,0 +1,62 @@
+{
+ "without the plate (4.0 kg)": {
+  "poses": 24990,
+  "base_pitch_over_rated": 10138,
+  "over_rated_spans": {
+   "base_pitch": [
+    -4,
+    121
+   ],
+   "elbow_pitch": [
+    -20,
+    139
+   ],
+   "wrist_pitch": [
+    -63,
+    40
+   ],
+   "wrist_roll": [
+    -69,
+    69
+   ]
+  },
+  "feet_check_refuses": 0,
+  "refused_spans": {
+   "base_pitch": null,
+   "elbow_pitch": null,
+   "wrist_pitch": null,
+   "wrist_roll": null
+  },
+  "refused_examples": []
+ },
+ "with the 3 kg plate (7.0 kg)": {
+  "poses": 24990,
+  "base_pitch_over_rated": 10138,
+  "over_rated_spans": {
+   "base_pitch": [
+    -4,
+    121
+   ],
+   "elbow_pitch": [
+    -20,
+    139
+   ],
+   "wrist_pitch": [
+    -63,
+    40
+   ],
+   "wrist_roll": [
+    -69,
+    69
+   ]
+  },
+  "feet_check_refuses": 0,
+  "refused_spans": {
+   "base_pitch": null,
+   "elbow_pitch": null,
+   "wrist_pitch": null,
+   "wrist_roll": null
+  },
+  "refused_examples": []
+ }
+}

@@ -55,7 +55,7 @@ export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--tasks-outside' || arg === '--services-outside' || arg === '--lan' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
+    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--controls' || arg === '--real-voice' || arg === '--real-voice=second' || arg === '--stand-in' || arg === '--tasks-outside' || arg === '--services-outside' || arg === '--brain' || arg === '--lan' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
     else if (arg.startsWith('--') && args[i + 1] !== undefined) out[arg.slice(2)] = args[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
@@ -81,13 +81,10 @@ export async function mintPairing(lampSim, dir, binDir, grants = PAIR_GRANTS) {
 /** The lamp folder's own note of where its door is and which lamp-sim minted it (no secret in it): what `pair` reads. */
 export function writePairInfo(dir, info) { writeFileSync(join(dir, 'pair-info.json'), JSON.stringify(info), { mode: 0o600 }); }
 
-// Whether the real voice has the keys its route needs, from `pai-sim voice-keys` (it names each key and says `set` or `not set`, never a value):
-// `--real-voice` (the Live route) needs `main.gemini`; `--real-voice=second` needs the relay key, or the three own ones (`own.deepseek`,
-// `own.deepgram` and `own.elevenlabs` or `own.openai`). A lamp told `--real-voice` without them has no voice, whatever the flag says.
-export function voiceKeySet(text, route = 'second') {
-  const set = (name) => new RegExp(`^${name.replace('.', '\\.')}: set`, 'm').test(String(text));
-  if (route === 'live') return set('main.gemini');
-  return set('relay.key') || (set('own.deepseek') && set('own.deepgram') && (set('own.elevenlabs') || set('own.openai')));
+// Whether the lamp's voice has the key it needs, the team's relay key, from `pai-sim voice-keys` (it names each key and says `set` or
+// `not set`, never a value). A lamp told `--real-voice=second` without it has the stand-in's voice.
+export function voiceKeySet(text) {
+  return /^relay\.key: set/m.test(String(text));
 }
 
 // The pairing code and pin, from what `pai-sim code` printed.
@@ -171,8 +168,8 @@ export async function start(options, log = console.log) {
   if (!riggedCad(cad)) throw new Error(`${cad}: no rigged CAD here (a clone needs \`git lfs pull\`); give --glb PATH`);
   const lampSim = options['lamp-sim'] ?? 'pai-sim';
   // A real voice runs behind the page's speaker only with --real-voice AND a key for it (else pai-sim says it needs one and goes on without): the page is told so.
-  const voiceRoute = options.flags.includes('--real-voice=second') ? 'second' : options.flags.includes('--real-voice') ? 'live' : null;
-  const realVoice = voiceRoute !== null && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => ''), voiceRoute); // a failed call is no voice
+  const asked = options.flags.some((flag) => flag === '--real-voice' || flag === '--real-voice=second');
+  const realVoice = asked && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => '')); // a failed call is no voice
   const dir = options.dir ?? join(homedir(), '.lampsim', 'virtual');
   const port = Number(options.port ?? 7731);
   const binDir = options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [];

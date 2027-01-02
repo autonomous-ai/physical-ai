@@ -16,6 +16,48 @@ use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+/// pai-skills' `skills/state` and `skills/catalog` on a bus of its own
+/// under `root`, answered from `root` as its state folder and from `folder`
+/// as its skills folder (the pushed one beside it), its caller named as
+/// `pai-cloud.service` in the kernel's place (root here: `pai` is no user
+/// on a test machine). The bus's root.
+fn state_served(root: &Path, folder: &Path) -> PathBuf {
+    use pai_bus::service::{Caller, Server, Writer};
+    let at = root.join("bus");
+    fs::create_dir_all(&at).unwrap();
+    let bound = |name: &str, type_name: &str| {
+        Server::bind_private_for_test(
+            &pai_bus::Bus::new(&at).unwrap(),
+            name,
+            type_name,
+            "skills",
+            &[Writer::new("pai-cloud.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-cloud.service".into()),
+            },
+        )
+        .unwrap()
+    };
+    let state = bound(
+        pai_skills::kept::SKILLS_STATE,
+        pai_skills::kept::SKILLS_STATE_TYPE,
+    );
+    pai_skills::kept::serve(state, root.to_path_buf(), root.join("skills")).unwrap();
+    let catalog = bound(
+        pai_skills::catalog::SKILLS_CATALOG,
+        pai_skills::catalog::SKILLS_CATALOG_TYPE,
+    );
+    pai_skills::catalog::serve(
+        catalog,
+        folder.to_path_buf(),
+        Some(folder.with_file_name("skills-dev")),
+    )
+    .unwrap();
+    at
+}
+
 /// `value`'s JSON type, as the page takes it.
 fn kind_of(value: &Value) -> &'static str {
     match value {
@@ -84,7 +126,6 @@ fn real(skills: Option<skills::Places>) -> Real {
         consent: None,
         desk_noticing: None,
         privacy_light: None,
-        monitor: None,
         devices: None,
         apps: None,
         upload: None,
@@ -146,14 +187,22 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     // On, over lampOS's own skills, read in place.
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let root = PathBuf::from(format!("/tmp/lcsc-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join(pai_skills::OFF_FILE),
+        "desk-tutor\nstretch-break\n",
+    )
+    .unwrap();
     let mut real = real(Some(skills::Places {
+        // pai-skills answering `skills/state`, so `off` is a bool, and
+        // `skills/catalog`, so the skills are listed (#10709).
+        state: Some(state_served(&root, &folder)),
         folder,
-        off: root.join("off"),
         manage: root.join("m.sock"),
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
         link: None,
         parts: Default::default(),
     }));
@@ -177,8 +226,13 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     assert_eq!(reply["version"], skills::VERSION);
     let rows = reply["skills"].as_array().unwrap();
     assert!(rows.len() >= 6, "{reply}");
+    assert!(rows.iter().any(|row| row["off"] == false), "{reply}");
     for row in rows {
         let mut agreed: Vec<&str> = SKILL.iter().map(|(field, _)| *field).collect();
+        if let Some(section) = row.get("section") {
+            agreed.push("section");
+            assert!(section["group"].is_string() && section["order"].is_u64());
+        }
         agreed.sort();
         let mut got = fields_of(row);
         got.sort();
@@ -203,10 +257,10 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
         }
     }
     // The product's core skills, as the page shows them.
-    let dance = rows.iter().find(|row| row["name"] == "dance").unwrap();
+    let pose = rows.iter().find(|row| row["name"] == "pose").unwrap();
     assert_eq!(
-        (&dance["title"], &dance["group"], &dance["loads"]),
-        (&json!("Dance"), &json!("core"), &json!(true))
+        (&pose["title"], &pose["group"], &pose["loads"]),
+        (&json!("Pose"), &json!("core"), &json!(true))
     );
     let tutor = rows.iter().find(|row| row["name"] == "desk-tutor").unwrap();
     assert_eq!(
@@ -221,8 +275,21 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
         })),
         "{tutor}"
     );
-    // Core rows first, then the installed ones.
-    let groups: Vec<&str> = rows
+    // One section can contain both removable and built-in skills.
+    let ordered = rows.partition_point(|row| row.get("section").is_some());
+    assert_eq!(ordered, 21);
+    for (i, row) in rows[..ordered].iter().enumerate() {
+        assert_eq!(row["section"]["order"], i + 1);
+    }
+    assert_eq!(rows[0]["name"], "calendar");
+    assert_eq!(tutor["section"]["group"], "Help at your desk");
+    assert_eq!(tutor["off"], true);
+    assert_eq!(
+        fs::read_to_string(root.join(pai_skills::OFF_FILE)).unwrap(),
+        "desk-tutor\nstretch-break\n"
+    );
+    // Legacy cards still come in origin order after the ordered cards.
+    let groups: Vec<&str> = rows[ordered..]
         .iter()
         .map(|row| row["group"].as_str().unwrap())
         .collect();
@@ -286,29 +353,28 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
     });
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
-        off: root.join("off"),
+        state: Some(state_served(&root, &folder)),
         manage,
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
         link: None,
         parts: Default::default(),
     }));
     let before = sent(&mut real)["data"]["skills"].as_array().unwrap().len();
 
-    let core = asked(&mut real, "skills.remove", &json!({"name": "dance"}));
+    let core = asked(&mut real, "skills.remove", &json!({"name": "pose"}));
     assert_eq!(
         (&core["kind"], &core["status"], &core["error"]),
         (
             &json!("skills.remove"),
             &json!("failure"),
-            &json!("dance is a core skill: it comes with the lamp, so it can't be removed")
+            &json!("pose is a core skill: it comes with the lamp, so it can't be removed")
         )
     );
     let trick = asked(&mut real, "skills.remove", &json!({"name": "../skills"}));
     assert_eq!(trick["error"], skills::NOT_A_NAME);
-    assert!(folder.join("dance").exists());
+    assert!(folder.join("pose").exists());
 
     // The owner's yes to its camera, through the same helper, answered
     // with the page as it now is (#3504's piece C).
@@ -405,12 +471,13 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
     copied(&ours, &folder);
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
-        off: root.join("off"),
+        // pai-skills answering `skills/catalog` (#10709); its state folder
+        // is `root`, where nothing is kept.
+        state: Some(state_served(&root, &folder)),
         manage: root.join("m.sock"),
         store: false,
         addons: false,
         seen_more: false,
-        desk_noticing: root.join("seen-activity.json"),
         link: None,
         parts: Default::default(),
     }));
@@ -518,14 +585,14 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
             );
         }
     });
+    let state_bus = state_served(&root, &folder);
     let places = |seen_more: bool| skills::Places {
         folder: folder.clone(),
-        off: root.join("off"),
+        state: Some(state_bus.clone()),
         manage: manage.clone(),
         store: false,
         addons: false,
         seen_more,
-        desk_noticing: root.join("seen-activity.json"),
         link: None,
         parts: Default::default(),
     };
@@ -651,46 +718,5 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         &json!({"name": "tired-glow", "allow": "yes"}),
     );
     assert_eq!(bad["error"], "allow must be true or false");
-
-    // The owner's desk-noticing yes covers the four seen reactions (the
-    // owner's call, 23 Nov on #7668): allowed while it stands, with no
-    // seen_more line, as pai-skills gives them the topic; tired-glow still
-    // needs its own; taken back, the four are not allowed again.
-    let four = pai_skills::SEEN_PRODUCT;
-    let allowed_of = |page: &Value, name: &str| {
-        rows(page)
-            .into_iter()
-            .find(|row| row["name"] == name)
-            .unwrap()
-            .get("seen_more_allowed")
-            .cloned()
-    };
-    let page = sent(&mut on);
-    for name in four {
-        assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
-    }
-    fs::write(
-        root.join("seen-activity.json"),
-        pai_msgs::consent::bytes(pai_msgs::consent::SEEN_ACTIVITY, 1, "app"),
-    )
-    .unwrap();
-    let page = sent(&mut on);
-    for name in four {
-        assert_eq!(allowed_of(&page, name), Some(json!(true)), "{name}");
-    }
-    assert_eq!(
-        allowed(&page),
-        Some(json!(false)),
-        "tired-glow needs its own"
-    );
-    assert!(
-        !sent(&mut off).to_string().contains("seen_more_allowed"),
-        "the switch off, as before"
-    );
-    fs::remove_file(root.join("seen-activity.json")).unwrap();
-    let page = sent(&mut on);
-    for name in four {
-        assert_eq!(allowed_of(&page, name), Some(json!(false)), "{name}");
-    }
     let _ = fs::remove_dir_all(&root);
 }

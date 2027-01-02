@@ -25,8 +25,27 @@ pub struct Counts {
     pub published: u64,
     pub dropped: u64,
     pub publish_errors: u64,
+    /// What the last of them said.
+    pub last_publish_error: Option<String>,
     pub steps: u64,
     pub longest_step_us: u64,
+}
+
+impl Counts {
+    /// What could not be said on the bus since `reported` of them had failed, in words; none when all
+    /// could. A failure is told while it lasts: counted from the start, one of them left a part that
+    /// works at `error` for good.
+    pub(crate) fn unsaid(&self, reported: u64) -> Option<String> {
+        let failed = self.publish_errors.saturating_sub(reported);
+        (failed > 0).then(|| {
+            format!(
+                "{failed} of its messages could not be put on the bus: {}",
+                self.last_publish_error
+                    .as_deref()
+                    .unwrap_or("not connected")
+            )
+        })
+    }
 }
 
 /// The shipped binary cannot pretend that hardware was fitted. First replaces
@@ -121,6 +140,8 @@ pub struct Service<R: PinReader> {
     last_state: Option<u64>,
     last_fault: Option<ControlFault>,
     last_report: Option<u64>,
+    /// The failed publishes the last report had counted ([`Counts::unsaid`]).
+    reported_errors: u64,
     last_feedback: Option<Feedback>,
     pub counts: Counts,
     pub pace: Pace,
@@ -209,6 +230,7 @@ impl<R: PinReader> Service<R> {
             last_state: None,
             last_fault: None,
             last_report: None,
+            reported_errors: 0,
             last_feedback: None,
             counts: Counts::default(),
             pace: Pace::default(),
@@ -413,6 +435,7 @@ impl<R: PinReader> Service<R> {
                 self.counts.publish_errors += 1;
             }
             let report = self.report(&output);
+            self.reported_errors = self.counts.publish_errors;
             account(
                 &mut self.counts,
                 self.diagnostic.publish_json(at_us, &report),
@@ -472,10 +495,12 @@ impl<R: PinReader> Service<R> {
             .as_ref()
             .map(crate::record::Recorder::stats)
             .unwrap_or_default();
-        let level = if self.counts.publish_errors > 0 || record.failed {
-            Level::Error
-        } else {
-            level
+        let unsaid = self.counts.unsaid(self.reported_errors);
+        let (level, message) = match &unsaid {
+            _ if level == Level::Error => (level, message),
+            Some(unsaid) => (Level::Error, unsaid.as_str()),
+            None if record.failed => (Level::Error, "its recording failed"),
+            None => (level, message),
         };
         let report = Diagnostic::new(level, "controls", message)
             .with("enabled", output.state.enabled)
@@ -511,7 +536,10 @@ fn account(counts: &mut Counts, result: io::Result<Published>) {
             counts.published += 1;
             counts.dropped += result.dropped as u64;
         }
-        Err(_) => counts.publish_errors += 1,
+        Err(error) => {
+            counts.publish_errors += 1;
+            counts.last_publish_error = Some(error.to_string());
+        }
     }
 }
 

@@ -75,6 +75,8 @@ def cdn_read(path, work):
 def envelopes(seq, inputs, public, work):
     """The verified GitHub stable envelope (the pinned build's bytes) and its CDN mirror: their
     hashes and the updater level the build asks."""
+    # A build that asks updater 21 has no old voice. Customers' lamps take none until the updater
+    # that can go back to the old voice is in (#13392), so this door stays shut to 21 until then.
     github = download(STABLE, MANIFEST)
     require(hashlib.sha256(github).hexdigest() == inputs["github_envelope_sha256"],
             "the GitHub stable envelope is not the given one")

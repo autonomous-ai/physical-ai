@@ -138,10 +138,6 @@ fn topic_is_additive_and_json_roundtrips() {
         pai_msgs::declaration_of(MicrophonePrivacy::TOPIC),
         Some(MicrophonePrivacy::declaration())
     );
-    assert_eq!(
-        pai_msgs::declaration_of(pai_msgs::CameraClosed::TOPIC),
-        Some(pai_msgs::CameraClosed::declaration())
-    );
     assert!(
         !pai_msgs::first_topics()
             .iter()
@@ -219,24 +215,17 @@ fn a_lamp_with_no_slide_permits_only_with_its_marker_and_a_fresh_observation() {
     );
 }
 
-/// The camera's grant (`voice/camera_permit`, #10152): its exact JSON, a
-/// receipt's token only with a no that asks for one, its declaration, and the
+/// The camera's grant (`voice/camera_permit`, #10152): its exact JSON, its declaration, and the
 /// one writer the eyes take it from (the permit socket's caller check, #10556).
 #[test]
 fn the_camera_permit_is_the_voices_alone_and_reads_as_sent() {
     use pai_msgs::CameraPermit;
-    let yes = CameraPermit {
-        allowed: true,
-        close_receipt: None,
-    };
+    let yes = CameraPermit { allowed: true };
     assert_eq!(serde_json::to_string(&yes).unwrap(), r#"{"allowed":true}"#);
-    let close = CameraPermit {
-        allowed: false,
-        close_receipt: Some(7),
-    };
+    let close = CameraPermit { allowed: false };
     assert_eq!(
         serde_json::to_string(&close).unwrap(),
-        r#"{"allowed":false,"close_receipt":7}"#
+        r#"{"allowed":false}"#
     );
     for value in [yes, close] {
         assert_eq!(

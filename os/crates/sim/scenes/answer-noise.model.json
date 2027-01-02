@@ -1,0 +1,15 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "capital of peru",
+      "first_ms": 1500,
+      "every_ms": 10,
+      "say": "[nod] Lima, by the sea."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}

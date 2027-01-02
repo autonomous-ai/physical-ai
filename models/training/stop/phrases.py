@@ -73,6 +73,20 @@ NEAR = {
     ],
 }
 
+# The lamp's name being called, which asks nothing of its voice: on a test lamp
+# the model took it for a stop (24 December 2026). And the same call with a
+# target after it, so that the name before a stop doesn't hide the stop.
+CALLING = ["Hey Lamp.", "Hey Lamp!", "Hey Lamp?", "Hey, Lamp.", "Hey Lamp, Hey Lamp.", "Lamp."]
+CALLING_FOR = [
+    "what time is it?", "tell me a joke.", "tell me a story.", "do a dance.", "how are you?", "turn the light down.",
+    "what's the weather like?", "are you there?", "can you hear me?", "look at me.", "play some music.", "good morning.",
+]
+CALLING_TO_STOP = {
+    "stop": ["Hey Lamp, stop.", "Hey Lamp, stop!", "Hey Lamp stop.", "Hey Lamp, please stop.", "Hey Lamp, stop it."],
+    "wait": ["Hey Lamp, wait.", "Hey Lamp, wait a second."],
+    "hold on": ["Hey Lamp, hold on.", "Hey Lamp, hold on a second."],
+}
+
 # Short replies a person gives while listening: not a stop.
 LISTENING = ["Mm-hm.", "Yeah.", "Uh-huh.", "Right.", "Okay.", "I see.", "Sure.", "Yes.", "No."]
 

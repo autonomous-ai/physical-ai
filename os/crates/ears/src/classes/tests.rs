@@ -45,7 +45,6 @@ fn block(signal: &[i16], index: usize, stamp: CaptureStamp) -> Block {
             .unwrap(),
         stamp,
         own: false,
-        floor_db: None,
     }
 }
 
@@ -136,7 +135,7 @@ fn capture_handoff_is_bounded_and_never_waits_for_a_slow_classifier() {
     let mut times = Vec::new();
     for sequence in 0..1000 {
         let started = Instant::now();
-        assert!(handoff.offer(&samples, &gate, stamp(1, sequence, 1), false, None, 2));
+        assert!(handoff.offer(&samples, &gate, stamp(1, sequence, 1), false, 2));
         times.push(started.elapsed().as_nanos());
         assert!(intake.receiver.try_recv().is_ok());
     }
@@ -144,7 +143,7 @@ fn capture_handoff_is_bounded_and_never_waits_for_a_slow_classifier() {
     let mut stalled = Vec::new();
     for sequence in 0..(QUEUE as u64 + 100) {
         let started = Instant::now();
-        let kept = handoff.offer(&samples, &gate, stamp(1, sequence, 1), false, None, 2);
+        let kept = handoff.offer(&samples, &gate, stamp(1, sequence, 1), false, 2);
         stalled.push(started.elapsed().as_nanos());
         assert_eq!(kept, sequence < QUEUE as u64);
     }
@@ -167,10 +166,10 @@ fn capture_handoff_is_bounded_and_never_waits_for_a_slow_classifier() {
 fn unauthorized_or_future_blocks_are_never_copied() {
     let (handoff, intake) = handoff();
     let gate = gate(1);
-    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(2, 0, 1), false, None, 2));
-    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(1, 0, 3), false, None, 2));
+    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(2, 0, 1), false, 2));
+    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(1, 0, 3), false, 2));
     gate.fence();
-    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(1, 0, 1), false, None, 2));
+    assert!(!handoff.offer(&[1; BLOCK], &gate, stamp(1, 0, 1), false, 2));
     assert!(matches!(
         intake.receiver.try_recv(),
         Err(TryRecvError::Empty)
@@ -331,7 +330,7 @@ fn the_worker_publishes_scores_then_unavailable_and_the_pump_rechecks_authority(
         let samples: &[i16; BLOCK] = signal[index * BLOCK..(index + 1) * BLOCK]
             .try_into()
             .unwrap();
-        assert!(handoff.offer(samples, &gate, stamp(1, index as u64, at), false, None, at));
+        assert!(handoff.offer(samples, &gate, stamp(1, index as u64, at), false, at));
         thread::sleep(Duration::from_millis(1));
     }
     let mut scored = Vec::new();
@@ -400,14 +399,7 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
         let samples: &[i16; BLOCK] = signal[index * BLOCK..(index + 1) * BLOCK]
             .try_into()
             .unwrap();
-        assert!(handoff.offer(
-            samples,
-            &gate,
-            stamp(1, index as u64, at),
-            index <= 20,
-            None,
-            at
-        ));
+        assert!(handoff.offer(samples, &gate, stamp(1, index as u64, at), index <= 20, at));
         thread::sleep(Duration::from_millis(1));
     }
     let mut own = Vec::new();
@@ -422,11 +414,61 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
     worker.join().unwrap();
 }
 
-/// A patch that never rises over the room's quiet is not run through the
-/// model and says nothing heard; one with sound in it is scored (#5770: the
-/// classifier's cost in a silent room).
+/// The styles are an order over the music so far: none for its first 5 s, a
+/// second that says otherwise doesn't turn it, and the lamp's own voice, a
+/// patch without music and other music after a pause are never mixed in.
 #[test]
-fn a_patch_near_the_quiet_skips_the_model_and_a_loud_one_runs_it() {
+fn the_styles_are_an_order_over_the_last_music_and_never_one_second() {
+    let mut styles = Styles::default();
+    let mut at_us = 0;
+    let mut told = |styles: &mut Styles, music: f32, own: bool, each: [f32; 4]| {
+        at_us += 500_000;
+        let mut heard = Heard::from(SoundScores {
+            speech: 0.0,
+            music,
+            laughter: 0.0,
+            door: 0.0,
+            footsteps: 0.0,
+        });
+        heard.styles = each;
+        let patch = Patch {
+            bounds: bounds(0),
+            start_us: at_us,
+            end_us: at_us + 960_000,
+            capture_epoch: 1,
+            fence: 0,
+            own,
+        };
+        styles.told(&heard, &patch)
+    };
+    use MusicStyle::{Classical, HipHop, Jazz, Rock};
+    // Small scores, as the model's are.
+    let jazz = [0.02, 0.0, 0.04, 0.01];
+    for _ in 0..STYLES_FROM - 1 {
+        assert_eq!(told(&mut styles, 0.9, false, jazz), []);
+    }
+    let order = [Jazz, Classical, Rock, HipHop];
+    assert_eq!(told(&mut styles, 0.9, false, jazz), order);
+    let rock = [0.0, 0.0, 0.0, 0.2];
+    assert_eq!(told(&mut styles, 0.9, true, rock), [], "its own voice");
+    assert_eq!(told(&mut styles, 0.1, false, rock), [], "no music");
+    assert_eq!(told(&mut styles, 0.9, false, rock)[0], Jazz, "one second");
+    // Other music in time turns it.
+    for _ in 0..STYLES_OVER {
+        told(&mut styles, 0.9, false, rock);
+    }
+    assert_eq!(told(&mut styles, 0.9, false, rock)[0], Rock);
+    // After a pause it begins again.
+    for _ in 0..13 {
+        told(&mut styles, 0.0, false, rock);
+    }
+    assert_eq!(told(&mut styles, 0.9, false, jazz), []);
+}
+
+/// No bar of loudness is in front of the model: a quiet patch gets its scores
+/// from the model, and never five zeros that nobody measured.
+#[test]
+fn the_model_hears_a_quiet_patch_as_it_hears_a_loud_one() {
     let (handoff, intake) = handoff();
     let gate = Arc::new(gate(1));
     let stop = Arc::new(AtomicBool::new(false));
@@ -475,7 +517,7 @@ fn a_patch_near_the_quiet_skips_the_model_and_a_loud_one_runs_it() {
                 .unwrap()
         };
         let stamp = stamp(1, index as u64, at);
-        assert!(handoff.offer(&samples, &gate, stamp, false, Some(-60.0), at));
+        assert!(handoff.offer(&samples, &gate, stamp, false, at));
         thread::sleep(Duration::from_millis(1));
     }
     let mut scored = Vec::new();
@@ -485,8 +527,9 @@ fn a_patch_near_the_quiet_skips_the_model_and_a_loud_one_runs_it() {
             scored.push((scores, runs));
         }
     }
-    assert_eq!(scored[0], (QUIET, 0), "the quiet patch ran the model");
-    assert_eq!((scored[1].0.music, scored[1].1), (0.9, 1));
+    for (patch, (scores, runs)) in scored.iter().enumerate() {
+        assert_eq!((scores.music, *runs), (0.9, patch + 1));
+    }
     stop.store(true, Ordering::Release);
     worker.join().unwrap();
 }
@@ -528,7 +571,7 @@ fn the_pinned_model_scores_a_patch_in_time() {
         let bounds = bounds(first_frame % 300);
         let started = Instant::now();
         let features = frontend.features(&signal, 0, bounds).unwrap();
-        let scores = model.score(&features).unwrap();
+        let scores = model.score(&features).unwrap().scores;
         times.push(started.elapsed().as_micros());
         for score in [scores.speech, scores.music, scores.laughter] {
             assert!(score.is_finite() && (0.0..=1.0).contains(&score));

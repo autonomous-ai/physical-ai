@@ -15,8 +15,8 @@ Only the exact value `on` enables it; it is off unless set. The product's
 enable playback, and with the switch on nothing plays until a requested-audio
 skill such as relaxing-music is installed (from the Skills Store).
 
-Voice also requires an explicit absolute `PAI_SKILLS_DIR` for the existing
-Skills socket. Missing or invalid optional playback configuration disables
+Voice also requires an explicit absolute `PAI_SKILLS_DIR` for the skills'
+`call.sock`, where its audio ops go (its calls go on `skills/call`). Missing or invalid optional playback configuration disables
 requested audio while ordinary Voice continues.
 
 This is an extension of the existing Skills tool route and Voice speaker
@@ -79,7 +79,7 @@ parsed by the loader.
 | Encoding | WAV, signed 16-bit integer PCM, mono, 24,000 Hz |
 | Duration | 1 to 1,440,000 frames, at most 60 seconds |
 | File bytes | At most 2,884,140, including bounded header/chunk overhead |
-| Amplitude | Existing cue limits: no sample above -12 dBFS; no checked 10 ms window above -30 dBFS RMS |
+| Amplitude | Existing cue limits: no sample above -12 dBFS; no checked 10 ms window above -20 dBFS RMS |
 | Identity | SHA-256 of the exact immutable WAV bytes, plus decoded frame count |
 
 Voice reads the file on its preparation worker, checks these same bounds,
@@ -112,7 +112,8 @@ provide authority.
 ## Private context and authorization
 
 Voice adds `requested_audio_context` beside `op`, `name` and `args` on an
-existing Skills `call.sock` request. It is never a model argument. The
+existing Skills call, on the skills' private `skills/call` (`call.sock`
+stays for the audio ops below, pai-tasks and Hermes). It is never a model argument. The
 context binds these exact fields:
 
 | Type | Fields |
@@ -184,7 +185,7 @@ it plainly. The Live route has no line text when a call arrives and does not
 run this check yet.
 
 A typed direct skill call or translated `use_skill` call whose tool is named
-in catalog `body` metadata is refused before calling the Skills socket,
+in catalog `body` metadata is refused before calling the skills' `skills/call`,
 whether requested audio is off or on. Ordinary typed non-body calls and
 spoken body calls retain their routes. Typed media calls through either
 direct or wrapped routing send no private context; any unexpected

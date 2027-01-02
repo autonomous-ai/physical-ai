@@ -37,6 +37,12 @@ pub struct Knobs {
     pub runs_status: Option<u16>,
     /// `/stop` answers `stopping` and the run goes on.
     pub stop_ignored: bool,
+    /// So many `DELETE /api/sessions/{id}` are refused: the turn still
+    /// holds its session.
+    pub deletes_refused: u32,
+    /// A run's turn holds its session until the run ends (as Hermes'
+    /// turn lease does): its `DELETE` is refused while it is not ended.
+    pub turn_holds_lease: bool,
 }
 
 /// One request as the server read it.
@@ -73,6 +79,8 @@ struct St {
     runs: Vec<FRun>,
     idem: HashMap<String, String>,
     sessions: HashMap<String, Vec<Value>>,
+    /// A session made shorter, and the one Hermes went on in.
+    went_on: HashMap<String, String>,
     reqs: Vec<Rec>,
     next_run: u32,
     /// Bumped by a kill: connections of an older one close.
@@ -150,6 +158,11 @@ impl Fake {
 
     pub fn state_path(&self) -> std::path::PathBuf {
         self.dir.path().join("hermes-direct.json")
+    }
+
+    /// The folder its tools' pictures are in.
+    pub fn pictures(&self) -> std::path::PathBuf {
+        self.dir.path().join("pictures")
     }
 
     pub fn knobs(&self, f: impl FnOnce(&mut Knobs)) {
@@ -256,6 +269,18 @@ impl Fake {
 
     pub fn set_messages(&self, id: &str, messages: Vec<Value>) {
         self.inner.lock().sessions.insert(id.to_owned(), messages);
+    }
+
+    /// Hermes made session `id` shorter and goes on in `next`.
+    pub fn goes_on_in(&self, id: &str, next: &str) {
+        let mut st = self.inner.lock();
+        st.sessions.insert(next.to_owned(), Vec::new());
+        st.went_on.insert(id.to_owned(), next.to_owned());
+    }
+
+    /// Every session held.
+    pub fn sessions(&self) -> Vec<String> {
+        self.inner.lock().sessions.keys().cloned().collect()
     }
 
     pub fn has_session(&self, id: &str) -> bool {
@@ -533,7 +558,26 @@ fn serve(inner: &Inner, mut stream: TcpStream, generation: u64) {
             }
         }
         ("DELETE", ["api", "sessions", id]) => {
-            let gone = inner.lock().sessions.remove(*id).is_some();
+            let mut st = inner.lock();
+            let leased = st.knobs.turn_holds_lease
+                && st.runs.iter().any(|r| {
+                    r.session_id == *id && !super::runs::TERMINAL.contains(&r.status.as_str())
+                });
+            if st.sessions.contains_key(*id) && (leased || st.knobs.deletes_refused > 0) {
+                if !leased {
+                    st.knobs.deletes_refused -= 1;
+                }
+                drop(st);
+                reply(
+                    &mut stream,
+                    409,
+                    &error("session_active_turn", "an active turn lease"),
+                    &[],
+                );
+                return;
+            }
+            let gone = st.sessions.remove(*id).is_some();
+            drop(st);
             if gone {
                 reply(
                     &mut stream,
@@ -553,12 +597,18 @@ fn serve(inner: &Inner, mut stream: TcpStream, generation: u64) {
         ("GET", ["api", "sessions", id, "messages"]) => {
             let st = inner.lock();
             let found = st.sessions.get(*id).cloned();
+            let mut newest = (*id).to_owned();
+            while let Some(next) = st.went_on.get(&newest)
+                && st.sessions.contains_key(next)
+            {
+                newest = next.clone();
+            }
             drop(st);
             match found {
                 Some(m) => reply(
                     &mut stream,
                     200,
-                    &json!({"object": "list", "session_id": id, "data": m,
+                    &json!({"object": "list", "session_id": newest, "data": m,
                             "pagination": {"returned": m.len()}}),
                     &[],
                 ),

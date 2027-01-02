@@ -1599,17 +1599,25 @@ pub fn launch_with(
     launch: &Launch,
     run: impl FnOnce() -> LaunchOutcome,
 ) -> LaunchOutcome {
+    not_ready_for(gateway, launch).unwrap_or_else(run)
+}
+
+/// Check readiness without permission to launch the task.
+pub(crate) fn not_ready_for(
+    gateway: Option<&mut Gateway>,
+    launch: &Launch,
+) -> Option<LaunchOutcome> {
     if launch.target.engine == EngineKind::Openclaw
         && launch.target.project != crate::runtime::MACHINES_PROJECT
         && let Some(gateway) = gateway
         && let Err(why) = gateway.before_launch()
     {
         eprintln!("tasks: {why}; the hand-over is not sent");
-        return LaunchOutcome::NotSent {
+        return Some(LaunchOutcome::NotSent {
             code: NOT_READY.into(),
-        };
+        });
     }
-    run()
+    None
 }
 
 /// Whether something on loopback `port` takes a connection and answers an

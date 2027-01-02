@@ -1,0 +1,15 @@
+# Two at the desk, both in view, who talk to each other by turns; then one turns to the lamp and calls it (#13165, 29 Dec). `first-two-talking` has the
+# other voice out of the picture; here the lamp can see both, so it can tell that they talk to each other and that nobody came or went.
+# The second face always looks at the lamp (a scene can't turn it), and the lines are the same script's.
+0:05 arrive
+0:08 sit
+0:10 another arrives
+0:12 look away
+0:13 talk 0:42
+0:16 say so did you see the new budget
+0:22 say yes and I think we should cut the travel part
+0:30 say the lamp on my desk turns to look when you come in
+0:36 say really does it do that every time
+0:46 look back
+0:47 say Hey Lamp, what time is it?
+1:05 end

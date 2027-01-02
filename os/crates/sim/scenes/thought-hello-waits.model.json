@@ -1,0 +1,11 @@
+{
+ "model": "lamp-talk",
+ "turns": [
+  {
+   "again": true,
+   "first_ms": 400,
+   "every_ms": 20,
+   "say": "Hello there!"
+  }
+ ]
+}

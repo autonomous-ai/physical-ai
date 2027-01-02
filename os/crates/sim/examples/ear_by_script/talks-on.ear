@@ -1,0 +1,13 @@
+# Others talk on without a pause, something in it sounds like the lamp's name, and somebody begins the next line at once.
+model person the weather
+line a
+grows 450 I said the left
+sounds 0.97
+grows 450 I said the left Thailand and then the weather gets worse until Tuesday so we take the other road
+over I said the left one and then the weather gets worse until Tuesday so we take the other road
+line b
+grows 450 until Tuesday so we take the other road I think and not the one by the lake then
+over until Tuesday so we take the other road I think and not the one by the lake then
+wait 1500
+expect answered no
+expect talk-open 5000

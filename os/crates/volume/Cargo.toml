@@ -1,0 +1,28 @@
+[package]
+name = "pai-volume"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The speaker's volume and mute, and the night's limits on it: read, changed,
+# read back and kept. `pai-voice`, which owns the speaker, runs it on a thread
+# of its own (docs/volume.md); the talker links only its functions' list.
+
+[dependencies]
+pai-bus = { path = "../bus" }
+pai-env = { path = "../pai-env" }
+pai-ipc = { path = "../ipc" }
+pai-msgs = { path = "../msgs" }
+# The one durable store the limits are kept in, as the reminders are.
+pai-schedule = { path = "../schedule" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# A test names a caller itself, where no kernel does.
+pai-bus = { path = "../bus", features = ["test-seam"] }
+tempfile = "3"
+
+[lints]
+workspace = true

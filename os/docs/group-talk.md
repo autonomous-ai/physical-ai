@@ -1,5 +1,21 @@
 # People talking around the lamp
 
+## Software V3
+
+[Calling beside a radio](pai-hear.md#called-beside-a-radio-or-while-others-talk)
+covers both a radio and another person talking through the call.
+`pai-hear` sends timed words on `hearing/line`. `pai-mind` can mark the
+caller's span on `call/pause` even when the room never goes quiet.
+[Voice comparisons](same-voice.md) are one source of evidence.
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 What the lamp does when it is not alone with one person: several people
 standing at it, or colleagues in conversation at the next desk. Status on
 2026-10-13: four measures are on lamp-4ace and each has been seen to act
@@ -94,61 +110,24 @@ it, what the microphone hears is not scored as speech: nothing over the
 lamp's voice stops it and nothing starts a new turn. The service records
 `answer_kept` once for the turn. Most answers are shorter than four
 seconds; a story can be stopped once they have passed. The cost is that the
-person who asked cannot stop it in those four seconds either.
+person who asked cannot stop it by speaking over it in those four seconds
+either, but by a word `pai-stop` knows by its sound ([call.md](call.md)): that
+cuts the answer at once. `pai-call`'s verdict then names no line, as the voice
+had none open, and the voice begins one with the word it has just heard. So the
+words are on `hearing/line` as any others, and say whether it was a stop. The
+same holds for such a word before the voice has decided on a line at all.
 
 **Speech before an answer starts**
 
 A new utterance goes through ordinary admission as soon as it is detected.
 It no longer waits a second to prove it is long enough. The coordinator
 opens no separate transcription stream while waiting for an answer.
-The following measurement describes journals from earlier builds.
-
-**Counting it** (#1866). On lamp-4ace after a played test, for both routes,
-with `pai-voice-eval` from the ARM64 build:
-
-    journalctl -u pai-voice --since '<test start>' -o short-iso \
-      | sudo ./pai-voice-eval waiting-cuts
-
-`--since`/`--until 'YYYY-MM-DD HH:MM[:SS]'` filter the piped journal's own
-stamps (they don't call journalctl); `--json` for JSON; `--sessions DIR`
-for records elsewhere. The journal alone can't say it:
-none of the wait's decisions, nor whether what cut an answer had words, nor
-a turn's route, is a journal line. They are the session's records
-(`/var/lib/pai/voice/sessions/<invocation>/metadata/events-*.jsonl`,
-root's only), which the tool reads, never writes, and pairs with the
-journal's runs by when each session's folder was made. The journal gives
-each run's start, `second only`, `wait words` and the second route's own
-lines. Per run (its route at start and wait mode: `off`, `on`, `words`) and
-per route, it counts:
-- `wait_held_a_sound` (`answer_waits`), and how each ended:
-  `wait_let_go_quiet`, `wait_let_go_ended`, `wait_stop_said`,
-  `wait_took_turn`; with `words`, what the words said
-  (`wait_words_asking`, `_asking_nothing`, `_none_in_time`);
-- `cut_waiting_by_words` and `cut_waiting_by_no_words`: an answer cut
-  (`user_interrupted`) before any of its audio came, by a turn whose input
-  transcript had a word or had none, and how many of those had waited
-  (`_after_a_wait`); `short_follow_up_kept`: one with words under 80 speech
-  blocks; `cut_while_answer_sounds` apart;
-- stops (`stop_hand`, `stop_head`, `stop_spoken`), and speech that went on
-  (`went_on_after_early_end`, and the second route's `second_goes_on`);
-- times in ms (n, median, p90, max): `wait_hold_ms` (sound held to its
-  decision), `wait_words_ms` (asked to decided), `awaited_before_cut_ms`
-  (the request's end to the cut), `stop_dispatch_ms`,
-  `wait_stop_to_cancel_ms`.
-
-It prints counts, category names and numbers only, never a word heard or
-said; a journal line near these (wait, stop, request, route, cut,
-interrupt; `waiting_cuts::NEAR`) that it does
-not know is counted as `unclassified`, unprinted. Not countable: a short
-follow-up lost with `on` (it is let go unheard, so whether it had words is
-never known), and a stop the person went on from (#1352: it takes the turn
-as any word does, with no record of its own). Code:
-`crates/voice-eval/src/waiting_cuts.rs`; tested in
-`crates/voice-eval/tests/it/waiting_cuts.rs` on an invented journal excerpt and
-sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
 
 **A line the lamp starts on its own isn't ended by the room's sound
 (`PAI_OWN_LINE_KEEPS=on`, #2220; off unless set).**
+- **Removed in Brain v3.** The coordinator had it wired off
+  (`own_line_keeps = false`), and `while_own_line_waits`, `OwnLineWait` and
+  `LetGoSound` are gone. What follows is how it worked.
 - **The fault:** on lamp-06c1 on 20 Oct (El, #806's step 7), two of three of
   Welcome back's hellos were dropped as `user_interrupted`. A sound the room
   made about 2 s in was admitted before any of the hello's audio
@@ -241,7 +220,7 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
   speaking turned to the lamp. They then say it again over the line or after
   it, and said over it, it stops it. So the first builder keeps the switch
   off until a lamp shows the person's own "not now" ends the hello.
-- **Tested** as functions:
+- **Tested** as functions (the first three went with the rule in Brain v3):
   - `a_line_the_lamp_starts_waits_out_the_rooms_sound_until_it_sounds`, with
     the person's case;
   - `a_sound_let_go_at_its_deadline_stays_that_sound_past_the_own_lines_first_audio`,
@@ -269,6 +248,10 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
 **Talk over the lamp's own line in a busy room isn't a cut-in
 (#2602's design; on in the product since #4933; always on since 11 Dec,
 with no switch, except under `PAI_SIMPLE_CALL`).**
+- **Removed in Brain v3.** Under `PAI_SIMPLE_CALL` (the product's) it was
+  off (`unless_simple`), and the rule, `own_line_busy` and the room-talk
+  setting the coordinator gave the playback mask are gone. What follows is
+  how it worked.
 - **The fault:** on lamp-a63e on 22 Oct a skill's say ended `dropped` as
   `user_interrupted` under office talk. `PAI_OWN_LINE_KEEPS` keeps an own
   line only until it sounds; once it is audible, talk over it is a cut-in.
@@ -333,7 +316,8 @@ with no switch, except under `PAI_SIMPLE_CALL`).**
 - **The busy window:** the 180 s is borrowed from room_told
   (`BUSY_ENDS_AFTER_US`), not measured for this rule; it is to be measured
   on lamp-52e6 in the lamp run.
-- **Tested:** `talk_over_the_lamps_own_line_in_a_busy_room_is_let_go` (the
+- **Tested** (all but the room's three-minute test went with the rule in
+  Brain v3, the mask's `room_talk` with them): `talk_over_the_lamps_own_line_in_a_busy_room_is_let_go` (the
   table: name, face, stop word, a room not busy, an answer to a person, not
   yet sounding, audio queued but never handed to the speaker, a line that
   sounded and paused, a block handed over and not yet accepted);

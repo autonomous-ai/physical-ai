@@ -1,0 +1,9 @@
+# Ten minutes of the lamp's own idle life (#12872): he sits there and works, looks at his work, and says nothing; the
+# scripted stream asks for nothing either. So whatever the body does after it has risen and turned to him, it does by itself:
+# the breath, and any move by the clock. Counted as the real lamp's half hour is, by `living-score/idle.py`, to put two builds
+# beside each other. At real time, since the real `pai-body` moves on the computer's clock. Run it with
+# `pai-sim run DIR --kit --full --brain --thought-script seam-looks-line.thought.json`.
+0:05 arrive
+0:08 sit
+0:09 look away
+10:00 end

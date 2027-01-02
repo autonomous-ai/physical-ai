@@ -144,10 +144,10 @@ lamp also says once when the opt-in is turned off.
    turns noticing on, and pai-seen's forget latch holds only an explicit
    yes, never the default's: the default is only a missing file
    (`consent::Kept::by_default`), never a file's text, `"by":"default"`
-   or not. The voice's start and setup's walk leave a kept no in place too
+   or not. The voice's start leaves a kept no in place too
    ([onboarding.md](onboarding.md), "Room sounds"). The reset still removes
    the file, the no too, so the next setup starts at the default.
-2. **The ring shows its mark whenever a frame is going out.**
+2. **No red dot.** The ring's camera mark is removed (the product owner, 23 Dec: "yes remove it!", #12464). A frame goes out only behind the gate below: the privacy slide open and capture not muted (the voice's privacy lease), the opt-in said back, someone at the desk, and the lamp awake.
 3. **No frames** while the privacy slide is on, nobody is at the desk, or
    the lamp is asleep. Phase 0 also closed on a stranger in view; the
    owner removed that check on #6543 (17 Nov: "just remove it completely,
@@ -173,9 +173,9 @@ lamp also says once when the opt-in is turned off.
 
   | Rule | Read from | Closed when |
   |---|---|---|
-  | The opt-in | `consent/state`'s `seen_activity`, from the voice's service alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
-  | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so the ring's first camera mark never comes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
-  | The privacy is open | `voice/privacy` (`MicrophonePrivacy`) | the lease is invalid, is not permitted, or is older than 50 ms. The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
+  | The opt-in | `consent/state`'s `seen_activity`, from `pai-setup-settings.service` alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
+  | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so no frame goes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
+  | The privacy is open | `gate/senses` (`GateSenses`), from `pai-gate.service` alone | it says shut, is invalid, or is older than 1.5 s (`GateSenses::LASTS`). The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
   | Awake | `expression/state` (`says_asleep()`, valid and enabled) | asleep, falling asleep, disabled or stale |
 
@@ -224,60 +224,25 @@ lamp also says once when the opt-in is turned off.
   Without the account it is `Discard`, and the copy is wiped right after;
   with it, activity's sink ([phase 2](#phase-2-activity)). The sink
   is asked before each request (`Sink::ready`) and told when sending stops
-  (`Sink::stopped`), which is where the ring's mark holds (below).
+  (`Sink::stopped`).
 
-- **The ring's mark before any frame** (`mark.rs`, phase 0's second line,
-  1b). `Marked` wraps the sink, so `Discard` is gated by it too, and it
-  fails closed:
-  - Before each request it asks the ring for its mark on `light/mark`
-    (`pai_msgs::RingMark`): claim source `lamp_seen`, `camera`, a `blink`,
-    priority `skill`, held 1 s ahead (`mark::HOLD_US`) on the boot's clock
-    (`/proc/sys/kernel/random/boot_id`). No frame is asked of the camera
-    until the ring says on `light/mark_drawn` (`pai_msgs::RingMarkDrawn`,
-    only from the ring's own publisher `voice_ring_mark`, for `lamp_seen`,
-    on this boot) that it drew the mark at or after that ask. Not drawn
-    within 1 s (`mark::WAIT_US`): still no frame, and the mark is asked
-    again. No ring, no bus, no boot id or a ring at ceiling 0 means no
-    frame.
-  - A frame passes to the sink only if it was captured while the blink was
-    surely lit: its capture time (`Frame.dequeue_completed_at_us`) is
-    at or after the ring's first word that it drew the mark since the ask,
-    and no later than the ask plus 0.6 s (`mark::BLINK_US`, the ring's
-    `ring_mark::BLINK_US`). The ring starts a blink when it takes the ask,
-    which is after the ask and before its first draw, and holds it 0.6 s,
-    so the dot is lit through that whole window, however late the first
-    draw. The ring's word must also be within 1 s of now
-    (`mark::SHOWN_WITHIN_US`, as pai-control's
-    `camera::MARK_SHOWN_WITHIN`). Any other frame is dropped and wiped.
-    The capture time, the ask and the ring's word are all on the boot's
-    `CLOCK_MONOTONIC`, and the ring's word counts only for this boot's
-    clock id.
-  - So that the camera's newest frame isn't one from before the dot lit,
-    no frame is asked for until 40 ms after the first draw
-    (`mark::FRESH_US`, about one frame at 25 fps), and the request takes
-    no frame older than the time since that draw (`Sink::max_age_us`,
-    under `frames::MAX_AGE_US`). No request goes after the ask plus 0.6 s:
-    a blink that ends with no frame inside it is asked again
-    (`blinks_missed` on `diagnostics`). Each frame passed makes the next
-    one ask its own mark: one blink for each frame.
-  - When sending stops (the gate closes, the camera is lost, the lineage
-    changes, the process stops) the mark is let go: it is asked for no
-    more and its ask is forgotten, so a word from the ring from before the
-    next ask counts for nothing. The ring takes no earlier end for a claim,
-    so letting go is not renewing it: a blink shows for 0.6 s, and the
-    claim lapses within 1 s.
+- **No ring's mark** (removed 23 Dec, #12464). Until then a `Marked` sink
+  (`mark.rs`) asked the ring for its red dot on `light/mark` before every
+  frame and passed none until `light/mark_drawn` said it was drawn. The
+  gate above was already the privacy rule: the slide open and capture not
+  muted (`gate/senses`), so removing the mark lets through no frame the
+  gate would stop.
 
 - **The opt-in** (`opt_in.rs`). It is kept as room sounds and face
   expressions are ([cloud.md](cloud.md), #5500, #5884), in
   `/var/lib/pai/consent/seen-activity.json`, present only while the yes
   stands:
   `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"|"app"}`,
-  as `pai_msgs::consent::bytes` writes it. That folder is the voice's and
-  root's helper's own store: `pai-seen` neither reads nor writes it.
+  as `pai_msgs::consent::bytes` writes it. That folder is its writers' own store: `pai-seen` neither reads nor writes it.
   - **Taken on `consent/state`** (`opt_in::Topic`, subscriber
     `seen_consent`): `pai_msgs::ConsentState`'s `seen_activity`, from
-    `pai-voice.service` run as root alone, said at each change and every
-    second, each message good for 3 s, as the voice reads the file by the
+    `pai-setup-settings.service` run as root alone, said at each change and every
+    second, each message good for 3 s, as it reads the file by the
     one rule (`pai_msgs::consent::read_or`: exactly `"yes"` is a yes;
     missing, unreadable, over 4096 bytes, not JSON or anything else is no,
     the default aside). It carries who kept it (`by`), when
@@ -291,19 +256,15 @@ lamp also says once when the opt-in is turned off.
   - `--opt-in-folder`, which units from before pass, is taken and ignored,
     said once.
 - **The opt-in said back, once each way** (`said_back.rs`, phase 0's
-  seventh line with the lead's addition, 1b). When the opt-in turns on, and
-  again when it turns off, the lamp says one line, word for word, through
-  the voice's say service
-  ([speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939)),
-  the way other parts have the lamp say something: `{"skill":"seen",
-  "text":…, "priority":6, "expires_in_ms":120000}` as a goal on the
-  voice's `voice/say` bus action (`said_back::BusSay`; its private goal
-  service takes `pai-seen.service` as `pai`), on a thread of its own so the
-  gate and the frames never wait. "Begun" is the action's feedback
-  (`{"event":"begun"}`), and any other end is its result's `outcome`.
-  `--say-socket`, which units from before pass, is taken and ignored, said
-  once, and `PAI_SAY_SOCKET` is no longer read: the private `say.sock` is no longer
-  dialled from here (the bus program data goal). The lines:
+  seventh line with the lead's addition, 1b). On a spoken yes, `pai-seen` waits
+  while `voice/now` names a line owed or being answered. Only its own disclosure
+  permits the camera to start, even after a cut, a lost voice or a restart.
+  A spoken stop still closes the gate immediately. When the opt-in turns on, and
+  again when it turns off, the lamp says one line, word for word. It is asked of `pai-act`, as every line of a part's is
+  (`from: part`, `part:seen`, [act.md](act.md), contract 0.325; `said_back::ActSays`), may wait two minutes, and is
+  asked on a thread of its own so the gate and the frames never wait. That it has begun comes on `act/progress`, and how
+  it ended otherwise on `act/progress`. `--say-socket`, which units from before pass, is taken and ignored, said once.
+  The lines:
 
   > On: I'll look now and then to see if you're eating, drinking or
   > slouching. I keep none of the pictures.
@@ -320,15 +281,15 @@ lamp also says once when the opt-in is turned off.
   > stretch, what you're working on at the desk, and if you're
   > celebrating. I keep none of the pictures.
   >
-  > On, with both: the same, then "…and now and then how you're sitting,
-  > so I can remind you to sit back. I keep none of the pictures."
+  > On, with both: "I'll glance over now and then, to see if you eat, drink, take a break, yawn,
+  > stretch or celebrate, how you sit, and what you're working on. I don't keep the pictures."
 
   The posture line is **awaiting the PM's wording**: the proposed clause
   is "…and now and then how you're sitting, so I can remind you to sit
   back." It is one constant, `said_back::POSTURE_ON_LINE`. The more
-  doings' lines (`said_back::MORE_ON_LINE`, `POSTURE_MORE_ON_LINE`) name
+  doings' line (`said_back::MORE_ON_LINE`) names
   everything the lamp then reads, the first builder's condition on #6543,
-  and await the PM's wording too.
+  and awaits the PM's wording too. The one with both (`POSTURE_MORE_ON_LINE`) is the PM's (26 Dec 2026).
 
   - Once the voice has begun a line (`{"event":"begun"}`) it counts as
     said, and what it said is kept in `pai-seen`'s own state folder
@@ -370,9 +331,9 @@ lamp also says once when the opt-in is turned off.
     reached it counts as said, and the off line follows.
   - **No frame before the on line.** The gate stays closed
     (`not_said_yet`) until the on line for the kept yes has begun. A lamp
-    with no say action never opens the gate: this fails closed by
-    design. The product unit runs as `pai`, the user the voice's
-    `voice/say` action takes `pai-seen.service` as.
+    with nobody to say it never opens the gate: this fails closed by
+    design. The product unit runs as `pai`, the user `pai-act` takes
+    `pai-seen.service` as.
   - **No posture frame before the posture line.** With posture sending,
     the on line owed is the posture line. A yes whose plain line was said
     before posture was switched on is owed the posture line once, and
@@ -418,10 +379,7 @@ lamp also says once when the opt-in is turned off.
   eat, break and the rest).
 - **Health.** Once a second it says on `diagnostics` (part `seen`, so on
   `robot/health`) whether the gate is open or why not, its frame counts
-  (`requested`, `handed`, `grant_changed`, `lost`), and its marks: asked,
-  not drawn in time, blinks that ended with no frame inside them, and
-  frames dropped with no mark drawn for them or captured outside the
-  blink. With activity on, also its bursts (below), and `warn` while they
+  (`requested`, `handed`, `grant_changed`, `lost`). With activity on, also its bursts (below), and `warn` while they
   retreat.
 
 ## Phase 2: activity
@@ -429,10 +387,9 @@ lamp also says once when the opt-in is turned off.
 With a camera (`--camera-image`, `camera/image` since #10152) and the account (`--account`, setup's `backend.json`; `--key`,
 the account key; both as the product unit's `LoadCredential=` gives them,
 read by path inside the process), the frames' sink is activity's
-(`activity.rs`) instead of `Discard`. It still sits inside the ring's mark
-and behind the gate, so a frame reaches it only while the gate is clear
-(the on line for the kept yes begun included: `not_said_yet` closes it)
-**and** the ring said it drew the mark for that frame. Any gate close,
+(`activity.rs`) instead of `Discard`. It still sits behind the gate, so a
+frame reaches it only while the gate is clear (the on line for the kept
+yes begun included: `not_said_yet` closes it). Any gate close,
 that one too, aborts a burst under way.
 
 - **One burst a minute** (`activity::EVERY_US`), of **8 frames**
@@ -441,8 +398,7 @@ that one too, aborts a burst under way.
   minutes. A burst already in progress holds the next one back
   until it ends, so two never overlap and none is queued. The sink wants a frame
   (`Sink::ready`) only while a burst is due or under way with frames left,
-  so between bursts no frame is asked for and the ring is not asked for its
-  mark (`Marked` asks the sink inside first). The taker asks for the
+  so between bursts no frame is asked for. The taker asks for the
   frames 1.2 s apart (`activity::SPACING_US`), and the burst sends them at
   least 1.1 s apart (`burst::Pace::gap`): the server buffers a frame into
   its clip only a second or more after the last.
@@ -534,7 +490,7 @@ that one too, aborts a burst under way.
   dropped.
 - **What was seen** (`sitting.rs`). A burst's answers are read as drinking,
   eating or a break (V1's `drink`, `eat` and `break` groups), never as the
-  raw label. A false "drank" silences sip-of-water for 30 minutes, so a
+  raw label. A false "drank" keeps sip-of-water from its moment, so a
   kind counts only when one answer is at least 0.5 sure of it, or at least
   2 of the burst's last 4 answers have it at all (the server sends only
   what clears 0.3).
@@ -570,7 +526,13 @@ that one too, aborts a burst under way.
     30 s beat goes on from that saying.
     It goes out whether or not frames do (the opt-in off, the server busy,
     the slide shut, no account given), so a skill's `[[while]] above` on a
-    timer runs on the clock as it would without this part;
+    timer runs on the clock as it would without this part. `seen` `{looked_s, watched_s, drank, ate, break}` says which of the
+    three count from something seen, and for how long it has looked (contract 0.314): from the first
+    burst answered since the count began, which is again after a stand-up, a forget or a start. It is
+    absent until then. `watched_s` is for how many of those seconds its eyes were on them: 8.4 s for each burst that was
+    answered, so a busy or failed one, a shut slide and a pause for the heat count for nothing. A sip goes unseen between
+    two bursts, and the mind says so. So nobody reads a timer that runs from the arrival as a drink. `pai-world` tells the
+    thinking and the talk by it when they last drank or ate ([world.md](world.md), `signals.desk`);
   - `humans/doing_seen` (`DoingSeen`): once for each kind newly seen, not
     seen in the burst before that answered;
   - with `PAI_SEEN_MORE_DOINGS=on` only, `humans/doing_more`
@@ -702,26 +664,24 @@ Tests: `sitting.rs`, `switch_off_a_stretch_is_a_break`,
 `endpoint.rs`): posture uses the same base, key and host rule, on the pose
 path. Without the switch or the account it sends nothing and says nothing.
 
-Activity and posture share the frames: the sink inside the ring's mark is
-both, and each takes a frame only when it wants one (`Sink::ready` is
-either's). One frame and one blink can serve both.
+Activity and posture share the frames: the frames' sink is both, and each
+takes a frame only when it wants one (`Sink::ready` is either's). One frame
+can serve both.
 
-- **Behind the same rules.** Posture is the frames' sink inside the ring's
-  mark, so a frame reaches it only while the gate is open and the ring drew
-  the mark for it.
+- **Behind the same rules.** Posture is the frames' sink behind the gate,
+  so a frame reaches it only while the gate is open.
 - **Only once posture was said.** Posture's gate (`pose::gate`) is the
   frames' gate, closed `not_said_yet` too until an on line naming posture
   (`said_back::POSTURE_ON_LINE`) has begun for the kept yes (the
   said-back record's `posture`, above). Only the plain line said, posture
-  asks no mark and takes no frame, while activity's bursts go on.
+  takes no frame, while activity's bursts go on.
 - **Only the camera's own JPEG**, as activity takes: MJPG, at least
   320×240, not derived, and sent at 320×240 as activity's are (`scale.rs`,
   above: a larger frame is scaled down inside its copy). Another frame, or
   one that does not decode at its size, is skipped and counted
   (`pose_wrong_frame`), with no request and no backoff. It is ready for a frame only every 30 s (V1's
   `POSE_SAMPLE_INTERVAL_S`), with no request running and the backoff not
-  holding back. While neither sense wants a frame, no mark is asked for,
-  so the ring blinks only for a frame on its way.
+  holding back. While neither sense wants a frame, none is asked for.
 - **One socket for each frame** (`pose/client.rs`), on a thread of its own
   so the gate and the ring never wait:
   1. connect to `<base>/ws/hal/api/dl/pose-estimation/ws` with
@@ -875,7 +835,7 @@ So `pai-seen` has no stranger rule anywhere, with or without a switch:
 
 What this agrees to: once the owner has opted in and been told, pictures
 go whenever someone is at the desk with a face in view, whoever they are,
-under the same mark, rates, privacy slide and sleep rules. The keep still
+under the same rates, privacy slide and sleep rules. The keep still
 starts afresh when a face comes back under another passing id after a
 short closing, so a window and timers kept for one face are not taken on
 by the next, unless that id is the one face in view, within 4 s, in the
@@ -905,7 +865,8 @@ the owner onto someone who takes the seat:
   is its newest two samples, so it holds only the one sitting now within
   a minute. Held without a face (`PAI_SEEN_HOLDS_SITTING`), the
   sitting ends when, after the face was lost and an answer with no close
-  person, a face comes into view under another passing id than the one it
+  person, a face comes into view that isn't theirs, by the world's number or, while
+  the world says none, by another passing id than the one it
   was open on (`hold::End::OtherFace`, which wipes both and starts the
   next sitting from that wipe), and at the 10-minute re-check since the gate was last
   open on a face (`hold::MOST_US`) at the latest. A guest who never shows
@@ -940,7 +901,47 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   its answer dropped, and nothing kept is said (no `humans/posture`,
   `humans/doing` or `humans/doing_seen`).
 - **Goes on** when the gate opens again within the 120 s, and only on the
-  face it was kept for. The keep holds, in memory only and never said, the
+  face it was kept for. **Whose it is goes by the world's number for them**
+  (`people[].track` in `world/state`, read from its kept value and good for
+  its 3 s from when it was said, found by the face's passing id in
+  `ids`), where the world says one: then it goes on for them under any
+  passing id, wherever they sit and with somebody beside them, and for
+  nobody else, in the same place either. While the world has no number yet
+  for a new face, all stays kept and unsaid (`watch::Again::NotYet`). A
+  number can be a guess: whoever comes just after somebody left has that
+  one's for some seconds. When the world takes it back and gives them
+  another, their own passing id or the one they had earlier, both are wiped
+  (`watch::OnTrack::taken_back`). **Only somebody within reach takes a
+  sitting from whoever has it** (29 Dec): whoever else the world has out of
+  the lamp's reach (`people[].near` false) is passed over while a sitting is
+  under way, by the gate and the keep alike, as if not in view
+  (`watch::Readings::sitting_of`). So somebody who passes at the back of the
+  room ends nobody's sitting, and what they do is not taken for the sitter's.
+  **Each has their own** (29 Dec): when somebody else is alone at the lamp,
+  though nothing closed in between, the sitting isn't handed on to them with
+  the first one's times (`Why::HandedOn`; 23 times in the day of 28 Dec for
+  somebody who isn't the same by the eyes, or whom they can't tell). They
+  begin their own, from then on. The first one's timers are set aside in
+  memory, unsaid (`keep::Seat`), and are theirs again if they are alone there
+  within the 120 s; a stand-up or a forget clears all of them. Posture's window
+  isn't set aside: it begins anew. The picture is a moment ahead of the
+  world: until it says whose a new face is, all is kept and unsaid here too,
+  and whoever is known again only after they sat down has what was set aside
+  for them, not what began meanwhile. A world that falls silent before it has
+  said so is no answer: all stays kept. The 120 s count from when the first one
+  was last there, and the new one's sitting from when they came, not from the
+  world's word.
+  Whoever sits there may be as far off as they like, also while the world
+  still gives their face another number, and with no sitting under
+  way anybody in view begins one. Only
+  the number, `near` and the passing ids are read of the world's people, held in
+  memory, and never said. By the passing id alone the sitting began anew at
+  445 of 582 openings in a day among people; the same day replayed by the
+  number, 175 of 463 (28 Dec, `tools/brain-counts/whose-sitting`); by the
+  world of 29 Dec 142 of 472, and with only those within reach 89 of 509.
+
+  **While the world says nothing**, or had no number for them, the passing
+  id decides, as follows. The keep holds, in memory only and never said, the
   passing id and box of the one face in view the last step it was open
   (`keep::Away`). The same id goes on. A new id goes on too
   (`Step::Carried`) only when all of these hold; otherwise the gate
@@ -962,8 +963,9 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   (`watch::FACES_LAST_US`), so after any closing the same face always
   comes back under a new id. On lamp-06c1 (23 Nov) a slump gave `gate
   nobody` at 15:51:06 and then `posture's window wiped: the gate opened
-  again on another face than the one it was kept for` at 15:51:08. It is
-  not face recognition: no name or print is compared.
+  again on another face than the one it was kept for` at 15:51:08. No name
+  or print is compared here; the world's number may rest on the eyes having
+  known a face again.
 
   **Timers only** (the first builder's condition on #6543): the keep
   holds posture's window and the sitting's timers (break, drink, eating,
@@ -980,7 +982,7 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   `posture's window wiped: the gate stayed closed 120 s (nobody)`,
   `posture's window wiped: the gate opened again on another face than the
   one it was kept for (f1 to f3 after 5000 ms, over 4000 ms)` (or the
-  centres over the width, `2 faces in view`, or `no face known when it was
+  centres over the width, `2 faces in view`, `by the world it is somebody else`, or `no face known when it was
   kept`) or `posture's window wiped at once (privacy_closed)`, and the
   same for `the sitting's timers`. The ids are the eyes' passing ids, gone
   with the face, never a name; the boxes are not written.
@@ -1011,7 +1013,7 @@ model sees a close person (`hold.rs`):
   confidence threshold, 0.3 (`hold::CONFIDENCE`, as the lamp configures
   it), and at least 15% of the frame's width apart (`hold::CLOSE_SHARE`, to
   be tuned on a lamp). Posture keeps its frame every 30 s and activity its
-  bursts, each behind the ring's mark; the short-closing keep sees the gate
+  bursts, each behind the gate; the short-closing keep sees the gate
   open meanwhile. The opt-in, its line, the privacy and sleep
   still hold every step: a privacy lease or a state not known closes that
   step, and the hold stays.
@@ -1045,7 +1047,7 @@ model sees a close person (`hold.rs`):
   with the newest pose answer when its frame went under 30 s ago
   (`Pose::recent_answer`, forgotten with the window), since the 30 s rate
   lets no new frame go yet; otherwise posture's next frame is already due
-  and goes at the ring's next mark. Until a close person's answer comes, a
+  and goes at the next request. Until a close person's answer comes, a
   lost face keeps the hold for at most 45 s since it began
   (`hold::FIRST_ANSWER_US`), with no frames beyond posture's and activity's
   own rates; with none by then (no answer, or only a far one), it ends.
@@ -1240,7 +1242,7 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   that round: they hear no `seen/opt_in` yet and count no visits until it
   starts. So `humans/doing` does not run out for long when it stops.
 - **As `pai`**, in `pai-parts.slice`, `Nice=10`. That one user covers
-  what it reaches: the bus (group `pai`, the voice's `voice/say` action
+  what it reaches: the bus (group `pai`, `pai-act`'s `act/ask`
   included, which takes `pai-seen.service` as `pai`) and `camera/image`'s folder
   (`/run/pai-eyes-image`), the eyes' own user's with no group access,
   which every other part's unit has inaccessible but the voice's, whose

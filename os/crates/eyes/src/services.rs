@@ -1,23 +1,20 @@
-//! The eyes' bus services for the camera permission and who is there: `eyes/permit`,
-//! answered on a thread of its own, and `eyes/who`, bound here and answered
-//! by the camera loop alone, which owns who is known (`main.rs`).
+//! The eyes' bus services for who is there: `eyes/who` and `eyes/known`, bound
+//! here and answered by the camera loop alone, which owns who is known
+//! (`main.rs`), and `eyes/photo`. The camera's permission is no service: it
+//! comes on `gate/senses` alone ([`crate::permit`]).
 use crate::{
     bus_out,
-    permit::Permit,
     who::Ask,
     who_callers::{Asker, Refusals},
 };
 use pai_bus::{
-    Bus, Header, Now,
+    Bus,
     service::{Request, Server},
 };
 use serde_json::{Value, json};
 use std::{
     io,
-    sync::{
-        Arc,
-        mpsc::{Receiver, SyncSender, TrySendError},
-    },
+    sync::mpsc::{Receiver, SyncSender, TrySendError},
     time::{Duration, Instant},
 };
 
@@ -44,12 +41,11 @@ pub struct PhotoAsk {
 /// a print takes a few hundred ms on a lamp, between two looks.
 pub const PHOTO_ANSWER_WITHIN: Duration = Duration::from_secs(5);
 
-pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
+pub fn start(who: bool) -> io::Result<WhoServices> {
     if pai_env::var(bus_out::ENVIRONMENT).as_deref() != Ok("on") {
         return Ok(WhoServices::default());
     }
     let bus = Bus::from_environment()?;
-    let voice = pai_msgs::CameraPermit::WRITERS;
     // Every ask of who is there, from the parts that ask it (#10152): the
     // camera loop takes each call and holds it to what its caller may ask.
     let name = who_service_of(std::env::var_os(pai_msgs::known::WHO_SERVICE_ENVIRONMENT))?;
@@ -95,22 +91,6 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
             Ok(taken)
         })
         .transpose()?;
-    let mut server = Server::bind(
-        &bus,
-        "eyes/permit",
-        "pai_msgs/EyesPermit",
-        bus_out::SOURCE,
-        voice,
-    )?;
-    std::thread::Builder::new()
-        .name("bus-permit".into())
-        .spawn(move || {
-            while let Ok(call) = server.recv(Duration::from_secs(1)) {
-                let Some(call) = call else { continue };
-                let result = permission(&permit, &call.body, &call.header, &bus.now());
-                let _ = server.reply(call, result);
-            }
-        })?;
     Ok(WhoServices {
         who: identity,
         known,
@@ -201,40 +181,6 @@ pub fn serve_photos(server: &mut Server, asks: &SyncSender<PhotoAsk>) {
     }
 }
 
-fn permission(
-    permit: &Permit,
-    body: &Value,
-    header: &Header,
-    now: &Now<'_>,
-) -> Result<Value, String> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Grant {
-        #[serde(alias = "camera")]
-        allowed: bool,
-        close_receipt: Option<u64>,
-    }
-    let Grant {
-        allowed,
-        close_receipt,
-    } = serde_json::from_value(body.clone()).map_err(|_| "bad_request")?;
-    if allowed && close_receipt.is_some() {
-        return Err("bad_request".into());
-    }
-    if !permit.apply(
-        pai_msgs::CameraPermit {
-            allowed,
-            close_receipt,
-        },
-        header,
-        now,
-        Instant::now(),
-    ) {
-        return Err("stale".into());
-    }
-    Ok(json!({"accepted":true}))
-}
-
 /// One call taken from the bus's `eyes/who` (#10152): answered at once, or
 /// handed to the camera loop.
 #[derive(Debug)]
@@ -253,14 +199,14 @@ pub enum WhoCall {
 const MOST_LINE_BYTES: usize = 1024;
 
 /// One call from the bus's `eyes/who`, checked as a who socket line was
-/// (`who_callers`): its caller as the kernel named it for the call (`pai`'s
-/// uid, `pai`; root by hand on the evidence of a login session's cgroup,
+/// (`who_callers`): its caller as the kernel named it for the call (`uids`,
+/// the asking parts' users' uids; root by hand on the evidence of a login session's cgroup,
 /// read now), each request taken only from the parts that ask it, `kit_on`
 /// read only for the bridge. Refusals are counted in `refusals` and the
 /// first for a unit said, unit names and numbers only.
 pub fn who_call(
     call: Request,
-    lampos: Option<u32>,
+    uids: crate::who_callers::Uids,
     kit_on: impl FnOnce() -> bool,
     refusals: &mut Refusals,
 ) -> WhoCall {
@@ -269,21 +215,11 @@ pub fn who_call(
         return WhoCall::Answer(call, json!({"error":"not_understood"}));
     };
     let caller = call.caller.clone();
-    // The v2 frames keep their own check, the voice's alone; the eyes give
-    // them `disabled` since the trial was removed.
+    // Only the retired service could send v2 frames. Reject all such requests.
     if let Ok(request) = pai_msgs::required_face::decode_request(&line) {
         use crate::required_face::runtime::unavailable_request;
         use pai_msgs::required_face::Unavailable;
-        let voice =
-            pai_ipc::caller::is_unit_as(Some(&caller), Some(0), crate::who_callers::VOICE_UNIT);
-        let reply = unavailable_request(
-            &request,
-            if voice {
-                Unavailable::Disabled
-            } else {
-                Unavailable::Authority
-            },
-        );
+        let reply = unavailable_request(&request, Unavailable::Authority);
         let answer = pai_msgs::required_face::encode_reply(&reply)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -296,7 +232,7 @@ pub fn who_call(
     let ask = crate::who::ask_of(&line);
     let in_session = in_login_session(&caller);
     if !takes(
-        asker_of(Some(&caller), lampos, in_session, kit_on),
+        asker_of(Some(&caller), uids, in_session, kit_on),
         ask.as_ref(),
     ) {
         if let Some(said) = refusals.refused(Some(&caller), ask.as_ref()) {
@@ -309,7 +245,7 @@ pub fn who_call(
     }
     // Who asks, for how much they are told and whose share a wait takes: the
     // kit's switch is not read for it (the kit is never told who is known).
-    let asker = asker_of(Some(&caller), lampos, in_session, || false);
+    let asker = asker_of(Some(&caller), uids, in_session, || false);
     WhoCall::Ask(ask, asker, call)
 }
 
@@ -333,8 +269,12 @@ pub fn identity(known: Option<&(String, f32, Instant)>, fresh: Duration) -> Valu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_bus::service::{Caller, Client};
-    use pai_msgs::CameraPermit;
+    use crate::permit::Permit;
+    use pai_bus::{
+        Header, Now,
+        service::{Caller, Client},
+    };
+    use pai_msgs::GateSenses;
     const WAIT: Duration = Duration::from_secs(2);
     fn voice() -> Caller {
         Caller {
@@ -342,6 +282,11 @@ mod tests {
             pid: 1,
             unit: Some("pai-voice.service".into()),
         }
+    }
+
+    /// The gate's word as `gate/senses` brings it: whether it was taken.
+    fn grant(permit: &Permit, open: bool, header: &Header, now: &Now<'_>) -> bool {
+        permit.apply(open, header, now, Instant::now())
     }
 
     /// A photo in parts on `eyes/photo`: each part answered with what is
@@ -410,7 +355,7 @@ mod tests {
     }
 
     #[test]
-    fn a_queued_grant_cannot_undo_a_newer_topic_close() {
+    fn a_queued_grant_cannot_undo_a_newer_close() {
         let permit = Permit::default();
         let now = Now {
             unix_ms: 5000,
@@ -418,10 +363,10 @@ mod tests {
             boot_id: Some("boot"),
         };
         let mut header = Header {
-            topic: CameraPermit::TOPIC.into(),
+            topic: GateSenses::TOPIC.into(),
             kind: pai_bus::Kind::Latest,
             enc: pai_bus::JSON.into(),
-            type_name: Some(CameraPermit::TYPE.into()),
+            type_name: Some(GateSenses::TYPE.into()),
             source: "voice".into(),
             boot: "0123456789abcdef".into(),
             seq: 1,
@@ -430,38 +375,19 @@ mod tests {
             expires_ms: Some(2000),
             clock: Some("boot".into()),
         };
-        permit.apply(
-            CameraPermit {
-                allowed: false,
-                close_receipt: None,
-            },
-            &header,
-            &now,
-            Instant::now(),
-        );
+        assert!(grant(&permit, false, &header, &now));
         header.at_us -= 100;
-        assert!(permission(&permit, &json!({"camera":true}), &header, &now).is_err());
+        assert!(!grant(&permit, true, &header, &now));
         assert!(!permit.holds());
         header.at_us = now.monotonic_us;
-        assert!(permission(&permit, &json!({"camera":true,"uid":0}), &header, &now).is_err());
-        assert!(
-            permission(
-                &permit,
-                &json!({"allowed":true,"close_receipt":7}),
-                &header,
-                &now
-            )
-            .is_err()
-        );
-        assert!(permission(&permit, &json!({"allowed":true}), &header, &now).is_ok());
+        assert!(grant(&permit, true, &header, &now));
         assert!(permit.holds());
     }
 
-    /// A no on the `eyes/permit` service ends the loop's sleep at once
-    /// (`pace`), as one on the topic does: the camera closes within a turn,
+    /// A no ends the loop's sleep at once (`pace`): the camera closes within a turn,
     /// not at the sleep's end. A grant refused as stale wakes nothing.
     #[test]
-    fn a_no_on_the_service_ends_the_loops_sleep_at_once() {
+    fn a_no_ends_the_loops_sleep_at_once() {
         let permit = Permit::default();
         let now = Now {
             unix_ms: 5000,
@@ -469,10 +395,10 @@ mod tests {
             boot_id: Some("boot"),
         };
         let mut header = Header {
-            topic: CameraPermit::TOPIC.into(),
+            topic: GateSenses::TOPIC.into(),
             kind: pai_bus::Kind::Latest,
             enc: pai_bus::JSON.into(),
-            type_name: Some(CameraPermit::TYPE.into()),
+            type_name: Some(GateSenses::TYPE.into()),
             source: "voice".into(),
             boot: "0123456789abcdef".into(),
             seq: 1,
@@ -481,7 +407,7 @@ mod tests {
             expires_ms: Some(2000),
             clock: Some("boot".into()),
         };
-        assert!(permission(&permit, &json!({"allowed":true}), &header, &now).is_ok());
+        assert!(grant(&permit, true, &header, &now));
         assert!(permit.wait(Duration::ZERO));
         header.at_us += 1;
         let sent = std::thread::scope(|scope| {
@@ -490,24 +416,16 @@ mod tests {
                 (permit.wait(Duration::from_secs(10)), began.elapsed())
             });
             std::thread::sleep(Duration::from_millis(20));
-            assert!(
-                permission(
-                    &permit,
-                    &json!({"camera":false,"close_receipt":3}),
-                    &header,
-                    &now
-                )
-                .is_ok()
-            );
+            assert!(grant(&permit, false, &header, &now));
             waiting.join().unwrap()
         });
         assert!(sent.0);
         assert!(sent.1 < Duration::from_secs(1), "{:?}", sent.1);
         assert!(!permit.holds());
-        assert_eq!(permit.receipts_asked(), vec![3]);
+        assert_eq!(permit.held(), None);
         // A yes older than the no: refused, and the sleep goes its length.
         header.at_us -= 100;
-        assert!(permission(&permit, &json!({"allowed":true}), &header, &now).is_err());
+        assert!(!grant(&permit, true, &header, &now));
         assert!(!permit.wait(Duration::from_millis(30)));
     }
 
@@ -516,7 +434,7 @@ mod tests {
         assert_eq!(who_service(None).unwrap(), "eyes/who");
         assert_eq!(who_service(Some("eyes/who")).unwrap(), "eyes/who");
         assert_eq!(who_service(Some("eyes/eval_who")).unwrap(), "eyes/eval_who");
-        for wrong in ["", "eyes/permit", "eyes/eval-who", "eyes/who "] {
+        for wrong in ["", "eyes/photo", "eyes/eval-who", "eyes/who "] {
             assert!(who_service(Some(wrong)).is_err(), "{wrong:?}");
         }
         // The environment's value as it is: unset is the lamp's, a value
@@ -535,8 +453,17 @@ mod tests {
     /// only while permitted; each call taken and checked as a socket line.
     fn answer_who(who: &mut Server, permit: &Permit, known: &(String, f32, Instant)) {
         let call = who.recv(WAIT).unwrap().unwrap();
-        match who_call(call, None, || false, &mut Refusals::default()) {
-            WhoCall::Ask(Some(Ask::Who), Some(Asker::Voice), call) => {
+        match who_call(
+            call,
+            crate::who_callers::Uids {
+                pai: Some(0),
+                memory: None,
+            },
+            || true,
+            &mut Refusals::default(),
+        ) {
+            // The bridge is authorized above. It is deliberately unnamed for known waits.
+            WhoCall::Ask(Some(Ask::Who), None, call) => {
                 let answer =
                     identity_permitted(Some(known), permit.holds(), Duration::from_secs(3));
                 who.reply(call, Ok(answer)).unwrap();
@@ -554,8 +481,11 @@ mod tests {
             pai_msgs::known::WHO_SERVICE,
             pai_msgs::known::WHO_TYPE,
             "eyes",
-            crate::who_callers::ASKERS,
-            voice(),
+            &[pai_bus::Writer::new(crate::who_callers::KIT_UNIT, "root")],
+            Caller {
+                unit: Some(crate::who_callers::KIT_UNIT.into()),
+                ..voice()
+            },
         )
         .unwrap();
         let mut client = Client::new_private(
@@ -565,43 +495,46 @@ mod tests {
             "voice",
         )
         .unwrap();
-        let mut server = Server::bind_for_test(
-            &bus,
-            "eyes/permit",
-            "pai_msgs/EyesPermit",
-            "eyes",
-            CameraPermit::WRITERS,
-            voice(),
-        )
-        .unwrap();
-        let mut grants = Client::new(&bus, "eyes/permit", "pai_msgs/EyesPermit", "voice").unwrap();
         let p = Permit::default();
+        // Said now on this boot's clock, as the voice says it on its topic.
+        let give = |allowed| {
+            let now = bus.now();
+            let header = Header {
+                topic: GateSenses::TOPIC.into(),
+                kind: pai_bus::Kind::Latest,
+                enc: pai_bus::JSON.into(),
+                type_name: Some(GateSenses::TYPE.into()),
+                source: "voice".into(),
+                boot: "0123456789abcdef".into(),
+                seq: 1,
+                at_us: now.monotonic_us,
+                at_unix_ms: now.unix_ms,
+                expires_ms: Some(2000),
+                clock: Some("this-boot".into()),
+            };
+            assert!(grant(&p, allowed, &header, &now));
+            assert_eq!(p.holds(), allowed);
+        };
         let known = ("Ada".to_string(), 0.75, Instant::now());
         std::thread::scope(|scope| {
             scope.spawn(|| {
-                for open in [true, false] {
-                    let call = server.recv(WAIT).unwrap().unwrap();
-                    let result = permission(&p, &call.body, &call.header, &bus.now());
-                    server.reply(call, result).unwrap();
-                    assert_eq!(p.holds(), open);
+                for _ in 0..2 {
                     answer_who(&mut who, &p, &known);
                 }
             });
-            grants.call("open", &json!({"camera":true}), WAIT).unwrap();
+            give(true);
             assert_eq!(
                 client.call("match", &json!({"who":true}), WAIT).unwrap(),
                 json!({"who":"Ada","likeness":0.75})
             );
-            grants
-                .call("close", &json!({"allowed":false,"close_receipt":7}), WAIT)
-                .unwrap();
+            give(false);
             assert_eq!(
                 client.call("match-2", &json!({"who":true}), WAIT).unwrap(),
                 json!({"who":null})
             );
         });
-        assert_eq!(p.receipts_asked(), vec![7]);
-        drop((who, client, server, grants));
+        assert_eq!(p.held(), None);
+        drop((who, client));
         std::fs::remove_dir_all(path).unwrap();
     }
 
@@ -616,10 +549,20 @@ mod tests {
             pid: 1,
             unit: Some(unit.into()),
         };
-        // A Mac has no `lampos`: the parts' uid stands at root's here.
-        let lampos = Some(0);
+        // A Mac has no `pai` user: the parts' uid stands at root's here.
+        let uids = crate::who_callers::Uids {
+            pai: Some(0),
+            memory: None,
+        };
         let cases: Vec<(Caller, Value, &str)> = vec![
-            (voice(), json!({"forget":"Ada"}), "ask"),
+            (voice(), json!({"who":true}), "authority"),
+            // A person's own face is asked of `pai-act` (contract 0.202), no longer of the voice.
+            (voice(), json!({"forget":"Ada"}), "authority"),
+            (
+                caller("pai-cloud.service", 0),
+                json!({"forget":"Ada"}),
+                "ask",
+            ),
             (
                 caller("pai-skills.service", 0),
                 json!({"forget":"Ada"}),
@@ -640,9 +583,13 @@ mod tests {
                 json!({"tellable_check":["p-0123456789abcdef"]}),
                 "ask",
             ),
-            (voice(), json!({"known_subscribe":true}), "not_understood"),
             (
-                voice(),
+                caller("pai-skills.service", 0),
+                json!({"known_subscribe":true}),
+                "not_understood",
+            ),
+            (
+                caller("pai-cloud.service", 0),
                 json!({"remember":"x".repeat(1100)}),
                 "not_understood",
             ),
@@ -673,7 +620,7 @@ mod tests {
                 scope.spawn(|| {
                     let call = who.recv(WAIT).unwrap().unwrap();
                     match (
-                        who_call(call, lampos, || false, &mut Refusals::default()),
+                        who_call(call, uids, || false, &mut Refusals::default()),
                         outcome,
                     ) {
                         (WhoCall::Ask(Some(_), Some(_), call), "ask") => {

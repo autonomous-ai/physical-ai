@@ -1,0 +1,101 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: acknowledge\nlearning: nothing\nactions:\n- act: acknowledge"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: confused\nlearning: nothing\nactions:\n- act: confused"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: curious\nlearning: nothing\nactions:\n- act: curious"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: excited\nlearning: nothing\nactions:\n- act: excited"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: fear\nlearning: nothing\nactions:\n- act: fear"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: greeting\nlearning: nothing\nactions:\n- act: greeting"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: happy wiggle\nlearning: nothing\nactions:\n- act: happy_wiggle"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: laugh\nlearning: nothing\nactions:\n- act: laugh"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: listening\nlearning: nothing\nactions:\n- act: listening"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: sad\nlearning: nothing\nactions:\n- act: sad"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: scanning\nlearning: nothing\nactions:\n- act: scanning"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: shock\nlearning: nothing\nactions:\n- act: shock"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: shy\nlearning: nothing\nactions:\n- act: shy"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: sleepy\nlearning: nothing\nactions:\n- act: sleepy"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: nothing new\nthought: show it\nhabits: nothing\naction selection: stretching\nlearning: nothing\nactions:\n- act: stretching"
+    },
+    {
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing",
+      "again": true
+    }
+  ]
+}

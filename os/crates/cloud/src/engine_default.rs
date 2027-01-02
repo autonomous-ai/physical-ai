@@ -93,26 +93,6 @@ impl Tasks {
     }
 }
 
-/// A call id no other call has: this process, when it first called, and its count.
-fn call_id() -> String {
-    use std::sync::{
-        OnceLock,
-        atomic::{AtomicU64, Ordering},
-    };
-    static STARTED: OnceLock<u128> = OnceLock::new();
-    static CALLS: AtomicU64 = AtomicU64::new(0);
-    let started = STARTED.get_or_init(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos())
-    });
-    format!(
-        "{}.{started}.{}",
-        std::process::id(),
-        CALLS.fetch_add(1, Ordering::Relaxed)
-    )
-}
-
 /// A refusal's code as pai-tasks gives it, if it is one (a short
 /// lowercase word or words joined by `_`), else `unreachable`: the same
 /// rule as the app socket's answers.
@@ -140,7 +120,13 @@ fn exchange(tasks: &Tasks, line: &Value) -> Result<Value, String> {
         Some("app_engine_default_state") => &on_bus.state,
         _ => return Err(crate::harness_sign_in::UNREACHABLE.to_owned()),
     };
-    let reply = match calls.call_attached(&call_id(), line, None, 0, crate::harness_sign_in::WAIT) {
+    let reply = match calls.call_attached(
+        &pai_bus::service::call_id("cloud"),
+        line,
+        None,
+        0,
+        crate::harness_sign_in::WAIT,
+    ) {
         Ok((reply, _)) => reply,
         Err(error) if error.kind() == std::io::ErrorKind::Other => {
             return Err(code(Some(&error.to_string())));

@@ -44,8 +44,20 @@ fn old_units() -> [(&'static str, &'static str); 4] {
         .map(|(name, text)| (*name, text.as_str()))
 }
 
+/// The old voice, which the product has no more: these lamps still have it.
+const OLD_VOICE: &str = "pai-voice";
+
+fn product_build(lamp: &mut Lamp, sequence: u64) -> Manifest {
+    let updater = format!("lamp-update {sequence}");
+    super::publish_product_and(lamp, sequence, &updater, &[], Some(OLD_VOICE))
+}
+
 fn old_product(settings: bool) -> Lamp {
     let mut lamp = Lamp::installed();
+    let (voice, first) = (lamp.root.join("opt/pai/voice"), format!("{OLD_VOICE} 1"));
+    fs::create_dir_all(voice.join(sha(&first))).unwrap();
+    fs::write(voice.join(sha(&first)).join(OLD_VOICE), &first).unwrap();
+    std::os::unix::fs::symlink(sha(&first), voice.join("current")).unwrap();
     assert!(!lamp.config.settings);
     assert!(!apply::on(None));
     // Install uses today's defaults; this fixture deliberately restores the
@@ -586,6 +598,7 @@ fn head_reader_mode_overrides_are_not_guessed_from_base_units() {
         let path = lamp
             .root
             .join("etc/systemd/system/pai-voice.service.d/local.conf");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, override_text).unwrap();
         refused_without_writes(&mut lamp);
     }

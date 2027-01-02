@@ -1,5 +1,7 @@
 # Private socket startup
 
+> **Version note.** The worker examples and journal entries here come from Software V2. See [Software V3 service checks](voice-path.md).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 A full offline voice test run exposed a startup race before any microphone or

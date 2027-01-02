@@ -1,6 +1,6 @@
-//! Whether a hand held on the head put the lamp to sleep (#1362): the
-//! voice's mute with the reason `sleep` (`voice/mute`, #711), which the
-//! voice says when it changes and every second while it lasts. Read only
+//! Whether a person put the lamp to sleep (#1362): the mute with the reason
+//! `sleep` as `pai-gate` has it (`gate/muted`), which it says when it changes
+//! and every second. Read only
 //! with `PAI_HEAD_TOUCH=on`, from the topic's kept value at most every
 //! quarter of a second, and at once when asked ([`SleepIn::look_now`]), so
 //! the fold begins within a quarter of a second of the voice saying so.
@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 /// The switch, the voice's and Expression's own (#711).
 pub const SWITCH: &str = "PAI_HEAD_TOUCH";
 const LOOK_EVERY: Duration = Duration::from_millis(250);
-/// The topic's one publisher: the voice's controls (`hand_controls.rs`).
-const PUBLISHER: &str = "voice";
+/// The topic's one publisher.
+const PUBLISHER: &str = "gate";
 
 /// Whether the switch's value turns it on: only `on`.
 pub fn enabled(value: Option<&str>) -> bool {
@@ -39,7 +39,7 @@ enum Said {
     Other,
 }
 
-/// The body's end of `voice/mute`.
+/// The body's end of `gate/muted`.
 pub struct SleepIn {
     bus: Bus,
     looked: Option<Instant>,
@@ -94,12 +94,12 @@ impl SleepIn {
     }
 }
 
-/// What the kept value says, while it is fresh and the voice's. Nothing
+/// What the kept value says, while it is fresh and the gate's. Nothing
 /// kept, nothing readable, an old value or one another part wrote says
-/// nothing: only the voice may put the body to sleep or wake it.
+/// nothing: only the gate may put the body to sleep or wake it.
 fn said(bus: &Bus) -> Option<Said> {
     let mute = bus
-        .latest(VoiceMute::TOPIC)
+        .latest(VoiceMute::GATE_TOPIC)
         .ok()
         .flatten()
         .filter(|message| !message.expired && message.header.source == PUBLISHER)
@@ -132,7 +132,7 @@ mod tests {
         let mut sleep = SleepIn::on(Bus::new(&root).unwrap());
         assert!(!sleep.asleep(), "nothing said");
         let mut out = bus
-            .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+            .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
             .unwrap();
         let said = |muted, reason| VoiceMute {
             muted,
@@ -183,7 +183,7 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut sleep = SleepIn::on(Bus::new(&root).unwrap());
         let mut out = bus
-            .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "skill")
+            .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "skill")
             .unwrap();
         let asleep = VoiceMute {
             muted: true,
@@ -209,7 +209,7 @@ mod tests {
         // Declared to last only 20 ms, so that it outlives it here.
         let short = VoiceMute::declaration().lasting(Duration::from_millis(20));
         let mut out = bus
-            .publisher_declared(VoiceMute::TOPIC, &short, "voice")
+            .publisher_declared(VoiceMute::GATE_TOPIC, &short, "gate")
             .unwrap();
         let asleep = VoiceMute {
             muted: true,

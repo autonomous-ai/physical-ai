@@ -584,7 +584,6 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
@@ -596,7 +595,6 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
@@ -608,7 +606,6 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             print: None,
             asd: false,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
@@ -948,7 +945,6 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
         print,
         asd: false,
         gaze: false,
-        expression: false,
         activity: false,
     };
     assert_eq!(
@@ -997,7 +993,6 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             print: Some(Mode::On),
             asd: true,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
@@ -1009,37 +1004,19 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             print: None,
             asd: true,
             gaze: false,
-            expression: false,
             activity: false,
         })
     );
-    // `,expression` (#1671): the seems read asks the expression model.
-    assert_eq!(
-        parse("on,mesh,print,asd,expression"),
-        Ok(Switch {
-            mode: Mode::On,
-            mesh: true,
-            print: Some(Mode::On),
-            asd: true,
-            gaze: false,
-            expression: true,
-            activity: false,
-        })
-    );
-    for refused in ["expression", "off,expression", "on,expression,expression"] {
-        assert!(parse(refused).is_err(), "{refused}");
-    }
     // `,activity` (#10529): the look's picture goes to Perception Encoder, and
     // the product's whole line reads so.
     assert_eq!(
-        parse("on,mesh,print,asd,gaze,expression,activity"),
+        parse("on,mesh,print,asd,gaze,activity"),
         Ok(Switch {
             mode: Mode::On,
             mesh: true,
             print: Some(Mode::On),
             asd: true,
             gaze: true,
-            expression: true,
             activity: true,
         })
     );
@@ -1066,6 +1043,39 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
     }
 }
 
+/// The read of how a face seems is gone (24 Dec 2026), and units from before
+/// that still ask for its model: their switch reads as without `,expression`,
+/// said once at start, and where it was refused it still is.
+#[test]
+fn an_older_switch_s_expression_is_taken_and_changes_nothing() {
+    for (older, without) in [
+        (
+            "on,mesh,print,asd,gaze,expression,activity",
+            "on,mesh,print,asd,gaze,activity",
+        ),
+        (
+            "on,mesh,print,asd,gaze,expression",
+            "on,mesh,print,asd,gaze",
+        ),
+        ("shadow,expression,mesh", "shadow,mesh"),
+        ("on,expression", "on"),
+    ] {
+        let switch = Switch::parse(Some(older));
+        assert!(switch.is_ok(), "{older}");
+        assert_eq!(switch, Switch::parse(Some(without)), "{older}");
+        assert_eq!(
+            expression_note(Some(older)).unwrap(),
+            "PAI_EYES_NPU's ,expression is no longer used: the eyes do not read how a face seems (#12464)"
+        );
+        assert_eq!(expression_note(Some(without)), None);
+    }
+    for refused in ["expression", "off,expression", "on,expression,expression"] {
+        assert!(Switch::parse(Some(refused)).is_err(), "{refused}");
+        assert_eq!(expression_note(Some(refused)), None, "{refused}");
+    }
+    assert_eq!(expression_note(None), None);
+}
+
 #[test]
 fn the_switch_takes_gaze_once_after_shadow_or_on() {
     // `,gaze`: the gaze model on pai-npu, which the eyes ask with `,mesh`
@@ -1079,7 +1089,6 @@ fn the_switch_takes_gaze_once_after_shadow_or_on() {
             print: Some(Mode::On),
             asd: true,
             gaze: true,
-            expression: false,
             activity: false,
         })
     );
@@ -1213,6 +1222,30 @@ fn print_on_uses_the_npus_print_clear_of_the_bars_and_the_cpus_at_a_bar() {
         "{line}"
     );
     assert_eq!(print::PRINT_BORDER, 0.005);
+}
+
+/// A face that isn't worth the CPU's time: the NPU's print, and nothing when
+/// the NPU fails or doesn't decide.
+#[test]
+fn a_print_by_the_npu_alone_never_asks_the_cpu() {
+    let answers = |mode, ok: bool| {
+        let asker: print::PrintAsker = Box::new(move |_| match ok {
+            true => Ok(print::PrintAnswer {
+                print: unit_print(2, 0.0),
+                took: Duration::from_millis(6),
+            }),
+            false => Err(Failure::Failed("no".into())),
+        });
+        let mut prints = print::Prints::new(mode, asker, Instant::now());
+        (prints.print_npu_alone(&aligned_face()), prints.agreement)
+    };
+    let (found, counted) = answers(Mode::On, true);
+    assert_eq!(found, Some(unit_print(2, 0.0)));
+    assert_eq!((counted.npu_prints, counted.fallbacks), (1, 0));
+    let (found, counted) = answers(Mode::On, false);
+    assert_eq!((found, counted.fallbacks), (None, 0));
+    assert_eq!(counted.failures.len(), 1);
+    assert_eq!(answers(Mode::Shadow, true).0, None);
 }
 
 #[test]
@@ -1669,35 +1702,38 @@ fn the_breaker_says_when_it_opens_and_closes() {
     assert_eq!((BREAK_AFTER, COOL_OFF), (3, Duration::from_secs(30)));
 }
 
-/// The expression read's breaker (#1671): Blendshape V2's read stands in,
-/// for 5 minutes each time, and a model still `unavailable` at each try is
-/// said once, not every 5 minutes; a new word is said, and so is the close.
+/// The breaker of an op with no CPU model (the activity read's): what stands
+/// in is named, for 5 minutes each time, and a model still `unavailable` at
+/// each try is said once, not every 5 minutes; a new word is said, and so is
+/// the close.
 #[test]
-fn the_expression_breaker_names_its_stand_in_and_says_a_kept_refusal_once() {
+fn a_breaker_with_no_cpu_model_names_its_stand_in_and_says_a_kept_refusal_once() {
     let start = Instant::now();
-    let mut breaker =
-        Breaker::new("expression").standing_in("Blendshape V2's read alone", EXPRESSION_COOL_OFF);
+    let mut breaker = Breaker::new("activity").standing_in("no activity read", ACTIVITY_COOL_OFF);
     let missing = Failure::Refused("unavailable".to_owned());
     assert_eq!(breaker.answered(Some(&missing), start), None);
     assert_eq!(breaker.answered(Some(&missing), start), None);
     assert_eq!(
         breaker.answered(Some(&missing), start).unwrap(),
-        "PAI_EYES_NPU expression: 3 failures in a row (unavailable): Blendshape V2's read alone for 300 s (breaker open)"
+        "PAI_EYES_NPU activity: 3 failures in a row (unavailable): no activity read for 300 s (breaker open)"
     );
     let mut at = start;
     for _ in 0..3 {
-        assert!(!breaker.allows(at + EXPRESSION_COOL_OFF - Duration::from_millis(1)));
-        at += EXPRESSION_COOL_OFF;
+        assert!(!breaker.allows(at + ACTIVITY_COOL_OFF - Duration::from_millis(1)));
+        at += ACTIVITY_COOL_OFF;
         assert!(breaker.allows(at));
         assert_eq!(breaker.answered(Some(&missing), at), None, "said once");
     }
-    at += EXPRESSION_COOL_OFF;
+    at += ACTIVITY_COOL_OFF;
     assert!(breaker.allows(at));
     // A late answer is said, and keeps it open only the usual 30 s.
     let late = Failure::Failed("late".to_owned());
-    assert!(breaker.answered(Some(&late), at).unwrap().ends_with(
-        "the NPU failed again (failed): Blendshape V2's read alone for 30 s (breaker open)"
-    ));
+    assert!(
+        breaker
+            .answered(Some(&late), at)
+            .unwrap()
+            .ends_with("the NPU failed again (failed): no activity read for 30 s (breaker open)")
+    );
     assert!(!breaker.allows(at + COOL_OFF - Duration::from_millis(1)));
     at += COOL_OFF;
     assert!(breaker.allows(at));
@@ -2075,30 +2111,16 @@ fn fake_paced_holding(
 /// when each ask reached it.
 fn fake_pace_rule_holding(
     hold: Duration,
-    rule: impl FnMut(&str, Instant) -> Option<u64> + Send + 'static,
-) -> (StandIn, Asked) {
-    let (stand_in, (asked, _)) = fake_pace_rule_said(hold, rule);
-    (stand_in, asked)
-}
-
-/// The asks a stand-in took, when, and the times of those it refused.
-type Seen = (Asked, Arc<Mutex<Vec<Instant>>>);
-
-/// [`fake_pace_rule_holding`], with the times of the asks it refused beside.
-fn fake_pace_rule_said(
-    hold: Duration,
     mut rule: impl FnMut(&str, Instant) -> Option<u64> + Send + 'static,
-) -> (StandIn, Seen) {
+) -> (StandIn, Asked) {
     let asked = Arc::new(Mutex::new(Vec::new()));
-    let refused = Arc::new(Mutex::new(Vec::new()));
-    let (seen, said) = (asked.clone(), refused.clone());
+    let seen = asked.clone();
     let stand_in = StandIn::serving(NpuLook::NAME, move |line, _| {
         let op = line["op"].as_str().unwrap_or("").to_owned();
         let now = Instant::now();
         seen.lock().unwrap().push((op.clone(), now));
         match rule(&op, now) {
             Some(retry_ms) => {
-                said.lock().unwrap().push(now);
                 std::thread::sleep(hold);
                 Reply::Answer(
                     json!({"ok": false, "code": "rate", "why": "at most one frame each 250 ms now", "retry_ms": retry_ms}),
@@ -2111,38 +2133,7 @@ fn fake_pace_rule_said(
             }
         }
     });
-    (stand_in, (asked, refused))
-}
-
-/// Each refused ask's gap to the ask after it, from the stand-in's own
-/// times: its wait, when it was waited out; else a grid step.
-fn waits_seen(
-    asked: &Mutex<Vec<(String, Instant)>>,
-    refused: &Mutex<Vec<Instant>>,
-) -> Vec<Duration> {
-    let times: Vec<Instant> = asked.lock().unwrap().iter().map(|(_, at)| *at).collect();
-    let refused = refused.lock().unwrap();
-    times
-        .windows(2)
-        .filter(|pair| refused.contains(&pair[0]))
-        .map(|pair| pair[1].duration_since(pair[0]))
-        .collect()
-}
-
-/// A copy of pai-npu's rule for an op's pace, for one ask a window: refused
-/// `rate` while an ask comes sooner than `each` after the last one it took
-/// (`crates/npu/src/faces.rs`, `Faces::run`'s budget: `now < oldest + each`),
-/// with what is left as `retry_ms` in whole ms, rounded down, at least 1
-/// (`crates/npu/src/service.rs`, `Refused::new`: `as_millis().max(1)`).
-fn pai_npus_rule(each: Duration) -> impl FnMut(&str, Instant) -> Option<u64> + Send + 'static {
-    let mut took: BTreeMap<String, Instant> = BTreeMap::new();
-    move |op, now| match took.get(op) {
-        Some(&last) if now < last + each => Some(((last + each - now).as_millis() as u64).max(1)),
-        _ => {
-            took.insert(op.to_owned(), now);
-            None
-        }
-    }
+    (stand_in, asked)
 }
 
 /// `mode` with the `faces` and `mesh` askers the product builds
@@ -2408,73 +2399,41 @@ fn shadow_never_waits_out_the_pace() {
     assert_eq!(npu.paced.take(), (0, 0, Duration::ZERO, Duration::ZERO));
 }
 
-/// pai-npu's own time rule (the copy above) over 24 looks on the look
-/// loop's grid, each begun a little late by a look's jitter, the grid moved
-/// after each look as the loop moves it (`pace::look_moved` with
-/// `Paced::take_last`). The waits are read from the stand-in's own times:
-/// from each refused ask to the one it took. With the grid moved, no wait
-/// grows past the jitter and no look goes to the CPU; on the grid as it was,
-/// the waits climb look after look, up to the CPU (#11357's review). The
-/// grid is 60 ms here, not 250, to keep the test short; the rule is the
-/// same.
+/// Look after look, each refused once and answered at its second ask, the
+/// real program moves the look grid by that look's whole wait: from the
+/// refused ask's start to the answered one's, the refusal's own round trip
+/// (held 5 ms here) in it, and nothing of the look before. That is what
+/// keeps the waits from climbing; that they climb without it, up to the CPU,
+/// is shown in made-up time below. Both limits hold on any machine: a sleep
+/// is never shorter than asked, and a wait lies within its look. The climb
+/// itself is not measured here: on a loaded machine the waits stand at their
+/// bound from the first look on, and cannot climb any more.
 #[test]
-fn on_the_look_grid_the_waits_stay_within_the_jitter_and_never_ratchet() {
-    const GRID: Duration = Duration::from_millis(60);
-    const JITTER_MS: [u64; 8] = [6, 0, 4, 1, 5, 0, 3, 6];
-    let run = |move_grid: bool| {
-        let (stand_in, (asked, refused)) = fake_pace_rule_said(Duration::ZERO, pai_npus_rule(GRID));
-        let mut npu = npu_paced(&stand_in.link, TEST_WAIT);
-        let mut looked_at = Instant::now();
-        let mut cpu = 0;
-        for look in 0..32 {
-            // As the loop begins a look: at its due time, counted from it
-            // when begun within a turn of it, else from now (`pace::look_start`).
-            std::thread::sleep((looked_at + GRID).saturating_duration_since(Instant::now()));
-            looked_at = crate::pace::look_start(looked_at, GRID, Instant::now());
-            std::thread::sleep(Duration::from_millis(JITTER_MS[look % JITTER_MS.len()]));
-            let faces = npu
-                .find(&picture(), |_| Ok::<_, ()>(vec![cpu_face()]))
-                .unwrap();
-            cpu += usize::from(faces == vec![cpu_face()]);
-            if move_grid {
-                looked_at = after_look(Some(&npu), looked_at);
-            } else {
-                npu.paced.take_last();
-            }
-        }
-        // From the stand-in's times: each refused ask's gap to the one after
-        // it, its wait when waited out (under half a grid step).
-        let waits: Vec<Duration> = waits_seen(&asked, &refused)
-            .into_iter()
-            .filter(|gap| *gap < GRID / 2)
-            .collect();
-        (waits, cpu)
-    };
-    let (waits, cpu) = run(true);
-    let (old, old_cpu) = run(false);
-    let mean = |w: &[Duration]| w.iter().sum::<Duration>() / w.len().max(1) as u32;
-    let early = |w: &[Duration]| mean(&w[..w.len().min(8)]);
-    let late = |w: &[Duration]| mean(&w[w.len().saturating_sub(8)..]);
-    // With the grid moved, the waits stay at the jitter's size (6 ms and
-    // the margin, and what a loaded test machine's sleeps add), with no
-    // climb from the first looks to the last, and hardly a look goes to the
-    // CPU. On the grid as it was, they climb look after look (about a ms and
-    // a round trip each), up to the bound and the CPU.
-    assert!(cpu <= 2, "moved: {cpu} on the CPU, waits {waits:?}");
-    assert!(
-        late(&waits) <= early(&waits) + Duration::from_millis(8),
-        "moved: the waits climb {waits:?}"
-    );
-    // On the ratchet the waits average about 20 ms, wrapping at the bound.
-    assert!(
-        mean(&waits) <= Duration::from_millis(12),
-        "moved: the waits average {:?}: {waits:?}",
-        mean(&waits)
-    );
-    assert!(
-        old_cpu > 0 || late(&old) >= early(&old) + Duration::from_millis(8),
-        "as it was: the waits do not climb {old:?}"
-    );
+fn each_waited_look_moves_the_grid_by_its_whole_wait() {
+    const HOLD: Duration = Duration::from_millis(5);
+    const RETRY_MS: [u64; 8] = [12, 1, 6, 20, 1, 30, 3, 9];
+    let mut asks = 0;
+    let (stand_in, asked) = fake_pace_rule_holding(HOLD, move |_, _| {
+        asks += 1;
+        (asks % 2 == 1).then(|| RETRY_MS[asks / 2])
+    });
+    let mut npu = npu_paced(&stand_in.link, TEST_WAIT);
+    let looked_at = Instant::now();
+    for retry_ms in RETRY_MS {
+        let began = Instant::now();
+        let faces = npu
+            .find(&picture(), |_| Ok::<_, ()>(vec![cpu_face()]))
+            .unwrap();
+        let took = began.elapsed();
+        assert_ne!(faces, vec![cpu_face()], "{retry_ms}: on the CPU");
+        let moved = after_look(Some(&npu), looked_at).duration_since(looked_at);
+        let whole = HOLD + Duration::from_millis(retry_ms) + PACE_MARGIN;
+        assert!(
+            (whole..=took).contains(&moved),
+            "{retry_ms}: the grid moved by {moved:?}, not by the wait of {whole:?} or more in a look of {took:?}"
+        );
+    }
+    assert_eq!(asked.lock().unwrap().len(), 2 * RETRY_MS.len());
 }
 
 /// The look loop against pai-npu's pace in made-up time, so no machine's
@@ -2482,8 +2441,10 @@ fn on_the_look_grid_the_waits_stay_within_the_jitter_and_never_ratchet() {
 /// (`pace::look_start`), each reaching pai-npu its decode (15 ms) and a
 /// jitter (0 to 6 ms) later, a refused one asked again after `pace_wait` and
 /// one round trip (1 ms), the grid moved by `pace::look_moved` as `main.rs`
-/// moves it, against the copy of pai-npu's rule (250 ms, `retry_ms` in
-/// whole ms rounded down). Moved, no look goes to the CPU and no wait passes
+/// moves it, against a copy of pai-npu's rule for one ask a window
+/// (`crates/npu/src/faces.rs`, `Faces::run`'s budget; 250 ms, `retry_ms` in
+/// whole ms rounded down, at least 1: `crates/npu/src/service.rs`,
+/// `Refused::new`). Moved, no look goes to the CPU and no wait passes
 /// the jitter's swing; as it was, the waits climb to the bound and looks go
 /// to the CPU (#11357's reviews).
 #[test]
@@ -2637,28 +2598,8 @@ fn the_activity_answer_is_its_embedding() {
     ));
 }
 
-/// The expression answer's one tensor, `[1, 8]` at fl 10, read back as its
-/// eight scores; any other shape is refused (#1671).
-#[test]
-fn the_expression_answer_is_its_eight_scores() {
-    let described = json!({"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}});
-    let bytes: Vec<u8> = (0..8i16).flat_map(|v| (v * 1024).to_le_bytes()).collect();
-    assert_eq!(
-        expression_scores_of(std::slice::from_ref(&described), &bytes).unwrap(),
-        vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
-    );
-    let other = json!({"dims": [1, 7], "format": "i16", "quant": {"dfp": 10}});
-    assert!(expression_scores_of(&[other], &bytes[..14]).is_err());
-    assert!(expression_scores_of(&[described.clone(), described], &bytes).is_err());
-    assert_eq!(
-        expression_ask_line(),
-        json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
-    );
-}
-
-/// Each of the eyes' links names its own call: the seems read's
-/// `npu/expression` and the activity read's `npu/activity` beside the
-/// look's, Light-ASD's and the body's.
+/// Each of the eyes' links names its own call: the activity read's
+/// `npu/activity` beside the look's, Light-ASD's and the body's.
 #[test]
 fn each_link_asks_on_its_own_call() {
     let root = PathBuf::from(format!("/tmp/eyes-npu-links-{}", std::process::id()));
@@ -2666,49 +2607,8 @@ fn each_link_asks_on_its_own_call() {
     assert_eq!(Link::faces(&bus).name(), NpuLook::NAME);
     assert_eq!(Link::asd(&bus).name(), NpuAsd::NAME);
     assert_eq!(Link::body(&bus).name(), NpuBody::NAME);
-    assert_eq!(Link::expression(&bus).name(), NpuExpression::NAME);
     assert_eq!(Link::activity(&bus).name(), NpuActivity::NAME);
     let _ = std::fs::remove_dir_all(&root);
-}
-
-/// The seems read's ask through a stand-in pai-npu on `npu/expression`: the
-/// face attached under the expression's ask line, its eight scores read
-/// back; a face of another size never asked; with nobody on the call the
-/// ask fails at once.
-#[test]
-fn an_expression_ask_on_npu_expression_gives_its_eight_scores() {
-    let asks = Arc::new(AtomicUsize::new(0));
-    let counted = asks.clone();
-    let stand_in = StandIn::serving(NpuExpression::NAME, move |asked, face| {
-        counted.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(*asked, expression_ask_line());
-        assert_eq!(face.len(), crate::expression::BYTES);
-        let bytes: Vec<u8> = (0..8i16).flat_map(|v| (v * 1024).to_le_bytes()).collect();
-        let line = json!({
-            "ok": true,
-            "bytes": bytes.len(),
-            "tensors": [{"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}}],
-        });
-        Reply::Answer(line, bytes)
-    });
-    assert_eq!(stand_in.link.name(), NpuExpression::NAME);
-    let face = vec![0u8; crate::expression::BYTES];
-    assert_eq!(
-        ask_expression(&stand_in.link, &face, EXPRESSION_WAIT).unwrap(),
-        vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
-    );
-    assert!(matches!(
-        ask_expression(&stand_in.link, &face[1..], EXPRESSION_WAIT),
-        Err(Failure::Failed(_))
-    ));
-    assert_eq!(asks.load(Ordering::SeqCst), 1);
-    let nobody = StandIn::nobody(NpuExpression::NAME);
-    let began = Instant::now();
-    assert!(matches!(
-        ask_expression(&nobody.link, &face, Duration::from_secs(5)),
-        Err(Failure::Failed(_))
-    ));
-    assert!(began.elapsed() < Duration::from_secs(1), "nobody: at once");
 }
 
 /// A due look, `past_due` past due, with only the activity read's ask in

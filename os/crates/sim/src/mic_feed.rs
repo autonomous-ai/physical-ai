@@ -3,7 +3,7 @@
 //! GIVE blocks to this feed; the feed's own clock publishes them, and a block of silence where no source has one yet. A source that
 //! is late to start (ffmpeg opening a device), stutters under load, or is not connected (no page yet) therefore never leaves a hole in
 //! the stream: the real voice's capture worker must deliver a block within about 80 ms of its speaker's clock starting (its
-//! reference faults `ReferenceBacklog` past 8 blocks ahead, crates/voice/src/reference.rs), and it reads this topic.
+//! reference faults `ReferenceBacklog` past 8 blocks ahead), and it reads this topic.
 //!
 //! Bounds: a block waits at most [`MOST_AGE`] (200 ms) and a source that goes takes its waiting blocks with it; at most [`QUEUED`] blocks wait (200 ms): a source ahead of the clock loses its OLDEST blocks, so sound is never heard late;
 //! a clock held up by the host (more than 100 ms behind) does not burst to catch up, it starts again from now.

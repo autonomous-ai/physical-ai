@@ -5,12 +5,13 @@ use crate::{
     protocol::{MAX_LINE_BYTES, MAX_REPLY_BYTES, Request, refusal},
     store::Store,
     time::ClockSample,
+    tools::Ask,
 };
 use pai_bus::{
     Bus, Publisher, StampClock,
     service::{Server, Writer},
 };
-use pai_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue};
+use pai_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue, ScheduleNext};
 use serde_json::Value;
 use std::{
     fs::{self, File, OpenOptions},
@@ -149,6 +150,10 @@ pub struct Config {
     /// passes more, since one durable commit can take past 1100 ms there
     /// (pai-voice's push runs on 29 Oct).
     pub request_deadline: Duration,
+    /// A scene's clock for `schedule/due` and `diagnostics` (`--clock-file`,
+    /// `--clock-boot-id`; [`crate::scene`]): `None` on a lamp, where every
+    /// topic is on the host's clock.
+    pub topics_clock: Option<Arc<crate::scene::SceneClock>>,
 }
 
 #[derive(Clone)]
@@ -156,17 +161,27 @@ struct Report {
     updated: Instant,
     sample: ClockSample,
     due: ScheduleDue,
+    next: ScheduleNext,
     items: usize,
     /// Stored reminders this build can't read, kept and not sounded (#1680).
     unread: usize,
+    unplaced: usize,
     /// The zone asked for and the one used, when this build doesn't know
     /// the one asked for (#1680).
     zone_fallback: Option<(String, String)>,
     requests: u64,
 }
 
+/// What one line asks of the store's thread.
+enum Job {
+    /// The store's own request.
+    Store { request: Request, for_talk: bool },
+    /// A person's ask of a tool ([`crate::tools`]): all its reads and its change in one go.
+    Tool(Ask),
+}
+
 struct Work {
-    request: Request,
+    job: Job,
     deadline: Instant,
     response: SyncSender<Result<Value, EngineError>>,
 }
@@ -308,8 +323,10 @@ fn report<P: crate::engine::Persistence>(
     Ok(Report {
         updated: Instant::now(),
         due: engine.due(&sample, stamp(&sample, 0)?, true),
+        next: engine.next(),
         items: engine.counts(&sample).0,
         unread: engine.unread(),
+        unplaced: engine.unplaced_count(),
         zone_fallback: engine
             .zone_fallback()
             .map(|(asked, zone)| (asked.to_owned(), zone.to_owned())),
@@ -318,8 +335,33 @@ fn report<P: crate::engine::Persistence>(
     })
 }
 
+/// Tells how `ask` ended on `act/progress` (Brain v3: every act ends with one); a read is no act.
+fn tell(ask: &Ask, reply: &Value, began_us: u64) {
+    let Some(act) = ask.act() else { return };
+    let (went, why, effect) = outcome(reply);
+    pai_ipc::robot_outcome::begin_at(act, ask.id.as_deref(), ask.cause.as_deref(), began_us)
+        .with_effect(effect)
+        .end(went, why, None);
+}
+
+fn outcome(reply: &Value) -> (pai_msgs::Went, Option<&str>, Option<pai_msgs::Effect>) {
+    use pai_msgs::Went;
+    if reply["ok"] == true {
+        // A program's own line has its whole reply as the result.
+        let result = &reply["result"];
+        let inner = result.get("result").unwrap_or(result);
+        return (Went::Did, None, crate::tools::effect(inner));
+    }
+    match reply["code"].as_str() {
+        Some(why @ ("unavailable" | "uncertain")) => (Went::Failed, Some(why), None),
+        Some(why) => (Went::Dropped, Some(why), None),
+        None => (Went::Failed, Some("uncertain"), None),
+    }
+}
+
 fn work<C: Clock>(
     mut engine: Engine<Store>,
+    mut pages: crate::pages::Pages,
     clock: C,
     incoming: Receiver<Work>,
     current: Arc<Mutex<Report>>,
@@ -329,14 +371,34 @@ fn work<C: Clock>(
     while !stop.load(Ordering::Acquire) {
         match incoming.recv_timeout(TICK) {
             Ok(work) => {
-                if Instant::now() >= work.deadline {
+                let expired = Instant::now() >= work.deadline;
+                if let Job::Tool(ask) = &work.job {
+                    let began_us = pai_ipc::robot_outcome::now_us();
+                    let reply = if expired {
+                        ask.unanswered(false)
+                    } else {
+                        let now = clock.sample()?;
+                        requests = requests.saturating_add(1);
+                        engine.answer_tool(ask, &now)
+                    };
+                    // Told here, where it is done: an asker that waited no longer still has how
+                    // its act ended.
+                    tell(ask, &reply, began_us);
+                    let failed = engine.failed();
+                    let _ = work.response.try_send(Ok(reply));
+                    if failed {
+                        return Err(io::Error::other(
+                            "Schedule storage failed; restart required",
+                        ));
+                    }
+                } else if expired {
                     let _ = work.response.try_send(Err(EngineError {
                         code: "timeout",
                         message: "The queued request expired before it started.",
                     }));
-                } else {
+                } else if let Job::Store { request, for_talk } = work.job {
                     let now = clock.sample()?;
-                    let result = engine.answer(work.request, &now);
+                    let result = engine.read_for(request, &now, for_talk);
                     requests = requests.saturating_add(1);
                     let failed = engine.failed();
                     let _ = work.response.try_send(result);
@@ -351,6 +413,7 @@ fn work<C: Clock>(
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
         let now = clock.sample()?;
+        pages.apply(&mut engine, &now)?;
         engine.tick(&now).map_err(io::Error::other)?;
         let next = report(&engine, now, requests)?;
         *current
@@ -439,7 +502,7 @@ fn serve_client(
         return;
     }
     let answer = match read_line(&mut stream, accepted + READ_DEADLINE) {
-        Ok(line) => answer(&line, accepted + request_deadline, owner),
+        Ok(line) => answer(&line, accepted + request_deadline, owner, None),
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => too_long_request(),
         Err(_) => refusal(
             "incomplete",
@@ -457,50 +520,126 @@ fn too_long_request() -> Value {
     refusal("too_long", "Request exceeds 8192 bytes.")
 }
 
-fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>) -> Value {
-    match Request::parse(line) {
-        Err("too_long") => too_long_request(),
-        Ok(request) => {
-            let (tx, rx) = mpsc::sync_channel(1);
-            let queued = Work {
-                request,
-                deadline,
-                response: tx,
-            };
-            match owner.try_send(queued) {
-                Ok(()) => match remaining(deadline)
-                    .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
-                {
-                    Ok(Ok(reply)) => reply,
-                    Ok(Err(error)) => refusal(error.code, error.message),
-                    Err(_) => refusal(
-                        "uncertain",
-                        "No receipt arrived. Read status and retry only the exact guarded request; it may have committed.",
-                    ),
-                },
-                Err(TrySendError::Full(_)) => refusal(
-                    "busy",
-                    "Schedule's request queue is full; this request did not start.",
-                ),
-                Err(TrySendError::Disconnected(_)) => refusal(
-                    "unavailable",
-                    "Schedule's store is unavailable; this request did not start.",
-                ),
-            }
+// The raw socket has no service identity. A skill is never made out of a reminder.
+fn permits(unit: Option<&str>, request: &Request) -> bool {
+    match request {
+        Request::SetSkill { .. }
+        | Request::SetYours { .. }
+        | Request::SkillNews { .. }
+        | Request::Rung { .. }
+        | Request::SkillTold { .. } => unit == Some("pai-mind.service"),
+        Request::GetSkill { .. } | Request::SkillBlocked { .. } | Request::AckSkill { .. } => {
+            unit == Some("pai-tasks.service")
         }
-        Err(code) => refusal(
-            code,
-            "Send one bounded JSON object with a recognized operation and fields.",
-        ),
+        _ => unit != Some("pai-tasks.service"),
     }
 }
 
-const SERVICE: &str = "schedule/call";
-const TYPE: &str = "pai_msgs/ScheduleCall";
+fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>, unit: Option<&str>) -> Value {
+    if line.len() > MAX_LINE_BYTES {
+        return too_long_request();
+    }
+    let asked = serde_json::from_slice::<Value>(line)
+        .ok()
+        .and_then(|line| Ask::of(&line));
+    let job = match asked {
+        Some(_) if unit == Some("pai-tasks.service") => {
+            return refusal("not_allowed", "Only scheduled work.");
+        }
+        Some(ask) => Job::Tool(ask),
+        None => match Request::parse(line) {
+            Ok(request) if permits(unit, &request) => Job::Store {
+                request,
+                for_talk: unit == Some("pai-mind.service"),
+            },
+            Ok(_) => return refusal("not_allowed", "Wrong caller for that work."),
+            Err(code) => {
+                return refusal(
+                    code,
+                    "Send one bounded JSON object with a recognized operation and fields.",
+                );
+            }
+        },
+    };
+    let ask = match &job {
+        Job::Tool(ask) => Some(ask.clone()),
+        Job::Store { .. } => None,
+    };
+    let began_us = pai_ipc::robot_outcome::now_us();
+    if let Some(ask) = &ask
+        && let Some(act) = ask.act()
+    {
+        let (id, cause) = (ask.id.as_deref(), ask.cause.as_deref());
+        if !pai_ipc::robot_outcome::holds(act, id, cause, deadline) {
+            let reply = ask.unanswered(false);
+            tell(ask, &reply, began_us);
+            return reply;
+        }
+    }
+    let (tx, rx) = mpsc::sync_channel(1);
+    let queued = Work {
+        job,
+        deadline,
+        response: tx,
+    };
+    let refused = match owner.try_send(queued) {
+        Ok(()) => match remaining(deadline)
+            .and_then(|left| rx.recv_timeout(left).map_err(io::Error::other))
+        {
+            Ok(Ok(reply)) => return reply,
+            Ok(Err(error)) => refusal(error.code, error.message),
+            // The store's thread tells how the act ends when it is done with it.
+            Err(_) => match &ask {
+                Some(ask) => return ask.unanswered(true),
+                None => refusal(
+                    "uncertain",
+                    "No receipt arrived. Read status and retry only the exact guarded request; it may have committed.",
+                ),
+            },
+        },
+        Err(TrySendError::Full(_)) => refusal(
+            "busy",
+            "Schedule's request queue is full; this request did not start.",
+        ),
+        Err(TrySendError::Disconnected(_)) => refusal(
+            "unavailable",
+            "Schedule's store is unavailable; this request did not start.",
+        ),
+    };
+    match ask {
+        // It never reached the store's thread, so its end is told here.
+        Some(ask) => {
+            let reply = ask.unanswered(false);
+            tell(&ask, &reply, began_us);
+            reply
+        }
+        None => refused,
+    }
+}
+
+use crate::client::{SERVICE, TYPE};
+/// Who may ask `schedule/call`: the action layer (every change), the mind (the list), tasks, skills
+/// and cloud by their units, and pai-control, for an agent's work that reads the list; off
+/// Linux (the simulator on a developer's machine) also the developer's own
+/// processes, as no kernel names a caller there (`pai-mind`'s `mind/moment` the same).
+#[cfg(target_os = "linux")]
 const CALLERS: &[Writer] = &[
-    Writer::new("pai-actions.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
+    Writer::new("pai-act.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-tasks.service", "pai"),
+    Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-cloud.service", "pai"),
+    Writer::new("pai-control.service", "pai"),
+];
+#[cfg(not(target_os = "linux"))]
+const CALLERS: &[Writer] = &[
+    Writer::new("pai-act.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-tasks.service", "pai"),
+    Writer::new("pai-skills.service", "pai"),
+    Writer::new("pai-cloud.service", "pai"),
+    Writer::new("pai-control.service", "pai"),
+    Writer::same_user(),
 ];
 
 // A request can expire while queued behind a commit. Give the store the
@@ -537,7 +676,16 @@ fn serve_calls(
             }
         };
         let deadline = Instant::now() + budget(&call.header, bus.now(), limit);
-        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner);
+        let unit = call.caller.unit.as_deref();
+        // A developer's simulator has no systemd. The private server has
+        // checked the same-user caller. Never trust a source name on a lamp.
+        #[cfg(not(target_os = "linux"))]
+        let unit = unit.or(match call.header.source.as_str() {
+            "mind" => Some("pai-mind.service"),
+            "tasks" => Some("pai-tasks.service"),
+            _ => None,
+        });
+        let mut reply = answer(&serde_json::to_vec(&call.body)?, deadline, &owner, unit);
         if serde_json::to_vec(&reply)?.len() > MAX_REPLY_BYTES {
             reply = too_long_reply();
         }
@@ -555,6 +703,45 @@ fn serve_calls(
 /// the caller reading `uncertain` for a change that committed.
 fn reply_deadline(accepted: Instant, request_deadline: Duration) -> Instant {
     accepted + request_deadline.max(CLIENT_DEADLINE)
+}
+
+/// What the times of an item were told as on the scene's clock, by its id and its own deadline.
+type OnScene = std::collections::BTreeMap<(u64, i64), [i64; 2]>;
+
+/// `ahead` with its times on the scene's wall clock, `wall_ms`, for the minds that run on it: to the
+/// whole second. The host's own without one. `host_ms`: the host's clock at that very moment. What was `told` of an item
+/// stands while it is the same second as before, so the same list stays the same: worked out anew each time, a deadline near
+/// the half second fell to one side and then to the other, and whoever goes by it took it for moved (#13080, 29 Dec 2026).
+fn on_the_topics_clock(
+    mut ahead: ScheduleNext,
+    wall_ms: Option<u64>,
+    host_ms: i64,
+    told: &mut OnScene,
+) -> ScheduleNext {
+    if let Some(wall_ms) = wall_ms.and_then(|ms| i64::try_from(ms).ok()) {
+        let mut tells = OnScene::new();
+        for item in &mut ahead.items {
+            let was_ms = item.due_unix_ms;
+            let key = (item.id, was_ms);
+            let exact = [item.set_unix_ms, was_ms].map(|at| at - host_ms + wall_ms);
+            // Moved by hand, or the scene's clock has jumped: another time, and told as one.
+            let stands = told.get(&key).copied().filter(|told| {
+                (told.iter().zip(exact)).all(|(told, exact)| (told - exact).abs() < 1_000)
+            });
+            let now = stands.unwrap_or(exact.map(|at| (at + 500).div_euclid(1_000) * 1_000));
+            [item.set_unix_ms, item.due_unix_ms] = now;
+            tells.insert(key, now);
+            // The time of day moves as far as the due time did.
+            let moved = jiff::SignedDuration::from_millis(item.due_unix_ms - was_ms);
+            if let Ok(local) = item.due_local.parse::<jiff::civil::DateTime>()
+                && let Ok(local) = local.checked_add(moved)
+            {
+                item.due_local = local.strftime("%Y-%m-%dT%H:%M").to_string();
+            }
+        }
+        *told = tells;
+    }
+    ahead
 }
 
 fn publish(out: &mut Publisher, at_us: u64, value: &impl serde::Serialize, errors: &mut u64) {
@@ -598,18 +785,38 @@ fn serve_bound<C: Clock>(
     let current = Arc::new(Mutex::new(report(&engine, sample, 0)?));
     let (listener, _binding) = bind(&config.socket)?;
     let bus = Bus::new(&config.bus_root)?;
+    // On a scene's clock the topics are stamped on it, and `schedule/call`
+    // stays on the host's (`crate::scene`).
+    let topics = match &config.topics_clock {
+        Some(clock) => clock.bus(&config.bus_root)?,
+        None => Bus::new(&config.bus_root)?,
+    };
     let mut due =
-        bus.publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")?;
+        topics.publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")?;
+    let mut next = topics.publisher_declared(
+        ScheduleNext::TOPIC,
+        &ScheduleNext::declaration(),
+        "schedule",
+    )?;
     let mut diagnostic =
-        bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
+        topics.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "schedule")?;
+    let topics_clock = config.topics_clock.clone();
+    // One store per publisher. Keep just the scene timestamps of deliveries
+    // still in the bounded history, including across a temporary withdrawal.
+    let mut said_on_scene = std::collections::BTreeMap::new();
+    let mut list_on_scene = OnScene::new();
     let server = bind_calls(&bus)?;
     let (owner_tx, owner_rx) = mpsc::sync_channel(REQUEST_QUEUE);
     let _stop_on_drop = StopOnDrop(stop.clone());
+    let pages = crate::pages::Pages::watch(&bus, stop.clone()).unwrap_or_else(|why| {
+        eprintln!("schedule: installed page times unavailable: {why}");
+        crate::pages::Pages::default()
+    });
     let owner_current = current.clone();
     let owner_stop = stop.clone();
     let owner = thread::Builder::new()
         .name("schedule-store".into())
-        .spawn(move || work(engine, clock, owner_rx, owner_current, owner_stop))?;
+        .spawn(move || work(engine, pages, clock, owner_rx, owner_current, owner_stop))?;
     let (clients_tx, clients_rx) = mpsc::sync_channel::<(UnixStream, Instant)>(CLIENT_QUEUE);
     let clients_rx = Arc::new(Mutex::new(clients_rx));
     let rejected = Arc::new(AtomicU64::new(0));
@@ -644,6 +851,8 @@ fn serve_bound<C: Clock>(
     let mut last_revision = None;
     let mut was_ready = None;
     let mut publish_errors = 0u64;
+    // Those the last report had counted: how it is now is what failed since.
+    let mut reported_errors = 0u64;
     let mut failure = None;
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| started.elapsed() < limit)
@@ -685,15 +894,47 @@ fn serve_bound<C: Clock>(
                 state.ready = ready;
                 if !ready {
                     state.oldest = None;
+                    state.told.clear();
+                    state.skill = None;
+                    state.yours.clear();
+                    state.missed_skill = false;
                 }
-                let at_us = state.stamp.at_us;
+                // The value's own stamp stays the schedule's clock; the
+                // message is stamped on the scene's when it runs on one.
+                let scene = topics_clock.as_ref().map(|clock| clock.now());
+                let at_us = scene.map_or(state.stamp.at_us, |(at, _)| at);
+                let wall = scene.map(|(_, ms)| ms);
+                // Translate each acknowledgement once. A scene can jump overnight
+                // between heartbeats while the host advances only a second.
+                if ready && let Some(ms) = wall.and_then(|ms| i64::try_from(ms).ok()) {
+                    said_on_scene
+                        .retain(|key, _| state.told.iter().any(|d| (d.id, d.delivery) == *key));
+                    for deed in &mut state.told {
+                        deed.said_unix_ms = *said_on_scene
+                            .entry((deed.id, deed.delivery))
+                            .or_insert_with(|| {
+                                let age = report.sample.unix_ms.saturating_sub(deed.said_unix_ms);
+                                ms.saturating_sub(age)
+                            });
+                    }
+                }
                 publish(&mut due, at_us, &state, &mut publish_errors);
+                // Said only while it is known: an old list would be told as today's.
+                if ready {
+                    let since = i64::try_from(report.updated.elapsed().as_millis());
+                    let host_ms = report
+                        .sample
+                        .unix_ms
+                        .saturating_add(since.unwrap_or_default());
+                    let ahead = on_the_topics_clock(report.next, wall, host_ms, &mut list_on_scene);
+                    publish(&mut next, at_us, &ahead, &mut publish_errors);
+                }
                 // A folder that can't be listed says nothing rather than
                 // stopping the part.
                 let set_aside = crate::store::kept_aside(&config.dir).ok().flatten();
                 let (level, message) = if !ready {
                     (Level::Error, "Schedule storage worker is not progressing")
-                } else if publish_errors > 0 {
+                } else if publish_errors > reported_errors {
                     (Level::Warn, "Schedule has bus publication failures")
                 } else if set_aside.is_some() {
                     (
@@ -704,6 +945,11 @@ fn serve_bound<C: Clock>(
                     (
                         Level::Warn,
                         "Schedule kept stored reminders from a newer build that this build can't read; they will not sound",
+                    )
+                } else if report.unplaced > 0 {
+                    (
+                        Level::Warn,
+                        "Schedule is full. Read unscheduled_skills for the pages without a time",
                     )
                 } else if report.zone_fallback.is_some() {
                     (
@@ -734,9 +980,13 @@ fn serve_bound<C: Clock>(
                 if report.unread > 0 {
                     report_out = report_out.with("unread", report.unread);
                 }
+                if report.unplaced > 0 {
+                    report_out = report_out.with("unscheduled_skills", report.unplaced);
+                }
                 if let Some((asked, zone)) = &report.zone_fallback {
                     report_out = report_out.with("zone_asked", asked).with("zone", zone);
                 }
+                reported_errors = publish_errors;
                 publish(&mut diagnostic, at_us, &report_out, &mut publish_errors);
                 last_revision = Some(state.revision);
                 was_ready = Some(ready);
@@ -801,6 +1051,45 @@ mod tests {
     use std::cell::RefCell;
 
     #[test]
+    fn answered_timer_requests_report_what_changed_for_people_and_programs() {
+        use pai_msgs::{Effect, Went};
+        use serde_json::json;
+        for (result, expected) in [
+            (json!({"changed":false}), Effect::Nothing),
+            (json!({"moved":false}), Effect::Nothing),
+            (json!({"cancelled":false}), Effect::Nothing),
+            (json!({"skipped":false}), Effect::Nothing),
+            (
+                json!({"status":"committed","changed":false,"old_kept":true}),
+                Effect::Partly,
+            ),
+            (
+                json!({"status":"committed","moved":false,"old_kept":true}),
+                Effect::Partly,
+            ),
+            (json!({"status":"already_set"}), Effect::Already),
+            (
+                json!({"status":"committed","changed":true}),
+                Effect::Changed,
+            ),
+        ] {
+            let line = json!({"ok":true,"result":result});
+            let program = json!({"ok":true,"result":line});
+            for reply in [&line, &program] {
+                assert_eq!(outcome(reply), (Went::Did, None, Some(expected)), "{reply}");
+            }
+        }
+        assert_eq!(
+            outcome(&json!({"ok":false,"code":"uncertain"})),
+            (Went::Failed, Some("uncertain"), None)
+        );
+        assert_eq!(
+            outcome(&json!({"ok":false,"code":"not_found"})),
+            (Went::Dropped, Some("not_found"), None)
+        );
+    }
+
+    #[test]
     fn a_reply_may_be_written_for_as_long_as_the_request_was_allowed() {
         let accepted = Instant::now();
         // On a lamp the request deadline is the shorter: the reply bound is unchanged.
@@ -849,6 +1138,80 @@ mod tests {
     }
 
     #[test]
+    fn scheduled_skills_require_the_right_private_caller_for_each_half() {
+        let guard = crate::protocol::Guard {
+            store_id: "0123456789abcdef0123456789abcdef".into(),
+            revision: 1,
+            request_id: "line-1".into(),
+        };
+        let set = Request::SetSkill {
+            guard: guard.clone(),
+            skill: "agenda".into(),
+            text: "Read my calendar".into(),
+            when: crate::time::When::After { seconds: 30 },
+            cause: "line-1".into(),
+            person: None,
+        };
+        // From a program its words would pass for a person's wish.
+        let yours = Request::SetYours {
+            guard: guard.clone(),
+            text: "Look up what's on at eight".into(),
+            when: crate::time::When::After { seconds: 30 },
+            person: None,
+        };
+        let get = Request::GetSkill {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let news = Request::SkillNews {
+            store_id: guard.store_id.clone(),
+            after_id: 0,
+        };
+        let told = Request::SkillTold {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let blocked = Request::SkillBlocked {
+            store_id: guard.store_id.clone(),
+            id: 1,
+            delivery: 1,
+            why: "no_harness".into(),
+        };
+        let rung = Request::Rung {
+            guard: guard.clone(),
+            id: 1,
+            delivery: 1,
+        };
+        let ack = Request::AckSkill {
+            guard,
+            id: 1,
+            delivery: 1,
+        };
+        for unit in [
+            None,
+            Some("pai-act.service"),
+            Some("pai-skills.service"),
+            Some("pai-control.service"),
+            Some("pai-voice.service"),
+            Some("pai-mind.service"),
+            Some("pai-tasks.service"),
+        ] {
+            for call in [&set, &yours, &news, &told, &rung] {
+                assert_eq!(permits(unit, call), unit == Some("pai-mind.service"));
+            }
+            for call in [&get, &blocked, &ack] {
+                assert_eq!(permits(unit, call), unit == Some("pai-tasks.service"));
+            }
+            assert_eq!(
+                permits(unit, &Request::Get { id: 1 }),
+                unit != Some("pai-tasks.service")
+            );
+        }
+    }
+
+    #[test]
     fn queued_work_only_gets_the_time_left_on_the_call() {
         let now = pai_bus::Now {
             unix_ms: 10_000,
@@ -878,6 +1241,19 @@ mod tests {
         assert_eq!(budget(&header, now, REQUEST_DEADLINE), Duration::ZERO);
     }
 
+    // Hosts need no pai account. Verify the production list, then substitute
+    // root for the action layer's uid on this isolated test bus only.
+    fn test_callers() -> &'static [Writer] {
+        assert!(CALLERS.contains(&Writer::new("pai-act.service", "pai")));
+        assert!(
+            !CALLERS
+                .iter()
+                .any(|writer| writer.unit == "pai-voice.service")
+        );
+        const ACT: &[Writer] = &[Writer::new("pai-act.service", "root")];
+        ACT
+    }
+
     #[test]
     fn private_calls_and_socket_share_guards_items_and_refusals() {
         use pai_bus::service::{Caller, Client};
@@ -894,6 +1270,7 @@ mod tests {
             run_for: Some(Duration::from_secs(10)),
             report_every: REPORT_EVERY,
             request_deadline: REQUEST_DEADLINE,
+            topics_clock: None,
         };
         let bus = Bus::new(&config.bus_root).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
@@ -907,10 +1284,16 @@ mod tests {
                 let caller = Caller {
                     pid: std::process::id(),
                     uid: 0,
-                    unit: Some("pai-voice.service".into()),
+                    unit: Some("pai-act.service".into()),
                 };
-                let server =
-                    Server::bind_private_for_test(bus, SERVICE, TYPE, "schedule", CALLERS, caller)?;
+                let server = Server::bind_private_for_test(
+                    bus,
+                    SERVICE,
+                    TYPE,
+                    "schedule",
+                    test_callers(),
+                    caller,
+                )?;
                 ready.send(()).unwrap();
                 Ok(server)
             })
@@ -955,6 +1338,125 @@ mod tests {
         handle.join().unwrap().unwrap();
     }
 
+    /// [`crate::client::call`] against the real service (#10152): the same
+    /// answers as its socket gives, a change's repeat answered from the
+    /// store as the socket's is, a request refused before it goes, and no
+    /// service, or a caller Schedule refuses, told as nothing sent.
+    #[test]
+    fn the_bus_call_answers_as_the_socket_and_says_what_may_have_sent() {
+        use crate::client::{self, ErrorKind};
+        use pai_bus::service::{Caller, Calls, Writer};
+        use serde_json::json;
+        const SERVER: &[Writer] = &[Writer::new("pai-schedule.service", "root")];
+        fn named(unit: &str) -> Caller {
+            Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.into()),
+            }
+        }
+        // The service on its own bus, its callers named as `caller`.
+        let start = |caller: Caller| {
+            let root = tempfile::tempdir_in(fs::canonicalize("/tmp").unwrap()).unwrap();
+            let config = Config {
+                enabled: true,
+                dir: root.path().join("data"),
+                socket: root.path().join("run/s.sock"),
+                bus_root: root.path().join("b"),
+                zone: "Etc/UTC".into(),
+                utc_offset_minutes: None,
+                run_for: Some(Duration::from_secs(10)),
+                report_every: REPORT_EVERY,
+                request_deadline: REQUEST_DEADLINE,
+                topics_clock: None,
+            };
+            let bus = Bus::new(&config.bus_root).unwrap();
+            let socket = config.socket.clone();
+            let stop = Arc::new(AtomicBool::new(false));
+            let stopped = stop.clone();
+            let (ready, bound) = mpsc::sync_channel(1);
+            let handle = thread::spawn(move || {
+                let clock = Test {
+                    failing: Arc::new(AtomicBool::new(false)),
+                };
+                serve_bound(config, clock, stopped, |bus| {
+                    let server = Server::bind_private_for_test(
+                        bus,
+                        SERVICE,
+                        TYPE,
+                        "schedule",
+                        test_callers(),
+                        caller,
+                    )?;
+                    ready.send(()).unwrap();
+                    Ok(server)
+                })
+            });
+            bound.recv_timeout(Duration::from_secs(3)).unwrap();
+            let calls = Calls::new_private_from_naming(
+                &bus,
+                SERVICE,
+                TYPE,
+                "act",
+                SERVER,
+                Arc::new(|| Box::new(|_| Some(named("pai-schedule.service")))),
+            );
+            (root, socket, calls, stop, handle)
+        };
+        let wait = Duration::from_secs(3);
+        let (root, socket, calls, stop, handle) = start(named("pai-act.service"));
+        let on_bus = |body: &Value| client::call(&calls, body, Instant::now() + wait);
+        let on_socket =
+            |body: &Value| client::exchange(&socket, body, Instant::now() + wait).unwrap();
+        let status = json!({"op":"status"});
+        let before = on_bus(&status).unwrap();
+        assert_eq!(before, on_socket(&status));
+        let set = json!({
+            "op":"set",
+            "guard":{"store_id":before["store_id"],"revision":before["revision"],"request_id":"r1"},
+            "text":"test timer", "when":{"kind":"after","seconds":60}
+        });
+        let made = on_bus(&set).unwrap();
+        assert_eq!(made["ok"], true, "{made}");
+        assert_eq!(on_bus(&set).unwrap(), made);
+        assert_eq!(on_socket(&set), made);
+        let list = json!({"op":"list"});
+        assert_eq!(on_bus(&list).unwrap(), on_socket(&list));
+        let refused = on_bus(&json!(["not", "an", "object"])).unwrap_err();
+        assert_eq!(
+            (refused.kind, refused.may_have_sent),
+            (ErrorKind::InvalidRequest, false)
+        );
+        let late = client::call(&calls, &status, Instant::now()).unwrap_err();
+        assert_eq!((late.kind, late.may_have_sent), (ErrorKind::Timeout, false));
+        stop.store(true, Ordering::Release);
+        handle.join().unwrap().unwrap();
+        let gone = on_bus(&status).unwrap_err();
+        assert_eq!(
+            (gone.kind, gone.may_have_sent),
+            (ErrorKind::Unavailable, false)
+        );
+        drop(root);
+
+        // A unit Schedule doesn't list: refused before it reads, nothing done.
+        let (_root, socket, calls, stop, handle) = start(named("pai-voice.service"));
+        let before = client::exchange(&socket, &status, Instant::now() + wait).unwrap();
+        let set = json!({
+            "op":"set",
+            "guard":{"store_id":before["store_id"],"revision":before["revision"],"request_id":"r1"},
+            "text":"test timer", "when":{"kind":"after","seconds":60}
+        });
+        let refused = client::call(&calls, &set, Instant::now() + wait).unwrap_err();
+        assert_eq!(
+            (refused.kind, refused.may_have_sent),
+            (ErrorKind::Unavailable, false)
+        );
+        let after = client::exchange(&socket, &status, Instant::now() + wait).unwrap();
+        assert_eq!(after["items"], 0, "{after}");
+        stop.store(true, Ordering::Release);
+        handle.join().unwrap().unwrap();
+    }
+
     /// The service in its own thread with `hook` before each look at its
     /// store worker, and its result.
     fn serve_with(
@@ -977,6 +1479,7 @@ mod tests {
             run_for: Some(Duration::from_secs(5)),
             report_every: REPORT_EVERY,
             request_deadline: REQUEST_DEADLINE,
+            topics_clock: None,
         };
         let result = thread::spawn(move || {
             BEFORE_OWNER_CHECK.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
@@ -1007,6 +1510,53 @@ mod tests {
             }
         });
         assert!(result.is_ok(), "{result:?}");
+    }
+
+    /// In a scene a deadline is told as the same second each time, also one that lies near the half; what was moved, or lies on
+    /// a clock that has jumped, is told as another. With no scene nothing is touched.
+    #[test]
+    fn a_deadline_stands_still_on_the_scenes_clock() {
+        let list = |due_unix_ms| {
+            ScheduleNext {
+            items: vec![
+                serde_json::from_value(serde_json::json!({"id": 4, "kind": "timer", "text": "tea",
+                "set_unix_ms": 1_000_100, "due_unix_ms": due_unix_ms, "due_local": "2026-12-29T01:00"}))
+                .unwrap(),
+            ],
+            more: 0,
+        }
+        };
+        let mut told = OnScene::new();
+        // The host's clock and the scene's are read one behind the other, now a little sooner and now later.
+        let mut at = |due, scene_ms: u64, host_ms| {
+            let list = on_the_topics_clock(list(due), Some(scene_ms), host_ms, &mut told);
+            (list.items[0].set_unix_ms, list.items[0].due_unix_ms)
+        };
+        let first = at(1_060_500, 5_000_000, 1_010_000);
+        assert_eq!(first.1 % 1_000, 0);
+        for late_ms in [1, 30, 2, 400, 0, 450] {
+            for sooner in [0, 7_000] {
+                let now = at(
+                    1_060_500,
+                    5_000_000 + sooner,
+                    1_010_000 + sooner as i64 + late_ms,
+                );
+                assert_eq!(now, first, "{late_ms} {sooner}");
+            }
+        }
+        assert_eq!(
+            at(1_065_500, 5_007_000, 1_017_000).1,
+            first.1 + 5_000,
+            "moved"
+        );
+        let night = at(1_065_500, 8_607_000, 1_017_000);
+        assert_eq!(
+            night.1,
+            first.1 + 5_000 + 3_600_000,
+            "the scene's clock has jumped"
+        );
+        let plain = on_the_topics_clock(list(1_060_500), None, 1_010_000, &mut told);
+        assert_eq!(plain, list(1_060_500));
     }
 
     #[test]

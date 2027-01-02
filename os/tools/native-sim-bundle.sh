@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # native-sim-bundle.sh BIN_DIR OS_ARCH OUT_DIR: packs the binaries and built-in skills of the native virtual lamp, and what
-# native-sim.sh needs to fetch its agent (OpenClaw's lockfile, lamp-mcp's source; pai-tasks and pai-voice built with
+# native-sim.sh needs to fetch its agent (OpenClaw's lockfile, lamp-mcp's source; pai-tasks and the voice's programs built with
 # sim-paths and the forwarder example), into OUT_DIR/lamp-sim-OS_ARCH.tar.gz (and its .sha256), then runs the unpacked bundle with the
 # developer kit and says its size and start time. Used by .github/workflows/lampos-sim-bundle.yml.
 set -euo pipefail
@@ -13,8 +13,8 @@ dir=
 trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || true; }; rm -rf "$work" ${dir:+"$dir"}' EXIT
 
 mkdir "$work/$name"
-for part in pai-sim pai-body pai-control pai-bridge pai-skills pai-actions pai-phonon pai-ears pai-name pai-tasks \
-  pai-schedule pai-expression pai-controls; do
+for part in pai-sim pai-body pai-control pai-bridge pai-skills pai-phonon pai-ears pai-name pai-tasks \
+  pai-schedule pai-expression pai-controls pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-act; do
   cp "$bin/$part" "$work/$name/"
   strip "$work/$name/$part"
 done
@@ -48,8 +48,8 @@ pack() {
   (cd "$out" && { sha256sum "$asset.tar.gz" 2>/dev/null || shasum -a 256 "$asset.tar.gz"; } > "$asset.tar.gz.sha256")
 }
 platform=${name#lamp-sim-}
-pack voice "$platform" pai-voice pai-same-voice
-pack full "$platform" pai-memory pai-policy
+pack voice "$platform" pai-sound pai-speak pai-hear pai-turn-end
+pack full "$platform" pai-memory
 
 # The bundle as a developer gets it: unpacked elsewhere, nothing from the build beside it. (Silent: nobody listens here, and no voice model is fetched.)
 mkdir "$work/run"; tar -C "$work/run" -xzf "$out/$name.tar.gz"
@@ -70,7 +70,7 @@ parts() { for log in body expression; do echo "== $log.log"; tail -n 40 "$dir/$l
 kit topic ls || { cat "$work/sim.log" "$dir/skills.log" 2>/dev/null; parts; echo "pai topic ls failed on the kit's door" >&2; exit 1; }
 # A built-in skill runs; pai-skills may still be reading the folders just after "up".
 served=
-for _ in $(seq 1 50); do kit service call skills/call '{"name":"dance","args":{"style":"calm"}}' > "$work/skill.log" 2>&1 && { served=yes; break; }; sleep 0.2; done
+for _ in $(seq 1 50); do kit service call skills/call '{"name":"lamp_help","args":{"topic":"abilities"}}' > "$work/skill.log" 2>&1 && { served=yes; break; }; sleep 0.2; done
 [ -n "$served" ] || { cat "$work/sim.log" "$work/skill.log" "$dir/skills.log"; echo "a built-in skill did not run" >&2; exit 1; }
 # A skill of your own: pushed with the kit, then called.
 mkdir "$work/my-nod"
@@ -84,7 +84,7 @@ kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
 # The schedule, the expression and the controls answer, and no part ended.
 kit() { ROBOT=127.0.0.1:8799 PYTHONPATH="$repo/../sdk/python/src:$repo/../sdk/python/vendor" python3 -m pai "$@" 2>&1 || true; }
 need() { grep -q "$1" <<< "$2" || { echo "$2"; cat "$work/sim.log"; echo "$3 did not answer" >&2; exit 1; }; }
-need 'status: committed' "$(kit service call actions/call '{"name":"set_timer","args":{"text":"tea","seconds":60}}')" pai-schedule
+need 'status: committed' "$(kit service call schedule/call '{"op":"call","name":"set_timer","args":{"text":"tea","seconds":60}}')" pai-schedule
 need 'enabled: true' "$(kit topic sub expression/state --once --seconds 10)" pai-expression
 need 'enabled: true' "$(kit topic sub controls/state --once --seconds 10)" pai-controls
 ! grep 'ended; the lamp goes on without it' "$work/sim.log" || { cat "$work/sim.log"; exit 1; }

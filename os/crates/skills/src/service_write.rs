@@ -38,6 +38,8 @@
 //!   Harness never made, though pai-tasks asked once more (#7092,
 //!   [`Unrun::NotMade`]), is not sent either, and the lamp tells the owner
 //!   once ([`NOT_SENT_LINE`]). Off, the write goes as above, unchanged.
+use crate::impulses::RunWent;
+use pai_msgs::Went;
 use pai_services::skill_writes;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -315,22 +317,33 @@ pub fn hand(
     folder: Option<&Path>,
     socket: Option<&Path>,
     send: impl FnOnce(&Path, &str) -> Result<String, Unrun>,
-    direct: impl FnOnce() -> String,
+    direct: impl FnOnce() -> (String, RunWent),
     journal: impl FnOnce(&str),
     tell: impl FnOnce() -> String,
-) -> String {
+) -> (String, RunWent) {
     let why = match (folder, socket) {
         (None, _) => "its folder is not known".to_owned(),
         (_, None) => "no pai-tasks hand-over on this lamp (--tasks-socket)".to_owned(),
         (Some(folder), Some(socket)) => match send(socket, &write.hand_line(skill, folder)) {
-            Ok(said) => return format!("handed to the lamp's agent: {said}"),
+            Ok(said) => {
+                return (
+                    format!("handed to the lamp's agent: {said}"),
+                    RunWent::default(),
+                );
+            }
             Err(Unrun::Unknown(why)) => {
-                return format!("the lamp's agent's run failed, so nothing more is tried: {why}");
+                return (
+                    format!("the lamp's agent's run failed, so nothing more is tried: {why}"),
+                    RunWent::over(Went::Failed, "not_known", None),
+                );
             }
             Err(Unrun::NotMade(why)) => {
                 let told = tell();
-                return format!(
-                    "the lamp's agent's run was never made, asked once more, so nothing was sent and the owner is told ({told}): {why}"
+                return (
+                    format!(
+                        "the lamp's agent's run was never made, asked once more, so nothing was sent and the owner is told ({told}): {why}"
+                    ),
+                    RunWent::over(Went::Failed, "not_sent", None),
                 );
             }
             Err(Unrun::NotTaken(why)) => why,
@@ -480,7 +493,7 @@ mod tests {
             },
             || {
                 direct += 1;
-                "sent to gmail-app".into()
+                ("sent to gmail-app".into(), RunWent::default())
             },
             |line| journal.push(line.to_owned()),
             || {
@@ -488,7 +501,7 @@ mod tests {
                 "say: spoken".into()
             },
         );
-        (said, lines, direct, journal, told)
+        (said.0, lines, direct, journal, told)
     }
 
     /// #7092: a run Harness never made, though asked once more, is sent

@@ -261,6 +261,6 @@ async def test_shipped_feelings(bridge):
             assert request["light"] == {"on": True, "colour": "warm", "level": 4}
             assert request["pattern"] == {"kind": "breathe", "low": 3, "period_ms": 6000}
             await refusal(client, "express", feeling="low", strength=2)
-    source = Path(__file__).resolve().parents[3] / "skills/feelings/moves"
+    source = Path(__file__).resolve().parents[3] / "os/crates/control/moves"
     for name in ("glad-lift.json", "low-droop.json", "perk.json"):
         assert files("lamp_mcp").joinpath(name).read_bytes() == (source / name).read_bytes()

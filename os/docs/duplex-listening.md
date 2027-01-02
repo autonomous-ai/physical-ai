@@ -1,5 +1,22 @@
 # Hearing while speaking
 
+## Software V3
+
+`pai-sound` compares microphone 2 with what the speaker actually played.
+`pai-hear` uses the cleaned audio to detect a turn and the second stream,
+`mic2/over_voice`, to recognise words during playback. `pai-speak` can
+pause while `pai-mind` decides who was addressed. Follow `hearing/turn`,
+`call/verdict` and `speaker/played` in [Hearing and speaking](hear-and-speak.md).
+The old `--turn-taking duplex` option belongs to the earlier coordinator.
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 Scope: `MAIN-050`. The duplex turn-taking mode and the capture-clocked echo
 reference, both opt-in, on `lamp-a1-duplex`. Code:
 `crates/audio/src/{duplex,drift,evidence}.rs`,
@@ -432,18 +449,27 @@ The same decision applies to the first, third and subsequent cut-ins.
 `duplex_summary` reports yields, commits and resumes. There is no
 reply-wide fallback, forgiveness timer or associated trace counter.
 
-**With `PAI_ONSET_FADE=on` (#5076, off unless set), the reply is lowered
-from the first block heard over it.** A yield takes 7 blocks over the lamp
+**The reply is lowered from the first block heard over it (#5076; on in
+every duplex reply since 23 Dec, the Dec 22 build, with no switch).** A yield takes 7 blocks over the lamp
 (10 early in a reply), and until then the reply plays at full level, so
 the start of a word said over it is under the lamp's voice on every stage
 of the canceller: on lamp-52e6 on 5 Nov a played "Stop, Lamp." gave no
-words on `processed` and the lamp's story on `linear` and `raw`. With the
-switch, every reply chunk handed to the speaker while the onset run counts
+words on `processed` and the lamp's story on `linear` and `raw`. Every
+reply chunk handed to the speaker while the onset run counts
 (`Interruption::onset_run`) is ramped down to -12 dB (`ONSET_FADE_FLOOR`);
 a yield or a commit then stops the speaker as before, and a run that comes
 to nothing ramps the reply back up over five chunks, 50 ms
 (`ONSET_FADE_RISE_CHUNKS`). The fade is applied before the speaker worker
-writes, so the canceller's reference is what was played.
+writes, so the canceller's reference is what was played. The policy
+line `duplex_policy` gives `onset_fade` as its floor and rise.
+
+It was a switch, `PAI_ONSET_FADE`, removed in the 14 Dec cleanup
+([switch-decisions.md](cleanup-1214/switch-decisions.md)): on lamp-52e6 on
+5 Nov the fade raised how often a "Stop" was heard over the lamp (7 of 8
+against 1 of 4), but "Stop, Lamp." was then heard as a bare "Lamp." in 3 of
+12 faded stops and answered "Yes?", against 0 of 16 unfaded. That risk is
+measured on the main test lamp with the Dec 22 build; a guard for it waits
+for the Lead's ruling, since it would change what gets answered.
 
 **With `PAI_CUT_IN_NEAR_ASKER=on` (#3967, off unless set), talk well
 under the person being answered is the room's.** Once a yield has
@@ -466,7 +492,11 @@ the asker cut a long answer within about 40 s (`duplex_commit` 343 ms
 after its yield, `hearing_margin_db` 3.9).
 
 **With `PAI_CUT_IN_OVER_BED=on` (#4868, off unless set), over a room
-busy as the answer began, sound alone ends nothing.** A television or two
+busy as the answer began, sound alone ends nothing.** (Removed in Brain v3:
+the coordinator had it wired off, `cut_in_over_bed = false`, and its side,
+`over_bed_holds` and `own_line_busy`, is gone; `pai-audio`'s
+`Interruption::over_bed` stays and is never set on. What follows is how it
+worked.) A television or two
 people talking are speech-like all the time, so once the lamp has yielded
 and its render has been quiet 30 blocks, the bed is `Clear` and commits at
 its sixth such block: no count of speech tells a bed from a person. With
@@ -1355,6 +1385,22 @@ a gap of 250 ms, silence heard).
   "Lamp, stop." and "Stop." five times each, on and off, the yields with
   nobody speaking, and the story by ear.
 
+## A sound while an answer is awaited
+
+On Build B, 25 December from 17:28 to 17:56, 13 of 66 answers were held because a new sound had begun before they were heard. 52 of 182 lines had under 0.3 s of speech in them. Each such sound became a line, took the turn from the question, and the answer was said in its place only once the sound had ended and speech to text had given it no words.
+
+**Now** a sound that begins while someone's answer is awaited, with none of it heard yet, is a line only once a word is heard in it. This is what the ReSpeaker Lite does for every quiet line (below), with the same stream and the same ends:
+- **A word heard,** or the lamp's name: the sound is a line at once, with all that was kept of it, and takes the turn.
+- **No word:** it is never a line. The answer is said when it is ready.
+- **The answer begins to sound first:** the held sound ends there, as the microphone hears the lamp too, and its words are asked for. A word in it is a line even then, and cuts the answer. From that block on the lamp is cut in on as over any answer, and such a line opens with the held sound: a "stop" said just as the answer begins is lost in neither. Another sound begun before the held words are known may be the lamp's own voice: it is judged first, and takes the held one's place only as a line; found to be no line, it leaves the held words to decide.
+- **Speech to text gives no answer,** or another sound begins meanwhile: a line, as before.
+
+Two sounds are never held: one that goes on from a line that ended before a name, and one that follows the lamp's name said alone. Nor is one with no answer awaited, off the Lite.
+
+**What it costs.** One more speech-to-text stream, open while an answer is awaited. A person who goes on speaking is heard as a line at their first word, not at once, so an answer that is ready in between can begin and be cut.
+
+The journal says `pai-voice: held line {line}: {why}, {ms} ms after it opened: {verdict}`, for every lamp.
+
 ## On the ReSpeaker Lite: a line heard as the room is not admitted (#12837)
 
 HAT v2's ReSpeaker Lite cancels the lamp's voice on its own chip and lifts an empty room to about -30 dBFS. The voice's detector opens lines on that floor that hear no words:
@@ -1420,7 +1466,7 @@ So on the Lite, on the second route, the mask yields to nothing (`PlaybackMask::
 
 A stop word heard by `pai-name`'s own listener (`PAI_STOP_HEARD`) still forces a yield, as it does over talk in a busy room. The listening face, which follows a yield, is not shown while a line over the answer is held.
 
-The journal gives each held line's verdict once it closes, with the time from the line's first block to the result, and no words (#12841): `pai-voice: Lite line {line}: {why}, {ms} ms after it opened: {verdict} (#12837)`.
+The journal gives each held line's verdict once it closes, with the time from the line's first block to the result, and no words (#12841): `pai-voice: held line {line}: {why}, {ms} ms after it opened: {verdict} (#12837)`.
 
 **The print judge, tried first.** The first version judged each held line by its voice print, nearer the lines that heard words or the lines that heard none. On Jerry's e2e200 of 24 December, 105 of the 106 asks it judged the room were lost. A speaker print tells who is speaking, not whether anyone is.
 
@@ -1477,11 +1523,6 @@ functions:
 | `over_a_bed_of_talk_a_stop_word_still_ends_the_reply` | With the switch, the room busy: a stop word commits the yield at its next block |
 | `without_the_over_bed_switch_a_bed_of_talk_commits_as_before` | The switch off: the bed commits at its sixth block in the clear |
 | `with_the_over_bed_switch_a_quiet_room_still_commits_to_a_person` | With the switch, a quiet room: a person commits at the sixth block in the clear |
-| `the_over_bed_switch_without_stop_words_is_inert` | The switch on, stop words off or `heard`: a bed after a busy-room yield commits as off; the start line says why |
-| `after_two_busy_bed_resumes_a_stop_over_the_lamp_still_stops_the_answer` (`turn_taking.rs`) | A stop word still stops the reply after two busy-room pauses with the switch enabled |
-| `talk_over_a_room_busy_before_the_answer_resumes_it_with_the_switch` (`turn_taking.rs`) | The mask hands the switch and the busy room to its yields |
-| `over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go` (`coordinator/tests/duplex.rs`) | With the switch, the room busy: six blocks in the clear over a sounding answer make no yield and the mask passes them; held for the name 600 ms, then let go (`over_bed`); the name or a stop word in it, the switch off, or a room not busy: as before |
-| `the_turn_a_request_displaces_counts_toward_the_room_its_answer_began_in` (`coordinator/tests/turn_taking.rs`) | Two unanswered turns and a third displaced by the request: the answer's room is busy |
 | `a_short_overlap_commits_without_a_lookback_window` | One onset run followed by quiet commits. |
 | `cut_ins_heard_unknown_past_the_replys_start_yield_only_with_the_switch`, `the_lamps_own_voice_yields_to_nothing_more_with_the_switch` (`pai-audio`, `tests/it/cut_in_7413`) | Stale onsets (`count_unknown_onsets`): lamp-52e6's recorded trails of three missed cut-ins yield at blocks 557, 426 and 319, and none without the switch; the story before each clip yields to nothing with it, run 1 try 15's included (its yield on the lamp's own sound after a pause, at block 184, needs 10 in a row there with the switch), and that yield is unchanged without the switch |
 | `an_overlap_ending_on_the_yield_passes_without_earlier_render_matches` | A short first-word cut-in passes at stillness. |

@@ -1,4 +1,4 @@
-//! The real voice's speaker on the bus: pai-voice with
+//! The real voice's speaker on the bus: pai-sound with
 //! `--speaker-device bus:speaker1` (pai-sim passes it when
 //! `PAI_SIM_VOICE_SPEAKER=bus:speaker1`, Linux only) publishes what it plays on
 //! [`TOPIC`] (`speaker1/play`: `pai_msgs::Audio` header and `json+pcm`, 24 kHz mono S16LE,
@@ -22,7 +22,7 @@
 //! every 10 ms tick, so the topic never goes quiet: an all-zero block is fed to
 //! the player (it keeps the stream's timing) but is not the run's sound, and a
 //! run ends after [`QUIET`] with only zero blocks (or none).
-//! `PAI_SIM_SPEAKER=silent` counts and plays nothing. Each spoken run ends
+//! Without `PAI_SIM_SPEAKER=on` it counts and plays nothing. Each spoken run ends
 //! with one line: its blocks, milliseconds, dropped blocks and gaps.
 //! The code is sim-3's (the local route's speaker), taken alone.
 use crate::voice::{end_player, speaker_player};
@@ -35,7 +35,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The voice's played sound: `pai_msgs`' own name for it, which pai-voice
+/// The voice's played sound: `pai_msgs`' own name for it, which pai-sound
 /// publishes with `--speaker-device bus:speaker1` (#7020).
 pub const TOPIC: &str = Audio::PLAY_TOPIC;
 /// The `--speaker-device` that puts the voice's sound on the bus, and the
@@ -351,7 +351,7 @@ pub fn run_with(bus: &Bus, queued: usize, ahead: Duration) {
     let mut restarts = Restarts::new(Instant::now());
     if player.child.is_none() {
         eprintln!(
-            "pai-sim: the voice's speaker is counted, not played (PAI_SIM_SPEAKER=silent, or no paplay, aplay or ffplay)"
+            "pai-sim: the voice's speaker is counted, not played (PAI_SIM_SPEAKER=on plays it, with paplay, aplay or ffplay)"
         );
     }
     loop {

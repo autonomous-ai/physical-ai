@@ -46,7 +46,7 @@ READ_SERVICES = frozenset({"actions/tools", "apps/list", "apps/logs", "skills/ch
 # What each of the others does, said at the head of its description. A service named in neither
 # counts as an action.
 ACTION_SERVICES = {
-    "actions/call": "Changes the robot (light, volume, timers)",
+    "actions/call": "Changes the robot (light, volume)",
     "apps/deploy": "Deploys and runs a program on the robot",
     "apps/remove": "Removes a program",
     "apps/start": "Runs a program",
@@ -66,40 +66,52 @@ ACTION_SERVICES = {
 }
 # Their answers hold people's words, faces or what programs logged of them.
 PRIVATE_SERVICES = frozenset({"apps/logs", "eyes/who", "robot/socket", "schedule/call", "tasks/call"})
-# actions/call's functions that answer with nothing of a person's. Any other (the reminders
-# read back, or one newer than this kit) needs --allow-private too.
+# actions/call's functions that answer with nothing of a person's. Any other (one newer than
+# this kit) needs --allow-private too.
 PLAIN_FUNCTIONS = ("light_", "volume_")
+# Deprecated: pai mcp does not read it any more. It stays for a program that imports it.
 PLAIN_FUNCTION_NAMES = frozenset({"set_reminder", "set_timer"})
 # Cannot be undone by another call.
 DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "robot/socket", "skills/push", "skills/remove"})
 
 # -- topics: every one in the catalog is in one of the two (tests/test_mcp.py) ---------------
+# Brain v3's topics are private until one is chosen public, as an unknown topic already is.
 
 PUBLIC_TOPICS = frozenset("""
-account/state actions/coverage actions/done addon/ask addon/decision air/state apps/help apps/installed
-apps/remembered apps/tools apps/took apps/triggers board/heat board/state body/gesture body/hand
+account/state actions/coverage actions/done air/state apps/help apps/installed
+apps/tools apps/took apps/triggers board/heat board/state body/gesture body/hand
 body/joint_states body/limits body/stand_asked body/unplug_cancel body/unplug_request body/unplug_state
 character/energy controls/gesture
 controls/pet controls/state controls/touch controls/touch_state diagnostics ears/classes ears/level
-ears/sudden expression/body expression/light expression/rest_request expression/rest_state
-expression/sleep_claim expression/state expression/unplug_state eyes/camera_closed eyes/light eyes/near goals/set goals/state robot/health robot/online
-robot/pause robot/selftest robot/shutdown_request light/command light/drawn light/mark light/mark_drawn
-light/outranked light/reached light/request light/state light/test logs mood/nudge mood/state name/heard
-name/near name/rising output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
-reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request skills/events
-speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
-voice/camera_permit voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress voice/remarked
-voice/sound voice/state voice/timing voice/turn voice/turn_accounting voice/turn_record voice/turn_time
+ears/sudden expression/body expression/rest_request expression/rest_state
+expression/state expression/unplug_state eyes/light eyes/near robot/health robot/online
+robot/pause robot/selftest robot/shutdown_request light/command light/drawn
+light/outranked light/reached light/request light/show light/state light/test logs name/heard
+output/caps privacy/observation privacy/state privacy/switch reports/request
+reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request setup/language skills/events
+speaker/state speaker/volume stop/heard update/check update/engine_install update/status
+gate/muted voice/mute voice/permission
+voice/state
 """.split())
 PRIVATE_TOPICS = frozenset("""
-body/gaze_command body/mood_command brain/events memory/forget_calls skills/holds skills/tools
-addon/proposal apps/call apps/called apps/context apps/remember apps/said apps/trigger attachments/arrived consent/state
-attention/addressed camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
+body/gaze_command body/mood_command memory/forget_calls skills/folder skills/holds skills/push_kept skills/tools
+apps/call apps/called apps/context apps/trigger attachments/arrived consent/state
+camera/image camera/jpeg chat/in devices/answer
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
-humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/audio
-mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due seen/opt_in
-skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status tasks/step think/slow/events voice/arrival
-voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
+humans/hands/wanted humans/posture light/sign memory/forgot memory/rules messages/out mic1/audio
+mic2/audio mic2/over_voice policy/decisions room/activity room/stood_up schedule/due seen/opt_in
+skills/tasks speaker/audio speaker/play speaker/played speaker1/play tasks/engines tasks/status think/slow/events
+voice/heard voice/line voice/said world/state
+body/move/reply body/move/request body/posture body/request
+gate/ask_stop/reply gate/ask_stop/request gate/hold gate/may_say gate/mute/reply
+gate/mute/request gate/senses hearing/turn memory/ahead
+mind/decision mind/moment/reply mind/moment/request
+relay/near setup/meeting setup/voice setup/zone skills/changed skills/run/reply skills/run/request
+stop/looked world/events
+act/ask/reply act/ask/request act/now act/progress act/turns agent/step body/lease body/motors body/now memory/forgot_one
+memory/pages voice/now voice/phrase voice/set/reply voice/set/request
+services/linked/reply services/linked/request
+lamps/ask/reply lamps/ask/request lamps/heard lamps/near lamps/sent lamps/speaking
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.
@@ -414,9 +426,9 @@ class Server:
             self._take(args, tuple(schema["properties"]))
         if service == "actions/call" and not self.private:
             function = args.get("name")
-            if not (isinstance(function, str) and (function.startswith(PLAIN_FUNCTIONS) or function in PLAIN_FUNCTION_NAMES)):
+            if not (isinstance(function, str) and function.startswith(PLAIN_FUNCTIONS)):
                 raise Refused(
-                    f"{function} may read back people's reminders or words; "
+                    f"{function} may read back people's words; "
                     f"the person starts pai mcp with {PRIVATE_FLAG} to allow it"
                 )
         try:
@@ -506,9 +518,28 @@ def _error(ident: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": message}}
 
 
-def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
+class _EachItsOwn:
+    """A thread for each call, waited for at the end as a pool's are."""
+
+    def __enter__(self) -> _EachItsOwn:
+        self._going: list[threading.Thread] = []
+        return self
+
+    def submit(self, call: Callable[..., None], *args: Any) -> None:
+        self._going = [thread for thread in self._going if thread.is_alive()]
+        thread = threading.Thread(target=call, args=args, name="pai-mcp")
+        self._going.append(thread)
+        thread.start()
+
+    def __exit__(self, *_: object) -> None:
+        for thread in self._going:
+            thread.join()
+
+
+def serve(server: Server, reading: BinaryIO, writing: BinaryIO, *, at_once: int | None = 4) -> None:
     """Answer ``reading``'s messages, one a line, until it ends. Tool calls run beside each
-    other, four at most, so a long read holds up neither a ping nor the next call."""
+    other, ``at_once`` at most, so a long read holds up neither a ping nor the next call. With None
+    no call ever waits for another."""
     one_writer = threading.Lock()
 
     def send(reply: dict[str, Any] | None) -> None:
@@ -525,7 +556,7 @@ def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
             print(f"pai mcp: {type(error).__name__}: {error}", file=sys.stderr)
             send(_error(message.get("id"), -32603, f"{type(error).__name__}: {error}"))
 
-    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="pai-mcp") as pool:
+    with _EachItsOwn() if at_once is None else ThreadPoolExecutor(at_once, thread_name_prefix="pai-mcp") as pool:
         for line in iter(reading.readline, b""):
             if not line.strip():
                 continue

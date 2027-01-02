@@ -323,8 +323,8 @@ impl Drop for Live {
 pub struct Peer {
     pub pid: u32,
     pub uid: u32,
-    /// Its `brain/calls` caller code, from the unit its cgroup names as the
-    /// kernel's peer was read (`pai_msgs::brain_caller`, #10724).
+    /// Its `agent/step` caller code, from the unit its cgroup names as the
+    /// kernel's peer was read (`pai_msgs::agent_of_unit`, #10724).
     pub caller: &'static str,
 }
 
@@ -395,7 +395,7 @@ impl Peers for Kernel {
         pai_ipc::caller::of_stream(stream).map(|caller| Peer {
             pid: caller.pid,
             uid: caller.uid,
-            caller: pai_msgs::brain_caller(caller.unit.as_deref()),
+            caller: pai_msgs::agent_of_unit(caller.unit.as_deref()),
         })
     }
 
@@ -869,7 +869,7 @@ impl Server {
     /// run's id was read, any refusal ends that run's start
     /// ([`Starts::refuse`]).
     pub fn one(&self, stream: UnixStream) {
-        // Said on `brain/calls` as the connection ends (#10724 step 4):
+        // Said on `agent/step` as the connection ends (#10724 step 4):
         // `refused` unless the grant was sent.
         let mut receipt = StartReceipt {
             began: std::time::Instant::now(),
@@ -1000,7 +1000,7 @@ impl Server {
     }
 }
 
-/// One launcher's connection said on `brain/calls` when it ends
+/// One launcher's connection said on `agent/step` when it ends
 /// ([`Server::one`]): how it went, how long it took and who called (the
 /// unit [`peer_of`] already read; `other` before it), nothing it sent.
 struct StartReceipt {
@@ -1011,14 +1011,7 @@ struct StartReceipt {
 
 impl Drop for StartReceipt {
     fn drop(&mut self) {
-        crate::brain_bus::call(
-            pai_msgs::BrainCallKind::SkillStart,
-            self.caller,
-            self.outcome,
-            0,
-            0,
-            self.began.elapsed(),
-        );
+        crate::agent_steps::skill_started(self.caller, self.outcome, self.began.elapsed());
     }
 }
 

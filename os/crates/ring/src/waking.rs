@@ -284,7 +284,7 @@ pub fn take<T>(open: impl FnMut(Lock) -> io::Result<T>) -> io::Result<T> {
 
 /// [`take`], asking at `socket`.
 pub fn take_at<T>(socket: &Path, mut open: impl FnMut(Lock) -> io::Result<T>) -> io::Result<T> {
-    let who = "pai-voice privacy ring";
+    let who = "pai-light privacy ring";
     said(who, let_go_at(socket, Ask::AtOnce, Ask::AtOnce.wait()));
     match open(Lock::Locked) {
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => {

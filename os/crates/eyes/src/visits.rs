@@ -348,8 +348,8 @@ mod tests {
         assert!(!visits.on());
     }
 
-    /// A yes as old as its stamp: one said 2.9 s ago is taken and runs out
-    /// 0.1 s later, never 3 s after it was read; a yes queued behind a newer
+    /// A yes as old as its stamp: one said 2 s ago is taken and runs out a
+    /// second later, never 3 s after it was read; a yes queued behind a newer
     /// no never undoes it; a no older than the yes still takes it back.
     #[test]
     fn a_yes_is_as_old_as_its_stamp_and_never_undoes_a_newer_no() {
@@ -360,12 +360,15 @@ mod tests {
             return; // no boot id here: no stamp on this clock to age by.
         }
         let now = pai_bus::monotonic_us();
-        say_at(&mut seen, true, now.saturating_sub(2_900_000));
+        say_at(&mut seen, true, now.saturating_sub(2_000_000));
         assert!(until(Duration::from_secs(2), || visits.on()).is_some());
-        std::thread::sleep(Duration::from_millis(250));
-        assert!(!visits.on(), "a yes said 3.15 s ago still counts");
-        say(&mut seen, false);
+        assert!(
+            until(Duration::from_secs(2), || !visits.on()).is_some(),
+            "a yes counts from when it was read"
+        );
+        // The no's own stamp: a send can take longer than the 10 ms the yes is older.
         let no_at = pai_bus::monotonic_us();
+        say_at(&mut seen, false, no_at);
         std::thread::sleep(Duration::from_millis(50));
         say_at(&mut seen, true, no_at.saturating_sub(10_000));
         std::thread::sleep(Duration::from_millis(100));

@@ -6,6 +6,7 @@
 import { topics as installedNames } from "./bridge_names.js";
 import * as ops from "./operations.js";
 import * as wire from "./wire.js";
+import { world } from "./world.js";
 import { RobotError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic } from "./errors.js";
 
 const legacyNames = new Map([...installedNames].map(([old, current]) => [current, old]));
@@ -50,8 +51,9 @@ function older(version, than) {
 }
 
 // An apps/deploy request with this library's files added when the robot's is older or of a former
-// name: not for a program with its own pai or websockets folder, nor past 5 MiB in all.
-export async function withLibrary(request, metadata = {}) {
+// name: not for a program with its own pai or websockets folder, nor past 5 MiB in all, which
+// `say` is told in a sentence, as pai program deploy prints it.
+export async function withLibrary(request, metadata = {}, say = () => {}) {
   const files = request.files;
   if (files === null || typeof files !== "object" || Array.isArray(files)) return request;
   const named = metadata.library, theirs = metadata.library_version;
@@ -61,7 +63,10 @@ export async function withLibrary(request, metadata = {}) {
   if (!own || !(former || (named === DISTRIBUTION && older(theirs, own.version)))) return request;
   if (Object.keys(files).some((path) => ["pai", "websockets"].includes(path.split("/")[0]))) return request;
   const bytes = (all) => Object.values(all).reduce((sum, data) => sum + (typeof data === "string" ? Buffer.byteLength(data, "base64") : 0), 0);
-  if (bytes(files) + bytes(own.files) > MOST_APP_BYTES) return request;
+  if (bytes(files) + bytes(own.files) > MOST_APP_BYTES) {
+    say(`the program runs with the robot's ${named} ${theirs}, older than this ${own.version}: with ${DISTRIBUTION} ${own.version} it would be over 5 MiB`);
+    return request;
+  }
   return { ...request, files: { ...files, ...own.files } };
 }
 
@@ -378,7 +383,8 @@ export class Robot {
       return Promise.reject(new TypeError(`a service request is an object, such as {text: "Hello"}, not ${typeName(request)}`));
     }
     if (currentName(service) === "apps/deploy") {
-      return withLibrary(request, this.serverInfo?.metadata ?? {}).then((sent) => this._call(service, sent, timeout));
+      const say = (message) => this._onStatus({ level: 1, message: `robot: ${message}` });
+      return withLibrary(request, this.serverInfo?.metadata ?? {}, say).then((sent) => this._call(service, sent, timeout));
     }
     return this._call(service, request, timeout);
   }
@@ -415,6 +421,8 @@ export class Robot {
 
   get program() { return ops.programs(() => this); }
   get skill() { return ops.skills(() => this); }
+  /** What this robot knows of the moment, by parts: world.now(), world.me() and their like. */
+  get world() { return world(() => this); }
   say(text, { timeout = 35 } = {}) {
     if (typeof text !== "string" || !text.trim()) throw new TypeError("Provide text to say.");
     return this.call("voice/say", { text }, { timeout });
@@ -662,7 +670,7 @@ export class Robot {
   _attach(topic, size) {
     let listened = this._topics.get(topic);
     if (listened === undefined) {
-      listened = { subscription: undefined, inboxes: new Set(), last: undefined };
+      listened = { subscription: undefined, since: 0, inboxes: new Set(), last: undefined, lastAt: 0 };
       this._topics.set(topic, listened);
     }
     const inbox = new Inbox(size, this, topic);
@@ -673,6 +681,18 @@ export class Robot {
     return inbox;
   }
 
+  /** When the newest message of a topic listened to here came (performance.now()); null: none is held. */
+  _lastAt(topic) {
+    const listened = this._topics.get(topic);
+    return listened?.last === undefined ? null : listened.lastAt;
+  }
+
+  /** Since when the robot has the topic and it is listened to here; null: it hasn't, or it isn't. */
+  _listenedSince(topic) {
+    const listened = this._topics.get(topic);
+    return listened?.subscription === undefined ? null : listened.since;
+  }
+
   _subscribeTo(topic, listened) {
     if (listened.subscription !== undefined) {
       this._bySubscription.delete(listened.subscription);
@@ -681,6 +701,7 @@ export class Robot {
     const id = ++this._ids;
     listened.subscription = id;
     listened.last = undefined;
+    listened.since = performance.now();
     this._bySubscription.set(id, topic);
     this._send({ op: "subscribe", subscriptions: [{ id, channelId: this._channelOf.get(topic) }] });
   }

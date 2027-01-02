@@ -1,5 +1,21 @@
 # Audio device seam
 
+## Software V3
+
+`pai-sound` owns microphone 2, the speaker and the echo canceller.
+Its [command options](../crates/sound/src/main.rs) select the devices.
+The virtual lamp uses `--speaker bus:speaker1` and `--microphone bus:mic1`.
+Trace the sound sent on `speaker/play` and the actual playback reported on
+`speaker/played` in [Hearing and speaking](hear-and-speak.md).
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 Scope: `crates/audio/src/{device,alsa_device,testing,capture}.rs` and the
 capture loop in `crates/voice/src/audio_workers.rs`. **The capture half is
 done. The speaker half is not started.**
@@ -367,7 +383,8 @@ instead of ALSA:
 - A block the bus refuses is counted, its sequence still spent, and logged on
   the first and every hundredth ("pai-voice speaker: the bus refused a block").
 - `PAI_BUS_ROOT` is passed to the speaker worker as it is to the capture
-  worker, as an absolute path only.
+  worker, as an absolute path only (and to the provider and second workers,
+  which call the skills on `skills/call`, #10709).
 - Cutting a say (`discard`) loses at most the 40 ms already published; the
   subscriber's own queue is not told.
 - Between answers the speaker's clock writes one zero block every 10 ms tick

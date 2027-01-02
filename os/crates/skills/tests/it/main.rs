@@ -3,23 +3,27 @@
 #[path = "../../../test-support/repo_file.rs"]
 mod repo_file;
 
+#[allow(dead_code)] // The library's own tests use the rest.
+mod act_stand_in;
 mod addon;
+mod agent_step;
 mod air_traces;
 mod app_package;
 mod asks;
-mod brain_calls;
 mod call_wait;
+mod choice_standin;
 mod daily_engine;
 mod faq;
 mod felt_unsaid;
+mod folder_topic;
 mod format;
 mod group_day;
 mod holds;
+mod impulses;
 mod journal_output;
 mod kit;
 mod made;
 mod make_check;
-mod night_sleep;
 mod package;
 mod posture_carry;
 mod pushed;
@@ -28,10 +32,10 @@ mod routine_service;
 mod seen;
 mod shared;
 mod skills;
-mod stands_in;
+mod skills_call;
 mod store;
-mod stuffy_unknown;
 mod task_no_yes;
+mod the_world;
 mod tools_topic;
 mod welcome_stuck;
 

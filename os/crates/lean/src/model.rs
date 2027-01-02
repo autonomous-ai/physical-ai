@@ -2,7 +2,7 @@ use crate::{
     Angles, Error, Geometry, JOINT_COUNT, Measurement, NUMERICAL_RESERVE_M, footprint::Footprint,
     invalid,
 };
-use glam::{DQuat, DVec3};
+use glam::{DMat3, DQuat, DVec3};
 use serde::Serialize;
 use std::f64::consts::PI;
 
@@ -24,24 +24,28 @@ impl PoseCheck {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Part {
-    index: usize,
-    origin: DVec3,
-    fixed: DQuat,
-    axis: DVec3,
-    zero: f64,
-    mass: f64,
-    com: DVec3,
+pub(crate) struct Part {
+    pub(crate) index: usize,
+    pub(crate) origin: DVec3,
+    pub(crate) fixed: DQuat,
+    pub(crate) axis: DVec3,
+    pub(crate) zero: f64,
+    pub(crate) mass: f64,
+    pub(crate) com: DVec3,
+    pub(crate) inertia: DMat3,
 }
 
 /// Validated geometry with no mutable calibration and no hardware dependency.
 #[derive(Debug)]
 pub struct Model {
-    footprint: Footprint,
-    parts: [Part; JOINT_COUNT],
-    base_moment: DVec3,
+    pub(crate) footprint: Footprint,
+    pub(crate) parts: [Part; JOINT_COUNT],
+    pub(crate) base_mass: f64,
+    pub(crate) base_moment: DVec3,
     total_mass: f64,
-    measurement: Measurement,
+    pub(crate) measurement: Measurement,
+    /// Per input joint: its lowest and highest encoder angle, if known.
+    pub(crate) stops: [Option<[f64; 2]>; JOINT_COUNT],
     margin: f64,
     /// Per input joint: a global COM displacement bound in metres/radian.
     pub(crate) radii: [f64; JOINT_COUNT],
@@ -57,6 +61,41 @@ fn position(value: [f64; 3], name: &str) -> Result<DVec3, Error> {
 fn mass(value: f64) -> Result<f64, Error> {
     if !value.is_finite() || !(0.0..=100.0).contains(&value) {
         return Err(invalid("each mass must be finite kilograms within 0..100"));
+    }
+    Ok(value)
+}
+
+/// `[ixx, iyy, izz, ixy, ixz, iyz]` as a matrix. A real body's three
+/// diagonal terms are each at most the sum of the other two, and none of
+/// its principal minors is negative.
+fn inertia(value: Option<[f64; 6]>) -> Result<DMat3, Error> {
+    let Some([xx, yy, zz, xy, xz, yz]) = value else {
+        return Ok(DMat3::ZERO);
+    };
+    let matrix = DMat3::from_cols_array(&[xx, xy, xz, xy, yy, yz, xz, yz, zz]);
+    let near = 1e-12;
+    let real = matrix.is_finite()
+        && [xx, yy, zz].iter().all(|v| (0.0..=100.0).contains(v))
+        && xx <= yy + zz + near
+        && yy <= xx + zz + near
+        && zz <= xx + yy + near
+        && xx * yy - xy * xy >= -near
+        && xx * zz - xz * xz >= -near
+        && yy * zz - yz * yz >= -near
+        && matrix.determinant() >= -near;
+    if !real {
+        return Err(invalid("a part's inertia must be one a real body can have"));
+    }
+    Ok(matrix)
+}
+
+fn stops(value: Option<[f64; 2]>) -> Result<Option<[f64; 2]>, Error> {
+    if let Some([low, high]) = value
+        && !(low < high && low >= -PI && high <= PI)
+    {
+        return Err(invalid(
+            "a joint's stops must be low then high, radians within -pi..pi",
+        ));
     }
     Ok(value)
 }
@@ -84,6 +123,7 @@ impl Model {
         }
         let mut seen = [false; JOINT_COUNT];
         let mut parts = Vec::with_capacity(JOINT_COUNT);
+        let mut kept_stops = [None; JOINT_COUNT];
         for link in &geometry.links {
             let index = link.joint.index();
             if std::mem::replace(&mut seen[index], true) {
@@ -119,7 +159,9 @@ impl Model {
                 zero: link.angle_zero_rad,
                 mass: mass(link.mass_kg)?,
                 com,
+                inertia: inertia(link.inertia_kg_m2)?,
             });
+            kept_stops[index] = stops(link.stops_rad)?;
         }
         let parts: [Part; JOINT_COUNT] = parts
             .try_into()
@@ -142,9 +184,11 @@ impl Model {
         Ok(Self {
             footprint,
             parts,
+            base_mass,
             base_moment: base_com * base_mass,
             total_mass,
             measurement: geometry.measurement,
+            stops: kept_stops,
             margin: geometry.margin_m,
             radii,
         })

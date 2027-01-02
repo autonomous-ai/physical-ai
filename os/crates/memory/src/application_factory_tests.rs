@@ -32,6 +32,8 @@ impl Scratch {
             memory_days: days,
             bus_root: bus.then(|| self.0.join("b")),
             forget: None,
+            scene_clock: None,
+            owner_file: None,
         }
     }
 }
@@ -139,4 +141,18 @@ fn a_second_bus_owner_is_refused_even_with_a_different_socket() {
     assert!(!second.0.join("ready").exists());
     drop(live);
     bind_bus(&other, Server::bind(&other.socket).unwrap()).unwrap();
+}
+
+#[test]
+fn a_scenes_clock_that_cannot_be_read_ends_the_start_before_the_bus() {
+    let scratch = Scratch::new();
+    let mut arguments = scratch.arguments(true, true);
+    let file = scratch.0.join("scene-clock");
+    arguments.scene_clock = Some((file.clone(), "pai-sim-scene".into()));
+    let result = bind_bus(&arguments, Server::bind(&arguments.socket).unwrap());
+    assert!(matches!(result, Err(error) if error.kind() == io::ErrorKind::InvalidInput));
+    assert!(!scratch.0.join("b").exists());
+    assert!(!arguments.socket.exists());
+    fs::write(&file, "5000000 1700000005000\n").unwrap();
+    bind_bus(&arguments, Server::bind(&arguments.socket).unwrap()).unwrap();
 }

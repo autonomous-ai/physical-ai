@@ -1,5 +1,7 @@
 # Provider output capacity
 
+> **Version note.** This describes the earlier voice provider and its test commands. See [the Software V3 reply path](programs/pai-mind.md).
+
 The coordinator keeps at most 720,000 queued PCM samples (30 seconds at 24 kHz).
 That is a backlog limit, not a maximum answer duration. Before this change a
 fast answer could overflow the limit and end the directed session. Pausing IPC
@@ -94,8 +96,8 @@ cargo build --locked --offline --release -p pai-voice -p pai-voice-eval
 ```
 
 This includes Agent 1 `fbf9ecc3c`, Agent 2 through `447fa188b`, output credits,
-the startup fix, and the subsequent [answer accounting](voice-eval-answer-review.md)
-and [recording verification](voice-eval-recording-evidence.md) fixes. The
+the startup fix, and the subsequent answer accounting
+and recording verification fixes. The
 reporting regressions reproduce wrong completion credit on the old evaluator;
 synthetic WAV fixtures prove verification behavior, not physical speech quality.
 
@@ -127,6 +129,6 @@ these software gates.
 The owner has deferred physical work until Lamp access is restored.
 
 A subsequent integration of Agent 2 through `3eaa0365a` is recorded in
-[voice evaluation integration](voice-eval-integration-20261011.md). Its source
+voice evaluation integration. Its source
 identity and gates supersede this 696-test checkpoint without changing the
 provider flow-control protocol.

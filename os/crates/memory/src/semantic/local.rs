@@ -14,13 +14,18 @@ use crate::{
     days::{Error, Result},
     store::Person,
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params, types::ValueRef};
 use std::{
+    io::{Read, Write},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::UnixStream,
+    },
     path::Path,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
-        mpsc::{Receiver, SyncSender, channel, sync_channel},
+        mpsc::{Receiver, RecvTimeoutError, SyncSender, channel, sync_channel},
     },
 };
 use tract_onnx::prelude::*;
@@ -36,9 +41,8 @@ const TABLE: &str = "CREATE TABLE IF NOT EXISTS semantic_vectors (
 pub const MODEL_FILE: &str = "model.onnx";
 pub const TOKENIZER_FILE: &str = "tokenizer.json";
 
-/// Tokens a line is padded or cut to.
-// ponytail: one fixed length, so the plan is optimized once; a short line
-// pays for 128 tokens. A symbolic length if the lamp's timings ask for it.
+/// Tokens a line is cut to. A shorter one is run at its own length: a question
+/// has some ten, and a person waits for it.
 pub const TOKENS: usize = 128;
 
 /// Turns a line into a vector. The model's own, or a test's.
@@ -51,6 +55,9 @@ pub const QUEUE: usize = 64;
 
 /// The most rows without a vector one find queues for the embedding thread.
 pub const FILL_PER_FIND: usize = 16;
+
+/// A question's vector on its way; nothing comes when it couldn't be made.
+type Asked = Receiver<std::result::Result<Vec<f32>, &'static str>>;
 
 /// A kept thing's row id and its words, and its vector if it was made.
 type Made = (i64, String, Option<Vec<f32>>);
@@ -80,9 +87,20 @@ pub struct Local {
     exchanges: bool,
     /// With `exchanges`, vectors made and not yet written: a find reads
     /// them and the next keep or exchange writes them in its own
-    /// transaction, so a find never commits (each commit is a full sync,
+    /// transaction, or the idle look when nobody asks ([`Semantic::idle`]),
+    /// so a find never commits (each commit is a full sync,
     /// and with exchanges a line is made every turn).
     held: Vec<Made>,
+    /// A byte comes when the embedding thread has nothing left to do
+    /// ([`Semantic::made`]).
+    rested: Option<UnixStream>,
+    /// Some lines had no vector at the last look ([`Semantic::idle`]), or one
+    /// was dropped since.
+    behind: bool,
+    /// Lines the model failed on: a find tries one again, the backlog doesn't.
+    failed: std::collections::HashSet<i64>,
+    /// The question begun last and its vector on its way ([`Semantic::begin`]).
+    begun: Option<(String, Asked)>,
 }
 
 impl Local {
@@ -98,9 +116,25 @@ impl Local {
         let embedder = embed.clone();
         let asking = Arc::new(AtomicBool::new(false));
         let asked = asking.clone();
+        // Neither end waits: a byte that finds no room says nothing new.
+        let (rested, rests) = UnixStream::pair()
+            .and_then(|(read, write)| {
+                read.set_nonblocking(true)?;
+                write.set_nonblocking(true)?;
+                Ok((read, write))
+            })
+            .ok()
+            .unzip();
+        // The first quiet look comes at the start, not after a find: lines a
+        // store has without a vector (an older build's held ones, lost at its
+        // stop) are made before anybody asks by meaning.
+        if let Some(mut rests) = rests.as_ref() {
+            let _ = rests.write(&[1]);
+        }
         // Ends when `Local` (the queue's only sender) is dropped.
         std::thread::spawn(move || {
-            for (rid, text) in waiting {
+            let mut next = waiting.recv().ok();
+            while let Some((rid, text)) = next {
                 while asked.load(Ordering::Acquire) {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
@@ -117,6 +151,12 @@ impl Local {
                 if done.send((rid, text, vector)).is_err() {
                     return;
                 }
+                next = waiting.try_recv().ok().or_else(|| {
+                    if let Some(mut rests) = rests.as_ref() {
+                        let _ = rests.write(&[1]);
+                    }
+                    waiting.recv().ok()
+                });
             }
         });
         Self {
@@ -130,6 +170,10 @@ impl Local {
             pending: Default::default(),
             exchanges: false,
             held: Vec::new(),
+            rested,
+            behind: true,
+            failed: Default::default(),
+            begun: None,
         }
     }
 
@@ -146,7 +190,8 @@ impl Local {
 
     /// Writes the vectors the embedding thread made, each only while its
     /// row still holds the words it was made from: a row forgotten
-    /// meanwhile, or its id taken again, gets none.
+    /// meanwhile, or its id taken again, gets none. Where the write fails
+    /// all of it is held for the next one, and no write is left begun.
     pub(crate) fn settle(&mut self, db: &Connection) -> Result<()> {
         let mut made = std::mem::take(&mut self.held);
         made.extend(self.made.try_iter());
@@ -156,11 +201,10 @@ impl Local {
         // One write for them all: each commit is a sync on the lamp's
         // storage. A savepoint, so it also runs inside a keep's own
         // transaction.
-        db.execute_batch("SAVEPOINT semantic_settle")?;
+        let alone = db.is_autocommit();
         let written = (|| -> Result<()> {
-            for (rid, text, vector) in made {
-                self.pending.remove(&rid);
-                // One whose embedding failed is queued again by a later find.
+            db.execute_batch("SAVEPOINT semantic_settle")?;
+            for (rid, text, vector) in &made {
                 let Some(vector) = vector else {
                     continue;
                 };
@@ -170,13 +214,30 @@ impl Local {
                     params![rid, self.model, blob, text],
                 )?;
             }
+            db.execute_batch("RELEASE semantic_settle")?;
             Ok(())
         })();
         if written.is_err() {
-            let _ = db.execute_batch("ROLLBACK TO semantic_settle");
+            // On its own the release is the commit, and one that fails leaves the write open.
+            let _ = db.execute_batch(if alone {
+                "ROLLBACK"
+            } else {
+                "ROLLBACK TO semantic_settle; RELEASE semantic_settle"
+            });
+            self.held = made;
+            self.behind = true;
+            return written;
         }
-        db.execute_batch("RELEASE semantic_settle")?;
-        written
+        for (rid, _, vector) in made {
+            self.pending.remove(&rid);
+            // One whose embedding failed is queued again by a later find.
+            if vector.is_some() {
+                self.failed.remove(&rid);
+            } else {
+                self.failed.insert(rid);
+            }
+        }
+        Ok(())
     }
 
     /// What the embedding thread made, held for the next write; one whose
@@ -187,6 +248,7 @@ impl Local {
                 self.held.push(made);
             } else {
                 self.pending.remove(&made.0);
+                self.failed.insert(made.0);
             }
         }
     }
@@ -206,7 +268,13 @@ impl Local {
     }
 
     /// A find's question, before any line the embedding thread has queued.
+    /// One begun already ([`Semantic::begin`]) is waited for, not made twice.
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
+        if let Some((_, begun)) = self.begun.take_if(|(begun, _)| begun == text)
+            && let Ok(Ok(vector)) = begun.recv()
+        {
+            return Ok(vector);
+        }
         self.asking.store(true, Ordering::Release);
         let _asking = Lowered(self.asking.clone());
         // On the server's own thread: a panic here would end pai-memory.
@@ -227,9 +295,22 @@ impl Local {
         text: &str,
         within: std::time::Duration,
     ) -> Result<Option<Vec<f32>>> {
+        let Some(vector) = self.start(text) else {
+            return Ok(None);
+        };
+        match vector.recv_timeout(within) {
+            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err(Error::new("semantic", "the model is gone")),
+        }
+    }
+
+    /// The question's vector, made on its own thread; none while one asked
+    /// before still has the model.
+    fn start(&mut self, text: &str) -> Option<Asked> {
         if self.within_running.swap(true, Ordering::AcqRel) {
             eprintln!("pai-memory: hits meaning embed busy, none started");
-            return Ok(None);
+            return None;
         }
         let (embed, text) = (self.embed.clone(), text.to_owned());
         self.asking.store(true, Ordering::Release);
@@ -246,13 +327,7 @@ impl Local {
             drop(lowered);
             let _ = done.send(vector);
         });
-        match vector.recv_timeout(within) {
-            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                Err(Error::new("semantic", "the model is gone"))
-            }
-        }
+        Some(vector)
     }
 
     /// `rid` for the embedding thread, never waited on: a full queue drops
@@ -266,6 +341,7 @@ impl Local {
             return true;
         }
         self.dropped += 1;
+        self.behind = true;
         if self.dropped.is_power_of_two() {
             eprintln!(
                 "pai-memory: semantic index queue full: {} dropped, queued again by a later find",
@@ -335,9 +411,103 @@ impl Semantic for Local {
     ) -> Result<Option<Vec<(u64, f32)>>> {
         self.found(db, person, query, k, exchanges, Some(within))
     }
+
+    fn find_in(
+        &mut self,
+        db: &Connection,
+        scopes: &[&Person],
+        query: &str,
+        days: Option<(&str, &str)>,
+        k: usize,
+        vector_wait: &mut Option<std::time::Duration>,
+    ) -> Result<Vec<Vec<(u64, f32)>>> {
+        // Work already done alongside the word search costs no wait here.
+        let began = std::time::Instant::now();
+        let asked = self.vector(query);
+        *vector_wait = Some(began.elapsed());
+        let asked = asked?;
+        (scopes.iter())
+            .map(|scope| self.closest(db, scope, &asked, days, k, true))
+            .collect()
+    }
+
+    fn begin(&mut self, query: &str) {
+        if self.begun.as_ref().is_none_or(|(begun, _)| begun != query) {
+            self.begun = self.start(query).map(|vector| (query.to_owned(), vector));
+        }
+    }
+
+    fn made(&self) -> Option<BorrowedFd<'_>> {
+        self.rested.as_ref().map(AsFd::as_fd)
+    }
+
+    /// What was made is written, the line of a turn too: held, it would be
+    /// lost at a stop before the next write, and the store would find by
+    /// meaning after a restart less than it did before. While lines are
+    /// missing, the queue is filled again.
+    fn idle(&mut self, db: &Connection, scopes: &[Person]) -> Result<()> {
+        if let Some(mut rested) = self.rested.take() {
+            let mut bytes = [0; 64];
+            let read = loop {
+                match rested.read(&mut bytes) {
+                    Ok(read) if read == bytes.len() => {}
+                    read => break read,
+                }
+            };
+            // At its end the embedding thread is gone, and nothing more comes.
+            if !matches!(read, Ok(0)) {
+                self.rested = Some(rested);
+            }
+        }
+        // Nobody waits on this write, as one would on a find's.
+        self.settle(db)?;
+        if !self.behind {
+            return Ok(());
+        }
+        // Those on their way are written at a later look, not left for the next line said.
+        self.behind = !self.pending.is_empty();
+        for scope in scopes {
+            let room = QUEUE.saturating_sub(self.pending.len());
+            if room == 0 {
+                self.behind = true;
+                break;
+            }
+            for (rid, text) in self.missing(db, scope, room, false)? {
+                self.behind = true;
+                self.enqueue(rid, &text);
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Local {
+    /// `person`'s newest lines without a vector of this model, at most
+    /// `most`, but for those on their way and, unless `failed` too, those the
+    /// model failed on.
+    fn missing(
+        &self,
+        db: &Connection,
+        person: &Person,
+        most: usize,
+        failed: bool,
+    ) -> Result<Vec<(i64, String)>> {
+        let mut rows = db.prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2) ORDER BY e.rid DESC")?;
+        let mut missing = Vec::new();
+        for row in rows.query_map(params![person.as_str(), self.model, self.exchanges], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get(1)?))
+        })? {
+            let row = row?;
+            if missing.len() == most {
+                break;
+            }
+            if !self.pending.contains(&row.0) && (failed || !self.failed.contains(&row.0)) {
+                missing.push(row);
+            }
+        }
+        Ok(missing)
+    }
+
     /// [`Semantic::find`]; with `within`, none when the question's vector
     /// is not made by then ([`Self::vector_within`]).
     fn found(
@@ -349,83 +519,161 @@ impl Local {
         exchanges: bool,
         within: Option<std::time::Duration>,
     ) -> Result<Option<Vec<(u64, f32)>>> {
-        // Exchanges are compared only when indexed and asked for.
-        let exchanges = self.exchanges && exchanges;
-        if self.exchanges {
-            self.hold();
-        } else {
-            self.settle(db)?;
-        }
-        // What has no vector of this model yet: kept before the switch was
-        // on, moved to this person, dropped from a full queue or still in
-        // it, or one whose embedding failed. Never embedded here: at most
-        // FILL_PER_FIND are queued for the embedding thread, and this find
-        // answers from the vectors there are (a backlog of 200 at ~179 ms
-        // each on a lamp, 7 Dec, would hold memory half a minute).
-        let missing: Vec<(i64, String)> = db
-            .prepare("SELECT e.rid,CASE WHEN e.kind='kept' THEN e.text ELSE e.heard END FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange' AND e.heard!='')) AND e.active=1 AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid AND v.model=?2)")?
-            .query_map(params![person.as_str(), self.model, self.exchanges], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        if !missing.is_empty() {
-            let queued = missing
-                .iter()
-                .filter(|(rid, _)| !self.pending.contains(rid))
-                .take(FILL_PER_FIND)
-                .map(|(rid, text)| (*rid, text.clone()))
-                .collect::<Vec<_>>()
-                .into_iter()
-                .filter(|(rid, text)| self.enqueue(*rid, text))
-                .count();
-            // Counts only, never a line's words.
-            eprintln!(
-                "pai-memory: semantic_missing={} queued={queued} pending={}",
-                missing.len(),
-                self.pending.len()
-            );
-        }
         let asked = match within {
             None => self.vector(query)?,
             Some(within) => match self.vector_within(query, within)? {
                 Some(asked) => asked,
-                None => return Ok(None),
+                None => {
+                    self.take_made(db);
+                    let missing = self.missing(db, person, FILL_PER_FIND, true)?;
+                    self.fill(&missing);
+                    return Ok(None);
+                }
             },
         };
-        // ponytail: brute-force cosine over one person's active kept things
-        // (at most store::KEPT_ENTRIES, 200, so thousands at most with old
-        // versions) and, with exchanges, their days-kept exchanges (a few
-        // thousand); an ANN index only if a scope ever holds far more.
-        let mut found: Vec<(u64, f32)> = db
-            .prepare("SELECT e.id,v.vector FROM semantic_vectors v JOIN entries e ON e.rid=v.rid WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange')) AND e.active=1 AND v.model=?2")?
-            .query_map(params![person.as_str(), self.model, exchanges], |r| {
-                Ok((r.get::<_, u64>(0)?, r.get::<_, Vec<u8>>(1)?))
-            })?
-            .map(|row| {
-                row.map(|(id, blob)| {
-                    let vector: Vec<f32> = blob
-                        .chunks_exact(4)
-                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                        .collect();
-                    (id, cosine(&asked, &vector))
-                })
-            })
-            .collect::<rusqlite::Result<_>>()?;
+        self.closest(db, person, &asked, None, k, exchanges)
+            .map(Some)
+    }
+
+    /// What was made since the last find. A write that fails is made again
+    /// later, and the find answers from the vectors there are.
+    fn take_made(&mut self, db: &Connection) {
+        if self.exchanges {
+            self.hold();
+        } else if let Err(error) = self.settle(db) {
+            eprintln!("pai-memory: lines made findable not written yet: {error}");
+        }
+    }
+
+    /// What has no vector of this model yet: kept before the switch was on,
+    /// moved to this person, dropped from a full queue or still in it, or
+    /// one whose embedding failed. Never embedded here: at most
+    /// [`FILL_PER_FIND`] are queued for the embedding thread, and this find
+    /// answers from the vectors there are (a backlog of 200 at ~179 ms each
+    /// on a lamp, 7 Dec, would hold memory half a minute).
+    fn fill(&mut self, missing: &[(i64, String)]) {
+        if missing.is_empty() {
+            return;
+        }
+        let queued = (missing.iter())
+            .filter(|(rid, text)| self.enqueue(*rid, text))
+            .count();
+        // Counts only, never a line's words.
+        eprintln!(
+            "pai-memory: semantic_missing queued={queued} pending={}",
+            self.pending.len()
+        );
+    }
+
+    /// `person`'s lines closest to `asked`, a question's vector, of the `days`
+    /// from the first to the last when there are any. Every line of
+    /// theirs is read once, and what has no vector yet is found on the way:
+    /// a person waits for this in every answer.
+    fn closest(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        asked: &[f32],
+        days: Option<(&str, &str)>,
+        k: usize,
+        exchanges: bool,
+    ) -> Result<Vec<(u64, f32)>> {
+        self.take_made(db);
+        let asked = Question::new(asked);
+        // ponytail: every vector of one scope compared, none left out: a
+        // lamp's year is some ten thousand lines. An ANN index only if a
+        // scope ever holds far more.
+        let mut found = Vec::new();
+        let mut missing = Vec::new();
+        let mut lines = db.prepare_cached("SELECT e.rid,e.id,e.kind='kept',v.vector,v.vector IS NULL AND (e.kind='kept' OR e.heard!='') FROM entries e LEFT JOIN semantic_vectors v ON v.rid=e.rid AND v.model=?2 WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange')) AND e.active=1 AND (?4 IS NULL OR e.day BETWEEN ?4 AND ?5)")?;
+        let (first, last) = days.unzip();
+        let mut lines = lines.query(params![
+            person.as_str(),
+            self.model,
+            self.exchanges,
+            first,
+            last
+        ])?;
+        while let Some(line) = lines.next()? {
+            if let ValueRef::Blob(vector) = line.get_ref(3)? {
+                // Exchanges are compared only when asked for.
+                if exchanges || line.get(2)? {
+                    found.push((line.get(1)?, asked.cosine(vector)));
+                }
+            } else if line.get(4)? {
+                let rid: i64 = line.get(0)?;
+                if !self.pending.contains(&rid) {
+                    missing.push(rid);
+                }
+            }
+        }
         // ponytail: one lookup per held vector, a turn's line or a find's
         // fill (at most QUEUE) until the next write.
-        let mut held = db.prepare("SELECT id FROM entries WHERE rid=?1 AND person=?2 AND active=1 AND (kind='kept' OR (?4 AND kind='exchange')) AND (text=?3 OR (kind='exchange' AND heard=?3))")?;
+        let exchanges = self.exchanges && exchanges;
+        let mut held = db.prepare_cached("SELECT id FROM entries WHERE rid=?1 AND person=?2 AND active=1 AND (kind='kept' OR (?4 AND kind='exchange')) AND (text=?3 OR (kind='exchange' AND heard=?3)) AND (?5 IS NULL OR day BETWEEN ?5 AND ?6)")?;
         for (rid, text, vector) in &self.held {
             if let (Some(vector), Some(id)) = (
                 vector,
-                held.query_row(params![rid, person.as_str(), text, exchanges], |r| {
-                    r.get::<_, u64>(0)
-                })
+                held.query_row(
+                    params![rid, person.as_str(), text, exchanges, first, last],
+                    |r| r.get::<_, u64>(0),
+                )
                 .optional()?,
             ) {
-                found.push((id, cosine(&asked, vector)));
+                found.push((id, asked.cosine(&bytes_of(vector))));
             }
         }
+        // The newest first, as [`Self::missing`] has them.
+        missing.sort_unstable_by(|a, b| b.cmp(a));
+        missing.truncate(FILL_PER_FIND);
+        let mut words = db.prepare_cached(
+            "SELECT CASE WHEN kind='kept' THEN text ELSE heard END FROM entries WHERE rid=?1",
+        )?;
+        let missing: Vec<(i64, String)> = (missing.into_iter())
+            .map(|rid| Ok((rid, words.query_row([rid], |r| r.get(0))?)))
+            .collect::<Result<_>>()?;
+        self.fill(&missing);
         found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         found.truncate(k);
-        Ok(Some(found))
+        Ok(found)
+    }
+}
+
+/// A question's vector and its length, measured once.
+struct Question<'a> {
+    vector: &'a [f32],
+    length: f32,
+}
+
+impl<'a> Question<'a> {
+    fn new(vector: &'a [f32]) -> Self {
+        let length = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+        Self { vector, length }
+    }
+
+    /// Its cosine with a stored vector, read where it lies. Summed side by
+    /// side, as a processor adds several at once only when told that their
+    /// order doesn't matter.
+    fn cosine(&self, stored: &[u8]) -> f32 {
+        const ABREAST: usize = 8;
+        let (stored, rest) = stored.as_chunks::<4>();
+        if stored.len() != self.vector.len() || !rest.is_empty() {
+            return 0.0;
+        }
+        let (mut dots, mut squares) = ([0f32; ABREAST], [0f32; ABREAST]);
+        for (ours, theirs) in (self.vector.chunks(ABREAST)).zip(stored.chunks(ABREAST)) {
+            for (at, (x, y)) in ours.iter().zip(theirs).enumerate() {
+                let y = f32::from_le_bytes(*y);
+                dots[at] += x * y;
+                squares[at] += y * y;
+            }
+        }
+        let both = self.length * squares.iter().sum::<f32>().sqrt();
+        if both == 0.0 {
+            0.0
+        } else {
+            dots.iter().sum::<f32>() / both
+        }
     }
 }
 
@@ -452,15 +700,9 @@ fn embed_caught(embed: &Mutex<Embed>, text: &str) -> Option<std::result::Result<
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (lock_model(embed))(text))).ok()
 }
 
-fn cosine(a: &[f32], b: &[f32]) -> f32 {
-    let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
-    let norm = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt();
-    let both = norm(a) * norm(b);
-    if a.len() != b.len() || both == 0.0 {
-        0.0
-    } else {
-        dot / both
-    }
+/// A vector as it is stored.
+fn bytes_of(vector: &[f32]) -> Vec<u8> {
+    vector.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
 /// The on-lamp model: a BERT-style sentence encoder in ONNX, run by tract,
@@ -521,10 +763,11 @@ impl Model {
             .iter()
             .map(|outlet| model.node(outlet.node).name.clone())
             .collect();
-        let shape: &[usize] = &[1, TOKENS];
+        // One plan for a line of any length.
+        let shape = [1.to_dim(), model.symbols.sym("tokens").to_dim()];
         for input in 0..inputs.len() {
             model
-                .set_input_fact(input, i64::fact(shape).into())
+                .set_input_fact(input, i64::fact(&shape).into())
                 .map_err(said)?;
         }
         let plan = model
@@ -549,21 +792,17 @@ impl Model {
             .tokenizer
             .encode(text, true)
             .map_err(|error| format!("{TOKENIZER_FILE}: {error}"))?;
-        let mut ids = [0i64; TOKENS];
-        let mut mask = [0i64; TOKENS];
-        for (at, (id, on)) in encoding
-            .get_ids()
-            .iter()
+        // Its own tokens, without those the tokenizer pads it with: the mask
+        // keeps them out of the vector, so they only cost time.
+        let ids: Vec<i64> = (encoding.get_ids().iter())
             .zip(encoding.get_attention_mask())
+            .filter(|(_, on)| **on == 1)
+            .map(|(id, _)| i64::from(*id))
             .take(TOKENS)
-            .enumerate()
-        {
-            ids[at] = i64::from(*id);
-            mask[at] = i64::from(*on);
-        }
-        let types = [0i64; TOKENS];
+            .collect();
+        let (mask, types) = (vec![1i64; ids.len()], vec![0i64; ids.len()]);
         let said = |error: TractError| format!("{MODEL_FILE}: {error}");
-        let shape: &[usize] = &[1, TOKENS];
+        let shape = [1, ids.len()];
         let inputs: TVec<TValue> = self
             .inputs
             .iter()
@@ -573,7 +812,7 @@ impl Model {
                     "token_type_ids" => &types,
                     _ => &ids,
                 };
-                Tensor::from_shape(shape, &values[..]).map(TValue::from)
+                Tensor::from_shape(&shape, &values[..]).map(TValue::from)
             })
             .collect::<TractResult<_>>()
             .map_err(said)?;
@@ -583,22 +822,13 @@ impl Model {
             .ok_or_else(|| format!("{MODEL_FILE}: no output"))?;
         let view = first.to_plain_array_view::<f32>().map_err(said)?;
         let mut vector = match view.shape() {
-            // Hidden states, [1, tokens, width]: the mean of the real tokens'.
-            [1, tokens, width] if *tokens == TOKENS => {
+            // Hidden states, [1, tokens, width]: their mean, which its length
+            // below makes of their sum.
+            [1, tokens, width] if *tokens == ids.len() => {
                 let mut sum = vec![0f32; *width];
-                let mut count = 0f32;
-                for (at, row) in view
-                    .as_slice()
-                    .unwrap_or_default()
-                    .chunks_exact(*width)
-                    .enumerate()
-                {
-                    if mask[at] == 1 {
-                        sum.iter_mut().zip(row).for_each(|(s, x)| *s += x);
-                        count += 1.0;
-                    }
+                for row in (view.as_slice().unwrap_or_default()).chunks_exact(*width) {
+                    sum.iter_mut().zip(row).for_each(|(s, x)| *s += x);
                 }
-                sum.iter_mut().for_each(|s| *s /= count.max(1.0));
                 sum
             }
             // Already pooled, [1, width].
@@ -635,6 +865,28 @@ mod tests {
     /// alone: with fill line 1 held in the model and line 2 queued,
     /// `vector` raises `asking` before it waits for the model, and once
     /// line 1 ends the question runs before line 2 starts.
+    /// A question's likeness to a stored vector is their cosine, however many numbers they have.
+    #[test]
+    fn the_likeness_is_the_cosine_at_any_width() {
+        for width in [1usize, 7, 8, 64, 383, 384] {
+            let of = |seed: usize| -> Vec<f32> {
+                (0..width)
+                    .map(|n| ((n * seed + seed) % 13) as f32 - 6.5)
+                    .collect()
+            };
+            let (a, b) = (of(5), of(11));
+            let sum = |x: &[f32], y: &[f32]| x.iter().zip(y).map(|(x, y)| x * y).sum::<f32>();
+            let is = sum(&a, &b) / (sum(&a, &a).sqrt() * sum(&b, &b).sqrt());
+            let told = Question::new(&a).cosine(&bytes_of(&b));
+            assert!((told - is).abs() < 1e-5, "{width}: {told} {is}");
+            // Another model's width, half a number, or nothing at all is like nothing.
+            let stored = bytes_of(&b);
+            assert_eq!(Question::new(&a).cosine(&stored[..stored.len() - 4]), 0.0);
+            assert_eq!(Question::new(&a).cosine(&stored[..stored.len() - 1]), 0.0);
+            assert_eq!(Question::new(&a).cosine(&bytes_of(&vec![0.0; width])), 0.0);
+        }
+    }
+
     #[test]
     fn a_question_starts_before_the_next_queued_line() {
         let started: Arc<Mutex<Vec<String>>> = Default::default();

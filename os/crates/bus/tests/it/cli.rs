@@ -1362,3 +1362,274 @@ fn a_call_is_answered_or_said_why_not() {
     assert_eq!(refused.status.code(), Some(1), "{}", text(&refused.stderr));
     assert!(server.join().unwrap().is_none());
 }
+
+/// `record-all` makes no service's listening folder: a call sent before the
+/// server started leaves `request` without `subs`, which a private server must
+/// own to start (`pai-search` was kept out by one root had made). Once a
+/// public service's server listens, its calls are recorded. A plain topic
+/// named `request` (`act/request`) is recorded with no listener at all.
+#[test]
+fn record_all_leaves_a_services_folder_for_its_server_to_make() {
+    let root = Root::new();
+    let kept = Root::new();
+    fs::create_dir_all(&kept.0).unwrap();
+    let bus = root.bus();
+    let call = |name: &str, private: bool| {
+        let client = if private {
+            pai_bus::service::Client::new_private(&bus, name, "pai_msgs/Try", "test")
+        } else {
+            pai_bus::service::Client::new(&bus, name, "pai_msgs/Try", "test")
+        };
+        client
+            .unwrap()
+            .call("one", &serde_json::json!({}), Duration::from_millis(100))
+    };
+    // Nobody serves either yet.
+    assert!(call("search/ask", true).is_err());
+    assert!(call("light/try", false).is_err());
+    let marker = Declaration::new("pai_msgs/Speech", 1, Kind::Event);
+    let mut plain = bus
+        .publisher_declared("act/request", &marker, "mind")
+        .unwrap();
+    let _marker = bus
+        .publisher_declared("voice/heard", &marker, "voice")
+        .unwrap();
+    let file = kept.0.join("all.jsonl");
+    let recorder = Running::start(
+        &root,
+        &["record-all", file.to_str().unwrap(), "--seconds", "4"],
+    );
+    // It listens to what comes after both by name, so it has passed them.
+    until("the recorder on voice/heard", || {
+        root.sockets("voice/heard").len() == 1
+    });
+    assert_eq!(root.sockets("act/request").len(), 1);
+    plain
+        .publish_json(pai_bus::monotonic_us(), &serde_json::json!({"id": "a"}))
+        .unwrap();
+    for name in ["search/ask", "light/try"] {
+        assert!(!root.0.join(name).join("request/subs").exists(), "{name}");
+    }
+    let _private = pai_bus::service::Server::bind_private(
+        &bus,
+        "search/ask",
+        "pai_msgs/Try",
+        "search",
+        &[pai_bus::Writer::same_user()],
+    )
+    .unwrap();
+    let _public = pai_bus::service::Server::bind(
+        &bus,
+        "light/try",
+        "pai_msgs/Try",
+        "light",
+        &[pai_bus::Writer::same_user()],
+    )
+    .unwrap();
+    until("the recorder on light/try/request", || {
+        root.sockets("light/try/request").len() == 2
+    });
+    assert_eq!(root.sockets("search/ask/request").len(), 1);
+    assert!(call("light/try", false).is_err());
+    let ended = recorder.output();
+    assert!(ended.status.success(), "{}", text(&ended.stderr));
+    let recorded = fs::read_to_string(&file).unwrap();
+    assert!(recorded.contains(r#""topic":"light/try/request""#));
+    let plain = r#""topic":"act/request","#;
+    assert!(
+        recorded
+            .lines()
+            .any(|line| line.contains(plain) && line.contains("payload_b64"))
+    );
+    assert!(!recorded.contains(r#""topic":"search/ask/request""#));
+}
+
+/// `record-all` (Brain v3's rig): every topic in one file, the ones that
+/// appear after it starts too, each line numbered in the order it was read,
+/// two topics' messages interleaved as they were sent, a payload that is not
+/// JSON left out with its size, a source that went said, and `replay` takes
+/// the file.
+#[test]
+fn record_all_keeps_every_topic_in_one_file_in_the_order_they_came() {
+    let root = Root::new();
+    let kept = Root::new();
+    fs::create_dir_all(&kept.0).unwrap();
+    let bus = root.bus();
+    let file = kept.0.join("all.jsonl");
+    let joints = Declaration::new("pai_msgs/JointState", 2, Kind::Latest);
+    let mut body = bus
+        .publisher_declared("body/joint_states", &joints, "body")
+        .unwrap();
+    // The scripted desk's clock (`pai-sim scene`'s `DIR/scene-clock`): ten
+    // minutes ahead of this host's, moved on by the scene. The recorder runs
+    // on it, as the desk's parts do: a message stamped by another boot is
+    // passed over by the bus as expired.
+    let clock = kept.0.join("scene-clock");
+    let ahead = 600_000_000;
+    let set = |monotonic_us: u64| {
+        fs::write(&clock, format!("{monotonic_us} 1800000000000\n")).unwrap();
+    };
+    set(pai_bus::monotonic_us() + ahead);
+    // Before the recorder: its subscriber is found by the first look.
+    let recorder = Running::start(
+        &root,
+        &[
+            "record-all",
+            file.to_str().unwrap(),
+            "--seconds",
+            "20",
+            "--clock-file",
+            clock.to_str().unwrap(),
+            "--boot-id",
+            "pai-sim-scene",
+        ],
+    );
+    until("the recorder on body/joint_states", || {
+        root.sockets("body/joint_states").len() == 1
+    });
+    // After it started: found by a later look.
+    let speech = Declaration::new("pai_msgs/Speech", 1, Kind::Event);
+    let mut voice = bus
+        .publisher_declared("voice/heard", &speech, "voice")
+        .unwrap();
+    let sound_kind = Declaration::new("pai_msgs/Audio", 1, Kind::Event);
+    let mut mic = bus
+        .publisher_declared("mic1/audio", &sound_kind, "ears")
+        .unwrap();
+    until("the recorder on the later topics", || {
+        root.sockets("voice/heard").len() == 1 && root.sockets("mic1/audio").len() == 1
+    });
+    // A publisher on the desk's clock, as the scene's are (`sim/src/scene.rs`).
+    let reading = clock.clone();
+    let scene_bus = Bus::new(&root.0)
+        .unwrap()
+        .clocks(
+            || 1_800_000_000_000,
+            move || {
+                fs::read_to_string(&reading)
+                    .unwrap()
+                    .split_whitespace()
+                    .next()
+                    .unwrap()
+                    .parse()
+                    .unwrap()
+            },
+        )
+        .boot_id(Some("pai-sim-scene"));
+    let mut seen = scene_bus
+        .publisher_declared("humans/faces/tracked", &speech, "eyes")
+        .unwrap();
+    assert!(seen.stamp_monotonic_clock());
+    until("the recorder on the scene's topic", || {
+        root.sockets("humans/faces/tracked").len() == 1
+    });
+    // Interleaved, a look apart, each sent after the one before: the body and
+    // the voice stamped on this host's clock and saying none, the scene's face
+    // on the desk's. Each is recorded, where it came.
+    let gap = Duration::from_millis(40);
+    for step in 0..3u64 {
+        body.publish_json(pai_bus::monotonic_us(), &json!({"step": step}))
+            .unwrap();
+        thread::sleep(gap);
+        set(pai_bus::monotonic_us() + ahead);
+        seen.publish_json(scene_bus.now().monotonic_us, &json!({"face": step}))
+            .unwrap();
+        thread::sleep(gap);
+        voice
+            .publish_json(pai_bus::monotonic_us(), &json!({"text": step}))
+            .unwrap();
+        thread::sleep(gap);
+    }
+    mic.publish_bytes(pai_bus::monotonic_us(), "pcm_s16le_16000_mono", &sound())
+        .unwrap();
+    until("ten messages", || {
+        lines(&file)
+            .iter()
+            .filter(|line| line.get("header").is_some())
+            .count()
+            >= 10
+    });
+    recorder.kill();
+    let recorded = lines(&file);
+    // First, what it was made on.
+    let made = &recorded[0]["recording"];
+    assert_eq!(made["format"], 1);
+    assert!(made["recv_us"].as_u64().unwrap() > 0);
+    assert!(made["recv_unix_ms"].as_u64().unwrap() > 1_700_000_000_000);
+    assert_eq!(made["boot"], "pai-sim-scene");
+    let numbered: Vec<&Value> = recorded
+        .iter()
+        .filter(|line| line.get("n").is_some())
+        .collect();
+    // Numbered from 1, one more each line, in the file's order.
+    for (index, line) in numbered.iter().enumerate() {
+        assert_eq!(line["n"], index as u64 + 1, "{line}");
+        assert!(line["recv_us"].as_u64().unwrap() > 0);
+    }
+    // The three topics' messages, in the order they were sent, the scene's
+    // among them though its stamps are ten minutes ahead.
+    let sent: Vec<&str> = numbered
+        .iter()
+        .filter(|line| line.get("header").is_some())
+        .map(|line| line["header"]["topic"].as_str().unwrap())
+        .filter(|topic| *topic != "mic1/audio")
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            "body/joint_states",
+            "humans/faces/tracked",
+            "voice/heard",
+            "body/joint_states",
+            "humans/faces/tracked",
+            "voice/heard",
+            "body/joint_states",
+            "humans/faces/tracked",
+            "voice/heard",
+        ]
+    );
+    // Each topic's declaration comes before its first message.
+    for topic in ["body/joint_states", "voice/heard"] {
+        let declared = recorded
+            .iter()
+            .position(|line| line["topic"] == topic && line.get("declaration").is_some())
+            .unwrap_or_else(|| panic!("no declaration of {topic}"));
+        let first = recorded
+            .iter()
+            .position(|line| line["header"]["topic"] == topic)
+            .unwrap();
+        assert!(declared < first, "{topic}");
+    }
+    // The sound: its header, its size, no payload.
+    let sound_line = recorded
+        .iter()
+        .find(|line| line["header"]["topic"] == "mic1/audio")
+        .unwrap();
+    assert_eq!(sound_line["payload_skipped"], sound().len() as u64);
+    assert!(sound_line.get("payload_b64").is_none());
+    // A recording is never written over.
+    let again = run(
+        &root,
+        &["record-all", file.to_str().unwrap(), "--seconds", "1"],
+    );
+    assert!(!again.status.success());
+    // replay publishes the JSON messages again and passes the rest over.
+    let replayed = Root::new();
+    let listening = replayed.bus();
+    let mut heard = listening.subscribe("voice/heard", "test").unwrap();
+    let out = run(
+        &replayed,
+        &["replay", file.to_str().unwrap(), "--speed", "0"],
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains("1 left out"),
+        "{}",
+        text(&out.stderr)
+    );
+    let mut texts = Vec::new();
+    while let Some(message) = heard.recv(Duration::from_millis(500)).unwrap() {
+        texts.push(message.json().unwrap()["text"].as_u64().unwrap());
+    }
+    assert_eq!(texts, [0, 1, 2]);
+}

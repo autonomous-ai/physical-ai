@@ -70,15 +70,7 @@ impl Fence {
         }
         let mut units = BTreeSet::new();
         for (old, new) in aliases {
-            let expected = if old == "lampos.target" {
-                "pai.target".into()
-            } else {
-                let suffix = old
-                    .strip_prefix("lamp-")
-                    .or_else(|| old.strip_prefix("lampos-"))
-                    .ok_or("invalid legacy unit")?;
-                format!("pai-{suffix}")
-            };
+            let expected = crate::unit::activation::new_name(old).ok_or("invalid legacy unit")?;
             if !safe(old)
                 || !safe(new)
                 || *new != expected
@@ -586,7 +578,7 @@ pub(super) mod tests {
                 5 => states[0].active = "deactivating".into(),
                 6 => states[0].sub = "auto-restart".into(),
                 7 if states[0].unit == "lamp-voice.service" => {
-                    states[0].unit = "pai-voice.service".into()
+                    states[0].unit = "pai-speak.service".into()
                 }
                 8 if states[0].unit == "lamp-voice.service" => {
                     states[0].unit = "pai-control.service".into()

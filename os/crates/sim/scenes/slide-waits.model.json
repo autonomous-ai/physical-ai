@@ -1,0 +1,11 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "what's the time", "first_ms": 2500, "say": "Just after ten."},
+    {"when": "what day is it", "say": "It's Thursday."},
+    {"when": "Heard of the lamp's words", "again": true, "say": "yes"},
+    {"when": "Time for the call", "again": true, "each": [{"when": "Time for the call", "say": "Time for the call."}, {"when": "Water the plant", "say": "Water the plant."}]},
+    {"when": "Water the plant", "again": true, "say": "Water the plant."},
+    {"again": true, "say": "Okay."}
+  ]
+}

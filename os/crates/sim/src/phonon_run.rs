@@ -81,6 +81,9 @@ fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bo
         // A build from source with no pai-phonon is as it was.
         return Ok(false);
     }
+    if !page && !crate::voice::host_heard() {
+        return Ok(false);
+    }
     if !page && !player() {
         eprintln!(
             "pai-sim: the lamp's own voice (Phonon) needs paplay, aplay or ffplay to be heard here (macOS: brew install ffmpeg): the stand-in voice speaks as before"

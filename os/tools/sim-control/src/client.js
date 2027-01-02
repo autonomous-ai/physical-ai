@@ -944,7 +944,11 @@ export class Lamp {
     if (result !== undefined && (result === null || typeof result !== 'object' || Array.isArray(result))) throw bad('result is a JSON object');
     if (error !== undefined && (typeof error !== 'string' || error === '' || /\p{Cc}/u.test(error))) throw bad('error is one line of text, no control characters');
     const fields = result !== undefined ? { call, result } : { call, error };
-    return Boolean((await this.request('app.answer', fields)).taken);
+    const reply = await this.request('app.answer', fields);
+    if (reply.taken && reply.left_out) {
+      console.warn('lampos: app.answer left_out %s', JSON.stringify(reply.left_out));
+    }
+    return Boolean(reply.taken);
   }
 
   // The owner's value for every key of the manifest's settings, by key. A change comes as the event `app.settings`
@@ -1206,8 +1210,8 @@ export class Lamp {
   // `hum`, the lamp's own, or one of this computer's clips by name (`uploadSound`), once the person isn't talking.
   sound(name) { return this.act('sound', { name }); }
   // Keep a clip on the lamp as `name`, over one of the same name, to play with `sound(name)`: a WAV of 16-bit mono PCM
-  // at 24 kHz, at most 30 s, within the voice's loudness cap: no sample past -12 dBFS and no 10 ms past -30 dBFS RMS (so a
-  // steady tone peaks near -27 dBFS at most). `wav` is its bytes (a Buffer or Uint8Array) or a path.
+  // at 24 kHz, at most 30 s, within the voice's loudness cap: no sample past -12 dBFS and no 10 ms past -20 dBFS RMS (so a
+  // steady tone peaks near -17 dBFS at most). `wav` is its bytes (a Buffer or Uint8Array) or a path.
   // Sent in parts, as the lamp takes them; the lamp checks it whole and refuses it with why. Resolves to the clip as
   // kept: name, bytes, ms.
   async uploadSound(name, wav) {

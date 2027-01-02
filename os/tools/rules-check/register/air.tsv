@@ -1,0 +1,2 @@
+air/watch.rs CALM_READINGS	signal	readings in a row with no 300 ppm step before CO₂ is room air again after a breath: 30 s at one reading per 5 s; while held, feel is unknown and nothing turns
+air/watch.rs STEP_PPM	signal	a CO₂ step this big in one 5 s reading is no room's air (SEN63C ±(100 ppm + 10%); a room moves tens of ppm a minute): a breath on the sensor (Kai 29 Dec: ~1,150 to 3,500 ppm in 5 s), held unknown

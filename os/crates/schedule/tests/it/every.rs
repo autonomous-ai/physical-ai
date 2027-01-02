@@ -71,10 +71,10 @@ fn every_hour_starts_a_step_from_now_on_the_whole_minute() {
 }
 
 #[test]
-fn the_step_is_15_minutes_to_24_hours_in_minutes_or_hours_never_both() {
+fn the_step_is_a_minute_to_24_hours_in_minutes_or_hours_never_both() {
     let now = clock("2026-11-02T10:00:00Z");
     for when in [
-        every(Some(14), None, None),
+        every(Some(0), None, None),
         every(Some(1441), None, None),
         every(None, Some(25), None),
         every(None, Some(0), None),
@@ -88,7 +88,7 @@ fn the_step_is_15_minutes_to_24_hours_in_minutes_or_hours_never_both() {
         );
     }
     for when in [
-        every(Some(15), None, None),
+        every(Some(1), None, None),
         every(Some(1440), None, None),
         every(None, Some(24), None),
     ] {
@@ -153,8 +153,8 @@ fn a_window_may_cross_midnight_and_equal_ends_are_the_whole_day() {
         [
             "2026-11-03T00:00",
             "2026-11-03T01:00",
+            "2026-11-03T02:00",
             "2026-11-03T22:00",
-            "2026-11-03T23:00",
         ]
     );
     // From 09:00 to 09:00 is no window: a step from now.
@@ -221,7 +221,7 @@ fn a_damaged_every_is_refused_when_read() {
     first.check().unwrap();
     let mut too_short = first.clone();
     if let Some(Repeat::Every { minutes, .. }) = &mut too_short.repeat {
-        *minutes = 5;
+        *minutes = 0;
     }
     assert_eq!(too_short.check(), Err(TimeError::InvalidDeadline));
     let mut outside = first;

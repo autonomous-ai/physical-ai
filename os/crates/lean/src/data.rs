@@ -104,6 +104,15 @@ pub struct Link {
     pub mass_kg: f64,
     /// Part COM in its own frame AFTER this joint rotates, metres.
     pub com_m: [f64; 3],
+    /// How the part resists being turned about its own COM, in its own frame:
+    /// `[ixx, iyy, izz, ixy, ixz, iyz]`, kg m². Left out, its whole mass is
+    /// taken at its COM, which makes a fast turn look easier than it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inertia_kg_m2: Option<[f64; 6]>,
+    /// The lowest and highest encoder angle this joint may be at, radians.
+    /// Left out, the joint is not judged by its stops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stops_rad: Option<[f64; 2]>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

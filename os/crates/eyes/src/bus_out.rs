@@ -14,35 +14,30 @@
 //!
 //! With `PAI_PRESENCE=on` as well (#1677), whether anyone is at the lamp,
 //! on `room/presence` ([`crate::away`]): the faces of each look that count
-//! (sure or near, [`crate::away::face_counts`]), the voice's lines on
-//! `voice/heard` and a sure body on `humans/bodies/tracked`
-//! ([`crate::bodies::sure`], holding someone a face or voice showed), said
-//! once a second while the eyes look.
+//! (sure or near, [`crate::away::face_counts`]) and a sure body on
+//! `humans/bodies/tracked` ([`crate::bodies::sure`], holding someone a face
+//! showed), said once a second while the eyes look. Sight alone: `pai-world`
+//! adds who was heard.
 use crate::{
     activity::{Judge, Look},
     away::Away,
     faces, facing, gaze,
     sitting::{self, Keeper, Sitting},
-    speaking,
+    speaking, who,
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Bodies, CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanDoingNow, HumanFamiliar,
-    HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
+    Bodies, Diagnostic, Face, Faces, FacesAged, FamiliarLevel, HumanDoingNow, HumanFamiliar, Level,
+    RoomActivity, RoomPresence, StoodUp, WorldState,
 };
 use serde::Serialize;
-use std::{io, time::Duration};
+use std::{collections::VecDeque, io, time::Duration};
 
 /// Where the eyes read whether to publish. `on` only.
 pub const ENVIRONMENT: &str = "PAI_BUS";
 /// Where the eyes read whether to say if anyone is at the lamp, with the
 /// bus on. `on` only.
 pub const PRESENCE_ENVIRONMENT: &str = "PAI_PRESENCE";
-/// Where the eyes read which voice counts as someone (#1677's part 2):
-/// `addressed`, only a turn the voice answered as said to the lamp
-/// (`voice/turn`); otherwise every line heard (`voice/heard`).
-pub const PRESENCE_VOICE_ENVIRONMENT: &str = "PAI_PRESENCE_VOICE";
-
 /// Where the eyes read whether to say what the person at the desk is doing
 /// (#1678), with the bus on: `on`, or `place` ([`activity_by`]).
 pub const ACTIVITY_ENVIRONMENT: &str = "PAI_ACTIVITY";
@@ -77,18 +72,28 @@ const SAME_WITHIN_US: u64 = 1_500_000;
 
 /// A temporary face id stays the same for as long as a
 /// face stays in view, nobody's once it has gone, and never a person's
-/// name. A face is followed by where its box is, one look to the next.
+/// name. A face is followed by where its box is, one look to the next, with
+/// the head's own turn between the two taken out ([`Ids::aim`]).
 #[derive(Debug, Default)]
 pub struct Ids {
     next: u32,
+    /// IDs are allocated in order. Only a match can put an ID from an earlier
+    /// picture in this one. A new box is still just the tracker's candidate.
+    before_look: u32,
     /// The id, the box (xmin, ymin, xmax, ymax) and when it was last seen.
     seen: Vec<(u32, [f32; 4], u64)>,
+    /// Where the camera pointed when the next look's picture was taken
+    /// (`speaking::JointHistory::aim_at`), and at the last look: a turn moves
+    /// the whole picture, not the people. Unknown at either of the two, the
+    /// boxes stay where they were in the picture.
+    pub aim: Option<[f64; 2]>,
+    aimed: Option<[f64; 2]>,
     /// Each face's mouth, when speaking is judged (`PAI_EYES_SPEAKING=on`).
     pub mouths: Option<speaking::Mouths>,
     /// The last look's ids, in the detector's order.
     last: Vec<u32>,
-    /// The last look's ids whose mouth read speaking.
-    talking: Vec<u32>,
+    /// When that look was.
+    looked_us: u64,
     /// The last look's message: its faces, and those of them read speaking
     /// `yes`, whoever's guess (SPAN's from the voice too), as
     /// `humans/faces/tracked` says them: the activity read's call cue
@@ -103,6 +108,56 @@ pub struct Ids {
     /// Each tracked face's gazes of the last moment, for its `looking`
     /// ([`gaze::Votes`]); forgotten with its id.
     gaze: gaze::Votes,
+    /// The print of each person seen near while the camera is open, the sum of
+    /// one from each time they came, by their newest id ([`Ids::printed`]): in
+    /// memory only, and gone with the camera.
+    prints: VecDeque<Here>,
+    /// The newest prints read, each with the id its face had and the time of its look.
+    read: VecDeque<(u32, u64, Vec<f32>)>,
+    /// Each id whose print is that of a face that was here before under
+    /// another, with that one's id, while the new one is kept.
+    again: Vec<(u32, u32)>,
+    /// How each face near enough for a print came out of its comparisons, while its id is kept, and those gone since they were
+    /// last asked for ([`Ids::gone`]).
+    compared: Vec<Compared>,
+    gone: Vec<Compared>,
+}
+
+/// What came of comparing one near face with those who were here before, told once it is gone. For the journal alone: of 54 large faces
+/// that began a sitting anew the eyes had said nothing about 41 they had printed or could have, and nobody could tell why (28 Dec, #13080).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Compared {
+    id: u32,
+    since_us: u64,
+    last_us: u64,
+    prints: u32,
+    /// The most people out of view that a print of it was held against at once.
+    people: usize,
+    /// How like the most alike of them it was, at its best.
+    most: Option<f32>,
+    /// Told to be somebody who was here before, and told not to be one of those ([`Ids::unlike`]).
+    again: bool,
+    unlike: bool,
+}
+
+impl Compared {
+    /// Numbers alone: a passing id, never whose face it is or was like.
+    fn told(&self) -> String {
+        let ms = self.last_us.saturating_sub(self.since_us) / 1_000;
+        let most = (self.most).map_or_else(
+            || "nobody to be like".to_owned(),
+            |how| format!("most alike {how:.2}"),
+        );
+        let said = match (self.again, self.unlike) {
+            (true, _) => "here before",
+            (false, true) => "somebody else",
+            (false, false) => "nothing",
+        };
+        format!(
+            "f{} is gone: near for {ms} ms, prints {}, held against {}, {most}, told {said}",
+            self.id, self.prints, self.people
+        )
+    }
 }
 
 /// Whether passing ids are followed across a new track: both the hold and
@@ -115,6 +170,30 @@ pub fn follows_from_environment() -> bool {
 /// `PAI_FACE_REFOUND` both on.
 pub fn follows_on(known_hold: bool, refound: bool) -> bool {
     known_hold && refound
+}
+
+/// Somebody who is or was in front of the camera while it is open, by their print.
+#[derive(Debug)]
+struct Here {
+    /// Their newest id.
+    id: u32,
+    /// The newest of their ids that was told: a face found in one look alone never is ([`Ids::matched`]).
+    told: Option<u32>,
+    /// The sum of the prints read of them, each time they came.
+    print: Vec<f32>,
+    /// How many those are.
+    times: usize,
+    /// The last look they were in.
+    seen_us: u64,
+    /// Those of [`Ids::prints`] who were in one look with them, by their newest ids: other people,
+    /// however alike.
+    beside: Vec<u32>,
+}
+
+/// A print at length one, so that each counts the same in a sum.
+fn one_long(print: &[f32]) -> Vec<f32> {
+    let long = print.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+    print.iter().map(|v| v / long).collect()
 }
 
 fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
@@ -134,11 +213,31 @@ impl Ids {
         }
     }
 
+    /// For a face in the current picture, did the tracker match a previous box?
+    fn matched(&self, id: u32) -> bool {
+        id <= self.before_look
+    }
+
     /// The ids of these boxes, in their order.
     pub fn of(&mut self, boxes: &[[f32; 4]], now_us: u64) -> Vec<u32> {
+        self.before_look = self.next;
         self.seen
             .retain(|(_, _, at)| now_us.saturating_sub(*at) <= SAME_WITHIN_US);
+        // Every box kept is where that face would be in this picture.
+        if let (Some(was), Some(now)) = (self.aimed, self.aim) {
+            let [across, down] = crate::full_look::picture_moved(was, now);
+            for (_, [left, top, right, bottom], _) in &mut self.seen {
+                *left += across;
+                *right += across;
+                *top += down;
+                *bottom += down;
+            }
+        }
+        self.aimed = self.aim.take();
         let kept = self.seen.len();
+        let seen = &self.seen;
+        let gone = (self.compared).extract_if(.., |one| !seen.iter().any(|(id, ..)| *id == one.id));
+        self.gone.extend(gone);
         let mut taken = vec![false; kept];
         let mut ids = Vec::with_capacity(boxes.len());
         for found in boxes {
@@ -167,6 +266,16 @@ impl Ids {
             ids.push(id);
         }
         self.last.clone_from(&ids);
+        self.looked_us = now_us;
+        for (id, _) in
+            (ids.iter().zip(boxes)).filter(|(_, edges)| edges[3] - edges[1] >= who::NEAR_ENOUGH)
+        {
+            self.compared_of(*id).last_us = now_us;
+        }
+        self.together();
+        let seen = &self.seen;
+        self.again
+            .retain(|(new, was)| seen.iter().any(|(id, ..)| id == new) && !ids.contains(was));
         if self.follows {
             self.follow(kept, &taken, boxes, &ids);
         }
@@ -231,10 +340,273 @@ impl Ids {
             .map(|(_, old)| *old)
     }
 
+    fn compared_of(&mut self, id: u32) -> &mut Compared {
+        let at = (self.compared.iter()).position(|one| one.id == id);
+        let at = at.unwrap_or_else(|| {
+            self.compared.push(Compared {
+                id,
+                since_us: self.looked_us,
+                last_us: self.looked_us,
+                prints: 0,
+                people: 0,
+                most: None,
+                again: false,
+                unlike: false,
+            });
+            self.compared.len() - 1
+        });
+        &mut self.compared[at]
+    }
+
+    /// The near faces gone since this was last asked, each as the journal has it.
+    pub fn gone(&mut self) -> Vec<String> {
+        self.gone.drain(..).map(|one| one.told()).collect()
+    }
+
+    /// The eyes read this print of the face with id `id`, in the last look.
+    /// Its first print says whether that face was here before under another
+    /// id: the one most alike of those out of view, when the two are one
+    /// person's ([`who::SAME_PERSON`]). A place in the picture can't say it
+    /// once they moved, hid or turned away for longer than an id is kept.
+    /// Two faces in one look are two people, however alike.
+    pub fn printed(&mut self, id: u32, print: &[f32]) {
+        if self.read.len() >= who::PRINTED_IDS_KEPT {
+            self.read.pop_front();
+        }
+        self.read.push_back((id, self.looked_us, print.to_vec()));
+        self.compared_of(id).prints += 1;
+        let mut here = match self.prints.iter().position(|here| here.id == id) {
+            None => Here {
+                id,
+                told: self.matched(id).then_some(id),
+                print: one_long(print),
+                times: 1,
+                seen_us: self.looked_us,
+                beside: Vec::new(),
+            },
+            Some(at) => {
+                let here = &mut self.prints[at];
+                // An id goes on by the place: what is plainly another's print says nothing of whoever it is of. With one
+                // print alone nobody can say which of the two is the poor one.
+                let theirs = who::likeness(&one_long(&here.print), print) >= who::HOLD_LIKENESS;
+                if here.times > 1 && !theirs {
+                    return;
+                }
+                for (all, one) in here.print.iter_mut().zip(one_long(print)) {
+                    *all += one;
+                }
+                here.times += 1;
+                // Who they are is told once.
+                if self.again.iter().any(|(new, _)| *new == id) {
+                    return;
+                }
+                let Some(here) = self.prints.remove(at) else {
+                    return;
+                };
+                here
+            }
+        };
+        let print = one_long(&here.print);
+        // Whoever it is alike to and who isn't in view, the most alike first.
+        let mut alike: Vec<(f32, u32)> = (self.prints.iter())
+            .filter(|kept| !self.last.contains(&kept.id))
+            .map(|kept| (who::likeness(&one_long(&kept.print), &print), kept.id))
+            .collect();
+        alike.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let (people, most) = (alike.len(), alike.first().map(|(how, _)| *how));
+        let compared = self.compared_of(id);
+        compared.people = compared.people.max(people);
+        compared.most = match (compared.most, most) {
+            (Some(before), Some(now)) => Some(before.max(now)),
+            (before, now) => before.or(now),
+        };
+        alike.retain(|(how, _)| *how >= who::SAME_PERSON);
+        // One print a person, of all the times they came: one poor look
+        // (turned, or cut by the picture's side) doesn't make a stranger of
+        // them, nor two people, unless the two were ever seen together.
+        let mut first = None;
+        for (_, was) in alike {
+            if here.beside.contains(&was) {
+                continue;
+            }
+            let Some(at) = self.prints.iter().position(|kept| kept.id == was) else {
+                continue;
+            };
+            let Some(kept) = self.prints.remove(at) else {
+                continue;
+            };
+            // Whoever hears of it can only go on with one they were told.
+            if let Some(told) = kept.told {
+                first.get_or_insert(told);
+            }
+            for (all, one) in here.print.iter_mut().zip(kept.print) {
+                *all += one;
+            }
+            here.times += kept.times;
+            here.beside.extend(kept.beside);
+            for other in &mut self.prints {
+                for beside in &mut other.beside {
+                    if *beside == was {
+                        *beside = id;
+                    }
+                }
+            }
+        }
+        if let Some(was) = first {
+            self.again.push((id, was));
+            here.told = here.told.or(Some(was));
+        }
+        // Room is made by whoever was seen longest ago, and not by who came first: that is whoever sits
+        // there all day, and a busy room made them a stranger each time they turned away.
+        if self.prints.len() >= who::PRINTED_IDS_KEPT
+            && let Some((at, _)) =
+                (self.prints.iter().enumerate()).min_by_key(|(_, kept)| kept.seen_us)
+            && let Some(gone) = self.prints.remove(at)
+        {
+            here.beside.retain(|beside| *beside != gone.id);
+            for other in &mut self.prints {
+                other.beside.retain(|beside| *beside != gone.id);
+            }
+        }
+        self.prints.push_back(here);
+        self.together();
+    }
+
+    /// [`Ids::printed`], of the face at `index` of the last look.
+    pub fn printed_at(&mut self, index: usize, print: &[f32]) {
+        if let Some(id) = self.last.get(index) {
+            self.printed(*id, print);
+        }
+    }
+
+    /// Whoever of those kept are in the last look together are different people from now on.
+    fn together(&mut self) {
+        let (last, prints, looked_us) = (&self.last, &mut self.prints, self.looked_us);
+        for here in prints.iter_mut().filter(|here| last.contains(&here.id)) {
+            here.seen_us = looked_us;
+            if here.id <= self.before_look {
+                here.told = Some(here.id);
+            }
+        }
+        let in_look: Vec<u32> = (prints.iter().map(|here| here.id))
+            .filter(|id| last.contains(id))
+            .collect();
+        for here in prints.iter_mut().filter(|here| in_look.contains(&here.id)) {
+            here.beside.extend(&in_look);
+            here.beside.sort_unstable();
+            here.beside.dedup();
+            here.beside.retain(|beside| *beside != here.id);
+        }
+    }
+
+    /// The nearest face of the last look that is near enough for a print and has none yet, by the
+    /// `heights` of its faces: each is printed once, whoever sits nearer.
+    pub fn unprinted(&self, heights: &[f32]) -> Option<usize> {
+        let had = |id: &u32| self.prints.iter().any(|here| here.id == *id);
+        (self.last.iter().zip(heights).enumerate())
+            .filter(|(_, (id, height))| **height >= who::NEAR_ENOUGH && !had(id))
+            .max_by(|a, b| a.1.1.total_cmp(b.1.1))
+            .map(|(index, _)| index)
+    }
+
+    /// While a voice is heard, a face of the last look that is near enough for a print, with none read
+    /// since that voice began, nor for as long as a check may take to come round: so there is a print of
+    /// whoever says a line, read as they do ([`Ids::print_of`]). It may be anybody near, whatever their
+    /// mouth looks like: a cup may be before it.
+    pub fn may_speak(&self, heights: &[f32]) -> Option<usize> {
+        let every_us = who::RECOGNISE_EVERY.as_micros() as u64;
+        let began_us = self.mouths.as_ref()?.voice_began()?;
+        let due = |id: &u32| {
+            let read = self.read.iter().rfind(|(read, ..)| read == id);
+            read.is_none_or(|(_, read_us, _)| {
+                *read_us < began_us || self.looked_us.saturating_sub(*read_us) >= every_us
+            })
+        };
+        (self.last.iter().zip(heights))
+            .position(|(id, height)| *height >= who::NEAR_ENOUGH && due(id))
+    }
+
+    /// The print of whoever said a line, read while they said it: an id is handed on by place, so before
+    /// and after the line it may be somebody else's. None when none was read then, or two people's.
+    pub fn print_of(&self, said: &who::SaidBy) -> Option<Vec<f32>> {
+        let id: u32 = said.face.strip_prefix('f')?.parse().ok()?;
+        let mut during = (self.read.iter())
+            .filter(|(read, at_us, _)| *read == id && (said.from_us..=said.to_us).contains(at_us))
+            .map(|(_, _, print)| print);
+        let first = during.next()?;
+        during
+            .all(|print| who::likeness(first, print) >= who::SAME_PERSON)
+            .then(|| first.clone())
+    }
+
+    /// The id the face `new` had when it was here before ([`Self::printed`]).
+    pub fn was(&self, new: u32) -> Option<u32> {
+        (self.again.iter())
+            .find(|(id, _)| *id == new)
+            .map(|(_, was)| *was)
+    }
+
+    /// Those who were here before and are plainly somebody else than the face `id`: under
+    /// [`who::HOLD_LIKENESS`], by all the prints read of each. One print often fails, so each has been read
+    /// more than once: on people in films, one print against one said it of the same person in 11 to 21 of
+    /// 100, and a few against a few in 0 to 2.
+    pub fn unlike(&self, id: u32) -> Vec<u32> {
+        let mut read = self.prints.iter().filter(|here| here.times > 1);
+        let Some(this) = read.clone().find(|here| here.id == id) else {
+            return Vec::new();
+        };
+        let this = one_long(&this.print);
+        read.by_ref()
+            .filter(|here| !self.last.contains(&here.id))
+            .filter(|here| who::likeness(&one_long(&here.print), &this) < who::HOLD_LIKENESS)
+            .filter_map(|here| here.told)
+            .collect()
+    }
+
+    /// [`Ids::was`] of each face in the last look that has one, as it is told now. A print that matches on the last look somebody is in
+    /// comes too late to be told: the journal then says how alike they were, and that nothing was (Arena on #13080, 29 Dec).
+    fn tells_again(&mut self) -> Vec<(u32, u32)> {
+        let told: Vec<_> = (self.last.iter())
+            .filter(|id| self.matched(**id))
+            .filter_map(|id| Some((*id, self.was(*id)?)))
+            .collect();
+        for (id, _) in &told {
+            self.compared_of(*id).again = true;
+        }
+        told
+    }
+
+    /// [`Ids::unlike`] of each face in the last look that has any, as it is told now: the journal has it too ([`Ids::gone`]).
+    fn tells_unlike(&mut self) -> Vec<(u32, Vec<u32>)> {
+        let told: Vec<_> = (self.last.iter())
+            .filter(|id| self.matched(**id))
+            .map(|id| (*id, self.unlike(*id)))
+            .filter(|(_, others)| !others.is_empty())
+            .collect();
+        for (id, _) in &told {
+            self.compared_of(*id).unlike = true;
+        }
+        told
+    }
+
+    /// The camera closed, or somebody asked to be forgotten: nobody who was
+    /// here is told again by their face.
+    pub fn forget_prints(&mut self) {
+        self.prints.clear();
+        self.read.clear();
+        self.again.clear();
+    }
+
     /// Where the face with this passing id is in the last look, in the
     /// detector's order.
     pub fn index_of(&self, id: u32) -> Option<usize> {
         self.last.iter().position(|seen| *seen == id)
+    }
+
+    /// The passing id the last look gave the face at `index`, in the detector's order: also of a new one,
+    /// which [`message`] leaves out until it is found again.
+    pub fn id_at(&self, index: usize) -> Option<u32> {
+        self.last.get(index).copied()
     }
 }
 
@@ -250,7 +622,7 @@ pub fn edges(face: &faces::Face, filled: (usize, usize)) -> [f32; 4] {
     ]
 }
 
-/// The faces the detector found, as the message. `filled` is how much of
+/// The faces the tracker matched, as the message. `filled` is how much of
 /// the detector's picture the camera frame fills, in its units.
 ///
 /// A face too narrow to measure, or with an eye or the nose outside the
@@ -318,11 +690,16 @@ fn message_observed(
     // A track gone takes its gazes with it.
     ids.gaze.keep_only(&numbers, now_us);
     // PAI_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
-    // to be someone at the lamp, if exactly one is.
+    // to be someone at the lamp, if exactly one is, and who the eyes take it
+    // to be of those they lost: by its print, else by where it was found.
+    let was: Vec<(u32, u32)> = (numbers.iter())
+        .filter_map(|id| Some((*id, ids.was(*id).or_else(|| ids.followed(*id))?)))
+        .collect();
     if let Some(mouths) = ids.mouths.as_mut() {
-        mouths.set_alone(alone_near(found, &numbers, height));
+        let alone = alone_near(found, &numbers, height);
+        let before = alone.and_then(|id| was.iter().find(|(new, _)| *new == id));
+        mouths.set_alone(alone, before.map(|(_, was)| *was));
     }
-    ids.talking.clear();
     let faces = found
         .iter()
         .zip(&boxes)
@@ -330,7 +707,7 @@ fn message_observed(
         .enumerate()
         // A box with no size is not a face in the picture.
         .filter(|(_, ((_, edges), _))| edges[0] < edges[2] && edges[1] < edges[3])
-        .map(|(index, ((face, edges), id))| {
+        .filter_map(|(index, ((face, edges), id))| {
             let width_share = face.width / width;
             let from_middle = ((face.x + face.width / 2.0) / width * 2.0 - 1.0).abs();
             let measured = width_share >= facing::LEAST_WIDTH
@@ -339,7 +716,7 @@ fn message_observed(
             let to_the_right = face.marks[2].0 >= (face.marks[0].0 + face.marks[1].0) / 2.0;
             let speaking = ids.mouths.as_mut().map(|mouths| {
                 let open = opens.get(index).copied().flatten();
-                if largest == Some(index)
+                let said = if largest == Some(index)
                     && let Some(output) = diagnostic.as_deref_mut()
                 {
                     let (result, decision) =
@@ -354,18 +731,18 @@ fn message_observed(
                     result
                 } else {
                     mouths.judge(id, &face.marks, turn, open, now_us)
+                };
+                pai_msgs::Speaking {
+                    lips: mouths.lips(id),
+                    ..said
                 }
             });
-            // A face seen talking. SPAN's guess from the voice
-            // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
-            // counts as seen talking: a TV could be speaking instead.
-            if speaking.is_some_and(|speaking| {
-                speaking.state == pai_msgs::SpeakingState::Yes
-                    && speaking.from != Some(pai_msgs::SpeakingFrom::Heard)
-            }) {
-                ids.talking.push(id);
+            // The mouth and gaze can learn from the first picture. A reader
+            // outside the eyes only sees a face once its track matches.
+            if !ids.matched(id) {
+                return None;
             }
-            Face {
+            Some(Face {
                 pitch: None,
                 looking: ids.gaze.looking(id, now_us),
                 speaking,
@@ -379,7 +756,7 @@ fn message_observed(
                 yaw: turn
                     .map(|degrees| degrees.to_radians() * if to_the_right { 1.0 } else { -1.0 }),
                 facing: turn.map(|degrees| facing::facing(Some(degrees), width_share, from_middle)),
-            }
+            })
         })
         .collect::<Vec<Face>>();
     ids.said = (
@@ -447,12 +824,10 @@ pub fn health(camera: Camera, set_aside: usize, resets: u32) -> Diagnostic {
 pub struct BusOut {
     faces: Publisher,
     health: Publisher,
-    /// `eyes/camera_closed`: the receipt for a close the voice asked about
-    /// (#1802). Kept alive on every tick, open camera or not, so the voice
-    /// can see that these eyes give receipts before it asks for one.
-    closed: Publisher,
     ids: Ids,
     alive_at_us: u64,
+    /// When the next look's picture was taken ([`BusOut::set_taken`]).
+    taken_us: Option<u64>,
     reported_at_us: Option<u64>,
     mouth_diagnostics: bool,
     /// With `PAI_PRESENCE=on`: whether anyone is at the lamp.
@@ -461,9 +836,6 @@ pub struct BusOut {
     /// is (#1670), said only while visits are counted (the owner's opt-in
     /// on `seen/opt_in`, `crate::visits`).
     familiar: Option<Publisher>,
-    /// With `pai-eyes --seems`: how the person at the lamp seems from
-    /// their face (#1671).
-    seems: Option<Publisher>,
     /// With `PAI_EYES_NPU`'s `,activity`: what the person at the desk is
     /// doing, as the activity read names it (#10529).
     doing_now: Option<Publisher>,
@@ -484,13 +856,14 @@ struct ActivityOut {
     kept: Option<Sitting>,
 }
 
-/// `room/presence`, what it is judged from, and the voice's lines.
+/// `room/presence`, and what it is judged from.
 struct Presence {
     out: Publisher,
-    /// The voice's lines on `voice/heard`, or with `addressed` its answered
-    /// turns on `voice/turn`.
-    heard: Subscriber,
-    addressed: bool,
+    /// `world/state`, for whether somebody is at the lamp whom only their voice showed: the body
+    /// is looked for then too ([`BusOut::someone`]).
+    world: Subscriber,
+    /// Until when the world's word that somebody is there holds.
+    somebody_until_us: u64,
     /// The body in view on `humans/bodies/tracked`, the eyes' own runs
     /// read back off the bus as any reader reads them: a sure one holds
     /// someone, and a run with none ends a pause sooner ([`Away::body_run`]).
@@ -500,16 +873,23 @@ struct Presence {
     said_someone: bool,
 }
 
+/// Of `world/state`, whether anybody is at the lamp.
+#[derive(serde::Deserialize)]
+struct WhoIsHere {
+    #[serde(default)]
+    here: Option<pai_msgs::WorldHere>,
+}
+
+const WORLD_LASTS_US: u64 = WorldState::LASTS.as_micros() as u64;
+
 impl BusOut {
     /// The publisher, if the environment says `on` and the bus can be used.
     /// A bus that cannot is said once and the eyes go on without. With
     /// `familiar` (the recogniser), how familiar the remembered person at the
     /// lamp is is declared too (#1670; said only while visits are counted,
-    /// `crate::visits`), with `seems` (`--seems`), how the person at the
-    /// lamp seems from their face (#1671), and with `doing_now`
-    /// (`PAI_EYES_NPU`'s `,activity`), what the person at the desk is doing
-    /// (#10529).
-    pub fn from_environment(familiar: bool, seems: bool, doing_now: bool) -> Option<Self> {
+    /// `crate::visits`), and with `doing_now` (`PAI_EYES_NPU`'s
+    /// `,activity`), what the person at the desk is doing (#10529).
+    pub fn from_environment(familiar: bool, doing_now: bool) -> Option<Self> {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
@@ -538,9 +918,6 @@ impl BusOut {
         {
             eprintln!("pai-eyes: what the person at the desk is doing is not said: {error}");
         }
-        if seems && let Err(error) = out.say_seems(&bus) {
-            eprintln!("pai-eyes: how the person at the lamp seems is not said: {error}");
-        }
         if doing_now && let Err(error) = out.say_doing_now(&bus) {
             eprintln!("pai-eyes: what the person at the desk is doing now is not said: {error}");
         }
@@ -567,9 +944,6 @@ impl BusOut {
             Some(_) => topics.extend([RoomActivity::TOPIC, StoodUp::TOPIC]),
             None => off.push(format!("{} ({ACTIVITY_ENVIRONMENT})", RoomActivity::TOPIC)),
         }
-        if self.seems.is_some() {
-            topics.push(HumanSeems::TOPIC);
-        }
         if self.doing_now.is_some() {
             topics.push(HumanDoingNow::TOPIC);
         }
@@ -585,24 +959,21 @@ impl BusOut {
         faces.expires_after(Some(LASTS));
         let health =
             bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), SOURCE)?;
-        let closed =
-            bus.publisher_declared(CameraClosed::TOPIC, &CameraClosed::declaration(), SOURCE)?;
         Ok(Self {
             faces,
             health,
-            closed,
             ids: Ids {
                 mouths: speaking::from_environment(),
                 follows: follows_from_environment(),
                 ..Ids::default()
             },
             alive_at_us: 0,
+            taken_us: None,
             reported_at_us: None,
             mouth_diagnostics: false,
             presence: None,
             familiar: None,
             activity: None,
-            seems: None,
             doing_now: None,
         })
     }
@@ -620,12 +991,19 @@ impl BusOut {
         }
     }
 
-    /// Whether `room/presence` says someone at `now_us`: none said, nobody.
+    /// Whether a body is looked for though nobody is at the lamp ([`crate::away::Away::asks`]).
+    pub fn asks_for_the_place(&mut self, now_us: u64) -> bool {
+        (self.presence.as_mut()).is_some_and(|presence| presence.away.asks(now_us))
+    }
+
+    /// Whether somebody is at the lamp at `now_us`, so that their body is looked for: by the eyes'
+    /// own `room/presence`, or by the world's word, which knows them by their voice alone too. One
+    /// who calls from out of the picture is found by it.
     pub fn someone(&self, now_us: u64) -> bool {
-        self.presence
-            .as_ref()
-            .and_then(|presence| presence.away.now(now_us))
-            .is_some_and(|now| now.someone)
+        self.presence.as_ref().is_some_and(|presence| {
+            now_us < presence.somebody_until_us
+                || (presence.away.now(now_us)).is_some_and(|now| now.someone)
+        })
     }
 
     /// Also say what the person at the desk is doing, on `room/activity`,
@@ -658,9 +1036,44 @@ impl BusOut {
         }
     }
 
+    /// The print the eyes read of the face at `index` of the last look
+    /// ([`Ids::printed`]), said from the next look on.
+    pub fn printed(&mut self, index: usize, print: &[f32]) {
+        if let Some(id) = self.id_at(index) {
+            self.ids.printed(id, print);
+        }
+    }
+
+    /// The print of whoever said something ([`Ids::print_of`]).
+    pub fn print_of(&self, said: &who::SaidBy) -> Option<Vec<f32>> {
+        self.ids.print_of(said)
+    }
+
+    /// Whoever may be saying what is heard now, to be printed as they do ([`Ids::may_speak`]).
+    pub fn may_speak(&self, heights: &[f32]) -> Option<usize> {
+        self.ids.may_speak(heights)
+    }
+
+    /// The near faces gone since this was last asked, for the journal ([`Ids::gone`]).
+    pub fn gone(&mut self) -> Vec<String> {
+        self.ids.gone()
+    }
+
+    /// The face of the last look to print next, if one is due ([`Ids::unprinted`]).
+    pub fn unprinted(&self, heights: &[f32]) -> Option<usize> {
+        self.ids.unprinted(heights)
+    }
+
+    /// Somebody asked to be forgotten: the prints of who was here go, whose
+    /// ever they are, for they have no name to tell them by.
+    pub fn forget_who_was_here(&mut self) {
+        self.ids.forget_prints();
+    }
+
     /// The camera closed (not permitted, failed, or reopening): the
-    /// sitter's prints go with it.
-    pub fn activity_forget_prints(&mut self) {
+    /// sitter's prints go with it, and those of who was here.
+    pub fn forget_prints(&mut self) {
+        self.ids.forget_prints();
         if let Some(activity) = self.activity.as_mut() {
             activity.judge.forget_prints();
         }
@@ -689,29 +1102,17 @@ impl BusOut {
     }
 
     /// Also say whether anyone is at the lamp, on `room/presence`, from the
-    /// faces of each look and the voice's lines on `voice/heard` (#1677), or
-    /// with `PAI_PRESENCE_VOICE=addressed` only its answered turns.
+    /// faces of each look (#1677) and the body in view.
     pub fn say_presence(&mut self, bus: &Bus) -> io::Result<()> {
-        let addressed =
-            pai_env::var(PRESENCE_VOICE_ENVIRONMENT).ok().as_deref() == Some("addressed");
-        self.say_presence_by(bus, addressed)
-    }
-
-    /// As [`BusOut::say_presence`], with which voice counts given.
-    pub fn say_presence_by(&mut self, bus: &Bus, addressed: bool) -> io::Result<()> {
         let mut out =
             bus.publisher_declared(RoomPresence::TOPIC, &RoomPresence::declaration(), SOURCE)?;
         out.expires_after(Some(RoomPresence::LASTS));
-        let heard = if addressed {
-            bus.subscribe_typed(VoiceTurn::TOPIC, "eyes_presence", VoiceTurn::TYPE)?
-        } else {
-            bus.subscribe_typed(Speech::TOPICS[0], "eyes_presence", Speech::TYPE)?
-        };
+        let world = bus.subscribe_typed(WorldState::TOPIC, "eyes_presence", WorldState::TYPE)?;
         let bodies = bus.subscribe_typed(Bodies::TOPIC, "eyes_presence", Bodies::TYPE)?;
         self.presence = Some(Presence {
             out,
-            heard,
-            addressed,
+            world,
+            somebody_until_us: 0,
             bodies,
             away: Away::default(),
             said_someone: false,
@@ -735,24 +1136,6 @@ impl BusOut {
     pub fn familiar(&mut self, level: Option<FamiliarLevel>, now_us: u64) {
         if let Some(out) = self.familiar.as_mut() {
             let _ = out.publish_json(now_us, &HumanFamiliar { level });
-        }
-    }
-
-    /// Also say how the person at the lamp seems from their face, on
-    /// `humans/seems` (#1671).
-    pub fn say_seems(&mut self, bus: &Bus) -> io::Result<()> {
-        let mut out =
-            bus.publisher_declared(HumanSeems::TOPIC, &HumanSeems::declaration(), SOURCE)?;
-        out.expires_after(Some(HumanSeems::LASTS));
-        self.seems = Some(out);
-        Ok(())
-    }
-
-    /// At each read of the near face: how it seems, as a kind and a
-    /// confidence only. Nothing without [`Self::say_seems`].
-    pub fn seems(&mut self, read: HumanSeems, now_us: u64) {
-        if let Some(out) = self.seems.as_mut() {
-            let _ = out.publish_json(now_us, &read);
         }
     }
 
@@ -810,20 +1193,10 @@ impl BusOut {
         }
     }
 
-    /// `PAI_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
-    /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
-    pub fn drop_speaking_heard(&mut self) {
-        if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.drop_heard();
-        }
-    }
-
-    /// `PAI_EYES_SPEAKING_SPAN` dropped: its line can't be read
-    /// (`speaking::Mouths::drop_span`).
-    pub fn drop_speaking_span(&mut self) {
-        if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.drop_span();
-        }
+    /// Where the camera pointed when the next look's picture was taken,
+    /// `None` unknown ([`Ids::aim`]).
+    pub fn set_aim(&mut self, aim: Option<[f64; 2]>) {
+        self.ids.aim = aim;
     }
 
     /// `PAI_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
@@ -848,19 +1221,11 @@ impl BusOut {
             .collect()
     }
 
-    /// Whether the voice hears a line at this look
-    /// (`speaking::Mouths::set_line_heard`, `PAI_EYES_SPEAKING_HEARD`).
-    pub fn set_line_heard(&mut self, heard: bool) {
+    /// What the eyes' own ears heard as this look was taken
+    /// (`speaking::Mouths::set_heard`).
+    pub fn set_heard(&mut self, heard: crate::own_speech::Heard) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.set_line_heard(heard);
-        }
-    }
-
-    /// When the voice's line open at this look began, by its speech marks
-    /// (`speaking::Mouths::set_span`, `PAI_EYES_SPEAKING_SPAN`).
-    pub fn set_span(&mut self, began: Option<u64>) {
-        if let Some(mouths) = self.ids.mouths.as_mut() {
-            mouths.set_span(began);
+            mouths.set_heard(heard);
         }
     }
 
@@ -868,6 +1233,13 @@ impl BusOut {
     /// ([`Ids::gazed`]).
     pub fn gazed(&mut self, reads: &[gaze::Read]) {
         self.ids.gazed(reads);
+    }
+
+    /// When the next look's picture was taken, on the clock `saw`'s `now_us`
+    /// is on (`photo::frame_us`: zero is not known): the faces are said with
+    /// how old it is (`FacesAged`, contract 0.125).
+    pub fn set_taken(&mut self, frame_us: u64) {
+        self.taken_us = (frame_us > 0).then_some(frame_us);
     }
 
     /// One look: what the detector found in it.
@@ -888,6 +1260,25 @@ impl BusOut {
             self.mouth_diagnostics.then_some(&mut diagnostic),
         );
         self.alive_at_us = now_us;
+        // Taken, not kept: a look that says no time of its own has none.
+        let age_ms = (self.taken_us.take())
+            .and_then(|taken| now_us.checked_sub(taken))
+            .and_then(|age| u32::try_from(age / 1_000).ok());
+        let again = (self.ids.tells_again().into_iter())
+            .map(|(id, was)| (format!("f{id}"), format!("f{was}")))
+            .collect();
+        let unlike = (self.ids.tells_unlike().into_iter())
+            .map(|(id, others)| {
+                let others = others.iter().map(|other| format!("f{other}")).collect();
+                (format!("f{id}"), others)
+            })
+            .collect();
+        let seen = FacesAged {
+            faces: seen,
+            age_ms,
+            again,
+            unlike,
+        };
         let _ = self.faces.publish_json(now_us, &seen);
         if let Some(presence) = self.presence.as_mut() {
             // The faces published (a box with some size in the picture),
@@ -899,6 +1290,8 @@ impl BusOut {
             let picture_tall = filled.1.max(1) as f32;
             let tallest = found
                 .iter()
+                .zip(&self.ids.last)
+                .filter_map(|(face, &id)| self.ids.matched(id).then_some(face))
                 .map(|face| (face, edges(face, filled)))
                 .filter(|(_, edge)| edge[0] < edge[2] && edge[1] < edge[3])
                 .filter(|(face, _)| {
@@ -941,17 +1334,6 @@ impl BusOut {
         self.ids.last.get(index).map(|id| format!("f{id}"))
     }
 
-    /// The passing ids that read speaking in the last look (none unless
-    /// speaking is judged), and the detector's index of a passing id in it:
-    /// for turning to the one the lamp answers (`crate::answered`).
-    pub fn talking(&self) -> &[u32] {
-        &self.ids.talking
-    }
-
-    pub fn index_of(&self, id: u32) -> Option<usize> {
-        self.ids.index_of(id)
-    }
-
     /// The last look's faces as said on `humans/faces/tracked`, and how
     /// many of them read speaking `yes` (none unless speaking is judged):
     /// the activity read's call cue (#10529).
@@ -959,9 +1341,14 @@ impl BusOut {
         self.ids.said
     }
 
+    /// A new track needs another picture, including beside an established face.
+    pub fn confirming(&self) -> bool {
+        self.ids.last.iter().any(|&id| !self.ids.matched(id))
+    }
+
     /// The passing id the last look gave the face at `index`.
     pub fn id_at(&self, index: usize) -> Option<u32> {
-        self.ids.last.get(index).copied()
+        self.ids.id_at(index)
     }
 
     /// Whether the face `id` (`f3`) is in the last look.
@@ -996,32 +1383,23 @@ impl BusOut {
             self.alive_at_us = now_us;
             let _ = self.faces.alive();
         }
-        // Every tick, not only when no look was published for a second: the
-        // looks keep the faces alive but never this, so with the camera open
-        // its entry outlived the lease and the voice saw no receipt-giving
-        // eyes (lamp-52e6, 21 October). Costs nothing until it is due.
-        let _ = self.closed.alive();
         if let Some(presence) = self.presence.as_mut() {
-            // When the voice heard the words, by the host's monotonic clock,
-            // never later than now: lines that waited are as old as they are.
-            // With `addressed`, only a turn answered as said to the lamp, at
-            // its verdict: chatter it held back is nobody.
-            while let Ok(Some(line)) = presence.heard.recv(Duration::ZERO) {
-                let counts = !presence.addressed
-                    || line
-                        .parse::<VoiceTurn>()
-                        .is_ok_and(|turn| turn.verdict == TurnVerdict::Answered);
-                if counts {
-                    presence.away.heard(line.header.at_us.min(now_us));
-                }
+            while let Ok(Some(message)) = presence.world.recv(Duration::ZERO) {
+                let here = message.parse::<WhoIsHere>().ok().and_then(|now| now.here);
+                presence.somebody_until_us = match here.is_some_and(|here| here.someone) {
+                    true => message.header.at_us.saturating_add(WORLD_LASTS_US),
+                    false => 0,
+                };
             }
             // Each body run, when it was said: a sure body holds someone a
-            // face or voice showed and begins nobody; a run with none is the
+            // face showed and begins nobody; a run with none is the
             // body looked for and nobody found (`Away::body_run`).
             while let Ok(Some(line)) = presence.bodies.recv(Duration::ZERO) {
                 if let Ok(said) = line.parse::<Bodies>() {
                     let sure = said.bodies.iter().any(crate::bodies::sure);
-                    presence.away.body_run(line.header.at_us.min(now_us), sure);
+                    let at_us = line.header.at_us.min(now_us);
+                    presence.away.place_run(at_us, !said.bodies.is_empty());
+                    presence.away.body_run(at_us, sure);
                 }
             }
             let before = presence.said_someone;
@@ -1074,11 +1452,6 @@ impl BusOut {
         }
     }
 
-    /// Say that the camera is shut for the close the voice asked about.
-    pub fn camera_closed(&mut self, receipt: CameraClosed, now_us: u64) {
-        let _ = self.closed.publish_json(now_us, &receipt);
-    }
-
     /// Say how the eyes are. Call from the loop on every turn, whatever
     /// the camera is doing: it is said a little more often than once a
     /// second, as the topic promises, and no more.
@@ -1099,7 +1472,6 @@ impl BusOut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::SeemsKind;
 
     /// A face of this box in a 640 by 480 picture, its nose `nose` eye
     /// distances to the right of the point between its eyes.
@@ -1139,9 +1511,40 @@ mod tests {
     }
 
     #[test]
+    fn only_matches_reach_the_bus_even_when_the_detector_changes_order() {
+        let mut ids = Ids::default();
+        let a = face(50.0, 100.0, 100.0, 160.0, 0.0);
+        let b = face(350.0, 100.0, 100.0, 160.0, 0.0);
+        let mut look = |at, found: &[faces::Face]| {
+            let said = message(found, &[], PICTURE, &mut ids, at);
+            said.check().unwrap();
+            said.faces.into_iter().map(|f| f.id).collect::<Vec<_>>()
+        };
+        assert!(look(0, &[a]).is_empty());
+        assert_eq!(look(80_000, &[b, a]), ["f1"]);
+        assert_eq!(look(160_000, &[a, b]), ["f1", "f2"]);
+        assert_eq!(look(240_000, &[b]), ["f2"]);
+        assert!(look(2_000_000, &[a]).is_empty());
+        assert!(look(2_080_000, &[b]).is_empty());
+        assert_eq!(look(2_160_000, &[b]), ["f4"]);
+    }
+
+    // Geometry tests start with an established track.
+    fn tracked(
+        found: &[faces::Face],
+        opens: &[Option<f32>],
+        filled: (usize, usize),
+        ids: &mut Ids,
+        at: u64,
+    ) -> Faces {
+        message(found, opens, filled, ids, at);
+        message(found, opens, filled, ids, at + 1)
+    }
+
+    #[test]
     fn a_face_becomes_a_box_in_fractions_with_an_angle_and_whether_it_faces_the_lamp() {
         let mut ids = Ids::default();
-        let seen = message(
+        let seen = tracked(
             &[
                 face(240.0, 120.0, 160.0, 200.0, 0.0),
                 face(40.0, 100.0, 120.0, 150.0, 0.95),
@@ -1170,7 +1573,7 @@ mod tests {
         // The same turn in the middle of the picture is a face turned away,
         // and the other way round it has the other sign.
         let turned = |nose| {
-            message(
+            tracked(
                 &[face(260.0, 100.0, 120.0, 150.0, nose)],
                 &[],
                 PICTURE,
@@ -1190,7 +1593,7 @@ mod tests {
     fn a_tracked_face_says_where_its_eyes_look_from_its_vote() {
         let mut ids = Ids::default();
         let one = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
-        let id = message(&one, &[], PICTURE, &mut ids, 0).faces[0].id.clone();
+        let id = tracked(&one, &[], PICTURE, &mut ids, 0).faces[0].id.clone();
         let number: u32 = id[1..].parse().unwrap();
         // The worker's gaze of each look arrives by the next.
         let look = |ids: &mut Ids, gaze: Option<(f32, u64)>, at: u64| {
@@ -1230,7 +1633,7 @@ mod tests {
         message(&[], &[], PICTURE, &mut ids, 4_600_000);
         assert!(ids.gaze.looking(number, 4_600_000).is_none());
         assert_eq!(
-            message(&one, &[], PICTURE, &mut ids, 9_000_000).faces[0].looking,
+            tracked(&one, &[], PICTURE, &mut ids, 9_000_000).faces[0].looking,
             None
         );
     }
@@ -1242,7 +1645,7 @@ mod tests {
             face(40.0, 100.0, 120.0, 150.0, 0.0),
             face(300.0, 200.0, 40.0, 50.0, 0.0),
         ];
-        let seen = message(&faces, &[], PICTURE, &mut Ids::default(), 100);
+        let seen = tracked(&faces, &[], PICTURE, &mut Ids::default(), 100);
         assert_eq!(seen.faces.len(), faces.len());
         assert!(
             seen.faces
@@ -1255,7 +1658,7 @@ mod tests {
     fn a_face_too_small_or_cut_off_has_no_angle_and_no_judgement() {
         let mut ids = Ids::default();
         // 40 of 640 across is under the least width that can be measured.
-        let small = message(
+        let small = tracked(
             &[face(300.0, 200.0, 40.0, 50.0, 0.0)],
             &[],
             PICTURE,
@@ -1264,7 +1667,7 @@ mod tests {
         );
         assert_eq!((small.faces[0].yaw, small.faces[0].facing), (None, None));
         // An eye outside the picture was guessed, not seen.
-        let cut = message(
+        let cut = tracked(
             &[face(-60.0, 100.0, 160.0, 200.0, 0.0)],
             &[],
             PICTURE,
@@ -1275,7 +1678,7 @@ mod tests {
         assert_eq!(cut.faces[0].xmin, 0.0);
         cut.check().unwrap();
         // A box wholly outside has no size and is left out; none is a list of none.
-        let outside = message(
+        let outside = tracked(
             &[face(700.0, 100.0, 100.0, 100.0, 0.0)],
             &[],
             PICTURE,
@@ -1283,7 +1686,7 @@ mod tests {
             0,
         );
         assert!(outside.faces.is_empty());
-        assert!(message(&[], &[], PICTURE, &mut ids, 0).faces.is_empty());
+        assert!(tracked(&[], &[], PICTURE, &mut ids, 0).faces.is_empty());
     }
 
     #[test]
@@ -1301,6 +1704,113 @@ mod tests {
         assert_eq!(ids.of(&[at(0.15)], 3_000_000), [3]);
         // Two boxes on one old face: only one of them is that face.
         assert_eq!(ids.of(&[at(0.15), at(0.16)], 3_100_000), [3, 4]);
+    }
+
+    /// The lamp turns its head past two people sitting still: the picture
+    /// moves by a fifth, and each keeps their id, also one missed for a look
+    /// in the turn. Told no aim, both are new faces.
+    #[test]
+    fn a_turn_of_the_head_makes_nobody_new() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        // 304 counts of base yaw: 0.2 of the picture's width.
+        let yaw = 304.0 * std::f64::consts::TAU / 4_096.0;
+        let level = || Ids {
+            aim: Some([0.0, 0.0]),
+            ..Ids::default()
+        };
+        let mut ids = level();
+        assert_eq!(ids.of(&[at(0.3), at(0.7)], 0), [1, 2]);
+        ids.aim = Some([yaw / 2.0, 0.0]);
+        assert_eq!(ids.of(&[at(0.6)], 250_000), [2]);
+        ids.aim = Some([yaw, 0.0]);
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 500_000), [1, 2]);
+        // Somebody who comes to where one of them was is still new.
+        assert_eq!(ids.of(&[at(0.1), at(0.3), at(0.5)], 750_000), [1, 3, 2]);
+        // The head tilts down by a quarter of the picture's height: up they go.
+        let down = 277.5 * std::f64::consts::TAU / 4_096.0;
+        let mut ids = level();
+        assert_eq!(ids.of(&[[0.4, 0.5, 0.5, 0.7]], 0), [1]);
+        ids.aim = Some([0.0, down]);
+        assert_eq!(ids.of(&[[0.4, 0.25, 0.5, 0.45]], 250_000), [1]);
+        // No aim said at one of the two looks: by the picture alone.
+        let mut ids = level();
+        assert_eq!(ids.of(&[at(0.3)], 0), [1]);
+        assert_eq!(ids.of(&[at(0.1)], 250_000), [2]);
+        ids.aim = Some([yaw, 0.0]);
+        assert_eq!(ids.of(&[at(0.1)], 500_000), [2]);
+    }
+
+    /// The journal's one line for each near face, once it is gone: how often it was printed, against how many it could be held,
+    /// how alike it was at best, and whether that was told. No name in it, and none for a face too far off for a print.
+    #[test]
+    fn a_near_face_that_has_gone_says_what_came_of_comparing_it() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let far = [0.9, 0.2, 0.93, 0.25];
+        let mut ids = Ids::default();
+        ids.of(&[at(0.1), far], 0);
+        ids.printed(1, &print_of(1));
+        ids.of(&[at(0.1), far], 1_000_000);
+        assert_eq!(ids.gone(), Vec::<String>::new());
+        // Somebody else, a little like them, and printed twice; then the first again; then one nobody got a print of.
+        ids.of(&[at(0.1)], 4_000_000);
+        assert_eq!(
+            ids.gone(),
+            [
+                "f1 is gone: near for 1000 ms, prints 1, held against 0, nobody to be like, told nothing"
+            ]
+        );
+        ids.printed(3, &print_of(2));
+        ids.printed(3, &print_of(2));
+        ids.of(&[at(0.1)], 7_000_000);
+        ids.printed(4, &print_of(1));
+        ids.of(&[at(0.1)], 7_250_000);
+        assert_eq!(ids.tells_again(), [(4, 1)]);
+        // A look alone: known by its print, and gone before anybody could be told.
+        ids.of(&[at(0.1)], 10_000_000);
+        ids.of(&[at(0.1)], 13_000_000);
+        ids.printed(6, &print_of(1));
+        ids.of(&[], 16_000_000);
+        assert_eq!(ids.tells_again(), []);
+        assert_eq!(
+            ids.gone(),
+            [
+                "f3 is gone: near for 0 ms, prints 2, held against 1, most alike 0.36, told nothing",
+                "f4 is gone: near for 250 ms, prints 1, held against 2, most alike 1.00, told here before",
+                "f5 is gone: near for 0 ms, prints 0, held against 0, nobody to be like, told nothing",
+                "f6 is gone: near for 0 ms, prints 1, held against 2, most alike 1.00, told nothing",
+            ]
+        );
+        assert_eq!(ids.gone(), Vec::<String>::new(), "each once");
+    }
+
+    /// Plainly somebody else is an answer, and no silence.
+    #[test]
+    fn a_face_told_to_be_somebody_else_says_so_once_it_is_gone() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let plainly = |whose: usize| {
+            let mut print = vec![0.0; 128];
+            print[whose] = 1.0;
+            print
+        };
+        let mut ids = Ids::default();
+        for (id, from_us) in [(1, 0), (2, 4_000_000)] {
+            for look in 0..3 {
+                assert_eq!(ids.of(&[at(0.1)], from_us + look * 250_000), [id]);
+                ids.printed(id, &plainly(id as usize));
+            }
+            ids.of(&[at(0.1)], from_us + 750_000);
+            assert_eq!(ids.tells_unlike().len(), usize::from(id == 2));
+        }
+        ids.of(&[], 8_000_000);
+        let told: Vec<String> = ids.gone();
+        assert!(
+            told[0].ends_with("nobody to be like, told nothing"),
+            "{told:?}"
+        );
+        assert!(
+            told[1].ends_with("most alike 0.00, told somebody else"),
+            "{told:?}"
+        );
     }
 
     /// #4885: a face lost for one look and back with too little overlap to
@@ -1327,6 +1837,355 @@ mod tests {
         off.of(&[], 100_000);
         assert_eq!(off.of(&[at(0.25)], 200_000), [2]);
         assert_eq!(off.followed(2), None);
+    }
+
+    /// A print near `towards` of the axes: two of one axis are one person's.
+    fn print_of(axis: usize) -> Vec<f32> {
+        let mut print = vec![0.0; who::PRINT];
+        (print[axis], print[who::PRINT - 1]) = (0.8, 0.6);
+        print
+    }
+
+    /// Somebody who was away for longer than an id is kept, or moved past
+    /// their own box, has a new id and is told as who they were. Somebody
+    /// else at their place is not them, and nor is a face in the same look.
+    #[test]
+    fn a_face_that_was_here_is_told_again_by_its_print_and_nobody_else_is() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let mut ids = Ids::default();
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 0), [1, 2]);
+        ids.printed(1, &print_of(1));
+        ids.printed(2, &print_of(2));
+        assert_eq!((ids.was(1), ids.was(2)), (None, None));
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 250_000), [1, 2]);
+        // The first is away a minute; somebody else sits at their place.
+        for s in 1..60 {
+            assert_eq!(ids.of(&[at(0.5)], s * 1_000_000), [2]);
+        }
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 60_000_000), [3, 2]);
+        ids.printed(3, &print_of(3));
+        assert_eq!(ids.was(3), None);
+        // Back, and elsewhere in the picture.
+        assert_eq!(ids.of(&[at(0.1), at(0.5), at(0.8)], 61_000_000), [3, 2, 4]);
+        ids.printed(4, &print_of(1));
+        assert_eq!(ids.was(4), Some(1));
+        // For as long as the new id is kept, whatever a later print is like.
+        ids.printed(4, &print_of(9));
+        assert_eq!(ids.of(&[at(0.8)], 61_250_000), [4]);
+        assert_eq!(ids.was(4), Some(1));
+        assert_eq!(ids.of(&[], 65_000_000), Vec::<u32>::new());
+        assert_eq!(ids.was(4), None);
+        // Told by their newest id. A later print of one id changes nothing.
+        assert_eq!(ids.of(&[at(0.3)], 66_000_000), [5]);
+        ids.printed(5, &print_of(1));
+        assert_eq!(ids.was(5), Some(4));
+        // Alike, and both in one look: two people.
+        assert_eq!(ids.of(&[at(0.3), at(0.7)], 66_250_000), [5, 6]);
+        ids.printed(6, &print_of(1));
+        assert_eq!(ids.was(6), None);
+    }
+
+    /// One print often fails, so somebody else is one whom two and more of each say so of: neither is told before that,
+    /// a poor first print costs nobody who they are, and in one look nothing needs telling.
+    #[test]
+    fn somebody_else_is_told_once_both_were_read_more_than_once() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        // Two of these have nothing of one another.
+        let plainly = |axis: usize| {
+            let mut print = vec![0.0; who::PRINT];
+            print[axis] = 1.0;
+            print
+        };
+        let mut ids = Ids::default();
+        let mut second = 0;
+        let mut look = |ids: &mut Ids, boxes: &[[f32; 4]]| {
+            second += 1;
+            ids.of(boxes, second * 1_000_000)
+        };
+        assert_eq!(look(&mut ids, &[at(0.1)]), [1]);
+        ids.printed(1, &plainly(1));
+        for _ in 0..3 {
+            assert!(look(&mut ids, &[]).is_empty());
+        }
+        // Read once each, and the first of them for good: nobody can tell.
+        assert_eq!(look(&mut ids, &[at(0.1)]), [2]);
+        ids.printed(2, &plainly(2));
+        ids.printed(2, &plainly(2));
+        assert_eq!((ids.was(2), ids.unlike(2)), (None, vec![]));
+        // Found in a second look, so told.
+        assert_eq!(look(&mut ids, &[at(0.1)]), [2]);
+        for _ in 0..3 {
+            assert!(look(&mut ids, &[]).is_empty());
+        }
+        // The next is read against the second, who was read twice.
+        assert_eq!(look(&mut ids, &[at(0.1)]), [3]);
+        ids.printed(3, &plainly(3));
+        assert_eq!(ids.unlike(3), Vec::<u32>::new());
+        ids.printed(3, &plainly(3));
+        assert_eq!(ids.unlike(3), [2]);
+        assert_eq!(look(&mut ids, &[at(0.1)]), [3]);
+        for _ in 0..3 {
+            assert!(look(&mut ids, &[]).is_empty());
+        }
+        // The second is back, and their first print fails.
+        assert_eq!(look(&mut ids, &[at(0.1)]), [4]);
+        ids.printed(4, &plainly(9));
+        assert_eq!((ids.was(4), ids.unlike(4)), (None, vec![]));
+        for _ in 0..3 {
+            ids.printed(4, &plainly(2));
+        }
+        assert_eq!(ids.unlike(4), [3]);
+        // Both in one look are two, and that needs no telling.
+        assert_eq!(look(&mut ids, &[at(0.1), at(0.6)]), [4, 5]);
+        ids.printed(5, &plainly(3));
+        ids.printed(5, &plainly(3));
+        assert_eq!(ids.was(5), Some(3));
+        assert_eq!((ids.unlike(4), ids.unlike(5)), (vec![], vec![]));
+        ids.forget_prints();
+        assert_eq!(look(&mut ids, &[at(0.6)]), [5]);
+        assert_eq!(ids.unlike(5), Vec::<u32>::new());
+    }
+
+    /// Whose yes it was goes by a print read as they said it. Whoever sat there before, and whoever comes
+    /// after them, has the same id by the place, and another print.
+    #[test]
+    fn whoever_said_it_is_told_by_the_print_read_as_they_said_it() {
+        const S: u64 = 1_000_000;
+        let said = |face: &str, from_us, to_us| who::SaidBy {
+            face: face.into(),
+            from_us,
+            to_us,
+        };
+        let one = [[0.1, 0.2, 0.2, 0.4]];
+        let mut ids = Ids::default();
+        // A child has sat there for a while.
+        assert_eq!(ids.of(&one, S), [1]);
+        ids.printed(1, &print_of(1));
+        // A parent leans in front, says it, and sits back.
+        assert_eq!(ids.of(&one, 2 * S), [1]);
+        ids.printed(1, &print_of(2));
+        assert_eq!(ids.of(&one, 16 * S / 5), [1]);
+        ids.printed(1, &print_of(1));
+        let line = said("f1", 3 * S / 2, 3 * S);
+        assert_eq!(ids.print_of(&line), Some(print_of(2)));
+        // None read as it was said, though one was just before and one between its end and its words.
+        assert_eq!(ids.print_of(&said("f1", 11 * S / 5, 31 * S / 10)), None);
+        // Both were there in one line: nobody can tell which of them said it.
+        assert_eq!(ids.print_of(&said("f1", S, 3 * S)), None);
+        // Another's id, no id at all, or the camera closed since.
+        assert_eq!(ids.print_of(&said("f9", 0, 9 * S)), None);
+        assert_eq!(ids.print_of(&said("x", 0, 9 * S)), None);
+        ids.forget_prints();
+        assert_eq!(ids.print_of(&line), None);
+    }
+
+    /// Each near face is printed as a voice begins, wherever it sits, and again while that goes on.
+    #[test]
+    fn whoever_may_be_speaking_is_printed_as_a_voice_begins() {
+        const S: u64 = 1_000_000;
+        let (two, near) = ([[0.1, 0.2, 0.2, 0.4], [0.6, 0.2, 0.8, 0.5]], [0.2, 0.3]);
+        let mut ids = Ids {
+            mouths: Some(speaking::Mouths::default()),
+            ..Ids::default()
+        };
+        let mut at = |at_us: u64, voice: Option<u64>| {
+            assert_eq!(ids.of(&two, at_us), [1, 2]);
+            let heard = crate::own_speech::Heard::listening(voice);
+            ids.mouths.as_mut().unwrap().set_heard(heard);
+            let due = ids.may_speak(&near);
+            // Too far off for a print, whoever speaks.
+            assert_ne!(ids.may_speak(&[0.01, 0.3]), Some(0));
+            if let Some(index) = due {
+                ids.printed(index as u32 + 1, &print_of(1));
+            }
+            due
+        };
+        assert_eq!(at(S, None), None);
+        // One a look, until each has its own.
+        let voice = Some(S + S / 10);
+        let told: Vec<_> = (2..5).map(|n| at(S + n * S / 10, voice)).collect();
+        assert_eq!(told, [Some(0), Some(1), None]);
+        // It goes on: again after two seconds.
+        assert_eq!(at(2 * S + S / 2, voice), None);
+        assert_eq!(at(3 * S + S / 4, voice), Some(0));
+        assert_eq!(at(3 * S + S / 2, None), None);
+        // Another voice.
+        assert_eq!(at(4 * S, Some(4 * S)), Some(0));
+        assert_eq!(at(4 * S + S / 5, Some(4 * S)), Some(1));
+    }
+
+    /// Who came in turned away once is still known by the looks before it.
+    #[test]
+    fn one_poor_look_does_not_make_a_stranger_of_somebody() {
+        let mix = |a: f32, b: f32| {
+            let mut print = vec![0.0; who::PRINT];
+            (print[1], print[2]) = (a, b);
+            print
+        };
+        // The poor one is alike enough to the good one, and no more; the last isn't to the poor one.
+        let (good, poor, last) = (mix(1.0, 0.0), mix(0.45, 0.893), mix(0.95, -0.312));
+        assert!(who::likeness(&good, &poor) >= who::SAME_PERSON);
+        assert!(who::likeness(&poor, &last) < who::SAME_PERSON);
+        let mut ids = Ids::default();
+        for (n, print) in (1..).zip([&good, &good, &poor, &last]) {
+            assert_eq!(
+                ids.of(&[[0.1, 0.2, 0.2, 0.4]], u64::from(n) * 5_000_000),
+                [n]
+            );
+            ids.printed(n, print);
+            assert_eq!(ids.was(n), n.checked_sub(1).filter(|was| *was > 0));
+            ids.of(&[[0.1, 0.2, 0.2, 0.4]], u64::from(n) * 5_000_000 + 250_000);
+        }
+    }
+
+    /// One not recognised for once is kept as two, until a print is alike to both: then they are one
+    /// again. Two who were in one look stay two, whatever a print is like, and also after one of
+    /// them came back.
+    #[test]
+    fn two_kept_who_are_alike_become_one_unless_they_were_seen_together() {
+        let mix = |a: f32, b: f32| {
+            let mut print = vec![0.0; who::PRINT];
+            (print[1], print[2]) = (a, b);
+            print
+        };
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        // The first two aren't alike, and the third is to both, more to the second.
+        let (one, other, both) = (mix(1.0, 0.0), mix(0.0, 1.0), mix(0.6, 0.8));
+        let mut ids = Ids::default();
+        for (n, print) in (1..).zip([&one, &other, &both]) {
+            assert_eq!(ids.of(&[at(0.1)], u64::from(n) * 5_000_000), [n]);
+            ids.printed(n, print);
+            ids.of(&[at(0.1)], u64::from(n) * 5_000_000 + 250_000);
+        }
+        assert_eq!((ids.was(3), ids.prints.len()), (Some(2), 1));
+
+        let mut ids = Ids::default();
+        ids.of(&[at(0.1), at(0.5)], 0);
+        ids.printed(1, &one);
+        ids.printed(2, &other);
+        ids.of(&[at(0.1), at(0.5)], 250_000);
+        // The second leaves and is back under a new id.
+        ids.of(&[at(0.1)], 5_000_000);
+        ids.of(&[at(0.5)], 10_000_000);
+        ids.printed(3, &other);
+        assert_eq!(ids.was(3), Some(2));
+        ids.of(&[at(0.5)], 10_250_000);
+        ids.of(&[at(0.8)], 15_000_000);
+        ids.printed(4, &both);
+        assert_eq!((ids.was(4), ids.prints.len()), (Some(3), 2));
+        // Whoever is no longer kept is beside nobody.
+        for n in 5..60_u32 {
+            ids.of(&[at(0.1), at(0.5)], u64::from(n) * 5_000_000);
+            let id = ids.last[0];
+            ids.printed(id, &print_of(3 + n as usize));
+        }
+        let kept: Vec<u32> = ids.prints.iter().map(|here| here.id).collect();
+        let mut beside = ids.prints.iter().flat_map(|here| &here.beside);
+        assert!(beside.all(|id| kept.contains(id)));
+    }
+
+    /// Two at a table: the one further off is printed too, once, and a face too small never is.
+    #[test]
+    fn each_near_face_is_printed_once_the_nearest_first() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let mut ids = Ids::default();
+        ids.of(&[at(0.1), at(0.5), at(0.8)], 0);
+        let heights = [0.2, 0.3, 0.05];
+        assert_eq!(ids.unprinted(&heights), Some(1));
+        ids.printed(2, &print_of(2));
+        assert_eq!(ids.unprinted(&heights), Some(0));
+        ids.printed(1, &print_of(1));
+        assert_eq!(ids.unprinted(&heights), None);
+        ids.forget_prints();
+        assert_eq!(ids.unprinted(&heights), Some(1));
+    }
+
+    /// With the camera closed, or somebody forgotten, nobody is told again;
+    /// and no more prints are kept than ids are.
+    #[test]
+    fn the_prints_of_who_was_here_go_with_the_camera_and_are_bounded() {
+        let mut ids = Ids::default();
+        ids.of(&[[0.1, 0.2, 0.2, 0.4]], 0);
+        ids.printed(1, &print_of(1));
+        ids.forget_prints();
+        ids.of(&[[0.1, 0.2, 0.2, 0.4]], 5_000_000);
+        ids.printed(2, &print_of(1));
+        assert_eq!(ids.was(2), None);
+        for n in 0..40 {
+            ids.of(&[[0.1, 0.2, 0.2, 0.4]], 10_000_000 + n * 5_000_000);
+            ids.printed(3 + u32::try_from(n).unwrap(), &print_of(3 + n as usize));
+        }
+        assert_eq!(ids.prints.len(), who::PRINTED_IDS_KEPT);
+    }
+
+    /// Six people around the lamp on 28 Dec, and 177 faces in fifty minutes: whoever sits there is known
+    /// again as they turn back, however many passed behind them meanwhile.
+    #[test]
+    fn who_sits_there_is_known_again_however_many_passed_behind() {
+        let (chair, behind) = ([0.1, 0.2, 0.3, 0.6], [0.6, 0.2, 0.7, 0.35]);
+        let mut ids = Ids::default();
+        ids.of(&[chair], 0);
+        ids.printed(1, &print_of(1));
+        let mut at = 0;
+        for n in 0..who::PRINTED_IDS_KEPT {
+            // Each passes through, and is out of view before the next.
+            for look in 0..3 {
+                at += 700_000;
+                match look {
+                    0 => {
+                        ids.of(&[chair, behind], at);
+                        let id = ids.last[1];
+                        ids.printed(id, &print_of(2 + n));
+                    }
+                    _ => {
+                        ids.of(&[chair], at);
+                    }
+                }
+            }
+        }
+        assert_eq!(ids.last, [1], "they sat there all along");
+        // They turn away for longer than an id is kept, and back.
+        ids.of(&[], at + 3_000_000);
+        ids.of(&[chair], at + 6_000_000);
+        let back = ids.last[0];
+        assert_ne!(back, 1);
+        ids.printed(back, &print_of(1));
+        assert_eq!(ids.was(back), Some(1));
+    }
+
+    /// A face found in one look alone is read for a print and never told. Who came back after it was told
+    /// as that one, whom nobody had heard of, and so as somebody new (28 Dec: 82 of 156 in fifty minutes).
+    #[test]
+    fn who_was_here_is_told_by_an_id_that_was_told() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let mut ids = Ids::default();
+        ids.of(&[at(0.1)], 0);
+        ids.printed(1, &print_of(1));
+        ids.of(&[at(0.1)], 250_000);
+        // Twice for one look alone, each time elsewhere: known, and out of view before anybody is told.
+        for (id, at_us) in [(2, 5_000_000), (3, 10_000_000)] {
+            assert_eq!(ids.of(&[at(0.5)], at_us), [id]);
+            ids.printed(id, &print_of(1));
+            assert!(!ids.matched(id));
+            assert_eq!(ids.was(id), Some(1));
+            ids.of(&[], at_us + 250_000);
+        }
+        // Back to stay.
+        ids.of(&[at(0.8)], 15_000_000);
+        ids.printed(4, &print_of(1));
+        ids.of(&[at(0.8)], 15_250_000);
+        assert_eq!((ids.matched(4), ids.was(4)), (true, Some(1)));
+        // And the next time by this one, which was told.
+        ids.of(&[at(0.2)], 20_000_000);
+        ids.printed(5, &print_of(1));
+        assert_eq!(ids.was(5), Some(4));
+        // Somebody nobody was ever told of is no "again".
+        ids.printed(5, &print_of(1));
+        ids.of(&[at(0.5)], 25_000_000);
+        ids.printed(6, &print_of(7));
+        ids.of(&[at(0.1)], 30_000_000);
+        ids.printed(7, &print_of(7));
+        assert_eq!(ids.was(7), None);
     }
 
     /// #4885: two lost faces near the new one, a gap past the 1.5 s an id
@@ -1379,9 +2238,9 @@ mod tests {
                 follows,
                 ..Ids::default()
             };
-            message(&first, &[], PICTURE, &mut ids, 0);
+            tracked(&first, &[], PICTURE, &mut ids, 0);
             message(&[], &[], PICTURE, &mut ids, 100_000);
-            serde_json::to_string(&message(&back, &[], PICTURE, &mut ids, 200_000)).unwrap()
+            serde_json::to_string(&tracked(&back, &[], PICTURE, &mut ids, 200_000)).unwrap()
         };
         let on = said(true);
         assert!(on.contains("\"follows\":\"f1\""), "{on}");
@@ -1408,6 +2267,9 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut out = BusOut::on(&bus).unwrap();
         out.saw(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, 5);
+        let first: Faces = bus.latest(Faces::TOPIC).unwrap().unwrap().parse().unwrap();
+        assert!(first.faces.is_empty());
+        out.saw(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, 6);
         out.tick(6);
         let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
         let seen: Faces = latest.parse().unwrap();
@@ -1421,26 +2283,37 @@ mod tests {
         out.report(Camera::Open, 0, 0, 2_000_000);
     }
 
+    /// The camera is in the head, so a face is a place in the room only with
+    /// when its picture was taken: each look says its own picture's age, and
+    /// one with no known time says none, never the last one's.
     #[test]
-    fn the_receipt_publisher_stays_alive_while_looks_keep_coming() {
-        let root = std::path::PathBuf::from(format!("/tmp/lec-{}", std::process::id()));
+    fn a_look_says_how_old_its_picture_is() {
+        let root = std::path::PathBuf::from(format!("/tmp/leg-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        // A short lease, so it is shown every 100 ms and outlived in 300.
-        let bus = Bus::new(&root)
-            .unwrap()
-            .lease(std::time::Duration::from_millis(300));
+        let bus = Bus::new(&root).unwrap();
         let mut out = BusOut::on(&bus).unwrap();
-        // The camera open: a look four times a second, each followed by a tick.
-        for look in 0..8u64 {
-            let at = 1_000_000 + look * 250_000;
-            out.saw(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, at);
-            out.tick(at + 1);
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        let sources = bus.publishers(CameraClosed::TOPIC).unwrap();
-        assert!(sources.iter().any(|source| source.name == SOURCE));
-        let _ = std::fs::remove_dir_all(&root);
+        out.saw(
+            &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
+            &[],
+            PICTURE,
+            900_000,
+        );
+        let mut said = |taken_us: Option<u64>, now_us: u64| {
+            if let Some(taken_us) = taken_us {
+                out.set_taken(taken_us);
+            }
+            let found = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+            out.saw(&found, &[], PICTURE, now_us);
+            let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
+            assert_eq!(latest.parse::<Faces>().unwrap().faces.len(), 1);
+            latest.parse::<FacesAged>().unwrap().age_ms
+        };
+        assert_eq!(said(Some(1_000_000), 1_180_500), Some(180));
+        assert_eq!(said(None, 1_400_000), None, "not the last look's");
+        assert_eq!(said(Some(0), 1_600_000), None, "no time of its own");
+        assert_eq!(said(Some(2_000_000), 1_800_000), None, "ahead of now");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -1549,20 +2422,17 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// #1677: with presence on, each look and the voice's lines make
+    /// #1677: with presence on, each look makes
     /// `room/presence`, said once a second, good for three, and nothing once
     /// the looks stop.
     #[test]
-    fn whether_anyone_is_at_the_lamp_is_said_from_the_looks_and_the_voices_lines() {
+    fn whether_anyone_is_at_the_lamp_is_said_from_the_looks() {
         let root = std::path::PathBuf::from(format!("/tmp/lep-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut hears = bus
             .subscribe_typed(RoomPresence::TOPIC, "test", RoomPresence::TYPE)
-            .unwrap();
-        let mut voice = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
             .unwrap();
         let mut out = BusOut::on(&bus).unwrap();
         let mut said = Vec::new();
@@ -1587,23 +2457,9 @@ mod tests {
             out.tick(at);
             take(&mut hears);
         }
-        // A voice heard at 26.5 s (the bus stamps the words when heard).
-        voice
-            .publish_json(
-                26 * s + s / 2,
-                &Speech {
-                    text: "where are my keys".into(),
-                    finished: true,
-                    locale: None,
-                    request: None,
-                },
-            )
-            .unwrap();
-        out.saw(&[], &[], PICTURE, 27 * s);
-        out.tick(27 * s);
-        take(&mut hears);
         // A face at 28 s.
         let seen = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        out.saw(&seen, &[], PICTURE, 28 * s - 80_000);
         out.saw(&seen, &[], PICTURE, 28 * s);
         out.tick(28 * s);
         take(&mut hears);
@@ -1618,40 +2474,33 @@ mod tests {
                 someone: false,
                 someone_now: Some(false),
                 nobody_s: 0,
+                seen_empty: false,
                 by: None,
             })
         );
-        let before_voice = said
-            .iter()
-            .position(|now| now.someone)
-            .expect("the voice is someone");
+        let came = (said.iter().position(|now| now.someone)).expect("the face is someone");
         assert_eq!(
-            said[before_voice - 1],
+            said[came - 1],
             RoomPresence {
                 someone: false,
                 someone_now: Some(false),
                 nobody_s: 24,
+                seen_empty: false,
                 by: None,
             }
         );
-        assert_eq!(before_voice, 25, "once a second, then at once: {said:?}");
-        // What showed someone: the voice first, then the face at 28 s.
-        assert_eq!(said[before_voice].by, Some(pai_msgs::SeenBy::Voice));
-        assert_eq!(said.last().unwrap().by, Some(pai_msgs::SeenBy::Face));
-        // Someone from the voice on, for as long as the eyes look.
-        assert!(
-            said[before_voice..].iter().all(|now| now.someone),
-            "{said:?}"
-        );
-        assert_eq!(said.len(), before_voice + 6, "{said:?}");
+        assert_eq!(came, 25, "once a second, then at once: {said:?}");
+        // Someone from the face on, for as long as the eyes look.
+        assert!(said[came..].iter().all(|now| now.someone), "{said:?}");
+        assert_eq!(said[came].by, Some(pai_msgs::SeenBy::Face));
+        assert_eq!(said.len(), came + 5, "{said:?}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// #1677's part 2: with `PAI_PRESENCE_VOICE=addressed`, a voice is
-    /// someone only on a turn answered as said to the lamp; a turn held back
-    /// and a line merely heard are nobody.
+    /// Somebody the world knows by their voice alone is nobody on `room/presence`, which is sight; but
+    /// their body is looked for, until the world says that they have gone, or says nothing any more.
     #[test]
-    fn with_addressed_only_an_answered_turn_is_someone() {
+    fn who_was_only_heard_is_looked_for_and_not_said_as_seen() {
         let root = std::path::PathBuf::from(format!("/tmp/lpa-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -1659,55 +2508,29 @@ mod tests {
         let mut hears = bus
             .subscribe_typed(RoomPresence::TOPIC, "test", RoomPresence::TYPE)
             .unwrap();
-        let mut turns = bus
-            .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
-            .unwrap();
-        let mut heard = bus
-            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
             .unwrap();
         let mut out = BusOut::on(&bus).unwrap();
-        out.say_presence_by(&bus, true).unwrap();
+        out.say_presence(&bus).unwrap();
         let s = 1_000_000u64;
-        let mut last = None;
-        let mut look = |out: &mut BusOut, at: u64, last: &mut Option<RoomPresence>| {
+        let mut look = |out: &mut BusOut, at: u64| {
             out.saw(&[], &[], PICTURE, at);
             out.tick(at);
             while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
-                *last = Some(message.parse::<RoomPresence>().unwrap());
+                assert!(!message.parse::<RoomPresence>().unwrap().someone);
             }
+            out.someone(at)
         };
-        look(&mut out, s, &mut last);
-        // Chatter: a line heard, and a turn held back as not said to it.
-        let line = Speech {
-            text: "did you see the match".into(),
-            finished: true,
-            locale: None,
-            request: None,
-        };
-        heard.publish_json(2 * s, &line).unwrap();
-        let held = VoiceTurn {
-            request: 7,
-            verdict: TurnVerdict::HeldBack,
-        };
-        turns.publish_json(3 * s, &held).unwrap();
-        look(&mut out, 4 * s, &mut last);
-        assert_eq!(last.map(|now| now.someone), Some(false), "{last:?}");
-        // Said to the lamp: someone, by voice.
-        let answered = VoiceTurn {
-            request: 8,
-            verdict: TurnVerdict::Answered,
-        };
-        turns.publish_json(5 * s, &answered).unwrap();
-        look(&mut out, 6 * s, &mut last);
-        assert_eq!(
-            last,
-            Some(RoomPresence {
-                someone: true,
-                someone_now: Some(true),
-                nobody_s: 0,
-                by: Some(pai_msgs::SeenBy::Voice),
-            })
-        );
+        assert!(!look(&mut out, s));
+        let here = |someone: bool| serde_json::json!({"here": {"someone": someone, "since_us": 1}});
+        world.publish_json(2 * s, &here(true)).unwrap();
+        assert!(look(&mut out, 2 * s));
+        world.publish_json(3 * s, &here(false)).unwrap();
+        assert!(!look(&mut out, 3 * s));
+        world.publish_json(4 * s, &here(true)).unwrap();
+        assert!(look(&mut out, 6 * s));
+        assert!(!look(&mut out, 7 * s), "a world that says nothing any more");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1721,7 +2544,7 @@ mod tests {
             .subscribe_typed(RoomPresence::TOPIC, "test", RoomPresence::TYPE)
             .unwrap();
         let mut out = BusOut::on(&bus).unwrap();
-        out.say_presence_by(&bus, false).unwrap();
+        out.say_presence(&bus).unwrap();
         let s = 1_000_000u64;
         let mut last = None;
         for look in 0..60u64 {
@@ -1751,7 +2574,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut out = BusOut::on(&bus).unwrap();
-        out.say_presence_by(&bus, false).unwrap();
+        out.say_presence(&bus).unwrap();
         let mut runs = bus
             .publisher_declared(Bodies::TOPIC, &Bodies::declaration(), SOURCE)
             .unwrap();
@@ -1790,7 +2613,13 @@ mod tests {
         look(&mut out, s, Some(true));
         look(&mut out, 2 * s, None);
         assert_eq!(someone(&out, 2 * s), (false, Some(false)), "a body alone");
-        // A face at 3 s, then gone; a sure body each second to 30 s.
+        // A confirmed face at 3 s, then gone; a sure body each second to 30 s.
+        out.saw(
+            &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
+            &[],
+            PICTURE,
+            3 * s - 80_000,
+        );
         out.saw(
             &[face(240.0, 120.0, 160.0, 200.0, 0.0)],
             &[],
@@ -1828,7 +2657,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut out = BusOut::on(&bus).unwrap();
-        out.say_presence_by(&bus, false).unwrap();
+        out.say_presence(&bus).unwrap();
         let s = 1_000_000u64;
         // 24 of 480 tall: 0.05 of the picture.
         let far = |score: f32| faces::Face {
@@ -1849,6 +2678,12 @@ mod tests {
             score: 0.61,
             ..face(240.0, 120.0, 80.0, 96.0, 0.0)
         };
+        out.saw(&[near], &[], PICTURE, 10 * s - 80_000);
+        assert_eq!(
+            someone(&out, 10 * s - 80_000),
+            (false, Some(false)),
+            "a single near detection"
+        );
         out.saw(&[near], &[], PICTURE, 10 * s);
         assert_eq!(someone(&out, 10 * s), (true, Some(true)), "a near face");
         // Near by the detector's own height, cut by the picture's top edge to
@@ -1859,6 +2694,7 @@ mod tests {
             score: 0.61,
             ..face(240.0, -90.0, 80.0, 96.0, 0.0)
         };
+        out.saw(&[cut], &[], PICTURE, 20 * s - 80_000);
         out.saw(&[cut], &[], PICTURE, 20 * s);
         assert_eq!(
             someone(&out, 20 * s),
@@ -1888,11 +2724,23 @@ mod tests {
             &[face(240.0, 400.0, 160.0, 200.0, 0.0)],
             &[],
             PICTURE,
+            920_000,
+        );
+        out.saw(
+            &[face(240.0, 400.0, 160.0, 200.0, 0.0)],
+            &[],
+            PICTURE,
             1_000_000,
         );
         let away = &out.presence.as_ref().unwrap().away;
         assert_eq!(away.cause(), "face, 0.17 of the picture tall");
         // Wholly below the picture, beside a face 96 tall: only the second counts.
+        out.saw(
+            &[face(40.0, 100.0, 80.0, 96.0, 0.0)],
+            &[],
+            PICTURE,
+            1_920_000,
+        );
         out.saw(
             &[
                 face(240.0, 500.0, 300.0, 400.0, 0.0),
@@ -2113,6 +2961,47 @@ mod tests {
         assert!(detail.is_none(), "diagnostics never enable the judge");
     }
 
+    /// Each face tells how its own lips fit the sound in its newest read second, as read, whatever its
+    /// mouth was judged; with none read, or once the camera closed, it says none.
+    #[test]
+    fn a_face_tells_how_its_lips_fit_the_newest_second_read() {
+        let verdicts = std::sync::Arc::new(crate::asd::Verdicts::default());
+        let mut mouths = speaking::Mouths::default();
+        mouths.set_asd(std::sync::Arc::clone(&verdicts));
+        let mut ids = Ids {
+            mouths: Some(mouths),
+            ..Ids::default()
+        };
+        let mut told = |now_us: u64| {
+            let looks = [
+                face(240.0, 120.0, 160.0, 200.0, 0.0),
+                face(40.0, 100.0, 120.0, 150.0, 0.0),
+            ];
+            (message(&looks, &[None, None], PICTURE, &mut ids, now_us)
+                .faces
+                .into_iter())
+            .map(|face| (face.id, face.speaking.unwrap()))
+            .collect::<Vec<_>>()
+        };
+        told(0);
+        assert!(told(250_000).iter().all(|(_, said)| said.lips.is_none()));
+        verdicts.record(1, 400_000, &[-3.0, -1.0]);
+        verdicts.record(1, 1_400_000, &[0.5, 1.5]);
+        let read = told(1_500_000);
+        assert_eq!(read[0].0, "f1");
+        assert_ne!(read[0].1.state, pai_msgs::SpeakingState::Yes);
+        assert_eq!(
+            read[0].1.lips,
+            Some(pai_msgs::LipsRead {
+                fit: 1.0,
+                end_us: 1_400_000
+            })
+        );
+        assert_eq!(read[1].1.lips, None);
+        verdicts.clear();
+        assert!(told(1_750_000).iter().all(|(_, said)| said.lips.is_none()));
+    }
+
     #[test]
     fn diagnostic_logging_is_off_by_default_and_cannot_enable_speaking() {
         let root = std::path::PathBuf::from(format!("/tmp/led-{}", std::process::id()));
@@ -2166,7 +3055,7 @@ mod tests {
     }
 
     /// #9157: `set_alone` reaches SPAN through `message`, and its guess
-    /// is said as `heard` but never counted as a face seen talking.
+    /// is said as `heard`, never as a mouth seen talking.
     #[test]
     fn spans_guess_is_said_from_heard_and_never_seen_talking() {
         let mut ids = Ids {
@@ -2176,17 +3065,23 @@ mod tests {
         let looks = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
         let mut last = None;
         for look in 0..16u64 {
-            ids.mouths.as_mut().unwrap().set_line_heard(true);
-            ids.mouths.as_mut().unwrap().set_span(Some(0));
+            ids.mouths
+                .as_mut()
+                .unwrap()
+                .set_heard(crate::own_speech::Heard::listening(Some(0)));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
-            last = Some(message(
-                &looks,
-                &[Some(open)],
-                PICTURE,
-                &mut ids,
-                look * 250_000,
-            ));
-            assert!(ids.talking.is_empty(), "{look}: {:?}", ids.talking);
+            let seen = message(&looks, &[Some(open)], PICTURE, &mut ids, look * 250_000);
+            if look == 0 {
+                assert!(seen.faces.is_empty());
+                continue;
+            }
+            let said = seen.faces[0].speaking.unwrap();
+            assert!(
+                said.state != pai_msgs::SpeakingState::Yes
+                    || said.from == Some(pai_msgs::SpeakingFrom::Heard),
+                "{look}: {said:?}"
+            );
+            last = Some(seen);
         }
         let said = last.unwrap().faces[0].speaking.unwrap();
         assert_eq!(said.state, pai_msgs::SpeakingState::Yes);
@@ -2198,8 +3093,10 @@ mod tests {
         };
         let both = [looks[0], face(20.0, 120.0, 160.0, 200.0, 0.0)];
         for look in 0..16u64 {
-            two.mouths.as_mut().unwrap().set_line_heard(true);
-            two.mouths.as_mut().unwrap().set_span(Some(0));
+            two.mouths
+                .as_mut()
+                .unwrap()
+                .set_heard(crate::own_speech::Heard::listening(Some(0)));
             let open = if look % 2 == 0 { 0.003 } else { 0.006 };
             let seen = message(
                 &both,
@@ -2215,8 +3112,8 @@ mod tests {
         }
     }
 
-    /// #9157: `BusOut::set_line_heard` reaches the speaking read: with HEARD,
-    /// a talking face is seen talking only while a line is heard.
+    /// #9157: `BusOut::set_heard` reaches the speaking read: with HEARD,
+    /// a talking face reads speaking only while a line is heard.
     #[test]
     fn a_line_heard_reaches_the_speaking_read() {
         let root = std::path::PathBuf::from(format!("/tmp/lelh-{}", std::process::id()));
@@ -2229,14 +3126,14 @@ mod tests {
             output.ids.mouths = Some(speaking::Mouths::heard_for_tests(false));
             let mut seen_talking = false;
             for look in 0..16u64 {
-                output.set_line_heard(heard);
+                output.set_heard(crate::own_speech::Heard::listening(heard.then_some(0)));
                 output.saw(
                     &looks,
                     &[Some(talking[look as usize % talking.len()])],
                     PICTURE,
                     look * 250_000,
                 );
-                seen_talking |= !output.talking().is_empty();
+                seen_talking |= output.said_speaking().1 > 0;
             }
             assert_eq!(seen_talking, heard, "a line heard: {heard}");
         }
@@ -2288,8 +3185,6 @@ mod tests {
         let mut off = Ids::default();
         let text = serde_json::to_string(&message(&looks, &[], PICTURE, &mut off, 0)).unwrap();
         assert!(!text.contains("speaking"), "{text}");
-        // Nobody reads speaking with it off, so nobody is turned to (#1810).
-        assert!(off.talking.is_empty());
         // A passing id is found where the detector put its face (#2270).
         let first = off.last[1];
         let moved = [looks[1], looks[0]];
@@ -2302,6 +3197,10 @@ mod tests {
         };
         for look in 0..2u64 {
             let seen = message(&looks, &[], PICTURE, &mut on, look * 150_000);
+            if look == 0 {
+                assert!(seen.faces.is_empty());
+                continue;
+            }
             assert_eq!(seen.faces.len(), 2);
             for tracked in &seen.faces {
                 // New faces: too few looks to tell yet.
@@ -2310,8 +3209,6 @@ mod tests {
             }
             let text = serde_json::to_string(&seen).unwrap();
             assert_eq!(text.matches("\"speaking\":").count(), 2, "{text}");
-            // `unknown` is not speaking.
-            assert!(on.talking.is_empty());
         }
     }
 
@@ -2342,46 +3239,6 @@ mod tests {
             said.push(message.parse::<HumanFamiliar>().unwrap().level);
         }
         assert_eq!(said, [Some(FamiliarLevel::Regular), None]);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// #1671: with the face read on, each read says a kind and a
-    /// confidence, from the eyes, good for five seconds; without it,
-    /// nothing is said.
-    #[test]
-    fn how_the_person_at_the_lamp_seems_is_said_only_when_switched_on() {
-        let root = std::path::PathBuf::from(format!("/tmp/les-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = Bus::new(&root).unwrap();
-        let mut hears = bus
-            .subscribe_typed(HumanSeems::TOPIC, "test", HumanSeems::TYPE)
-            .unwrap();
-        let mut out = BusOut::on(&bus).unwrap();
-        let read = |kind, confidence| HumanSeems {
-            kind,
-            confidence,
-            from: pai_msgs::SeemsReader::FerPlus,
-            mood: None,
-        };
-        out.seems(read(SeemsKind::Positive, 0.9), 1_000_000);
-        assert!(hears.recv(Duration::ZERO).unwrap().is_none());
-        out.say_seems(&bus).unwrap();
-        out.seems(read(SeemsKind::Negative, 0.7), 2_000_000);
-        out.seems(read(SeemsKind::Unsure, 0.3), 4_000_000);
-        let mut said = Vec::new();
-        while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
-            assert_eq!(message.header.source, "eyes");
-            assert_eq!(message.header.expires_ms, Some(5_000));
-            let text = String::from_utf8_lossy(&message.payload).into_owned();
-            // A kind, a confidence and which reader said it: nothing else.
-            assert_eq!(text.matches(':').count(), 3, "{text}");
-            said.push(message.parse::<HumanSeems>().unwrap());
-        }
-        assert_eq!(
-            said,
-            [read(SeemsKind::Negative, 0.7), read(SeemsKind::Unsure, 0.3)]
-        );
         std::fs::remove_dir_all(root).unwrap();
     }
 

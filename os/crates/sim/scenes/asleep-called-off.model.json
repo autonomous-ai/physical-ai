@@ -1,0 +1,65 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "go to sleep",
+      "calls": [
+        {
+          "name": "go_to_sleep",
+          "arguments": {}
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "say": "Good night. I will be right here on your desk all night long, so tap my head whenever you want me back."
+    },
+    {
+      "when": "off tomorrow",
+      "calls": [
+        {
+          "name": "cancel_reminder",
+          "arguments": {
+            "id": 1
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "say": "Okay, no alarm then."
+    },
+    {
+      "when": "good night now",
+      "calls": [
+        {
+          "name": "go_to_sleep",
+          "arguments": {}
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "say": "Good night."
+    },
+    {
+      "when": "Heard of the lamp's words",
+      "again": true,
+      "say": "yes"
+    },
+    {
+      "when": "Wake me up",
+      "again": true,
+      "say": "Time to wake up."
+    },
+    {
+      "when": "Take the pills",
+      "again": true,
+      "say": "Take the pills."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}

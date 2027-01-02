@@ -6,15 +6,13 @@ nhân hệ điều hành xác nhận, cùng nội dung JSON của yêu cầu.
 
 | Dịch vụ | Kiểu | Bên gọi | Nội dung |
 |---|---|---|---|
-| eyes/who | EyesWho | pai-voice.service chạy bằng root; pai-cloud, pai-skills và pai-bridge chạy bằng pai; root gõ tay | mọi câu hỏi trước đây là một dòng của socket who, mỗi câu chỉ từ phần được hỏi nó |
-| eyes/known | EyesKnown | pai-voice.service chạy bằng root; pai-skills chạy bằng pai; root gõ tay | chỉ `{"known_wait":REV}` |
+| eyes/who | EyesWho | pai-voice.service chạy bằng root; pai-cloud, pai-skills, pai-act, pai-mind và pai-bridge chạy bằng pai; root gõ tay | mọi câu hỏi trước đây là một dòng của socket who, mỗi câu chỉ từ phần được hỏi nó |
+| eyes/known | EyesKnown | pai-voice.service chạy bằng root; pai-skills và pai-world chạy bằng pai; root gõ tay | chỉ `{"known_wait":REV}` |
 | eyes/photo | EyesPhoto | pai-cloud.service chạy bằng pai | `{"part":{"at":N,"of":TOTAL,"data":BASE64}}`, `{"remember":NAME}` hoặc `{"cancel":true}` (eyes.md, "A face from a photo") |
-| eyes/permit | EyesPermit | pai-voice.service chạy bằng root | `{"camera":true}`, `{"camera":false}` hoặc `{"allowed":false,"close_receipt":7}` |
 | npu/app | NpuApp | pai-control.service chạy bằng pai | `{"op":"status"}`, `{"op":"pose","client":"app"}` với JPEG đính kèm, hoặc `{"op":"pose","client":"app","image":REF}` |
 | npu/look | NpuLook | pai-eyes.service chạy bằng pai | dòng `faces`, `mesh` hoặc `print` của một lần nhìn, dòng `gaze` hoặc `gaze_mesh` của hướng nhìn, hoặc dòng `palm` hoặc `hand` của bàn tay, với các byte đính kèm, hoặc `{"op":"faces","image":REF}` |
 | npu/asd | NpuAsd | pai-eyes.service chạy bằng pai | dòng `asd_visual` hoặc `asd_audio` của Light-ASD với các byte đính kèm |
 | npu/body | NpuBody | pai-eyes.service chạy bằng pai | `pose`, ảnh 192×192 đính kèm |
-| npu/expression | NpuExpression | pai-eyes.service chạy bằng pai | dòng `expression` của phép đọc biểu cảm, ảnh cắt 224×224 khuôn mặt gần đính kèm |
 | npu/activity | NpuActivity | pai-eyes.service chạy bằng pai | dòng `activity` của phép đọc hoạt động, ảnh 256×256 đính kèm |
 
 Khi bật bus của mắt, dịch vụ riêng who chạy cùng socket nhận diện và trả
@@ -27,10 +25,9 @@ Nếu không, câu trả lời là `{"who":null}`. Biên nhận công khai khôn
 danh tính. Quyền mở camera dùng
 chung hạn 1,5 giây với `voice/camera_permit`. Dùng call_id mới mỗi lần gia hạn, chỉ dùng
 lại khi thử lại cùng yêu cầu. Quyền cũ đến muộn không thể mở lại camera
-sau lệnh đóng mới hơn. Chấp nhận yêu cầu biên nhận chỉ đưa vào hàng đợi.
-Đợi thông báo camera đã đóng để xác nhận.
+sau lệnh đóng mới hơn.
 
-`npu/app`, `npu/look`, `npu/asd`, `npu/body`, `npu/expression` và
+`npu/app`, `npu/look`, `npu/asd`, `npu/body` và
 `npu/activity` là các lệnh gọi riêng
 (bus.md, "Private calls"): yêu cầu chỉ đến pai-npu và câu trả lời chỉ
 đến bên gọi, bên gọi chỉ nhận nó từ `pai-npu.service` chạy bằng `pai`.

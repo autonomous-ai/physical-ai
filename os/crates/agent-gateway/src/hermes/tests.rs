@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::fake::{self, Fake};
-use super::{ApprovalRequest, Config, Decision, Kept, Session, fence_policy};
+use super::{ApprovalRequest, Config, Decision, Session, fence_policy};
 use crate::{AgentSession, DROPPED, Error, Outcome, Phase, RunId, Turn, TurnKind};
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -20,6 +20,7 @@ fn config(f: &Fake) -> Config {
         url: f.url(),
         key_path: f.key_path(),
         state_path: Some(f.state_path()),
+        pictures: vec![f.pictures()],
         call_timeout: 2 * SECOND,
         stream_idle: 2 * SECOND,
         settle: 2 * SECOND,
@@ -42,6 +43,7 @@ fn ready(f: &Fake) -> Session {
 fn turn(task: &str, message: &str) -> Turn {
     Turn {
         task_id: task.to_owned(),
+        work: None,
         message: message.to_owned(),
         kind: TurnKind::Spoken,
         folder: None,
@@ -66,8 +68,16 @@ fn answered(o: Outcome) -> (String, crate::Progress) {
     }
 }
 
-fn kept(f: &Fake) -> Kept {
-    serde_json::from_slice(&std::fs::read(f.state_path()).expect("state file")).expect("json")
+/// The sessions the file says Hermes holds.
+fn held(f: &Fake) -> Vec<String> {
+    let bytes = std::fs::read(f.state_path()).expect("state file");
+    let file: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+    serde_json::from_value(file["sessions"].clone()).expect("a list")
+}
+
+/// Hermes holds no session, and the file says so.
+fn all_gone(f: &Fake) -> bool {
+    eventually(5 * SECOND, || f.sessions().is_empty() && held(f).is_empty())
 }
 
 /// The hand-overs (`POST /v1/runs` itself, not a run's `/stop`).
@@ -86,13 +96,11 @@ fn following(f: &Fake, run: &RunId, n: usize) {
 // ---- ready ---------------------------------------------------------------
 
 #[test]
-fn ready_checks_health_capabilities_and_makes_the_kept_session() {
+fn ready_checks_health_and_capabilities_and_makes_no_session() {
     let f = Fake::start();
     let s = ready(&f);
     assert_eq!(s.server_version(), Some("0.22.2"));
-    let id = s.session_id().to_owned();
-    assert!(id.starts_with("lamp-main-"), "{id}");
-    assert!(f.has_session(&id));
+    assert!(f.sessions().is_empty());
     let caps = &f.reqs("GET", "/v1/capabilities")[0];
     assert_eq!(
         caps.header("authorization"),
@@ -100,49 +108,21 @@ fn ready_checks_health_capabilities_and_makes_the_kept_session() {
     );
     // /health takes no key and is never sent one.
     assert_eq!(f.reqs("GET", "/health")[0].header("authorization"), None);
-    assert_eq!(f.reqs("POST", "/api/sessions")[0].body["id"], json!(id));
-    let k = kept(&f);
-    assert_eq!((k.session_id.as_str(), k.turns), (id.as_str(), 0));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mode = std::fs::metadata(f.state_path())
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
-    }
 }
 
+/// The file a lamp before this one wrote names its one kept conversation:
+/// deleted like any other left behind.
 #[test]
-fn a_restarted_lamp_tasks_adopts_the_kept_session() {
+fn the_conversation_an_earlier_version_kept_is_deleted() {
     let f = Fake::start();
-    let id = ready(&f).session_id().to_owned();
-    let s = ready(&f);
-    assert_eq!(s.session_id(), id);
-    // Found there: not made again.
-    assert_eq!(f.reqs("POST", "/api/sessions").len(), 1);
-}
-
-#[test]
-fn a_kept_session_gone_from_the_server_is_replaced() {
-    let f = Fake::start();
+    f.set_messages("lamp-main-1", vec![json!({"role": "user", "content": "x"})]);
     std::fs::write(
         f.state_path(),
-        serde_json::to_vec(&Kept {
-            session_id: "lamp-main-1".to_owned(),
-            created: 1,
-            turns: 7,
-            tokens: 99,
-        })
-        .unwrap(),
+        r#"{"session_id": "lamp-main-1", "created": 1, "turns": 7, "tokens": 99}"#,
     )
     .unwrap();
-    let s = ready(&f);
-    assert_ne!(s.session_id(), "lamp-main-1");
-    assert_eq!((s.turns(), s.run_tokens()), (0, 0));
-    assert!(f.has_session(s.session_id()));
-    assert_eq!(kept(&f).session_id, s.session_id());
+    ready(&f);
+    assert!(all_gone(&f));
 }
 
 #[test]
@@ -250,19 +230,28 @@ fn a_capped_backoff_never_waits_past_its_most() {
 // ---- hand-over, progress, done -------------------------------------------
 
 #[test]
-fn a_turn_is_handed_over_into_the_kept_session_with_a_key() {
+fn a_turn_is_handed_over_into_a_session_of_its_own() {
     let f = Fake::start();
     let mut s = ready(&f);
     let run = s.send(&turn("t1", "New task t1: hello")).expect("send");
     let post = &runs_posted(&f)[0];
     assert_eq!(post.body["input"], "New task t1: hello");
-    assert_eq!(post.body["session_id"], json!(s.session_id()));
     let key = post.header("idempotency-key").unwrap();
     assert!(key.starts_with("lamp-t1-"), "{key}");
+    assert_eq!(post.body["session_id"], json!(key));
+    assert_eq!(held(&f), [key]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(f.state_path())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
     assert_eq!(run.0, f.run_ids()[0]);
     assert_eq!(s.progress(&run).unwrap().phase, Phase::Queued);
     assert_eq!(s.running().len(), 1);
-    assert_eq!((s.turns(), kept(&f).turns), (1, 1));
 }
 
 #[test]
@@ -305,28 +294,206 @@ fn events_become_progress_and_the_answer() {
     assert_eq!(text, "It is done.");
     assert_eq!((p.phase, p.tools_done), (Phase::Done, 1));
     assert!(s.running().is_empty());
-    assert_eq!((s.run_tokens(), kept(&f).tokens), (1200, 1200));
 }
 
-/// V1's 250k backstop compares one turn's usage: each ended run's
-/// `usage.input_tokens` replaces the last, never summed across turns (a sum
-/// rotated the kept session after one web search, ee17 24 Nov 02:55).
+/// The robot's tools learn whose call it is from the session's id.
 #[test]
-fn the_kept_tokens_are_the_last_turns_never_a_sum() {
+fn a_numbered_tasks_session_names_its_number() {
     let f = Fake::start();
     let mut s = ready(&f);
-    for (task, input) in [("a", 200_000u64), ("b", 300)] {
-        let run = s.send(&turn(task, "x")).unwrap();
-        following(&f, &run, 1);
-        f.push(
-            &run.0,
-            "run.completed",
-            json!({"output": "ok", "usage": {"input_tokens": input, "output_tokens": 5}}),
-        );
-        answered(s.wait(&run, 5 * SECOND).unwrap());
+    let numbered = Turn {
+        work: Some(12),
+        ..turn("lamp-0123", "x")
+    };
+    s.send(&numbered).unwrap();
+    let id = held(&f)[0].clone();
+    assert!(id.starts_with("work-12-"), "{id}");
+}
+
+/// Two runs side by side, each in its own session: one's end deletes its
+/// session alone, and the other goes on.
+#[test]
+fn runs_go_side_by_side_and_each_end_deletes_its_own_session() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let one = s.send(&turn("t1", "x")).unwrap();
+    let two = s.send(&turn("t2", "y")).unwrap();
+    following(&f, &one, 1);
+    following(&f, &two, 1);
+    let ids: Vec<String> = runs_posted(&f)
+        .iter()
+        .map(|post| post.body["session_id"].as_str().unwrap().to_owned())
+        .collect();
+    f.push(&two.0, "run.completed", json!({"output": "two"}));
+    assert_eq!(answered(s.wait(&two, 5 * SECOND).unwrap()).0, "two");
+    assert!(eventually(5 * SECOND, || held(&f) == ids[..1]));
+    assert_eq!(f.sessions(), ids[..1]);
+    assert_eq!(s.running().len(), 1);
+    f.push(&one.0, "run.completed", json!({"output": "one"}));
+    assert_eq!(answered(s.wait(&one, 5 * SECOND).unwrap()).0, "one");
+    assert!(all_gone(&f));
+}
+
+/// Hermes says the end before its turn lets go of the session: the answer
+/// doesn't wait for the delete, and the delete is asked again.
+#[test]
+fn a_session_its_turn_still_holds_is_deleted_once_let_go() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    f.knobs(|k| k.deletes_refused = 3);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    f.push(&run.0, "run.completed", json!({"output": "ok"}));
+    answered(s.wait(&run, 5 * SECOND).unwrap());
+    assert!(all_gone(&f));
+}
+
+/// A run a drop ended here while its turn goes on in Hermes (#13125): the
+/// turn's lease refuses the delete, so the run is asked to stop, once, and
+/// the session goes at a look after the run's end.
+#[test]
+fn a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_after_its_end() {
+    let f = Fake::start();
+    f.knobs(|k| {
+        k.turn_holds_lease = true;
+        k.stop_ignored = true;
+    });
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    let id = held(&f)[0].clone();
+    f.kill();
+    match s.wait(&run, 5 * SECOND).unwrap() {
+        Outcome::Failed { why, .. } => assert_eq!(why, DROPPED),
+        other => panic!("not dropped: {other:?}"),
     }
-    assert_eq!((s.run_tokens(), kept(&f).tokens), (300, 300));
-    assert_eq!(s.turns(), 2);
+    f.revive();
+    let stop = format!("/v1/runs/{}/stop", run.0);
+    assert!(eventually(5 * SECOND, || {
+        let _ = s.ready(SECOND);
+        !f.reqs("POST", &stop).is_empty()
+    }));
+    for _ in 0..3 {
+        s.ready(5 * SECOND).unwrap();
+    }
+    assert!(f.has_session(&id));
+    assert_eq!(f.reqs("POST", &stop).len(), 1);
+    f.push(&run.0, "run.cancelled", json!({}));
+    assert!(eventually(5 * SECOND, || {
+        let _ = s.ready(SECOND);
+        f.sessions().is_empty() && held(&f).is_empty()
+    }));
+    assert_eq!(f.reqs("POST", &stop).len(), 1);
+}
+
+/// A run that ended by itself while its turn still holds the session past
+/// the settle (#13128's pre-review): its session goes at a later look once
+/// the turn lets go, and the ended run is not asked to stop.
+#[test]
+fn a_session_held_past_a_runs_own_end_goes_at_a_later_look() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    f.knobs(|k| k.deletes_refused = 10_000);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    let id = held(&f)[0].clone();
+    f.push(&run.0, "run.completed", json!({"output": "ok"}));
+    answered(s.wait(&run, 5 * SECOND).unwrap());
+    // Past the settle: the run's thread has let go of the delete.
+    std::thread::sleep(3 * SECOND);
+    f.knobs(|k| k.deletes_refused = 0);
+    for _ in 0..3 {
+        s.ready(5 * SECOND).unwrap();
+    }
+    assert!(!f.has_session(&id));
+    assert!(held(&f).is_empty());
+    assert!(
+        f.reqs("POST", &format!("/v1/runs/{}/stop", run.0))
+            .is_empty()
+    );
+}
+
+/// A session an earlier start left that a turn still holds (#13125) is
+/// asked for again at each look, its refusal logged once, not every look.
+#[test]
+fn a_held_session_is_asked_for_at_each_look_and_its_refusal_logged_once() {
+    let f = Fake::start();
+    std::fs::write(f.state_path(), r#"{"sessions": ["left"]}"#).unwrap();
+    f.set_messages("left", Vec::new());
+    f.knobs(|k| k.deletes_refused = 3);
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = lines.clone();
+    let mut s = Session::new(config(&f)).with_logger(Arc::new(move |l: &str| {
+        sink.lock().unwrap().push(l.to_owned())
+    }));
+    for _ in 0..4 {
+        s.ready(5 * SECOND).unwrap();
+    }
+    assert_eq!(f.reqs("DELETE", "/api/sessions/left").len(), 4);
+    assert!(all_gone(&f));
+    let refusals = lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|l| l.starts_with("session left not deleted yet"))
+        .count();
+    assert_eq!(refusals, 1);
+}
+
+/// A conversation Hermes made shorter goes on in another session: both go.
+#[test]
+fn the_sessions_a_long_run_went_on_in_are_deleted_too() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    let id = held(&f)[0].clone();
+    f.goes_on_in(&id, "second");
+    f.goes_on_in("second", "third");
+    f.push(&run.0, "run.completed", json!({"output": "ok"}));
+    answered(s.wait(&run, 5 * SECOND).unwrap());
+    assert!(all_gone(&f));
+}
+
+/// Hermes writes each picture a tool gives it to a file and says its path in
+/// the conversation: a run's own go with its session, another's stay, and no
+/// other file does, whatever an agent wrote.
+#[test]
+fn a_runs_pictures_go_with_its_session_and_no_other_file_does() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    let folder = f.pictures();
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = |name: &str| {
+        let place = folder.join(name);
+        std::fs::write(&place, "the room").unwrap();
+        place
+    };
+    let own = [file("img_0123456789ab.jpg"), file("img_ba9876543210.png")];
+    let others = file("img_ffffffffffff.jpg");
+    let not_a_picture = file("img_notes.txt");
+    let outside = folder.parent().unwrap().join("config.yaml");
+    std::fs::write(&outside, "x: 1").unwrap();
+    let said = |path: &std::path::Path| {
+        json!({"role": "tool", "content":
+            json!({"result": format!("{{}}\nMEDIA:{}", path.display())}).to_string()})
+    };
+    f.set_messages(
+        &held(&f)[0],
+        vec![
+            said(&own[0]),
+            said(&own[1]),
+            said(&not_a_picture),
+            json!({"role": "assistant", "content": "MEDIA:img_/../config.yaml"}),
+        ],
+    );
+    f.push(&run.0, "run.completed", json!({"output": "ok"}));
+    answered(s.wait(&run, 5 * SECOND).unwrap());
+    assert!(all_gone(&f));
+    assert!(own.iter().all(|place| !place.exists()));
+    assert!(others.exists() && not_a_picture.exists() && outside.exists());
 }
 
 #[test]
@@ -479,14 +646,12 @@ fn run_interrupted_by_a_shutdown_ends_with_the_drop_words() {
     );
 }
 
-/// The killed gateway still holds the kept session's turn lease (Hermes'
-/// state.db, 300 s TTL): the next turn must go into a fresh session, never
-/// wait that out (ee17, 24 Nov 04:23).
+/// The gateway dies under a run: its session is still known, and deleted
+/// once a gateway is there again; the next task has one of its own.
 #[test]
-fn after_a_drop_the_next_turn_goes_into_a_fresh_session() {
+fn a_session_a_drop_left_behind_is_deleted_at_the_next_look() {
     let f = Fake::start();
     let mut s = ready(&f);
-    let old = s.session_id().to_owned();
     let run = s.send(&turn("t1", "New task t1: long")).unwrap();
     following(&f, &run, 1);
     f.kill();
@@ -494,60 +659,28 @@ fn after_a_drop_the_next_turn_goes_into_a_fresh_session() {
         matches!(s.wait(&run, 5 * SECOND).unwrap(), Outcome::Failed { why, .. } if why == DROPPED)
     );
     f.revive();
-    s.ready(5 * SECOND).expect("ready again");
-    let new = s.session_id().to_owned();
-    assert_ne!(new, old);
-    assert!(f.has_session(&new));
-    assert_eq!(f.reqs("DELETE", &format!("/api/sessions/{old}")).len(), 1);
-    assert_eq!(kept(&f).session_id, new);
-    let next = s
-        .send(&turn("t2", "New task t2: capital of Spain"))
-        .unwrap();
-    assert_eq!(runs_posted(&f)[1].body["session_id"], json!(new));
+    assert_eq!(held(&f).len(), 1);
+    assert!(eventually(5 * SECOND, || {
+        s.ready(5 * SECOND).expect("ready again");
+        held(&f).is_empty()
+    }));
+    assert!(f.sessions().is_empty());
+    let next = s.send(&turn("t2", "New task t2: hello")).unwrap();
     following(&f, &next, 1);
-    f.push(&next.0, "run.completed", json!({"output": "Madrid"}));
-    assert_eq!(answered(s.wait(&next, 5 * SECOND).unwrap()).0, "Madrid");
-    // Once per drop: the turn after keeps the new session.
-    s.send(&turn("t3", "z")).unwrap();
-    assert_eq!(runs_posted(&f)[2].body["session_id"], json!(new));
+    f.push(&next.0, "run.completed", json!({"output": "Hi"}));
+    assert_eq!(answered(s.wait(&next, 5 * SECOND).unwrap()).0, "Hi");
 }
 
+/// pai-tasks restarted under a run: the file still names its session.
 #[test]
-fn a_restart_that_interrupted_the_run_replaces_the_session_at_the_next_send() {
+fn a_session_a_restart_of_pai_tasks_left_behind_is_deleted() {
     let f = Fake::start();
     let mut s = ready(&f);
-    let old = s.session_id().to_owned();
-    let run = s.send(&turn("t1", "x")).unwrap();
-    following(&f, &run, 1);
-    f.restart();
-    assert!(
-        matches!(s.wait(&run, 5 * SECOND).unwrap(), Outcome::Failed { why, .. } if why == DROPPED)
-    );
-    // No ready() between: the send itself replaces the session first.
-    assert!(eventually(5 * SECOND, || s.send(&turn("t2", "y")).is_ok()));
-    let new = s.session_id().to_owned();
-    assert_ne!(new, old);
-    assert_eq!(runs_posted(&f)[1].body["session_id"], json!(new));
-    assert_eq!(f.reqs("DELETE", &format!("/api/sessions/{old}")).len(), 1);
-}
-
-/// A graceful restart (Hermes drains, the run completes) keeps the session.
-#[test]
-fn a_run_that_completed_keeps_the_session_across_a_restart() {
-    let f = Fake::start();
-    let mut s = ready(&f);
-    let old = s.session_id().to_owned();
-    let run = s.send(&turn("t1", "x")).unwrap();
-    following(&f, &run, 1);
-    f.push(&run.0, "run.completed", json!({"output": "done"}));
-    assert_eq!(answered(s.wait(&run, 5 * SECOND).unwrap()).0, "done");
-    f.restart();
-    s.ready(5 * SECOND).expect("ready again");
-    assert!(eventually(5 * SECOND, || s.send(&turn("t2", "y")).is_ok()));
-    assert_eq!(s.session_id(), old);
-    assert_eq!(runs_posted(&f)[1].body["session_id"], json!(old));
-    assert_eq!(kept(&f).session_id, old);
-    assert!(f.reqs("DELETE", &format!("/api/sessions/{old}")).is_empty());
+    s.send(&turn("t1", "x")).unwrap();
+    drop(s);
+    assert_eq!(f.sessions().len(), 1);
+    ready(&f);
+    assert!(all_gone(&f));
 }
 
 #[test]
@@ -565,8 +698,8 @@ fn an_unconfirmed_hand_over_is_sent_again_with_its_key_and_replayed() {
         posts[1].header("idempotency-key")
     );
     assert_eq!(f.run_ids(), vec![run.0.clone()]);
-    // A replay is not a second turn.
-    assert_eq!(s.turns(), 0);
+    // One turn, one session.
+    assert_eq!((f.sessions().len(), held(&f).len()), (1, 1));
 }
 
 #[test]
@@ -574,6 +707,8 @@ fn refusals_and_a_busy_server_answer_as_such() {
     let f = Fake::start();
     let mut s = ready(&f);
     f.knobs(|k| k.runs_status = Some(429));
+    assert!(matches!(s.send(&turn("t1", "x")), Err(Error::Full(_))));
+    f.knobs(|k| k.runs_status = Some(503));
     assert!(matches!(s.send(&turn("t1", "x")), Err(Error::NotReady(_))));
     f.knobs(|k| k.runs_status = Some(400));
     assert!(matches!(s.send(&turn("t1", "x")), Err(Error::Refused(_))));
@@ -725,9 +860,6 @@ fn a_stuck_run_is_aborted_and_the_next_task_runs() {
     f.push(&next.0, "run.completed", json!({"output": "hi"}));
     let (text, _) = answered(s.wait(&next, 5 * SECOND).unwrap());
     assert_eq!(text, "hi");
-    // The same kept session throughout.
-    let posts = runs_posted(&f);
-    assert_eq!(posts[0].body["session_id"], posts[1].body["session_id"]);
 }
 
 #[test]
@@ -764,53 +896,23 @@ fn an_abort_whose_stop_never_lands_keeps_following_the_run() {
     ));
 }
 
+/// A reset deletes what was left behind, and a run under way goes on.
 #[test]
-fn reset_keeps_a_fresh_session_and_deletes_the_old() {
+fn a_reset_leaves_a_run_under_way_alone() {
     let f = Fake::start();
+    std::fs::write(f.state_path(), r#"{"sessions": ["left"]}"#).unwrap();
+    f.set_messages("left", Vec::new());
+    f.knobs(|k| k.deletes_refused = 1);
     let mut s = ready(&f);
-    let old = s.session_id().to_owned();
     let run = s.send(&turn("t1", "x")).unwrap();
     following(&f, &run, 1);
-    std::thread::sleep(Duration::from_millis(5));
+    assert!(f.has_session("left"));
     s.reset().expect("reset");
-    let new = s.session_id().to_owned();
-    assert_ne!(new, old);
-    assert!(f.has_session(&new) && !f.has_session(&old));
-    assert_eq!(f.reqs("DELETE", &format!("/api/sessions/{old}")).len(), 1);
-    assert!(matches!(
-        s.wait(&run, SECOND).unwrap(),
-        Outcome::Aborted { .. }
-    ));
-    let k = kept(&f);
-    assert_eq!((k.session_id.as_str(), k.turns), (new.as_str(), 0));
-    // The next turn goes into the new one.
-    s.send(&turn("t2", "y")).unwrap();
-    assert_eq!(runs_posted(&f)[1].body["session_id"], json!(new));
-}
-
-#[test]
-fn size_is_the_live_contexts_messages_and_bytes() {
-    let f = Fake::start();
-    let mut s = ready(&f);
-    let id = s.session_id().to_owned();
-    f.set_messages(
-        &id,
-        vec![
-            json!({"role": "user", "content": "a".repeat(400)}),
-            json!({"role": "assistant", "content": null, "tool_calls": [{"id": "c"}]}),
-            json!({"role": "tool", "content": "b".repeat(396)}),
-        ],
-    );
-    let (tokens, messages) = s.size_now().expect("a size");
-    assert_eq!(messages, 3);
-    let calls = json!([{"id": "c"}]).to_string().len() as u64;
-    assert_eq!(tokens, (796 + calls).div_ceil(4));
-    // Read once until a run ends.
-    s.size_now();
-    assert_eq!(
-        f.reqs("GET", &format!("/api/sessions/{id}/messages")).len(),
-        1
-    );
+    assert!(!f.has_session("left"));
+    assert_eq!((f.sessions().len(), held(&f).len()), (1, 1));
+    f.push(&run.0, "run.completed", json!({"output": "ok"}));
+    assert_eq!(answered(s.wait(&run, 5 * SECOND).unwrap()).0, "ok");
+    assert!(all_gone(&f));
 }
 
 #[test]

@@ -7,9 +7,12 @@ the tool, as `[[call_tool]]` in `expect.toml`.
 
 | Case | What it holds |
 |---|---|
-| `pose-lower` | `set_pose(pose = "lower")`: the note, and the stand at 60 |
-| `pose-sit` | `set_pose(pose = "sit")`: the note, and the stand at 30 |
-| `pose-normal` | `set_pose(pose = "normal")`: the note, and the stand at 100 |
+| `pose-lower` | `set_pose(pose = "lower")`: the stand at 60 |
+| `pose-sit` | `set_pose(pose = "sit")`: the stand at 30 |
+| `pose-normal` | `set_pose(pose = "normal")`: the stand at 100 |
+
+None says a line of its own: the talker's answer is the only line, and the
+stand is asked at once (the PM's 18:56 on #12464).
 
 That the stand is published on `body/stand_asked` only with
 the asked stand is the program's (`crates/skills/tests/it/skills.rs`,

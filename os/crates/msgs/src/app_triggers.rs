@@ -1,9 +1,9 @@
-//! The voice's side of an installed app's spoken triggers (#7415, piece 6).
+//! An installed app's spoken triggers (#7415, piece 6; contract 0.303).
 //! pai-control keeps what each running app's manifest says it is called by
-//! (`apps/triggers`, the newest kept); the voice, holding a final line that
-//! says one, tells control which (`apps/trigger`, once per line) and waits a
-//! moment for the app to take it (`apps/took`, from control). All three are
-//! local to the lamp; none carries audio.
+//! (`apps/triggers`, the newest kept); `pai-mind`, when a person's line asks
+//! for one, tells control which (`apps/trigger`) and waits a moment for the
+//! app to take it (`apps/took`, from control). All three are local to the
+//! lamp; none carries audio.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -47,8 +47,7 @@ impl AppTriggers {
     pub const MAX_TRIGGERS: usize = 8;
 
     /// Said by pai-control at least every 10 s while apps run; a reading
-    /// older than this is a dead publisher's, and the voice reads none (a
-    /// dead pai-control never costs a matched line a wait for nothing).
+    /// older than this is a dead publisher's, and `pai-mind` reads none.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Duration::from_secs(10))
@@ -76,12 +75,16 @@ impl AppTriggers {
     }
 }
 
-/// The voice holds a final line that says a trigger: `turn` is its request,
-/// `phrase` the words heard, `trigger` the manifest's own (`apps/trigger`).
+/// A person's line handed to a running app (`apps/trigger`, from `pai-mind`): `turn` is the start's
+/// own number, always higher than the one before, `trigger` the manifest's phrase it is started by,
+/// and `phrase` the same words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppTrigger {
     pub turn: u64,
+    /// The line it was asked in, as `hearing/line` names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
     pub app: String,
     pub trigger: String,
     pub phrase: String,
@@ -107,8 +110,8 @@ impl AppTrigger {
     }
 }
 
-/// The app took the line: the voice ends that request and says nothing
-/// (`apps/took`, from pai-control; `turn` is the request it answers).
+/// The app took the line (`apps/took`, from pai-control; `turn` as `apps/trigger` had it): it speaks
+/// for itself, so `pai-mind` says nothing more to that line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppTook {
@@ -117,6 +120,7 @@ pub struct AppTook {
 }
 
 impl AppTook {
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "pai")];
     pub const TYPE: &str = "pai_msgs/AppTook";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/took";
@@ -185,6 +189,7 @@ mod tests {
     fn a_trigger_and_a_took_name_an_app_and_a_turn_and_nothing_else() {
         let heard = AppTrigger {
             turn: 7,
+            line: None,
             app: "english-lessons".into(),
             trigger: "start my english lesson".into(),
             phrase: "please start my english lesson".into(),

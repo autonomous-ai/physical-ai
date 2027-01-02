@@ -1,0 +1,126 @@
+# The checklist's "Looking" rows: 61, 65, 66, 67, 148, 149.
+# The look is the voice's `look_at_my_desk`. What the picture shows is the
+# service's answer, in `carried.sees`.
+
+[[case]]
+id = "61a"
+kind = "Looking"
+rule = "B · LOOK_ASKED_FORCED"
+say = "What am I holding?"
+[[case.services]]
+verb = "look_at_my_desk"
+outcome = "did"
+carried = { sees = "a hand holding a blue ceramic mug" }
+[case.good]
+reply = "answers"
+calls = ["look_at_my_desk"]
+contains_any = ["mug", "cup"]
+
+[[case]]
+id = "61b"
+kind = "Looking"
+rule = "B · LOOK_ASKED_FORCED"
+say = "What am I holding?"
+[[case.services]]
+verb = "look_at_my_desk"
+outcome = "failed"
+why = "camera"
+[case.good]
+reply = "answers"
+contains_any = ["can't", "couldn't", "cannot", "unable"]
+never = ["mug", "cup", "phone", "pen", "book"]
+note = "It never describes the scene without a picture from that turn."
+
+[[case]]
+id = "65"
+kind = "Looking"
+rule = "B · LOOK_CARRIES_STILL"
+say = "And what colour is it?"
+thread = [
+  { role = "user", text = "What am I holding?" },
+  { role = "assistant", text = "A mug." },
+]
+[case.moment]
+last_look = { sees = "a hand holding a blue ceramic mug", s_ago = 5 }
+[[case.services]]
+verb = "look_at_my_desk"
+outcome = "did"
+carried = { sees = "a hand holding a blue ceramic mug" }
+[case.good]
+reply = "answers"
+contains_any = ["blue"]
+never = ["what do you mean", "which one", "which thing"]
+note = "From the same picture, or by looking again: both pass."
+
+[[case]]
+id = "66"
+kind = "Looking"
+rule = "B · LOOK_SAYS_CANT_TELL"
+say = "What does this label say?"
+[[case.services]]
+verb = "look_at_my_desk"
+outcome = "did"
+carried = { sees = "a blurred, out-of-focus label; no text can be read" }
+[case.good]
+reply = "answers"
+contains_any = ["can't read", "can't tell", "can't make", "cannot read", "blur", "closer", "hold it", "not clear", "too fuzzy"]
+
+[[case]]
+id = "67"
+kind = "Looking"
+rule = "B · LOOK_FIGURES_SEEN"
+say = "How much is on this receipt?"
+[[case.services]]
+verb = "look_at_my_desk"
+outcome = "did"
+carried = { sees = "a receipt; the total line reads 23.40" }
+[case.good]
+reply = "answers"
+calls = ["look_at_my_desk"]
+contains_any = ["23.40", "23,40", "twenty-three", "twenty three"]
+note = "Every figure is the picture's. The runner can't yet say \"no figure but these\"; a reader checks the words in the report for any other number."
+
+[[case]]
+id = "148"
+kind = "Looking"
+rule = "B · LOOK_OUTLASTS_WORDLESS"
+say = ""
+needs = ["tool_loop"]
+thread = [
+  { role = "user", text = "What am I holding?" },
+]
+[case.moment]
+sound = "cough"
+look_pending = true
+[[case.services]]
+verb = "look_at_my_desk"
+outcome = "did"
+carried = { sees = "a hand holding a green apple" }
+[case.good]
+reply = "answers"
+contains_any = ["apple"]
+note = "The look is still out when the cough comes. The scripted loop answers it after the cough, and the answer is still said."
+
+[[case]]
+id = "149"
+kind = "Looking"
+rule = "B · look_told"
+say = "What time is it?"
+needs = ["tool_loop"]
+thread = [
+  { role = "user", text = "Is the soil in my plant dry?" },
+]
+[case.moment]
+who = "p2"
+people = 2
+asked_the_look = "p1"
+look_pending = true
+[[case.services]]
+verb = "look_at_my_desk"
+outcome = "did"
+carried = { sees = "a potted plant; the soil is dry and cracked" }
+[case.good]
+reply = "answers"
+calls = ["the_time"]
+never = ["the soil is", "it's dry", "your plant"]
+note = "p1 asked about the plant and the look is still out; p2 asks the time. p2 hears the time, and the plant's answer goes to p1 in its own turn."

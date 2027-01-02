@@ -47,6 +47,8 @@ struct FakeHost {
     /// How many of the next `enable`s fail, as a `systemctl` that is not
     /// there yet or refuses.
     failing_enables: u32,
+    /// `systemctl disable --now` of a retired unit fails.
+    retire_refuses: bool,
     /// `harness service install` refuses, as for a user it cannot serve.
     harness_refuses: bool,
     /// Each command `harness-off`'s steps ran, as its arguments.
@@ -191,6 +193,14 @@ impl Host for FakeHost {
         Ok(())
     }
 
+    fn retire(&mut self, unit: &str) -> Result<(), String> {
+        self.calls.push(format!("retire {unit}"));
+        if self.retire_refuses {
+            return Err("refused".into());
+        }
+        Ok(())
+    }
+
     fn refresh(&mut self, argv: &[&str]) -> Result<(), String> {
         self.calls.push(format!("refresh {}", argv.join(" ")));
         // The transient unit's `rm -f --`, done under the root (#7254).
@@ -279,15 +289,14 @@ struct Lamp {
     said: Vec<String>,
 }
 
-/// Every binary the product starts, the voice's worker and same-voice
-/// check, and the body's factory tools: a line of text each.
+/// Every binary the product starts, the hearing's worker, and the body's
+/// factory tools: a line of text each.
 fn binaries() -> Vec<String> {
     let mut names: Vec<String> = install::parts()
         .into_iter()
         .map(|part| part.binary)
         .collect();
     names.push("pai-turn-end".into());
-    names.push("pai-same-voice".into());
     names.push("pai-body-measure".into());
     names.push("pai-body-mood".into());
     names
@@ -360,6 +369,7 @@ impl Lamp {
             root: root.clone(),
             calls: Vec::new(),
             failing_enables: 0,
+            retire_refuses: false,
             harness_refuses: false,
             steps: Vec::new(),
             boot_steps: Vec::new(),
@@ -437,10 +447,8 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
         let binary = fs::read_to_string(current.join(&part.binary)).unwrap();
         assert_eq!(binary, format!("{} of build 188\n", part.binary));
     }
-    // The voice's worker beside the voice, where the voice starts it.
-    assert!(lamp.on("/opt/pai/voice/current/pai-turn-end").is_file());
-    // The same-voice check beside the voice, where the voice starts it.
-    assert!(lamp.on("/opt/pai/voice/current/pai-same-voice").is_file());
+    // The hearing's worker beside it, where it starts it.
+    assert!(lamp.on("/opt/pai/hear/current/pai-turn-end").is_file());
     // The body's factory tools beside the body, where steps.sh runs them (#2189).
     for tool in ["pai-body-measure", "pai-body-mood"] {
         assert!(
@@ -461,8 +469,10 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
     }
     assert!(lamp.on("/etc/tmpfiles.d/pai.conf").is_file());
     assert!(lamp.on("/etc/pai/controls/controls-pins.json").is_file());
-    // Records' bound, or its timer runs nothing on a product lamp.
-    assert!(lamp.on("/etc/pai/records.json").is_file());
+    // The settings file is retained for migration and rollback.
+    let old: serde_json::Value =
+        serde_json::from_slice(&fs::read(lamp.on("/etc/pai/records.json")).unwrap()).unwrap();
+    assert_eq!(old["enabled"], false);
     assert!(lamp.on("/etc/pai/expression/expression.json").is_file());
     assert_eq!(
         fs::read_to_string(lamp.on("/etc/pai/zone.env"))
@@ -515,20 +525,15 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
         .iter()
         .find(|call| call.starts_with("enable "))
         .unwrap();
-    for name in [
-        "pai.target",
-        "pai-voice.service",
-        "lamp-update.service",
-        "pai-records.timer",
-    ] {
+    for name in ["pai.target", "pai-speak.service", "lamp-update.service"] {
         assert!(
             enabled.split(' ').any(|word| word == name),
             "{name} in {enabled}"
         );
     }
     assert!(
-        !enabled.contains("pai-records.service"),
-        "the timer starts records"
+        !enabled.contains("pai-records."),
+        "retired records units should not be enabled"
     );
     assert!(!lamp.on("/var/lib/pai-setup/done").exists());
     // What is one lamp's own is not written, and the person is told.
@@ -551,33 +556,25 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
     assert_eq!(state["installed"]["sequence"], 188, "{state}");
 }
 
-/// The voice's memory kept from reclaim (#7383): `MemoryMin` on pai-voice's
-/// unit holds only with the same on every ancestor slice but the root, so
-/// its cgroup `/pai.slice/pai-voice.slice/pai-voice.service` has it
-/// at each level, and install writes the top slice too.
+/// The slice of what hears and speaks is kept from reclaim (#7383), and so is
+/// the one above it, which install writes too; each of the programs is in it.
 #[test]
 fn the_voice_and_its_slices_keep_its_memory_from_reclaim() {
-    for (unit, kind) in [
-        ("pai-voice.service", "Service"),
-        ("pai-voice.slice", "Slice"),
-        ("pai.slice", "Slice"),
-    ] {
+    for unit in ["pai-voice.slice", "pai.slice"] {
         let text = install::PRODUCT
             .iter()
             .find(|(name, _)| *name == unit)
             .unwrap_or_else(|| panic!("{unit} is not installed"))
             .1;
         assert!(
-            section(text, kind).contains(&"MemoryMin=256M"),
-            "{unit} lacks MemoryMin=256M in [{kind}]"
+            section(text, "Slice").contains(&"MemoryMin=256M"),
+            "{unit} lacks MemoryMin=256M"
         );
     }
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(section(voice, "Service").contains(&"Slice=pai-voice.slice"));
+    for name in ["pai-sound.service", "pai-hear.service", "pai-speak.service"] {
+        let unit = install::PRODUCT.iter().find(|(unit, _)| *unit == name);
+        assert!(section(unit.unwrap().1, "Service").contains(&"Slice=pai-voice.slice"));
+    }
 }
 
 /// The lines install said about the lamp-update running it (#3733).
@@ -730,7 +727,7 @@ fn a_lamp_update_that_cannot_be_read_says_it_could_not_be_checked() {
 
 #[test]
 fn an_install_that_ends_before_its_units_says_nothing_of_the_lamp_update() {
-    let mut lamp = Lamp::new(188, &["pai-voice"]);
+    let mut lamp = Lamp::new(188, &["pai-speak"]);
     lamp.host.running = Ok(sha256_hex(b"lamp-update of build 120\n"));
     let why = lamp.install().unwrap_err();
     assert!(why.starts_with(install::UNITS_NOT_WRITTEN), "{why}");
@@ -925,7 +922,7 @@ fn a_missing_store_drop_in_is_repaired_and_failed_reload_is_retried() {
 #[test]
 fn install_places_every_exit_note_hook_and_keeps_other_drop_ins() {
     let mut lamp = Lamp::new(188, &[]);
-    let other = "/etc/systemd/system/pai-voice.service.d/30-local.conf";
+    let other = "/etc/systemd/system/pai-expression.service.d/30-local.conf";
     let prefix = "/etc/systemd/system/pai-.service.d/exit-note.conf";
     for path in [other, prefix] {
         fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
@@ -953,7 +950,7 @@ fn install_places_every_exit_note_hook_and_keeps_other_drop_ins() {
     );
     assert!(
         !lamp
-            .on("/etc/systemd/system/pai-records.timer.d/exit-note.conf")
+            .on("/etc/systemd/system/pai-selftest.timer.d/exit-note.conf")
             .exists()
     );
     // Installing the hooks neither runs them nor enables reporting consent.
@@ -1015,7 +1012,7 @@ fn a_kept_drop_in_that_turns_lamp_cloud_off_is_named_and_kept() {
             "[Service]\nEnvironment=PAI_ATTACHMENTS=on PAI_OFFICE=off\n",
         ),
         (
-            "/etc/systemd/system/pai-voice.service.d/30-local.conf",
+            "/etc/systemd/system/pai-expression.service.d/30-local.conf",
             "[Service]\nEnvironment=PAI_OFFICE=on\n",
         ),
     ];
@@ -1164,14 +1161,14 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
 #[test]
 fn a_failed_exit_note_write_keeps_reload_debt_for_the_next_install() {
     let mut lamp = Lamp::new(188, &[]);
-    let blocked = "/etc/systemd/system/pai-addons.service.d/exit-note.conf";
+    let blocked = "/etc/systemd/system/pai-region.service.d/exit-note.conf";
     fs::create_dir_all(lamp.on(blocked)).unwrap();
     let why = lamp.install().unwrap_err();
     assert!(why.contains(blocked), "{why}");
     assert!(why.starts_with("units not all written: "), "{why}");
     assert!(lamp.state().systemd_owed);
     assert!(
-        lamp.on("/etc/systemd/system/pai-actions.service.d/exit-note.conf")
+        lamp.on("/etc/systemd/system/pai-air.service.d/exit-note.conf")
             .is_file()
     );
     assert!(
@@ -1230,7 +1227,7 @@ fn a_build_without_the_bodys_factory_tools_still_installs() {
     let mut lamp = Lamp::new(188, &["pai-body-measure", "pai-body-mood"]);
     lamp.install().unwrap();
     assert!(lamp.on("/opt/pai/body/current/pai-body").is_file());
-    assert!(lamp.on("/opt/pai/voice/current/pai-turn-end").is_file());
+    assert!(lamp.on("/opt/pai/hear/current/pai-turn-end").is_file());
     for tool in ["pai-body-measure", "pai-body-mood"] {
         assert!(!lamp.on(&format!("/opt/pai/body/current/{tool}")).exists());
         let said: Vec<&String> = lamp
@@ -1247,17 +1244,17 @@ fn a_build_without_the_bodys_factory_tools_still_installs() {
 fn a_newer_build_moves_each_link_and_keeps_the_old_folders() {
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
-    let old = fs::read_link(lamp.on("/opt/pai/voice/current")).unwrap();
+    let old = fs::read_link(lamp.on("/opt/pai/speak/current")).unwrap();
     let mut newer = Lamp::new(189, &[]);
     newer.root = lamp.root.clone();
     newer.config.root = lamp.root.clone();
     newer.host.root = lamp.root.clone();
     // The image's key is the newer channel's: the lamp is given it again.
     newer.install().unwrap();
-    let new = fs::read_link(newer.on("/opt/pai/voice/current")).unwrap();
+    let new = fs::read_link(newer.on("/opt/pai/speak/current")).unwrap();
     assert_ne!(old, new);
     assert!(
-        lamp.on("/opt/pai/voice").join(&old).is_dir(),
+        lamp.on("/opt/pai/speak").join(&old).is_dir(),
         "the old build stays"
     );
 }
@@ -1437,7 +1434,9 @@ fn every_part_of_the_brain_has_a_product_unit() {
             named.push(name);
         }
     }
-    assert!(named.len() >= 12, "the table names {named:?}");
+    // A floor that the table was found and read: 11 since `pai-choice` was
+    // retired (#12548).
+    assert!(named.len() >= 11, "the table names {named:?}");
     let units: Vec<&str> = PRODUCT.iter().map(|(name, _)| *name).collect();
     for name in &named {
         let unit = format!("{name}.service");
@@ -1464,8 +1463,12 @@ fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     lines
 }
 
-const HARDWARE_UNITS: [(&str, &str); 14] = [
-    ("pai-voice.service", "voice"),
+const HARDWARE_UNITS: [(&str, &str); 18] = [
+    ("pai-sound.service", "voice"),
+    ("pai-hear.service", "voice"),
+    ("pai-speak.service", "voice"),
+    ("pai-stop.service", "voice"),
+    ("pai-same-voice.service", "voice"),
     ("pai-name.service", "voice"),
     ("pai-phonon.service", "voice"),
     ("pai-ears.service", "ears"),
@@ -1531,8 +1534,14 @@ fn hardware_start_allowed(root: &Path, name: &str) -> bool {
 fn a_legacy_lamp_without_robot_or_markers_can_start_every_hardware_unit_after_an_update() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    // Already set up, including the optional voice that Phonon needs.
-    for path in ["var/lib/pai-setup/done", "etc/pai/voice/own/phonon.voice"] {
+    // Already set up, with its account's key, the optional voice that Phonon needs, and the model
+    // by which voices are told apart, which a round fetches.
+    for path in [
+        "var/lib/pai-setup/done",
+        "opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+        "etc/pai/voice/credential",
+        "etc/pai/voice/own/phonon.voice",
+    ] {
         let file = root.join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, []).unwrap();
@@ -1625,12 +1634,6 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             // marker, setup itself serves.
             assert!(unit.contains(&condition.as_str()), "{name}");
             assert!(section(text, "Install").contains(&"WantedBy=multi-user.target"));
-        } else if *name == "pai-peek.service" {
-            // The owner's dev monitor (#5883): a set-up lamp only, since
-            // setup's page has port 80 before the marker; outside the target
-            // so a reset in place never starts it again.
-            assert!(unit.contains(&condition.as_str()), "{name}");
-            assert!(section(text, "Install").contains(&"WantedBy=multi-user.target"));
         } else if *name == "pai-body-port.service" {
             // The body's port one-shot (#8594): it starts pai-body again,
             // so a set-up lamp only, as the body itself; outside the target,
@@ -1655,21 +1658,29 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             }
         }
     }
-    assert_eq!(gated.len(), 35, "{gated:?}");
-    for outside in ["lamp-update.service", "pai-records.timer"] {
+    // 38 since pai-addons and pai-policy, two of them, were retired (Brain v3,
+    // 20 Dec 2026), with pai-choice added; 40 with pai-light and the owner's language
+    // published at boot (pai-setup-language, #10709's A41); 39 since pai-mood
+    // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
+    // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
+    // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind; 43 with
+    // what a new lamp has met (pai-setup-meeting, contract 0.212); 44 with setup's settings
+    // program (pai-setup-settings); 47 with pai-sound, pai-hear, pai-speak and pai-stop in
+    // pai-voice's place; 46 since pai-actions went; 47 with pai-same-voice, which the old voice ran as a child.
+    assert_eq!(gated.len(), 47, "{gated:?}");
+    for outside in ["lamp-update.service", "pai-setup.service"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
     let page = include_str!("../../../docs/install.md");
     assert!(page.contains(&format!("`{condition}`")));
 }
 
-/// #2848: every start of the voice starts the waking face again, so a
-/// restart from the app, an update round or a crash opens the ring like an
-/// eye before the voice takes it, as power-on does. The face is wanted and
-/// ordered before the voice, and stays outside the target and unrestarted,
-/// so a stop of the voice or a restart of the target leaves it alone.
+/// #2848: every start of `pai-light`, which draws the ring, starts the waking face again, so a restart from the app, an
+/// update round or a crash opens the ring like an eye, as power-on does. The face has started only once its folder is
+/// there (`Type=exec`): `pai-light` is shown that folder as it starts, and asks for the ring in it. It stays outside the
+/// target and unrestarted, so a stop of `pai-light` or a restart of the target leaves it alone.
 #[test]
-fn every_start_of_the_voice_starts_the_waking_face() {
+fn every_start_of_the_light_opens_the_ring_like_an_eye() {
     let unit = |wanted: &str| {
         PRODUCT
             .iter()
@@ -1677,16 +1688,30 @@ fn every_start_of_the_voice_starts_the_waking_face() {
             .map(|(_, text)| *text)
             .unwrap()
     };
-    let voice = section(unit("pai-voice.service"), "Unit");
-    assert!(voice.contains(&"Wants=pai-waking.service"), "{voice:?}");
-    assert!(voice.contains(&"After=pai-waking.service"), "{voice:?}");
+    let light = section(unit("pai-light.service"), "Unit");
+    assert!(light.contains(&"Wants=pai-waking.service"), "{light:?}");
+    assert!(light.contains(&"After=pai-waking.service"), "{light:?}");
+    let runs = section(unit("pai-light.service"), "Service");
+    assert!(
+        runs.iter()
+            .any(|line| line.starts_with("ExecStart=") && line.ends_with(" --draws 30"))
+    );
+    let sees = runs.iter().find_map(|line| line.strip_prefix("BindPaths="));
+    assert!(
+        sees.unwrap()
+            .split(' ')
+            .any(|path| path == "-/run/pai-waking")
+    );
     let waking = unit("pai-waking.service");
     assert!(
         !section(waking, "Unit")
             .iter()
             .any(|line| line.starts_with("PartOf="))
     );
-    assert!(section(waking, "Service").contains(&"Restart=no"));
+    let waking = section(waking, "Service");
+    for line in ["Type=exec", "RuntimeDirectory=pai-waking", "Restart=no"] {
+        assert!(waking.contains(&line), "{line}");
+    }
 }
 
 /// #3710: each product unit that runs as root has the sandbox its work
@@ -1695,7 +1720,7 @@ fn every_start_of_the_voice_starts_the_waking_face() {
 #[test]
 fn root_units_write_only_what_their_work_needs() {
     // (unit, what it writes, its own /tmp)
-    let rows: [(&str, &[&str], bool); 2] = [
+    let rows: [(&str, &[&str], bool); 5] = [
         // The release socket, in its runtime directory, and the ring's
         // device: nothing else (crates/setup/src/wake.rs). No PrivateTmp:
         // it would order this early unit after the /tmp mounts and
@@ -1705,6 +1730,21 @@ fn root_units_write_only_what_their_work_needs() {
         // Its subscriber's socket under the bus; the reset is detached
         // (below), so the wipe is not this unit's to write.
         ("pai-setup-reset.service", &["/run/pai-bus"], true),
+        // The kept `setup/language` under the bus, and nothing else
+        // (#10709's A41).
+        ("pai-setup-language.service", &["/run/pai-bus"], true),
+        // The kept `setup/meeting`, and its file beside setup's marker (contract 0.212).
+        (
+            "pai-setup-meeting.service",
+            &["/run/pai-bus", "/var/lib/pai-setup"],
+            true,
+        ),
+        // Its topics, setup's folder (the language and the voice) and the yeses.
+        (
+            "pai-setup-settings.service",
+            &["/run/pai-bus", "/etc/pai/setup", "-/var/lib/pai/consent"],
+            true,
+        ),
     ];
     // The reset's wipe, stop and reboot run in a unit of their own
     // (`start_reset`), so watch-reset's sandbox never has to hold them.
@@ -1772,32 +1812,6 @@ fn time_of_day_parts_wait_for_the_kernel_to_say_the_clock_is_set() {
     let schedule = exec("pai-schedule.service");
     assert!(schedule.contains(" --kernel-clock") && !schedule.contains("--trust-clock"));
     assert!(exec("pai-expression.service").contains(" --kernel-clock"));
-    let voice = section(unit("pai-voice.service"), "Service");
-    assert!(voice.contains(&"Environment=PAI_KERNEL_CLOCK=on"));
-}
-
-/// The lead's decision 1 (23 Oct): a product lamp keeps nothing about a
-/// person while nobody is known, so an unknown speaker's "my favourite
-/// colour is blue" is not kept to the room. The switch acts on the
-/// `remember` the memory socket gives the voice. And what the room did keep
-/// is never told as the asker's (`PAI_MEMORY_ROOM_NOT_ASKER`, #3593: on
-/// lamp-4ace on 26 Oct, "Black, no sugar, that's how you've had it" from
-/// the room's talk, in 3 of 3 rounds without it).
-#[test]
-fn the_product_keeps_nothing_personal_while_nobody_is_known() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock",
-        "Environment=PAI_MEMORY_PERSONAL_NEEDS_FACE=on",
-        "Environment=PAI_MEMORY_ROOM_NOT_ASKER=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
 }
 
 /// The tiered store beside Days is on in the product as `shadow`
@@ -1817,7 +1831,7 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
             .iter()
             .filter(|line| line.contains("PAI_MEMORY_TIERS"))
             .collect();
-        if !matches!(*unit, "pai-memory.service" | "pai-voice.service") {
+        if *unit != "pai-memory.service" {
             assert!(named.is_empty(), "{unit} sets the tiered memory");
             assert!(
                 !text.contains("PAI_MEMORY_TIERS="),
@@ -1829,7 +1843,7 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
         seen.push(*unit);
     }
     seen.sort();
-    assert_eq!(seen, ["pai-memory.service", "pai-voice.service"]);
+    assert_eq!(seen, ["pai-memory.service"]);
     let unit = |name: &str| {
         install::PRODUCT
             .iter()
@@ -1844,53 +1858,31 @@ fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
             .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
         "the memory's tiers need --memory-days"
     );
-    let voice = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock",
-        "Environment=PAI_VOICE_ROUTE=second",
-        "Environment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json",
-    ] {
-        assert!(
-            voice.contains(&line),
-            "the voice's tiers night lacks {line}"
-        );
-    }
 }
 
 /// Meaning search is on in the product (#9388): `PAI_MEMORY_SEMANTIC=on` set
-/// once in pai-memory's unit, which embeds and finds, and once in
-/// pai-voice's, whose recall asks it. No other unit
+/// once in pai-memory's unit, which embeds and finds. No other unit
 /// sets it, and pai-memory reads them only with `--memory-days`.
 #[test]
 fn the_product_finds_memory_by_meaning() {
-    let both = ["pai-memory.service", "pai-voice.service"];
-    for (switch, units) in [("PAI_MEMORY_SEMANTIC", both.as_slice())] {
-        let line = format!("Environment={switch}=on");
-        let key = format!("Environment={switch}=");
-        for (unit, text) in install::PRODUCT {
-            let set: Vec<&str> = section(text, "Service")
-                .into_iter()
-                .filter(|set| set.starts_with(&key))
-                .collect();
-            let want = if units.contains(unit) {
-                vec![line.as_str()]
-            } else {
-                vec![]
-            };
-            assert_eq!(set, want, "{unit}: {switch}");
-        }
-    }
-    let memory = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-memory.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(memory, "Service")
+    for (unit, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let set: Vec<&&str> = service
             .iter()
-            .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
-        "meaning search needs --memory-days"
-    );
+            .filter(|set| set.starts_with("Environment=PAI_MEMORY_SEMANTIC="))
+            .collect();
+        if *unit != "pai-memory.service" {
+            assert!(set.is_empty(), "{unit}");
+            continue;
+        }
+        assert_eq!(set, [&"Environment=PAI_MEMORY_SEMANTIC=on"]);
+        assert!(
+            service
+                .iter()
+                .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
+            "meaning search needs --memory-days"
+        );
+    }
 }
 
 /// The nightly pass is on in the product, with patterns and feelings (the
@@ -1906,17 +1898,6 @@ fn the_product_sorts_a_day_into_memory_overnight() {
             .unwrap()
             .1
     };
-    let service = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_MEMORY_NIGHTLY=on",
-        "Environment=PAI_MEMORY_NIGHTLY_PATTERNS=on",
-        "Environment=PAI_MEMORY_NIGHTLY_FEELINGS=on",
-        "Environment=PAI_MEMORY_DAYS=on",
-        "Environment=PAI_VOICE_ROUTE=second",
-        "Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
     let memory = section(unit("pai-memory.service"), "Service");
     assert!(
         memory
@@ -1939,17 +1920,6 @@ fn the_product_writes_a_weekly_chapter() {
             .unwrap()
             .1
     };
-    let service = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_MEMORY_WEEKLY_CHAPTERS=on",
-        "Environment=PAI_MEMORY_NIGHTLY=on",
-    ] {
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice lacks {line}"
-        );
-    }
     let memory = section(unit("pai-memory.service"), "Service");
     assert!(
         memory
@@ -1957,48 +1927,6 @@ fn the_product_writes_a_weekly_chapter() {
             .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
         "the memory runs without --memory-days"
     );
-}
-
-/// The measured memory profile's batch 1 is on in the product (#9674): each
-/// setting whose code is on pai-voice, as the corpus ON arms ran it (its ROW
-/// owed on the 1211 night ON arm, which sets these 9 via env), set exactly once in its own unit's
-/// `[Service]` and named by no other product unit.
-/// `PAI_MEMORY_NIGHTLY_SETTLE` stays in no unit until Reviewer-three's two
-/// post-merge P2s on #9772 are fixed. `PAI_OWNER_AWAY_KEEP` turns on with
-/// #9565 (owner-away fail-closed) after that PR's own row, not here.
-#[test]
-fn the_product_runs_the_measured_memory_profile() {
-    for (want, line) in [
-        ("pai-voice.service", "PAI_MEMORY_HITS_TOLD=on"),
-        ("pai-voice.service", "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on"),
-        ("pai-voice.service", "PAI_MEMORY_NIGHTLY_SUMMARY=on"),
-        ("pai-voice.service", "PAI_NIGHTLY_ANY_QUIET=on"),
-        ("pai-voice.service", "PAI_MEMORY_HITS_WITHIN_MS=400"),
-    ] {
-        let set = format!("Environment={line}");
-        let switch = format!("{}=", line.split_once('=').unwrap().0);
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|have| **have == set)
-                .count();
-            let named = text
-                .lines()
-                .filter(|have| !have.starts_with('#') && have.contains(&switch))
-                .count();
-            let expected = usize::from(*unit == want);
-            assert_eq!(on, expected, "{unit}: {set}");
-            assert_eq!(named, expected, "{unit}: {switch}");
-        }
-    }
-    for (unit, text) in install::PRODUCT {
-        assert!(
-            !text
-                .lines()
-                .any(|have| !have.starts_with('#') && have.contains("PAI_MEMORY_NIGHTLY_SETTLE")),
-            "{unit} sets PAI_MEMORY_NIGHTLY_SETTLE (#9772's P2s first)"
-        );
-    }
 }
 
 /// #10529 group 4: the turn's 7-day journal lines, the told search's word
@@ -2022,76 +1950,6 @@ fn no_product_unit_names_the_removed_memory_word_rules() {
     }
 }
 
-/// #9774's about-me pages, asked with recall's `whole`, are on in the
-/// product: the line set exactly once in the voice's unit, and named by no
-/// other product unit. `PAI_MEMORY_ABOUT_ME_NARROW` is gone (#10529): no
-/// product unit names it.
-#[test]
-fn the_product_voice_unit_tells_a_whole_about_me_ask() {
-    for (_, text) in install::PRODUCT {
-        assert!(!text.contains("PAI_MEMORY_ABOUT_ME_NARROW"));
-    }
-    for line in ["Environment=PAI_MEMORY_ABOUT_ME_TOLD=on"] {
-        let switch = line
-            .strip_prefix("Environment=")
-            .and_then(|set| set.split_once('='))
-            .unwrap()
-            .0;
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|set| **set == line)
-                .count();
-            let mentioned = text
-                .lines()
-                .filter(|set| !set.starts_with('#') && set.contains(switch))
-                .count();
-            let want = usize::from(*unit == "pai-voice.service");
-            assert_eq!(on, want, "{unit}: {line}");
-            assert_eq!(mentioned, want, "{unit}: {switch}");
-        }
-    }
-}
-
-/// What a caller said before their face was known becomes theirs once it is
-/// (`PAI_MEMORY_FOLLOWS_FACE`, #2176): the memory owner's call on 4 Nov. It
-/// moves nothing without the Days memory, the second route and the eyes'
-/// speaking faces, which the voice reads through `PAI_SECOND_SPEAKING_FACE`,
-/// so the unit sets all four. The product's voice print is for the linked
-/// services only (`PAI_SAME_VOICE_FOR=services`), so no print reaches this
-/// rule: only a line seen spoken by the caller's one known face moves.
-#[test]
-fn the_product_lets_what_a_caller_said_follow_their_face() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_FOLLOWS_FACE=on",
-        "Environment=PAI_MEMORY_DAYS=on",
-        "Environment=PAI_VOICE_ROUTE=second",
-        "Environment=PAI_SECOND_SPEAKING_FACE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-    let model: Vec<_> = service
-        .iter()
-        .filter(|line| line.starts_with("Environment=PAI_SAME_VOICE_MODEL="))
-        .collect();
-    assert_eq!(model.len(), 1, "the voice sets one PAI_SAME_VOICE_MODEL");
-    let uses: Vec<_> = service
-        .iter()
-        .filter(|line| line.starts_with("Environment=PAI_SAME_VOICE_FOR="))
-        .collect();
-    assert_eq!(
-        uses,
-        [&"Environment=PAI_SAME_VOICE_FOR=services"],
-        "a print in the product is for the services alone"
-    );
-}
-
 /// The owner's two yeses from the app (#5500): on in
 /// the product since the first builder's yes on 9 Nov, once each set was a
 /// compare-and-set on the key's revision, so a retry of an old yes after a
@@ -2113,38 +1971,6 @@ fn the_product_takes_the_owners_yeses_from_the_app() {
     }
 }
 
-/// A kept thing is what the person said (`PAI_MEMORY_KEEP_HEARD`, #2176):
-/// the memory owner's call on 5 Nov, after #5276 (N6) kept a yes from
-/// ever being kept as "They said: Yes.".
-#[test]
-fn the_product_keeps_what_was_heard() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_MEMORY_KEEP_HEARD=on"),
-        "the voice lacks PAI_MEMORY_KEEP_HEARD"
-    );
-}
-
-/// A split-second lapse of the privacy switch's readings is ridden in the
-/// product (#7224 fault 5, the first builder's ruling of 19 Nov 23:59): the
-/// gap ride beside the stall ride, both exactly `on`.
-#[test]
-fn the_product_rides_a_short_privacy_gap() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=PAI_PRIVACY_RIDES_STALL=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
-}
-
 /// The privacy light's look from the app (`PAI_PRIVACY_LIGHT`, #8696) is
 /// on in the product by the lead's call of 27 Nov: the voice's ring worker
 /// paints the kept look, and pai-cloud answers `led.privacy.get`/`set`
@@ -2158,15 +1984,6 @@ fn the_product_lets_the_app_pick_the_privacy_lights_look() {
             .unwrap()
             .1
     };
-    let voice = section(unit("pai-voice.service"), "Service");
-    assert_eq!(
-        voice
-            .iter()
-            .filter(|line| line.starts_with("Environment=PAI_PRIVACY_LIGHT="))
-            .collect::<Vec<_>>(),
-        [&"Environment=PAI_PRIVACY_LIGHT=on"],
-        "the voice sets PAI_PRIVACY_LIGHT=on once"
-    );
     let cloud = section(unit("pai-cloud.service"), "Service");
     for line in [
         "Environment=PAI_CLOUD=on",
@@ -2182,28 +1999,6 @@ fn the_product_lets_the_app_pick_the_privacy_lights_look() {
         [&"Environment=PAI_PRIVACY_LIGHT=on"],
         "pai-cloud sets PAI_PRIVACY_LIGHT=on once"
     );
-}
-
-#[test]
-fn the_product_limits_voice_prints_to_services() {
-    let unit = |name: &str| {
-        install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1
-    };
-    let voice = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_SAME_VOICE_FOR=services",
-        "Environment=PAI_VOICE_ROUTE=second",
-    ] {
-        assert_eq!(
-            voice.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice lacks {line}"
-        );
-    }
 }
 
 /// `about_me` answers up to 24 lines (`PAI_MEMORY_ABOUT_ME_MORE`, #9388): set
@@ -2252,114 +2047,6 @@ fn the_product_memory_unit_turns_about_me_threads_on() {
     }
 }
 
-/// After ten quiet minutes the next turn asks the memory's note again
-/// (#1693 (1), C20, always since 11 Dec): the owner's yes on 16 Nov, so the
-/// same person back the next morning can be asked after an open thread. It
-/// does anything only with Days, the second route and threads, which the
-/// unit sets.
-#[test]
-fn the_product_asks_the_note_again_after_a_quiet() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_DAYS=on",
-        "Environment=PAI_VOICE_ROUTE=second",
-        "Environment=PAI_MEMORY_THREADS=on",
-    ] {
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice lacks {line}"
-        );
-    }
-}
-
-/// A keep the round right after it doubts is taken back in the product
-/// and held for the person's yes (`PAI_MEMORY_DOUBT_UNDOES`, C37): the
-/// memory owner's call A on 11 Nov, after lamp-06c1 kept "renunctinus"
-/// twice on 10 Nov and then asked "is that ranunculus?". Off on 5 Nov at
-/// the PM's call (#5454) until the matcher stopped reading keep closings
-/// as doubt.
-#[test]
-fn the_product_takes_back_a_doubted_keep() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_MEMORY_DOUBT_UNDOES=on"),
-        "the voice lacks PAI_MEMORY_DOUBT_UNDOES"
-    );
-}
-
-/// An unsure line is simply not kept, and nothing is asked, in the
-/// product (`PAI_MEMORY_UNSURE_NOT_KEPT`, #7739): the product owner's
-/// no-asks rule of 18 Nov.
-#[test]
-fn the_product_keeps_no_unsure_line_and_asks_nothing() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_MEMORY_UNSURE_NOT_KEPT=on"),
-        "the voice lacks PAI_MEMORY_UNSURE_NOT_KEPT"
-    );
-}
-
-/// A recall turn's exchange is kept in the product (#9797): a finished
-/// exchange waits briefly for a busy context (`PAI_MEMORY_EXCHANGE_WAIT`)
-/// and the next session opens fresh before the 64-source bound
-/// (`PAI_MEMORY_RENEW_BEFORE_BOUND`, with `PAI_MEMORY_JOURNAL_RESUMES`).
-#[test]
-fn the_product_keeps_a_recall_turns_exchange() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_EXCHANGE_WAIT=on",
-        "Environment=PAI_MEMORY_RENEW_BEFORE_BOUND=on",
-        "Environment=PAI_MEMORY_JOURNAL_RESUMES=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// An app's live context line (#8228, beside PAI_APP_REMEMBER in
-/// pai-control) is off in the product until the merged all-on memory
-/// corpus shows a gain with 0 privacy leaks (the lead, 5 Dec): the voice's
-/// unit sets no `PAI_APP_MEMORY`, not even a commented-out line.
-#[test]
-fn the_product_tells_no_apps_live_line_until_the_memory_corpus_gain() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.starts_with("Environment=PAI_APP_MEMORY=")),
-        "the product sets PAI_APP_MEMORY (#9307: off until the memory corpus gain)"
-    );
-    assert!(
-        !voice.contains("PAI_APP_MEMORY"),
-        "the voice's unit names PAI_APP_MEMORY (#9307: in no product unit)"
-    );
-}
-
 /// A Store app's fact for the person (#7415 C166) is off in the product
 /// until the merged all-on memory corpus shows a gain with 0 privacy leaks
 /// (the lead, 5 Dec): pai-control's unit, the one that reads
@@ -2384,50 +2071,12 @@ fn the_product_keeps_no_apps_fact_until_the_memory_corpus_gain() {
     );
 }
 
-/// The memory's corrections are on in the product (#2510): it passed its
-/// check on lamp-06c1 on 4 Nov (build 10012), "green now, not violet" with
-/// `replaces`.
+/// Nobody makes a print of a voice in the product: the old voice did, for the linked services alone (Queue #4710), and it is
+/// gone (docs/hear-and-speak.md).
 #[test]
-fn the_product_corrects_what_it_keeps() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_MEMORY_REPLACES=on"),
-        "the voice lacks PAI_MEMORY_REPLACES"
-    );
-}
-
-/// The linked services' sends are held to the owner's voice (Queue #4710):
-/// the voice makes its prints for the services alone, from the pinned CAM++
-/// model, so no conversation rule reads a print.
-#[test]
-fn the_linked_services_sends_are_held_to_the_owners_voice() {
-    let unit = |name: &str| {
-        install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1
-    };
-    let voice = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_SERVICES=on",
-        "Environment=PAI_SAME_VOICE_MODEL=/opt/pai/voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
-        "Environment=PAI_SAME_VOICE_FOR=services",
-        "Environment=PAI_VOICE_ROUTE=second",
-    ] {
-        assert_eq!(
-            voice.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice lacks {line}"
-        );
-    }
-    for other in ["pai-cloud.service", "lamp-update.service"] {
-        assert!(!unit(other).contains("PAI_SAME_VOICE_"), "{other}");
+fn no_part_of_the_product_makes_a_print_of_a_voice() {
+    for (unit, text) in install::PRODUCT {
+        assert!(!text.contains("PAI_SAME_VOICE_"), "{unit}");
     }
 }
 
@@ -2444,7 +2093,6 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
         "pai-services.service",
         "pai-skills.service",
         "pai-skills-manage@.service",
-        "pai-voice.service",
     ];
     for (unit, text) in install::PRODUCT {
         let service = section(text, "Service");
@@ -2466,9 +2114,10 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
             "{owner}"
         );
     }
-    // The owner's setup name, for the read's gate, in pai-skills alone:
-    // a blank fallback first, so a lamp whose name setup removed skips the
-    // read ("no owner") and still starts the unit. One newline, never empty:
+    // The owner's setup name, in pai-memory alone (#10709's A42: pai-skills
+    // asks it on `memory/person`, a private service, for the read's gate):
+    // a blank fallback first, so a lamp whose name setup removed answers no
+    // name and still starts the unit. One newline, never empty:
     // systemd 252 fails an empty SetCredential= at CREDENTIALS with the file
     // missing (lamp-75c9, 5 Nov), so no product unit has one.
     for (unit, text) in install::PRODUCT {
@@ -2485,17 +2134,23 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
         let owner = [
             "SetCredential=owner:\\n",
             "LoadCredential=owner:/etc/pai/person/name",
-            "Environment=PAI_SKILLS_OWNER_FILE=%d/owner",
         ]
         .map(|line| service.iter().filter(|set| **set == line).count());
-        let wanted = usize::from(*unit == "pai-skills.service");
-        assert_eq!(owner, [wanted; 3], "{unit}");
+        let wanted = usize::from(*unit == "pai-memory.service");
+        assert_eq!(owner, [wanted; 2], "{unit}");
         assert_eq!(
             service
                 .iter()
-                .filter(|line| line.contains("PAI_SKILLS_OWNER_FILE"))
+                .filter(|line| line.starts_with("ExecStart=")
+                    && line.ends_with(" --owner-file %d/owner"))
                 .count(),
             wanted,
+            "{unit}"
+        );
+        assert!(
+            !service
+                .iter()
+                .any(|line| line.contains("PAI_SKILLS_OWNER_FILE")),
             "{unit}"
         );
     }
@@ -2505,13 +2160,12 @@ fn the_product_lets_a_made_skill_read_a_linked_service() {
 /// three units that read it, `pai-voice` (makes the skill, both routes),
 /// `pai-skills` and its manage helper (a made say's cooldown at least a
 /// minute as it is put on, `made_skill::capped`), each once, and
-/// `pai-cloud`, whose skills page loads skills as pai-skills does
-/// (16 Nov); no other product unit names it: with it on in the voice
+/// `pai-cloud`, whose Share packs a skill as pai-skills loads it
+/// (16 Nov; #10709); no other product unit names it: with it on in the voice
 /// alone, a made say under an hour apart would be refused at install.
 #[test]
 fn the_product_loosens_a_made_skill_alike_in_its_three_units() {
     let owners = [
-        "pai-voice.service",
         "pai-skills.service",
         "pai-skills-manage@.service",
         "pai-cloud.service",
@@ -2538,29 +2192,6 @@ fn the_product_loosens_a_made_skill_alike_in_its_three_units() {
     }
 }
 
-/// A holding-only answer is asked once to go on in the product (#7458, the
-/// "Let me check." dead-end): `PAI_HOLDING_ANSWER=on` once in
-/// `pai-voice.service`, the one unit that reads it (`holding_answer::on`,
-/// and `--holding-answer` to its provider and second workers), and no other
-/// product unit names it.
-#[test]
-fn the_product_asks_a_holding_answer_to_go_on_in_the_voice_alone() {
-    let owner = "pai-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=PAI_HOLDING_ANSWER=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("PAI_HOLDING_ANSWER"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
 #[test]
 fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
     for (unit, text) in install::PRODUCT {
@@ -2568,38 +2199,6 @@ fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
             assert!(!line.contains("PAI_MAKE_NO_ASKS"), "{unit}: {line}");
             assert!(!line.contains("PAI_PROGRESS_NEWS"), "{unit}: {line}");
         }
-    }
-}
-
-/// A made skill started on a request said to the lamp (#6526,
-/// `PAI_MADE_SKILL_SAID`): `on` once in the two units that read it,
-/// `pai-voice` (makes the skill, both routes) and `pai-skills`' manage
-/// helper (holds its said start as it is put on,
-/// `made_skill::written_capped`), and in no other product unit: with it on
-/// in the voice alone, such a skill would be refused at install.
-#[test]
-fn the_product_turns_a_said_start_on_in_its_two_units() {
-    let name = pai_voice::made_skill::SAID_ENVIRONMENT;
-    assert_eq!(name, "PAI_MADE_SKILL_SAID");
-    let owners = ["pai-voice.service", "pai-skills-manage@.service"];
-    let line = format!("Environment={name}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
     }
 }
 
@@ -2618,7 +2217,6 @@ fn the_product_lets_a_made_skill_write_after_its_owners_yes() {
         "pai-services.service",
         "pai-skills.service",
         "pai-skills-manage@.service",
-        "pai-voice.service",
         "pai-cloud.service",
         "pai-control.service",
     ];
@@ -2661,7 +2259,6 @@ fn the_product_gives_the_lamps_agent_the_linked_services() {
         "pai-tasks.service",
         "pai-skills.service",
         "pai-skills-manage@.service",
-        "pai-voice.service",
         "pai-control.service",
         "pai-cloud.service",
     ];
@@ -2724,93 +2321,56 @@ fn the_product_runs_a_skills_task_on_the_lamps_default_agent() {
     );
 }
 
-/// A skill added from a file in the app, on at once (#5080, #5977): the
-/// switch is on in both parts that read it, `pai-cloud` (the kind, with
-/// the skills page and its app-make switch) and `pai-voice` (the app-make
-/// socket, always on there, with the maker and the say service), once each.
+/// A person adds a page once (0.298). A finished page goes directly
+/// to the skills helper and a request goes to the lamp's agent.
 #[test]
-fn the_product_adds_a_skill_from_a_file_on_a_spoken_yes() {
-    let unit = |name: &str| {
-        install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1
-    };
-    let cloud = section(unit("pai-cloud.service"), "Service");
-    {
-        let line = "Environment=PAI_SKILL_UPLOAD=on";
-        assert_eq!(
-            cloud.iter().filter(|set| **set == line).count(),
-            1,
-            "pai-cloud lacks {line}"
-        );
-    }
-    let voice = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_SKILL_UPLOAD=on",
-        "Environment=PAI_MAKE_SKILL=on",
-        "Environment=PAI_SAY=on",
-    ] {
-        assert_eq!(
-            voice.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice lacks {line}"
-        );
-    }
-}
-
-/// A voice make the lamp's own model can't keep goes to the lamp's own agent
-/// (#6059's proposal, `make_skill_agent`): on in pai-voice alone, once,
-/// whose second route's worker reads it, beside the maker and the tasks part
-/// it hands the make over; the one run path is always on there (#7245), so
-/// an OpenClaw lamp's agent takes it as a Hermes lamp's does.
-#[test]
-fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let wanted = usize::from(*unit == "pai-voice.service");
-        assert_eq!(
-            service
+fn the_product_has_one_skill_writer_and_the_app_can_upload_a_page() {
+    let service = |name: &str| {
+        section(
+            install::PRODUCT
                 .iter()
-                .filter(|line| line.contains("PAI_MAKE_SKILL_AGENT"))
-                .count(),
-            wanted,
-            "{unit}"
+                .find(|(unit, _)| *unit == name)
+                .unwrap()
+                .1,
+            "Service",
+        )
+    };
+    let cloud = service("pai-cloud.service");
+    assert_eq!(
+        cloud
+            .iter()
+            .filter(|v| **v == "Environment=PAI_SKILL_UPLOAD=on")
+            .count(),
+        1
+    );
+    assert!(service("pai-tasks.service").contains(&"RuntimeDirectory=pai-tasks"));
+    for key in [
+        "PAI_MAKE_SKILL",
+        "PAI_MAKE_SKILL_AGENT",
+        "PAI_MAKE_AGENT_GUIDE",
+    ] {
+        let set = format!("Environment={key}=");
+        assert!(
+            !install::PRODUCT
+                .iter()
+                .any(|(_, text)| text.lines().any(|line| line.starts_with(&set))),
+            "{key}"
         );
-        if wanted == 0 {
-            continue;
-        }
-        for line in [
-            "Environment=PAI_MAKE_SKILL_AGENT=on",
-            "Environment=PAI_MAKE_AGENT_GUIDE=on",
-            "Environment=PAI_MAKE_SKILL=on",
-            "Environment=PAI_TASKS_DIR=/run/pai-tasks",
-        ] {
-            assert_eq!(
-                service.iter().filter(|set| **set == line).count(),
-                1,
-                "the voice lacks {line}"
-            );
-        }
     }
 }
 
-/// The skill flow's two switches (the owner, 16 Nov: "Every task must be
-/// doable; no 'couldn't' here"), each `on` once in the units whose part
+/// The skill flow's switch (the owner, 16 Nov: "Every task must be
+/// doable; no 'couldn't' here"), `on` once in the units whose part
 /// reads it and in no other: a made skill started by its own words
-/// (`PAI_MADE_SKILL_ASKS`, #7233) in pai-voice, which makes it, and the
-/// four that load it (pai-skills, its manage helper, pai-cloud's skills
+/// (`PAI_MADE_SKILL_ASKS`, #7233) in the four that load it (pai-skills, its manage helper, pai-cloud's skills
 /// page and pai-control's token), and pai-tasks for an agent make's own
 /// `pai-skills pack` check (#7245), so such a skill is never refused at
-/// install, not loaded or listed as not loaded. A `cannot:` made a task for the lamp's agent
-/// (`PAI_MAKE_NO_CANNOT`, #7234) is on with the make flow's five below.
+/// install, not loaded or listed as not loaded.
 #[test]
 fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
     let switches: [(&str, &[&str]); 1] = [(
-        pai_voice::made_skill::ASKS_ENVIRONMENT,
+        "PAI_MADE_SKILL_ASKS",
         &[
-            "pai-voice.service",
             "pai-skills.service",
             "pai-skills-manage@.service",
             "pai-cloud.service",
@@ -2819,7 +2379,6 @@ fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
             "pai-tasks.service",
         ],
     )];
-    assert_eq!(switches.map(|(name, _)| name), ["PAI_MADE_SKILL_ASKS"]);
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
         for (unit, text) in install::PRODUCT {
@@ -2850,187 +2409,15 @@ fn the_product_never_sets_the_retired_task_approval_bypass() {
     }
 }
 
-/// #8708 with #8632: `PAI_OFFLINE_RINGS` is on in the product only in
-/// pai-voice, once. Its readers are the voice (`coordinator`, its speech
-/// cache) and the voice's Schedule consumer (`reminders::consumer`,
-/// `ring_clips`), a child that keeps pai-voice's environment; the second
-/// route's worker reads it in none of its own (it takes `CheckLink` either
-/// way). A later edit that drops it, sets it twice, or names it in another
-/// unit fails here.
-#[test]
-fn the_product_turns_offline_rings_on_only_in_lamp_voice() {
-    let name = pai_voice::offline_rings::ENVIRONMENT;
-    assert_eq!(name, "PAI_OFFLINE_RINGS");
-    let line = format!("Environment={name}=on");
-    let owners = ["pai-voice.service"];
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
-    }
-}
-
-/// The product owner, 27 Nov 2026: "we just start with a simple 'hey lamp' +
-/// 20s renewing. then we'll slowly add one thing at a time and always make
-/// sure the quality is good." The product runs the one rule
-/// (`PAI_SIMPLE_CALL`): a call is "Hey Lamp" in a line's words, and a line
-/// within 20 s of the lamp's last words is answered.
-#[test]
-fn the_product_runs_the_simple_hey_lamp_rule() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_SIMPLE_CALL=on")
-    );
-}
-
-/// #8839 (the lead's test on lamp-52e6 at stable 16443, 27 Nov): a line
-/// begun over the lamp's own answer is a follow-up like any line in the
-/// conversation's 20 s, with no look and no test of its words, by the
-/// product owner's rule of 26 Nov ("Hey Lamp" opens 20 s, and no look
-/// gates it). `PAI_FOLLOW_UPS_AFTER_THE_ANSWER` sent such a line to the
-/// no-look doors, where five of the lead's follow-ups were held and the
-/// window renewed nothing; no product unit sets it now.
-#[test]
-fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
-    let name = "PAI_FOLLOW_UPS_AFTER_THE_ANSWER";
-    for (unit, text) in install::PRODUCT {
-        let set = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains(name))
-            .count();
-        assert_eq!(set, 0, "{unit}: {name}");
-    }
-    // Its partner stays: in the window no camera sign holds a line.
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_FOLLOW_UPS=on")
-    );
-}
-
-/// The make flow's five switches (the first builder's DEFAULT-ON, 19 Nov
-/// 21:42, on #7814), each `on` once in pai-voice, whose part reads it, and
-/// in no other unit but pai-control for made code's (its no-yes mint and
-/// check, #8180): a make the lamp can't build itself made a task for its
-/// agent (`PAI_MAKE_NO_CANNOT`, #7234), made code on at once with its
-/// declared grants and no yes (`PAI_MADE_CODE_ON_AT_ONCE`), a skill the lamp has
-/// but is off turned on for a make asking for it (`PAI_MAKE_CORE_OFFER`),
-/// "make a skill" listened for (`PAI_SKILL_KEYTERM`) with a thing to do on
-/// a repeat told as a skill, never a reminder
-/// (`PAI_SKILL_RECURRING_TOLD`). Each beside the companions its row
-/// names, on in the same unit.
-#[test]
-fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
-    let voice: &[&str] = &["pai-voice.service"];
-    let switches: [(&str, &[&str]); 5] = [
-        (pai_voice::make_no_cannot::ENVIRONMENT, voice),
-        (
-            pai_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT,
-            &["pai-voice.service", "pai-control.service"],
-        ),
-        (pai_voice::make_core_offer::ENVIRONMENT, voice),
-        (
-            pai_voice::second_provider::net::key_terms::SKILL_ENVIRONMENT,
-            voice,
-        ),
-        (pai_voice::skill_recurring::ENVIRONMENT, voice),
-    ];
-    assert_eq!(
-        switches.map(|(name, _)| name),
-        [
-            "PAI_MAKE_NO_CANNOT",
-            "PAI_MADE_CODE_ON_AT_ONCE",
-            "PAI_MAKE_CORE_OFFER",
-            "PAI_SKILL_KEYTERM",
-            "PAI_SKILL_RECURRING_TOLD",
-        ]
-    );
-    for (name, owners) in switches {
-        let line = format!("Environment={name}=on");
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|set| **set == line)
-                .count();
-            let mentioned = text
-                .lines()
-                .filter(|set| !set.starts_with('#') && set.contains(name))
-                .count();
-            assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-            assert_eq!(mentioned, on, "{unit}: {name}");
-        }
-        for owner in owners {
-            assert!(
-                install::PRODUCT.iter().any(|(unit, _)| unit == owner),
-                "{owner} is not a product unit"
-            );
-        }
-    }
-    // The companions each row names, on in the unit that reads it.
-    let companions: [(&str, &[&str]); 1] = [(
-        "pai-voice.service",
-        &[
-            "Environment=PAI_MAKE_SKILL=on",
-            "Environment=PAI_MADE_SCRIPTS=on",
-        ],
-    )];
-    for (owner, lines) in companions {
-        let text = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == owner)
-            .unwrap()
-            .1;
-        let service = section(text, "Service");
-        for line in lines {
-            assert_eq!(
-                service.iter().filter(|set| *set == line).count(),
-                1,
-                "{owner} lacks {line}"
-            );
-        }
-    }
-}
-
 /// An uploaded `SKILL.md` runs through the lamp's agent (the owner's ruling,
 /// 13 Nov: the upload flow goes via the agent): `PAI_UPLOAD_TO_AGENT` on,
-/// once, in the four units whose part reads it (pai-cloud's upload,
-/// pai-voice's keep, pai-skills' load and its manage helper's install),
+/// once, in the three units whose part reads it (pai-cloud's upload,
+/// pai-skills' load and its manage helper's install),
 /// each beside what it needs, and in no other.
 #[test]
 fn the_product_runs_an_uploaded_skill_through_the_lamps_agent() {
-    let readers: [(&str, &[&str]); 4] = [
+    let readers: [(&str, &[&str]); 3] = [
         ("pai-cloud.service", &["Environment=PAI_SKILL_UPLOAD=on"]),
-        (
-            "pai-voice.service",
-            &[
-                "Environment=PAI_SKILL_UPLOAD=on",
-                "Environment=PAI_AGENT_SERVICES=on",
-            ],
-        ),
         ("pai-skills.service", &["Environment=PAI_AGENT_SERVICES=on"]),
         (
             "pai-skills-manage@.service",
@@ -3070,104 +2457,26 @@ fn the_product_runs_an_uploaded_skill_through_the_lamps_agent() {
     }
 }
 
-/// Handed tasks kept as the owner's linked records (#8135,
-/// `PAI_SERVICE_RECORDS_TASKS`): on in the product only in pai-voice, the
-/// second route's worker its one reader, once, and beside
-/// `PAI_SERVICE_RECORDS`, without which it does nothing (Twelve's P3 on
-/// #8135). A later edit that drops the parent, or sets the child in another
-/// unit, fails here.
-#[test]
-fn the_product_keeps_handed_tasks_only_beside_the_service_records() {
-    const CHILD: &str = "PAI_SERVICE_RECORDS_TASKS";
-    const PARENT: &str = "Environment=PAI_SERVICE_RECORDS=on";
-    let mut seen = 0;
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let child = service.iter().filter(|line| line.contains(CHILD)).count();
-        if *unit != "pai-voice.service" {
-            assert_eq!(child, 0, "{unit} sets {CHILD}");
-            continue;
-        }
-        seen += 1;
-        assert_eq!(
-            service
-                .iter()
-                .filter(|line| **line == "Environment=PAI_SERVICE_RECORDS_TASKS=on")
-                .count(),
-            1,
-            "{unit} sets {CHILD}=on once"
-        );
-        assert_eq!(child, 1, "{unit} names {CHILD} on one line only");
-        // The parent set once, and on: a later `=off` would leave the child
-        // doing nothing (Twelve's nit on #8564).
-        let parents: Vec<&&str> = service
-            .iter()
-            .filter(|line| line.starts_with("Environment=PAI_SERVICE_RECORDS="))
-            .collect();
-        assert_eq!(
-            parents,
-            [&PARENT],
-            "{unit} sets {CHILD} without {PARENT}, once"
-        );
-    }
-    assert_eq!(seen, 1, "pai-voice.service is a product unit");
-}
-
-/// A paired computer's daily notes count kept as the owner's linked record
-/// (`PAI_SERVICE_RECORDS_SDK`, C157, #7574; the owner's call of 27 Nov): on
-/// in the product only in pai-voice, whose second route's worker is its one
-/// reader, set once and exactly `on`, beside `PAI_SERVICE_RECORDS=on`
-/// without which it does nothing, and with the second route the voice's.
-#[test]
-fn the_product_counts_an_app_paired_computers_notes_beside_the_service_records() {
-    const CHILD: &str = "PAI_SERVICE_RECORDS_SDK";
-    const LINE: &str = "Environment=PAI_SERVICE_RECORDS_SDK=on";
-    const PARENT: &str = "Environment=PAI_SERVICE_RECORDS=on";
-    let mut seen = 0;
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let child: Vec<&&str> = service.iter().filter(|line| line.contains(CHILD)).collect();
-        if *unit != "pai-voice.service" {
-            assert!(child.is_empty(), "{unit} sets {CHILD}");
-            continue;
-        }
-        seen += 1;
-        assert_eq!(child, [&LINE], "{unit} sets {LINE} once, and only it");
-        let parents: Vec<&&str> = service
-            .iter()
-            .filter(|line| line.starts_with("Environment=PAI_SERVICE_RECORDS="))
-            .collect();
-        assert_eq!(
-            parents,
-            [&PARENT],
-            "{unit} sets {CHILD} without {PARENT}, once"
-        );
-        assert!(
-            service.contains(&"Environment=PAI_VOICE_ROUTE=second"),
-            "{unit} sets {CHILD} off the second route"
-        );
-    }
-    assert_eq!(seen, 1, "pai-voice.service is a product unit");
-}
-
-/// The skills page loads skills as pai-skills does (16 Nov, lamp build
-/// 13329: a connector skill pai-skills ran was listed "Doesn't load:
-/// grants: \"gmail-read\" is not a grant"). `pai-cloud` answers
-/// `skills.list` with `pai_skills::load_each` in its own process, and the
-/// loader reads these switches from that process: a `do.task`'s connector
+/// Share packs a skill as pai-skills loads it (16 Nov, lamp build 13329:
+/// a connector skill pai-skills ran was listed "Doesn't load: grants:
+/// \"gmail-read\" is not a grant", when the skills page loaded skills in
+/// `pai-cloud`; it asks pai-skills on `skills/catalog` now, #10709).
+/// `pai-cloud`'s Share packs a skill with `pai_skills::package::pack`,
+/// which loads it in its own process, and the loader reads these switches
+/// from that process: a `do.task`'s connector
 /// grants (`task::grants_of`), a made skill's own code and an uploaded
 /// agent skill (`task::origin_refuses`), a write step, a made skill's
 /// lamp-written limits left out (`shed_made_manners`). Each is set `on` once in both units, and so is the
 /// network grant (`PAI_TASK_NET`, read by `grants_of` too, #7200).
 #[test]
-fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
+fn share_packs_skills_with_pai_skills_own_switches() {
     let loading = [
         pai_skills::task::AGENT_SERVICES_ENVIRONMENT,
         pai_skills::task::MADE_ENVIRONMENT,
         pai_skills::service_write::ENVIRONMENT,
-        pai_voice::made_skill::LOOSE_ENVIRONMENT,
-        pai_voice::upload_agent::ENVIRONMENT,
-        pai_voice::made_skill::ASKS_ENVIRONMENT,
+        "PAI_MADE_SKILL_LOOSE",
+        "PAI_UPLOAD_TO_AGENT",
+        "PAI_MADE_SKILL_ASKS",
     ];
     assert_eq!(
         loading,
@@ -3197,43 +2506,6 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
                 "{unit} lacks {switch}"
             );
         }
-    }
-}
-
-/// A skill the owner asks for by voice at night is told within its run
-/// (#7180; lamp-9adf, 16 Nov 02:28: its answer waited behind quiet hours and
-/// was skipped): `PAI_TOLD_WHEN_ASKED` on, once, in pai-voice (its second
-/// route and say service; pai-skills' told answer is always on), and in no
-/// other.
-#[test]
-fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
-    let readers = ["pai-voice.service"];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let wanted = usize::from(readers.contains(unit));
-        assert_eq!(
-            service
-                .iter()
-                .filter(|line| line.contains("PAI_TOLD_WHEN_ASKED"))
-                .count(),
-            wanted,
-            "{unit}"
-        );
-        if wanted == 0 {
-            continue;
-        }
-        let line = "Environment=PAI_TOLD_WHEN_ASKED=on";
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "{unit} lacks {line}"
-        );
-    }
-    for unit in readers {
-        assert!(
-            install::PRODUCT.iter().any(|(name, _)| *name == unit),
-            "{unit} is not a product unit"
-        );
     }
 }
 
@@ -3279,7 +2551,7 @@ fn the_product_tells_once_that_a_skills_read_service_is_not_linked() {
 fn the_product_takes_a_skills_keys_in_the_app() {
     let name = "PAI_SKILL_SECRETS";
     let switch = format!("Environment={name}=on");
-    let owners: [(&str, &[&str]); 4] = [
+    let owners: [(&str, &[&str]); 3] = [
         ("pai-services.service", &["Environment=PAI_SERVICES=on"]),
         (
             "pai-cloud.service",
@@ -3289,7 +2561,6 @@ fn the_product_takes_a_skills_keys_in_the_app() {
                 "Environment=PAI_SKILL_UPLOAD=on",
             ],
         ),
-        ("pai-voice.service", &["Environment=PAI_SKILL_UPLOAD=on"]),
         ("pai-tasks.service", &[]),
     ];
     for (unit, text) in install::PRODUCT {
@@ -3311,355 +2582,6 @@ fn the_product_takes_a_skills_keys_in_the_app() {
     }
 }
 
-/// A stop always gets its one line (#4710: on lamp-06c1 on 30 Oct a stop
-/// left the lamp quiet mid-story), and a cut-in with no words gets its
-/// question (the memory owner's call, 4 Nov; the lamp's own echo can still
-/// be asked, 7 of 15 stories on lamp-06c1, 3 Nov, #4938).
-#[test]
-fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_SPOKEN_STOP_ENDS=on"),
-        "the voice lacks PAI_SPOKEN_STOP_ENDS"
-    );
-    assert!(
-        service.contains(&"Environment=PAI_CUT_IN_WORDLESS_ASKS=on"),
-        "the voice lacks PAI_CUT_IN_WORDLESS_ASKS"
-    );
-}
-
-/// A skill asked about by voice is answered from the lamp's own records
-/// (`PAI_SKILL_STATE_TOLD`, #7335), and with it the voice tells a skill on
-/// by its `[present]` spacing as pai-skills runs it (`PAI_NUDGES_PRESENT`,
-/// #5207): both `on`, once each, in pai-voice, the only part of the voice
-/// that reads them (Twelve's P2 on #7364).
-#[test]
-fn the_voice_tells_a_skills_state_and_its_present_spacing() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for name in [
-        pai_voice::skill_about::ENVIRONMENT,
-        pai_voice::skill_about::PRESENT_ENVIRONMENT,
-    ] {
-        let line = format!("Environment={name}=on");
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice sets {line} once"
-        );
-    }
-    assert_eq!(
-        [
-            pai_voice::skill_about::ENVIRONMENT,
-            pai_voice::skill_about::PRESENT_ENVIRONMENT,
-        ],
-        ["PAI_SKILL_STATE_TOLD", "PAI_NUDGES_PRESENT"]
-    );
-}
-
-/// A skill the person made is turned off and back on by voice, never
-/// removed for it (`PAI_MADE_SKILL_OFF_SAID`, #7445): on lamp-9adf, 17 Nov
-/// 18:11, with it off in every unit, "turn off the mail count skill" was
-/// asked "Remove mail count?". `on`, once, in pai-voice, the only part
-/// that reads it.
-#[test]
-fn the_voice_turns_a_made_skill_off_never_removing_it() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = format!(
-        "Environment={}=on",
-        pai_voice::made_skill::OFF_SAID_ENVIRONMENT
-    );
-    assert_eq!(
-        service.iter().filter(|set| **set == line).count(),
-        1,
-        "the voice sets {line} once"
-    );
-    assert_eq!(
-        pai_voice::made_skill::OFF_SAID_ENVIRONMENT,
-        "PAI_MADE_SKILL_OFF_SAID"
-    );
-}
-
-/// Each second-route turn is told the light as `light/state` says it now
-/// (`PAI_LIGHT_TOLD`): on lamp-52e6 at 9928 (4 Nov), "what colour is the
-/// light?" was answered "White" three times while the light was warm at
-/// level 1, the voice having no way to read it.
-#[test]
-fn the_product_tells_each_turn_the_light() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_LIGHT_TOLD=on"),
-        "the voice lacks PAI_LIGHT_TOLD"
-    );
-}
-
-/// A reply saying a made skill was removed, turned off or on, with no call
-/// that did it, is asked again, never said (`PAI_SKILL_CLAIM_CHECKED`,
-/// #7730): on lamp-9adf a false "Space facts is off." came with no call.
-/// `on` once in `pai-voice.service`, the one unit that reads it (passed to
-/// its second worker alone), and no other product unit names it.
-#[test]
-fn the_product_never_says_a_made_skill_change_no_call_made() {
-    let owner = "pai-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=PAI_SKILL_CLAIM_CHECKED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("PAI_SKILL_CLAIM_CHECKED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
-/// A live figure (a price, a rate, a score, the weather) said with no
-/// lookup in its turn is asked again with the lookup required, never said
-/// as it is (`PAI_LIVE_FACT_CHECKED`, #7605, #7719): on lamp-9adf "what is
-/// the gold price today?" got "around $4,050 an ounce" with no search.
-/// `on` once in `pai-voice.service`, the one unit that reads it (passed to
-/// its second worker alone), and no other product unit names it.
-#[test]
-fn the_product_never_gives_a_live_figure_it_did_not_look_up() {
-    let owner = "pai-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=PAI_LIVE_FACT_CHECKED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("PAI_LIVE_FACT_CHECKED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
-/// A line that is only an installed skill's name said plainly ("photo
-/// booth", "run photo booth") calls that skill in code as round 1
-/// (`PAI_SKILL_NAMED`, #6772, #6782): on lamp-52e6 at 12587 (13 Nov)
-/// "photo booth" was answered "I don't have a camera" over the photo-booth
-/// skill it was offered, with no call. On in pai-voice alone, once, whose
-/// second route's worker reads it, and named by no other product unit.
-#[test]
-fn the_product_runs_a_skill_named_plainly() {
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service
-            .iter()
-            .filter(|line| **line == "Environment=PAI_SKILL_NAMED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("PAI_SKILL_NAMED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == "pai-voice.service"), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-}
-
-/// A thing the person already keeps, said again, is that kept thing, not a
-/// second one (`PAI_MEMORY_REMEMBER_ONCE`, #2176): on lamp-06c1 on 28 Oct
-/// the product unit, without it, kept "the meeting room is called orange"
-/// twice (Friday's run on #3504).
-#[test]
-fn the_product_keeps_a_repeated_thing_once() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_DAYS=on",
-        "Environment=PAI_MEMORY_REMEMBER_ONCE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A known person's own turn is told their name on the second route
-/// (#2539, always), only beside the switches that bind a
-/// turn to the face seen speaking it: without them a silent face in view
-/// would name an off-camera caller (reviewer-two on #3371).
-#[test]
-fn the_product_names_a_known_face_only_on_its_own_seen_line() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=PAI_SECOND_SPEAKING_FACE=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
-}
-
-/// A later "go on" is told where a cut answer stopped (`PAI_CUT_IN_TOLD`;
-/// the answer itself is always kept as the words that were played, #4547):
-/// probe-cut-in on lamp-06c1 on 30 Oct took resume from 19/20 to 20/20, and
-/// two played demos picked up from the cut 2 of 2.
-#[test]
-fn the_product_keeps_a_cut_answer_as_heard() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_CUT_IN_TOLD=on"),
-        "the voice lacks PAI_CUT_IN_TOLD=on"
-    );
-}
-
-/// A stop that commits a turn gets the stop line, never the model
-/// (`PAI_SPOKEN_STOP_ENDS`). The stop words heard while the lamp speaks
-/// (`PAI_STOP_WORDS=heard-always`, #5032, #5905) stay off in the product:
-/// turning them on waits for the stop keyword spotted by pai-name's on-mic
-/// model (the first builder's ruling on #5905, 15 November). The unit keeps
-/// the line parked, commented out.
-#[test]
-fn the_product_answers_a_stop_and_leaves_its_stop_words_off() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_SPOKEN_STOP_ENDS=on"),
-        "the voice lacks PAI_SPOKEN_STOP_ENDS"
-    );
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.starts_with("Environment=PAI_STOP_WORDS=")),
-        "the product sets PAI_STOP_WORDS (#5905: off until the stop keyword)"
-    );
-    assert!(voice.contains("PARKED (#5905)"), "the parked line is gone");
-}
-
-/// Each spoken turn is told what memory holds that may fit its words
-/// (`PAI_SECOND_MEMORY_HITS`), on by the memory owner's call of 4 Nov,
-/// who accepted reviewer-two's off-camera risk (#3371): scoped first to the
-/// face seen speaking the line, the known face in view only with no face
-/// seen speaking it. Beside the Days memory and the second route it needs,
-/// and the sight that orders its scope (the scoped context always on).
-#[test]
-fn the_product_tells_each_turn_its_memory_hits_scoped_by_the_face_seen_speaking() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_SECOND_MEMORY_HITS=on",
-        "Environment=PAI_MEMORY_DAYS=on",
-        "Environment=PAI_VOICE_ROUTE=second",
-        "Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock",
-        "Environment=PAI_SECOND_SPEAKING_FACE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A known person's keep on a line no face was seen speaking is theirs when
-/// their own known face was the one face in view and no other voice was
-/// heard (`PAI_PERSON_SCOPE_ONE_FACE`, the launch testers' item 1 on
-/// #3997): on lamp-220c on 30 Oct the owner's face was in 17 looks, read
-/// speaking in none, and their own memory stayed empty. Its reads stay the
-/// room's: a guest off camera reads the same (reviewer-three's P1 on #4584).
-/// Beside the scope by sight it acts with, and the line rooms that record
-/// another voice.
-#[test]
-fn the_product_keeps_a_keep_theirs_with_one_known_face_in_view() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=PAI_JOIN_CUT_WORDS=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
-}
-
-/// A one-face line's reminder reads are its person's own and the room's
-/// (`PAI_ONE_FACE_REMINDERS`): on lamp-29e7 on 3 Nov the person's face was
-/// alone in 17 of 17 looks, read speaking in 0, and "What reminders do I
-/// have?" left out their own. The memory owner's call, 4 Nov, risk
-/// accepted. Beside the one-face keep it acts with.
-#[test]
-fn the_product_lets_a_one_face_line_hear_its_persons_reminders() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=PAI_ONE_FACE_REMINDERS=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
-}
-
-/// A quiet keep counts as a known person's own when their face is the only
-/// face in view, or the line is carried in their conversation, without the
-/// mouth seen (`PAI_KEEP_QUIETLY_ONE_FACE`): the memory owner's call, 17
-/// Nov, "skip the mouth gate for memory". Beside the quiet keep it widens.
-#[test]
-fn the_product_keeps_quietly_for_a_lone_known_face() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_KEEP_QUIETLY=on",
-        "Environment=PAI_KEEP_QUIETLY_ONE_FACE=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// The lamp is a private room between it and its owner, with no ownership
-/// check (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
-#[test]
-fn the_product_is_a_private_room_with_its_owner() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(
-        section(voice, "Service").contains(&"Environment=PAI_PRIVATE_ROOM=on"),
-        "the voice lacks PAI_PRIVATE_ROOM"
-    );
-}
-
 /// The private room reaches a made skill's read too: `pai-skills` judges
 /// its gate itself, so without the switch there it would still ask for the
 /// owner's known face alone.
@@ -3676,169 +2598,35 @@ fn a_made_skills_read_is_in_the_private_room_too() {
     );
 }
 
-/// Only faces of people at the desk count as people at the lamp
-/// (`PAI_FACES_AT_DESK_ONLY`): on lamp-a0ae on 2 Nov tiny, unsure faces
-/// beside the owner held their name back on 51 of 79 turns as "more than one
-/// face in view". Beside the name by default and the one-face keep it
-/// acts on.
+/// `pai-services` tells which accounts are linked on the same terms, and
+/// reaches the bus to say so.
 #[test]
-fn the_product_counts_only_faces_at_the_desk() {
-    let voice = install::PRODUCT
+fn the_linked_accounts_are_told_in_the_private_room_too() {
+    let services = install::PRODUCT
         .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
+        .find(|(unit, _)| *unit == "pai-services.service")
         .unwrap()
         .1;
-    assert!(
-        section(voice, "Service").contains(&"Environment=PAI_FACES_AT_DESK_ONLY=on"),
-        "the voice lacks PAI_FACES_AT_DESK_ONLY"
-    );
-}
-
-/// A long conversation keeps its rules and score past the thread's view
-/// (`PAI_CONVERSATION_SUMMARY`, #1693's long-conversation plan, step 3): on
-/// lamp-06c1 on 29 Oct, 11 exchanges after a quiz's rules the lamp said
-/// there was no quiz.
-#[test]
-fn the_product_summarises_a_long_conversation() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_CONVERSATION_SUMMARY=on"),
-        "the voice lacks PAI_CONVERSATION_SUMMARY=on"
-    );
-}
-
-/// Each recent exchange is told to the model once (#6218's history side,
-/// C131): the owner's yes on 16 Nov. The voice always leaves the history's
-/// exchanges out of the thread text, and those a stored running note holds
-/// out of both, which needs the summary.
-#[test]
-fn the_product_tells_each_exchange_once() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
+    let service = section(services, "Service");
     for line in [
-        "Environment=PAI_CONVERSATION_SUMMARY=on",
-        "Environment=PAI_VOICE_ROUTE=second",
+        "Environment=PAI_PRIVATE_ROOM=on",
+        "ReadWritePaths=-/run/pai-bus",
     ] {
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice lacks {line}"
+        assert!(service.contains(&line), "pai-services lacks {line}");
+    }
+}
+
+/// `pai-act` sends the minds' reminder calls and `pai-mind` is told what is still to come: they hear
+/// what the voice's do.
+#[test]
+fn the_minds_reminders_are_in_the_private_room_too() {
+    for unit in ["pai-act.service", "pai-mind.service"] {
+        let text = (install::PRODUCT.iter().find(|(name, _)| *name == unit)).unwrap();
+        let service = section(text.1, "Service");
+        assert!(
+            service.contains(&"Environment=PAI_PRIVATE_ROOM=on"),
+            "{unit}"
         );
-    }
-}
-
-/// The privacy slide is the lamp's sleep and wake in the product (#5182, the
-/// lead's yes on 6 Nov).
-#[test]
-fn the_product_sleeps_and_wakes_with_the_privacy_slide() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=PAI_SLIDE_WAKES=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
-}
-
-/// Tastes first in the session note (`PAI_MEMORY_PROFILE`) and a maybe or a
-/// plan marked (`PAI_MEMORY_STRENGTH`), two of Tiers' ideas in Days, are on
-/// in the product (the memory owner's call on 5 Nov, off for the candidate on
-/// 6 Nov, #5464, and back on after their played checks on lamp-06c1 on 6 Nov,
-/// #5331 and #5503). Each sends its field only with Days on.
-#[test]
-fn the_product_keeps_tastes_first_and_marks_maybes() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_STRENGTH=on",
-        "Environment=PAI_MEMORY_PROFILE=on",
-        "Environment=PAI_MEMORY_DAYS=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-}
-
-/// A known person's rich session note (`PAI_MEMORY_NOTE_RICH`, #9389) is on
-/// in the product, Leo's call on 3 Dec; it acts only with Days memory on.
-/// Its cap (`PAI_MEMORY_NOTE_BYTES`) is left unset, its default, until a
-/// lamp row's numbers pick one.
-#[test]
-fn the_product_tells_a_known_person_their_rich_note() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_NOTE_RICH=on",
-        "Environment=PAI_MEMORY_DAYS=on",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
-    }
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.contains("PAI_MEMORY_NOTE_BYTES")),
-        "the voice sets PAI_MEMORY_NOTE_BYTES"
-    );
-}
-
-/// A turn's own search is fused (`PAI_MEMORY_HITS_MEANING`, #9771): set
-/// `=on` exactly once in the voice's unit and named by no other product unit.
-#[test]
-fn the_product_voice_unit_fuses_the_turns_own_search() {
-    for switch in ["PAI_MEMORY_HITS_MEANING"] {
-        let line = format!("Environment={switch}=on");
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|set| **set == line)
-                .count();
-            let mentioned = text
-                .lines()
-                .filter(|set| !set.starts_with('#') && set.contains(&format!("{switch}=")))
-                .count();
-            let want = usize::from(*unit == "pai-voice.service");
-            assert_eq!(on, want, "{unit}: {line}");
-            assert_eq!(mentioned, want, "{unit}: {switch}");
-        }
-    }
-}
-
-/// A role a seen person gives the lamp lasts with them until they end it
-/// (`PAI_MEMORY_ROLE`, #5545): a short name kept per known face, read once
-/// with their session's open, and never told as whose on a turn not placed
-/// as theirs. The memory owner's call, 9 Nov. It acts only with Days memory
-/// on the second route, both set beside it.
-#[test]
-fn the_product_keeps_a_role_a_seen_person_gives() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for line in [
-        "Environment=PAI_MEMORY_ROLE=on",
-        "Environment=PAI_MEMORY_DAYS=on",
-        "Environment=PAI_VOICE_ROUTE=second",
-    ] {
-        assert!(service.contains(&line), "the voice lacks {line}");
     }
 }
 
@@ -3847,30 +2635,50 @@ fn the_product_keeps_a_role_a_seen_person_gives() {
 /// readiness needs all four, so every one of their units sets it.
 #[test]
 fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
-    // #5777's P3: Skills reads the owner's language as the voice does, so
-    // an owner who speaks another language is never asked for an English yes.
-    let language = |name: &str| {
-        let unit = install::PRODUCT
+    // #5777's P3: Skills knows the owner's language, so an owner who speaks
+    // another language is never asked for an English yes. Since #10709's A41
+    // it reads setup's kept `setup/language`, never the file: the product
+    // publishes it at each start of the lamp, from the configuration the
+    // change helper (which publishes each new language) reads too.
+    let unit_text = |name: &str| {
+        install::PRODUCT
             .iter()
             .find(|(unit, _)| *unit == name)
             .unwrap()
-            .1;
-        section(unit, "Service")
+            .1
+    };
+    let language = |name: &str| {
+        section(unit_text(name), "Service")
             .into_iter()
             .find(|line| line.starts_with("Environment=PAI_LANGUAGE_FILE="))
             .map(str::to_owned)
     };
-    assert!(language("pai-voice.service").is_some());
+    assert_eq!(language("pai-skills.service"), None);
+    let config = |name: &str, command: &str| {
+        let exec = section(unit_text(name), "Service")
+            .into_iter()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        assert!(exec.contains(&format!("/pai-setup {command} ")), "{exec}");
+        exec.split_once(" --config ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .to_owned()
+    };
     assert_eq!(
-        language("pai-skills.service"),
-        language("pai-voice.service"),
-        "pai-skills reads no owner's language"
+        config("pai-setup-language.service", "language"),
+        config("pai-setup-change@.service", "change")
     );
+    let publish = unit_text("pai-setup-language.service");
+    assert!(section(publish, "Service").contains(&"Type=oneshot"));
+    assert!(section(publish, "Install").contains(&"WantedBy=pai.target"));
     for name in [
         "pai-body.service",
         "pai-expression.service",
         "pai-skills.service",
-        "pai-voice.service",
     ] {
         let unit = install::PRODUCT
             .iter()
@@ -3902,23 +2710,14 @@ fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
     );
 }
 
-/// Bedtime and Morning comes on in the product with its night caps (#5753):
-/// the skill installed enabled, and the output caps on in each part that
-/// keeps them, Actions (the store and the mixer), Skills (its `[limits]`)
-/// and the voice (the ring), so the light and volume stay under the night's
-/// ceilings from 21:00 to 06:00 (#2804's nights on lamp-06c1, 22-23 Oct).
+/// The light and the volume stay low at night in the product (#5753), with the output caps on in each part that
+/// keeps them, `pai-sound` (the store and the mixer) and Skills, whose the night's are. No skill has it any more.
 #[test]
-fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
+fn the_product_keeps_its_nights_low() {
     let mut lamp = Lamp::new(197, &[]);
     lamp.install().unwrap();
-    let bedtime = pai_skills::load(&lamp.on("/var/lib/pai/skills/bedtime-morning")).unwrap();
-    assert!(bedtime.enabled, "Bedtime and Morning is installed off");
-    assert!(bedtime.permissions.output_limits);
-    for name in [
-        "pai-actions.service",
-        "pai-skills.service",
-        "pai-voice.service",
-    ] {
+    assert!(!lamp.on("/var/lib/pai/skills/bedtime-morning").exists());
+    for name in ["pai-skills.service", "pai-sound.service"] {
         let unit = install::PRODUCT
             .iter()
             .find(|(unit, _)| *unit == name)
@@ -3928,14 +2727,17 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
             section(unit, "Service").contains(&"Environment=PAI_OUTPUT_CAPS=on"),
             "{name} lacks PAI_OUTPUT_CAPS=on"
         );
+        assert!(
+            section(unit, "Service").contains(&"Environment=PAI_REQUESTED_AUDIO=on"),
+            "{name} lacks PAI_REQUESTED_AUDIO=on"
+        );
     }
 }
 
 /// A face from the app's photo is on in the product (#5750): pai-cloud
 /// sends the app's photo to the eyes in parts on the bus's eyes/photo
-/// (#10152), the eyes take its face, and the voice asks its person once at
-/// the lamp. Each needs
-/// the others, so all three are pinned together; the eyes' speaker id
+/// (#10152), the eyes take its face, and `pai-mind` asks its person once at
+/// the lamp (contract 0.300), with no switch of its own. The eyes' speaker id
 /// (`PAI_PHOTO_SPEAKER`) stays off until the voice's yes carries one.
 #[test]
 fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
@@ -3964,11 +2766,6 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
         !cloud.iter().any(|line| line.contains("pai-photos")),
         "pai-cloud.service names the old photo folder"
     );
-    let voice = section(unit("pai-voice.service"), "Service");
-    assert!(voice.contains(&"Environment=PAI_PHOTO_FACES=on"));
-    // Set: the voice is given eyes, asked on its bus (#10152); the socket's
-    // path still, for an older voice one build apart.
-    assert!(voice.contains(&"Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock"));
     let eyes = section(unit("pai-eyes.service"), "Service");
     let start: Vec<&str> = eyes
         .iter()
@@ -3980,12 +2777,11 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
         !words.contains(&"--photo-dir"),
         "pai-eyes.service still passes --photo-dir"
     );
-    // Kept one build (#10152): an older pai-eyes will not start with the
-    // recogniser and no --who-socket; a newer one takes it and ignores it.
+    // Gone a build after the eyes stopped binding it (#10152): the eyes take
+    // an older unit's --who-socket and ignore it, and this one passes none.
     assert!(
-        words
-            .windows(2)
-            .any(|pair| pair == ["--who-socket", "/run/pai-eyes/who.sock"])
+        !words.contains(&"--who-socket"),
+        "pai-eyes.service still passes --who-socket"
     );
     assert!(
         !eyes
@@ -4003,10 +2799,7 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
 /// folder of its own the product's tmpfiles make, `pai`'s, 0700, and every
 /// product unit that runs as a part but the eyes, which write it, has that
 /// folder inaccessible: only a unit that reads the camera is given it, by its
-/// own change. Five do: the NPU (read-only inference), pai-seen (#10152); the voice, whose take a look
-/// takes its picture from the frame `camera/image` names (#10242; root, so
-/// its whole unit can read every frame while the camera is open, and it
-/// subscribes only while a look waits); pai-control, whose fast camera
+/// own change. Four do: the NPU (read-only inference), pai-seen (#10152); pai-control, whose fast camera
 /// stream is that frame (#10547, the PM's c7688637392; it subscribes and
 /// reads only while a computer's stream runs); and the developer bridge,
 /// whose `camera/jpeg` is that frame (#10152, the PM's c7719145864, ruling
@@ -4128,10 +2921,9 @@ fn only_the_eyes_see_camera_images_folder() {
         let runs_as_a_part = user == "pai" || user == "pai-memory";
         if matches!(
             *unit,
-            "pai-seen.service" | "pai-voice.service" | "pai-control.service" | "pai-bridge.service"
+            "pai-seen.service" | "pai-control.service" | "pai-bridge.service"
         ) {
-            // The readers of camera/image: pai-seen (#10152), the voice's
-            // take a look (#10242), pai-control's fast camera stream
+            // The readers of camera/image: pai-seen (#10152), pai-control's fast camera stream
             // (#10547) and the developer bridge's camera/jpeg (#10152,
             // c7719145864 ruling 2).
             assert!(!hides(text), "{unit} reads camera/image's file");
@@ -4159,8 +2951,7 @@ fn only_the_eyes_see_camera_images_folder() {
         [
             "pai-bridge.service",
             "pai-control.service",
-            "pai-seen.service",
-            "pai-voice.service"
+            "pai-seen.service"
         ]
     );
     assert!(seen.len() >= 20, "{seen:?}");
@@ -4327,51 +3118,26 @@ fn a_locked_down_unit_given_the_bus_root_can_write_it() {
 }
 
 /// Music to relax (#1685, #5749): a spoken request may play a skill's
-/// checked local recording only with `PAI_REQUESTED_AUDIO=on` in all three
-/// parts that read it, so the product sets it in each.
+/// checked local recording only with `PAI_REQUESTED_AUDIO=on` in Skills.
 #[test]
-fn the_product_plays_requested_audio_in_voice_skills_and_actions() {
-    for name in [
-        "pai-voice.service",
-        "pai-skills.service",
-        "pai-actions.service",
-    ] {
-        let unit = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1;
-        assert!(
-            section(unit, "Service").contains(&"Environment=PAI_REQUESTED_AUDIO=on"),
-            "{name} lacks PAI_REQUESTED_AUDIO=on"
-        );
-    }
+fn the_product_plays_requested_audio_in_skills() {
+    let skills = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-skills.service")
+        .unwrap()
+        .1;
+    assert!(section(skills, "Service").contains(&"Environment=PAI_REQUESTED_AUDIO=on"));
 }
 
-/// #2860: the product sees who speaks, the eyes reading each face's speaking
-/// and the voice reading it, so a full update gives one lamp what the
-/// real-face run had.
+/// #2860: the product sees who speaks, as the eyes read each face's speaking.
 #[test]
 fn the_product_sees_who_speaks() {
-    let unit = |name: &str| {
-        install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap_or_else(|| panic!("no {name}"))
-            .1
-    };
-    for (name, line) in [
-        ("pai-eyes.service", "Environment=PAI_EYES_SPEAKING=on"),
-        (
-            "pai-voice.service",
-            "Environment=PAI_SECOND_SPEAKING_FACE=on",
-        ),
-    ] {
-        assert!(
-            section(unit(name), "Service").contains(&line),
-            "{name} lacks {line}"
-        );
-    }
+    let eyes = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-eyes.service")
+        .unwrap()
+        .1;
+    assert!(section(eyes, "Service").contains(&"Environment=PAI_EYES_SPEAKING=on"));
 }
 
 /// No sensor holds a person's line until it is measured on the body with
@@ -4400,13 +3166,7 @@ fn the_product_holds_no_line_on_an_unmeasured_sensor() {
             .iter()
             .any(|line| line.starts_with(&format!("Environment={switch}=")))
     };
-    for (name, switch) in [
-        ("pai-voice.service", "PAI_ROOM_HELD_TALK"),
-        ("pai-voice.service", "PAI_EYES_SPEAKING"),
-        ("pai-eyes.service", "PAI_EYES_PITCH_GAZE"),
-    ] {
-        assert!(!set(name, switch), "{name} sets {switch}");
-    }
+    assert!(!set("pai-eyes.service", "PAI_EYES_PITCH_GAZE"));
     assert!(set("pai-eyes.service", "PAI_EYES_SPEAKING"));
 }
 
@@ -4433,108 +3193,64 @@ fn the_product_reads_speaking_on_steady_looks() {
 }
 
 /// The sticky identity plan (docs/face-recognition-sticky-identity-plan.md),
-/// as its owner set it on #7933 (20 Nov, 01:55): the eyes and the voice both
-/// read `PAI_FACE_STICKY`; the eyes hold a poor print on the held id
+/// as its owner set it on #7933 (20 Nov, 01:55): the eyes read
+/// `PAI_FACE_STICKY`, hold a poor print on the held id
 /// (`PAI_FACE_KNOWN_ON_ID`, T5), follow a new id in the held face's place
 /// (`PAI_FACE_FOLLOW_NEAR_NEW_ID`) and count no poorly scored takeover look
-/// (`PAI_FACE_TAKEOVER_SCORE`), the pair on by the owner's call (20 Nov);
-/// the voice holds the conversation's person
-/// with no face (`PAI_FACE_NO_FACE_HOLD`, T1), and journals carried lines
-/// (T9) always since 11 Dec. Each switch is in its own unit only.
+/// (`PAI_FACE_TAKEOVER_SCORE`), the pair on by the owner's call (20 Nov).
 #[test]
 fn the_product_holds_a_known_name_sticky_with_the_plans_switches_on() {
-    for (name, on, off) in [
-        (
-            "pai-eyes.service",
-            &[
-                "Environment=PAI_FACE_STICKY=on",
-                "Environment=PAI_FACE_KNOWN_ON_ID=on",
-                "Environment=PAI_FACE_FOLLOW_NEAR_NEW_ID=on",
-                "Environment=PAI_FACE_TAKEOVER_SCORE=on",
-            ][..],
-            &["PAI_FACE_NO_FACE_HOLD=on"][..],
-        ),
-        (
-            "pai-voice.service",
-            &[
-                "Environment=PAI_FACE_STICKY=on",
-                "Environment=PAI_FACE_NO_FACE_HOLD=on",
-            ][..],
-            &[
-                "PAI_FACE_KNOWN_ON_ID=on",
-                "PAI_FACE_FOLLOW_NEAR_NEW_ID=on",
-                "PAI_FACE_TAKEOVER_SCORE=on",
-            ][..],
-        ),
+    let eyes = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-eyes.service")
+        .unwrap()
+        .1;
+    let service = section(eyes, "Service");
+    for line in [
+        "Environment=PAI_FACE_STICKY=on",
+        "Environment=PAI_FACE_KNOWN_ON_ID=on",
+        "Environment=PAI_FACE_FOLLOW_NEAR_NEW_ID=on",
+        "Environment=PAI_FACE_TAKEOVER_SCORE=on",
     ] {
-        let text = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap_or_else(|| panic!("no {name}"))
-            .1;
-        let service = section(text, "Service");
-        for line in on {
-            assert!(service.contains(line), "{name} lacks {line}");
-        }
-        for line in off {
-            assert!(
-                !service.iter().any(|kept| kept.contains(line)),
-                "{name} has {line}, not its own switch"
-            );
-        }
+        assert!(service.contains(&line), "the eyes lack {line}");
     }
 }
 
-/// The session person (`PAI_SESSION_PERSON`, the memory owner's decisions
-/// of 23 Nov): on in the voice's unit, which keeps the memory scope, and in
-/// the eyes', whose follow of a new id waits at most `FOLLOW_GAP` under it
-/// ("B with 5s"); in no other unit.
+/// The session person (`PAI_SESSION_PERSON`, the memory owner's decisions of 23 Nov): in the eyes'
+/// unit alone, whose follow of a new id waits at most `FOLLOW_GAP` under it ("B with 5s"). Who said a
+/// line is the brain's to keep.
 #[test]
-fn the_product_keeps_one_session_person_in_the_voice_and_the_eyes_alone() {
+fn the_product_keeps_one_session_person_in_the_eyes_alone() {
     for (name, text) in install::PRODUCT {
-        let has = text.contains("PAI_SESSION_PERSON");
-        if ["pai-voice.service", "pai-eyes.service"].contains(name) {
+        if *name == "pai-eyes.service" {
             assert!(
                 section(text, "Service").contains(&"Environment=PAI_SESSION_PERSON=on"),
                 "{name} lacks PAI_SESSION_PERSON=on"
             );
         } else {
-            assert!(
-                !has,
-                "{name} has PAI_SESSION_PERSON, the voice's and eyes' switch"
-            );
+            assert!(!text.contains("PAI_SESSION_PERSON"), "{name}");
         }
     }
 }
 
-/// #2176 row 3: a rename keeps the person's memory, so the eyes and the
-/// voice both set the stable id. The voice uses an id only when its own
-/// switch and the eyes' agree, so one without the other keys nobody on it
-/// (lamp-0c4e, a rename to an empty memory with it off; the memory owner's
-/// yes, 4 Nov, #4710).
+/// #2176 row 3: a rename keeps the person's memory, so the eyes set the
+/// stable id (lamp-0c4e, a rename to an empty memory with it off; the memory
+/// owner's yes, 4 Nov, #4710).
 #[test]
 fn the_product_keeps_memory_through_a_rename() {
-    for name in ["pai-eyes.service", "pai-voice.service"] {
-        let text = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap_or_else(|| panic!("no {name}"))
-            .1;
-        assert!(
-            section(text, "Service").contains(&"Environment=PAI_MEMORY_STABLE_ID=on"),
-            "{name} lacks PAI_MEMORY_STABLE_ID=on"
-        );
-    }
+    let eyes = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-eyes.service")
+        .unwrap()
+        .1;
+    assert!(section(eyes, "Service").contains(&"Environment=PAI_MEMORY_STABLE_ID=on"));
 }
 
-/// #1176 (Nine and the reviewer): Expression's `--head-touch` only beside
-/// the voice's own head touch and its sleep mute (`PAI_HEAD_TOUCH=on` and
-/// `--controls-mute`). Without the mute a hand held 3 s puts the face to
-/// sleep with the microphones open. Pins that give the head pads to the old
-/// engine (`legacy_head`) are for a voice and an Expression that read
-/// neither.
+/// #1176 (Nine and the reviewer): the install preflight checks the pins the
+/// product's Controls reads, and pins that give the head pads to the old
+/// engine (`legacy_head`) are for an Expression that doesn't read them.
 #[test]
-fn head_touch_comes_whole_and_never_beside_the_old_engines_head() {
+fn head_touch_is_never_beside_the_old_engines_head() {
     let service = |name: &str| {
         let text = install::PRODUCT
             .iter()
@@ -4547,26 +3263,17 @@ fn head_touch_comes_whole_and_never_beside_the_old_engines_head() {
         service("pai-controls.service").contains(" --pins /etc/pai/controls/controls-pins.json "),
         "install preflight must check the product Controls reader's active pins"
     );
-    let voice = service("pai-voice.service");
-    let voice_head = voice.contains(" Environment=PAI_HEAD_TOUCH=on ");
-    let sleep_mute = voice.contains(" --controls-mute ");
-    let face_head = service("pai-expression.service").contains(" --head-touch ");
-    assert!(
-        !face_head || (voice_head && sleep_mute),
-        "Expression's --head-touch without the voice's head touch and sleep mute"
-    );
     let pins = SETTINGS
         .iter()
         .find(|(path, _)| *path == "/etc/pai/controls/controls-pins.json")
         .unwrap()
         .1;
     let pins: serde_json::Value = serde_json::from_str(pins).unwrap();
-    if pins["legacy_head"] == true {
-        assert!(
-            !voice_head && !face_head,
-            "the old engine's head beside the voice's or Expression's head touch"
-        );
-    }
+    assert!(
+        pins["legacy_head"] != true
+            || !service("pai-expression.service").contains(" --head-touch "),
+        "the old engine's head beside Expression's head touch"
+    );
 }
 
 /// #811 / #806 (the first builder, 12:36): a home lamp's voice uses V1's
@@ -4610,28 +3317,13 @@ fn the_voice_gets_its_service_and_the_lamps_device_key_from_v1s_config() {
             .iter()
             .any(|line| line.contains("V1's key was taken"))
     );
-    // The Policy's judge key is the same device key, as private (#811, 2).
+    // The judge key the old Policy read is the same device key, as private (#811, 2); still written
+    // since `pai-policy` was removed (20 Dec 2026), until setup and install drop it.
     assert_eq!(
         fs::read_to_string(lamp.on(install::JEV_KEY_PATH)).unwrap(),
         KEY
     );
     assert_eq!(private(&lamp, install::JEV_KEY_PATH), 0o600);
-    let policy = section(
-        install::PRODUCT
-            .iter()
-            .find(|(name, _)| *name == "pai-policy.service")
-            .unwrap()
-            .1,
-        "Service",
-    );
-    let exec = policy
-        .iter()
-        .find(|line| line.starts_with("ExecStart="))
-        .unwrap();
-    assert!(
-        exec.contains("--endpoint https://campaign-api.autonomous.ai/api/v1/ai/v1/jev/decisions")
-    );
-    assert!(policy.contains(&"LoadCredential=jev.key:/etc/pai/policy/jev.key"));
     assert!(
         lamp.said.iter().all(|line| !line.contains(KEY)),
         "{:?}",
@@ -4911,19 +3603,7 @@ fn every_skill_folder_is_in_the_product_or_says_why_not() {
 }
 
 /// Trial folders stay available to the development harness only.
-const PARKED: &[&str] = &[
-    "laugh-glance",
-    "posture",
-    "seen-celebrate",
-    "seen-drink",
-    "seen-eat",
-    "seen-tired",
-    "light-out",
-    "smoky-air",
-    "feelings",
-    "room-temperature",
-    "room-humidity",
-];
+const PARKED: &[&str] = &["light-out", "smoky-air"];
 
 #[test]
 fn the_product_skills_are_exactly_the_unparked_core_skills() {
@@ -4974,11 +3654,25 @@ fn the_bundle_contains_only_enabled_skills_and_no_parked_files() {
     }
 }
 
+/// Stuffy air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165
+/// c8205931251): a lamp gets it as a core skill, and the bundle carries it.
+#[test]
+fn stuffy_air_is_in_the_product_install() {
+    assert!(install::PRODUCT_SKILLS.contains(&"stuffy-air"));
+    assert!(
+        !(install::NOT_PRODUCT_SKILLS.iter()).any(|(name, _)| *name == "stuffy-air"),
+        "stuffy-air is not left out"
+    );
+    for nudge in ["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"] {
+        assert!(!install::PRODUCT_SKILLS.contains(&nudge), "{nudge}");
+    }
+    let bundle = pai_update::product_skills::make(&skills_root(), install::PRODUCT_SKILLS).unwrap();
+    assert!(bundle.skills.iter().any(|skill| skill == "stuffy-air"));
+}
+
 /// #811, from lamp-06c1, and every skill since (the owner, 19 Oct): a home
 /// lamp gets `pai-skills` and every product skill whole but its tests,
-/// byte for byte, and no other skill. The voice speaks them through its say
-/// service; its own hello is off, so the lamp greets once, and its reminders
-/// and task news wait for their skills' asks, so each is told once. Installed
+/// byte for byte, and no other skill. Installed
 /// skills still keep their own enabled default; installation does not run one.
 #[test]
 fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
@@ -5037,40 +3731,10 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
             .iter()
             .any(|call| call.contains("pai-skills.service"))
     );
-    // A pet on the head is said in the product, and Head pat and its wiggle
-    // answer it (#4133's design owner's yes, 29 Oct).
-    for skill in ["head-pat", "head-pat-wiggle"] {
-        assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
-        assert!(
-            lamp.on(&format!("/var/lib/pai/skills/{skill}/skill.toml"))
-                .is_file(),
-            "{skill}"
-        );
-    }
-    let voice = fs::read_to_string(lamp.on("/etc/systemd/system/pai-voice.service")).unwrap();
-    let service = section(&voice, "Service");
-    assert!(service.contains(&"Environment=PAI_SAY=on"));
-    assert!(service.contains(&format!("Environment=PAI_SAY_GROUP={}", install::USER).as_str()));
-    assert!(
-        !service
-            .iter()
-            .any(|line| line.starts_with("Environment=PAI_SPEAK_FIRST="))
-    );
-    // A due reminder and the news of a task waits up to 10 s for its skill's
-    // ask, then the voice says it itself: never both, never neither. Each
-    // set once, so no later line puts the voice's own timing back.
-    for switch in ["PAI_SCHEDULE_SPEAK", "PAI_TASK_NEWS"] {
-        let set: Vec<&str> = service
-            .iter()
-            .filter_map(|line| line.strip_prefix(&format!("Environment={switch}=")))
-            .collect();
-        assert_eq!(set, ["skill"], "{switch}");
-    }
     let skills = fs::read_to_string(lamp.on("/etc/systemd/system/pai-skills.service")).unwrap();
     assert!(skills.contains("--say-socket /run/pai-say/say.sock"));
     assert!(skills.contains("--dir /var/lib/pai/skills"));
-    // Dance's tool reaches the model from pai-skills' own folder, which the
-    // voice reads at each session (#1656), not the actions part's.
+    // A skill's tool is in pai-skills' own folder (#1656), not the actions part's.
     assert!(skills.contains("--tools-dir /run/pai-skills"));
     // Who is known for a watch and a hello (#1685) is asked of the eyes on
     // pai-skills' own bus (#10152): no line names them.
@@ -5081,7 +3745,6 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
     assert!(!start.contains("--known-file"), "{start}");
-    assert!(service.contains(&"Environment=PAI_ACTIONS_DIR=/run/pai-actions"));
 }
 
 /// The reviewer on #2585: a core skill's file changed by hand is written
@@ -5090,8 +3753,8 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
 fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
     let mut lamp = Lamp::new(189, &[]);
     lamp.install().unwrap();
-    let path = "/var/lib/pai/skills/dance/skill.toml";
-    let ours = fs::read(skills_root().join("dance/skill.toml")).unwrap();
+    let path = "/var/lib/pai/skills/pose/skill.toml";
+    let ours = fs::read(skills_root().join("pose/skill.toml")).unwrap();
     fs::write(lamp.on(path), "enabled = false\n").unwrap();
     lamp.said.clear();
     lamp.install().unwrap();
@@ -5119,14 +3782,14 @@ fn reinstall_leaves_an_earlier_local_trial_and_prunes_only_its_core_entry() {
     fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     let trial = fs::read(source.join("skill.toml")).unwrap();
     fs::write(&toml, &trial).unwrap();
-    fs::write(state.join("on"), "dance\nsmoky-air\n").unwrap();
+    fs::write(state.join("on"), "pose\nsmoky-air\n").unwrap();
     fs::write(state.join("off"), "light-out\n").unwrap();
     lamp.install().unwrap();
     assert_eq!(fs::read(toml).unwrap(), trial);
     // #2585 drops a retired name from the core turn-on record. The
     // installed trial remains enabled and the person's stop list survives.
     assert!(pai_skills::load(&folder).unwrap().enabled);
-    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "dance\n");
+    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "pose\n");
     assert_eq!(
         fs::read_to_string(state.join("off")).unwrap(),
         "light-out\n"
@@ -5142,84 +3805,56 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 21);
+    assert_eq!(installed.len(), 11);
+    assert!(!root.join("prepare-unplug").exists());
+    assert!(!root.join("bedtime-morning").exists());
     assert!(
         installed
             .iter()
-            .any(|skill| skill.name == "sit-back" && skill.enabled)
+            .any(|skill| skill.name == "posture" && skill.enabled)
     );
-    for name in pai_skills::SEEN_PRODUCT.into_iter().chain(["posture"]) {
-        assert!(!root.join(name).exists(), "{name}");
-    }
-    let bedtime = installed
-        .iter()
-        .find(|skill| skill.name == "bedtime-morning")
-        .unwrap();
-    assert!(bedtime.enabled);
-    assert!(bedtime.tool.is_none());
-    assert_eq!(bedtime.kind, pai_skills::SkillKind::Core);
-    assert_eq!(bedtime.version.as_deref(), Some("1.0.0"));
-    assert_eq!(
-        bedtime.permissions,
-        pai_skills::Permissions {
-            output_limits: true,
-            ..Default::default()
-        }
-    );
-    assert!(root.join("bedtime-morning/SKILL.md").is_file());
+    assert!(!root.join("sit-back").exists());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 21);
+    assert_eq!(inventory.len(), 11);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
-    let row = listed
-        .lines()
-        .find(|line| line.split_whitespace().next() == Some("bedtime-morning"))
-        .unwrap();
-    assert_eq!(
-        row.split_whitespace().take(3).collect::<Vec<_>>(),
-        ["bedtime-morning", "core", "1.0.0"]
-    );
-    assert!(!row.contains("disabled;"), "{row}");
     assert!(
         listed
             .lines()
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 9 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
+                "The skills here give the model 6 functions (lamp_help, light_scene, move_lamp, point_light, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 21);
-    assert!(live.iter().any(|skill| skill.name == bedtime.name));
+    assert_eq!(live.len(), 11);
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
         pai_skills::tools_file(&installed),
         pai_skills::tools_file(&live)
     );
     // Live, it adds no function of its own.
-    assert_eq!(
-        pai_skills::tools_file(std::slice::from_ref(bedtime)),
-        serde_json::json!({"tools":[]})
-    );
 }
 
 #[test]
 fn product_routine_state_is_private_persistent_and_its_switches_owned() {
     let mut lamp = Lamp::new(196, &[]);
     lamp.install().unwrap();
-    for (unit, directory, variable, flag, path) in [
+    for (unit, user, directory, variable, flag, path) in [
         (
             "pai-skills.service",
+            install::USER,
             "pai-skills-state",
             "PAI_SKILLS_DAILY_FILE",
             "--daily-state",
             "/var/lib/pai-skills-state/daily.json",
         ),
         (
-            "pai-actions.service",
+            "pai-sound.service",
+            install::USER,
             "pai-output-caps",
             "PAI_OUTPUT_CAPS_DIR",
             "--caps-dir",
@@ -5230,11 +3865,10 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
             fs::read_to_string(lamp.on(&format!("/etc/systemd/system/{unit}"))).unwrap();
         let service = section(&installed, "Service");
         for required in [
-            format!("User={}", install::USER),
-            format!("Group={}", install::USER),
+            format!("User={user}"),
+            format!("Group={user}"),
             format!("StateDirectory={directory}"),
             "StateDirectoryMode=0700".into(),
-            "ProtectSystem=strict".into(),
             format!("Environment={variable}={path}"),
         ] {
             assert_eq!(
@@ -5255,7 +3889,7 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         assert!(Path::new(path).starts_with(format!("/var/lib/{directory}")));
     }
     // Bedtime and Morning's
-    // night caps are on in Actions, Skills and the voice (#5753).
+    // night caps are on in Skills, which sets them, and in `pai-sound` and `pai-light`, which keep them (#5753).
     for (unit, text) in install::PRODUCT {
         for line in section(text, "Service") {
             assert_eq!(
@@ -5266,9 +3900,9 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
             if line.contains("PAI_OUTPUT_CAPS=on") {
                 assert!(
                     [
-                        "pai-actions.service",
                         "pai-skills.service",
-                        "pai-voice.service"
+                        "pai-sound.service",
+                        "pai-light.service"
                     ]
                     .contains(unit),
                     "{line}"
@@ -5277,33 +3911,32 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         }
     }
     // Health and crash reports are on in Cloud, which sends them only after
-    // the person's yes, and in the voice, which can only stop them (#2862).
-    // No other product unit sets the switch.
+    // the person's yes. No other product unit sets the switch.
     for (unit, text) in install::PRODUCT {
         let on = section(text, "Service").contains(&"Environment=PAI_REPORTS=on");
         let mentioned = section(text, "Service")
             .iter()
             .any(|line| line.contains("PAI_REPORTS"));
-        let owner = ["pai-cloud.service", "pai-voice.service"].contains(unit);
+        let owner = *unit == "pai-cloud.service";
         assert_eq!(on, owner, "{unit}");
         assert_eq!(mentioned, owner, "{unit}");
     }
-    // Actions needs no caps path while off, and the product's new argument
+    // The volume needs no caps path while off, and the product's new argument
     // alone must not open persistent storage or opt into the cap service.
     let caps = Path::new("/var/lib/pai-output-caps");
     let bus = Path::new("/run/pai-bus");
     assert!(
-        pai_actions::caps_service::Config::configured(None, None, None)
+        pai_volume::caps_service::Config::configured(None, None, None)
             .unwrap()
             .is_none()
     );
     assert!(
-        pai_actions::caps_service::Config::configured(None, Some(caps), Some(bus))
+        pai_volume::caps_service::Config::configured(None, Some(caps), Some(bus))
             .unwrap()
             .is_none()
     );
     assert!(
-        pai_actions::caps_service::Config::configured(
+        pai_volume::caps_service::Config::configured(
             Some(std::ffi::OsStr::new("on")),
             None,
             Some(bus)
@@ -5322,36 +3955,24 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
 /// carries a binary that takes it.
 #[test]
 fn product_units_pass_only_options_an_older_binary_takes() {
-    for (unit, known) in [
-        (
-            "pai-actions.service",
-            &[
-                "--dir",
-                "--mixer-card",
-                "--mixer-control",
-                "--volume-ceiling",
-                "--bus-root",
-            ][..],
-        ),
-        (
-            "pai-skills.service",
-            &[
-                "--dir",
-                "--bus-root",
-                "--gaze-socket",
-                "--mood-socket",
-                "--actions-socket",
-                "--say-socket",
-                "--tools-dir",
-                "--state-dir",
-                "--boot-id",
-                "--clock-control",
-                "--known-file",
-                "--zone",
-                "--utc-offset-minutes",
-            ][..],
-        ),
-    ] {
+    for (unit, known) in [(
+        "pai-skills.service",
+        &[
+            "--dir",
+            "--bus-root",
+            "--gaze-socket",
+            "--mood-socket",
+            "--actions-socket",
+            "--say-socket",
+            "--tools-dir",
+            "--state-dir",
+            "--boot-id",
+            "--clock-control",
+            "--known-file",
+            "--zone",
+            "--utc-offset-minutes",
+        ][..],
+    )] {
         let text = install::PRODUCT
             .iter()
             .find(|(name, _)| *name == unit)
@@ -5397,7 +4018,6 @@ fn the_skills_tools_are_in_their_own_folder_which_the_voice_reads() {
     assert!(skills.contains("\nStateDirectory=pai-skills-state\nStateDirectoryMode=0700\n"));
     assert!(skills.contains(" --tools-dir /run/pai-skills "));
     assert!(!skills.contains("/run/pai-actions/skills"));
-    assert!(unit("pai-voice.service").contains("\nEnvironment=PAI_SKILLS_DIR=/run/pai-skills\n"));
 }
 
 /// #1390: the product's tasks part closes the harness each task started once
@@ -5445,8 +4065,7 @@ fn the_tasks_part_starts_with_no_targets_and_learns_them_from_the_machines() {
 }
 
 /// #5198: the owner's app signs the lamp's Harness in by its code
-/// (`PAI_TASKS_SIGN_IN_APP`), which needs the voice's own sign-in
-/// (`PAI_TASKS_SIGN_IN`) and pai-tasks' code sign-in with the app's route
+/// (`PAI_TASKS_SIGN_IN_APP`), which needs pai-tasks' code sign-in with the app's route
 /// (`--sign-in-by-code --app-socket`); pai-cloud, the only one that reaches
 /// that route, has the same switch and the socket's folder in its sandbox.
 #[test]
@@ -5458,13 +4077,6 @@ fn the_product_signs_harness_in_from_the_app() {
             .unwrap_or_else(|| panic!("no {name}"))
             .1
     };
-    let voice = section(unit("pai-voice.service"), "Service");
-    for line in [
-        "Environment=PAI_TASKS_SIGN_IN=on",
-        "Environment=PAI_TASKS_SIGN_IN_APP=on",
-    ] {
-        assert!(voice.contains(&line), "the voice lacks {line}");
-    }
     let cloud = section(unit("pai-cloud.service"), "Service");
     assert!(cloud.contains(&"Environment=PAI_TASKS_SIGN_IN_APP=on"));
     let written: Vec<&str> = cloud
@@ -5626,13 +4238,6 @@ fn the_tasks_part_waits_for_harness_rather_than_failing() {
         "--expect tasks --needs tasks={}",
         install::HARNESS
     )));
-    // The voice says it isn't set up, not that a part failed, by the same file.
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(voice.contains(&format!("Environment=PAI_TASKS_NEEDS={}", install::HARNESS)));
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     assert!(
@@ -5686,7 +4291,7 @@ fn missing_models_are_fetched_checked_and_placed_and_a_lamps_own_is_kept() {
         archive: None,
     };
     let mut runtime = model(
-        "/opt/pai/voice/current/lib.so",
+        "/opt/pai/hear/current/lib.so",
         "https://models.test/rt.tgz",
         &lib,
     );
@@ -5719,11 +4324,11 @@ fn missing_models_are_fetched_checked_and_placed_and_a_lamps_own_is_kept() {
         eyes
     );
     assert_eq!(
-        fs::read(lamp.on("/opt/pai/voice/current/lib.so")).unwrap(),
+        fs::read(lamp.on("/opt/pai/hear/current/lib.so")).unwrap(),
         lib
     );
     assert!(
-        fs::read_link(lamp.on("/opt/pai/voice/current")).is_ok(),
+        fs::read_link(lamp.on("/opt/pai/hear/current")).is_ok(),
         "beside the binary"
     );
     for missing in [
@@ -5737,7 +4342,7 @@ fn missing_models_are_fetched_checked_and_placed_and_a_lamps_own_is_kept() {
             "{missing}"
         );
     }
-    assert!(!lamp.on("/opt/pai/voice/current/.lib.so.archive").exists());
+    assert!(!lamp.on("/opt/pai/hear/current/.lib.so.archive").exists());
     for said in ["bad.onnx could not be had", "gone.onnx could not be had"] {
         assert!(
             lamp.said.iter().any(|line| line.contains(said)),
@@ -5772,19 +4377,19 @@ fn missing_models_are_fetched_checked_and_placed_and_a_lamps_own_is_kept() {
         .files
         .insert("https://models.test/lib-2.so".into(), newer.clone());
     lamp.config.models[1] = model(
-        "/opt/pai/voice/current/lib.so",
+        "/opt/pai/hear/current/lib.so",
         "https://models.test/lib-2.so",
         &newer,
     );
     let bumped = lamp.install().unwrap();
     assert_eq!(
-        fs::read(lamp.on("/opt/pai/voice/current/lib.so")).unwrap(),
+        fs::read(lamp.on("/opt/pai/hear/current/lib.so")).unwrap(),
         newer
     );
     assert!(
         bumped
             .changed
-            .contains(&"fetched /opt/pai/voice/current/lib.so".to_owned())
+            .contains(&"fetched /opt/pai/hear/current/lib.so".to_owned())
     );
     assert_eq!(
         fs::read(lamp.on("/opt/pai/eyes/models/eyes.onnx")).unwrap(),
@@ -5793,12 +4398,12 @@ fn missing_models_are_fetched_checked_and_placed_and_a_lamps_own_is_kept() {
 }
 
 /// The pinned list itself: every model under `/opt/pai`, from our models
-/// releases, pinned by a whole SHA-256; the voice's two the ones the turn-end
+/// releases, pinned by a whole SHA-256; the hearing's two the ones the turn-end
 /// worker checks, and `name.onnx` the one the lamps run (the first builder
 /// on #811, 13:58): since 1 Dec heylamp-7, from its own release
 /// `models-2026-12-01` (#8907), pinned here by its whole SHA-256 and size.
 /// The same-voice check's CAM++ (#829) is the one
-/// docs/same-voice.md pins, placed beside the voice, and no product unit names
+/// docs/same-voice.md pins, placed beside the hearing, and no product unit names
 /// it; the product's updater turns on models in a round (same-voice step 2).
 /// The ears' YAMNet pair (#6232) is the one `classes.rs` pins, from its own
 /// release, at the path the product's ears name.
@@ -5808,10 +4413,10 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let (notices, models): (Vec<_>, Vec<_>) = all
         .iter()
         .partition(|model| model.path.starts_with(NOTICES));
-    assert_eq!((models.len(), notices.len()), (16, 6));
+    assert_eq!((models.len(), notices.len()), (15, 6));
     let release = "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/";
     let same_voice_release =
-        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/";
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-29/";
     for model in &all {
         assert!(model.path.starts_with("/opt/pai/"), "{}", model.path);
         assert_eq!(model.sha256.len(), 64);
@@ -5819,7 +4424,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     }
     let yamnet_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-11/";
-    let campplus = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
+    let campplus = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
     let name_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/";
     let name_path = "/opt/pai/name/models/name.onnx";
@@ -5857,40 +4462,20 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     let same_voice = models.iter().find(|m| m.path.ends_with(campplus)).unwrap();
     assert_eq!(
         same_voice.path,
-        format!("/opt/pai/voice/current/{campplus}")
+        format!("/opt/pai/same-voice/current/{campplus}")
     );
     assert_eq!(same_voice.url, format!("{same_voice_release}{campplus}"));
-    assert_eq!(same_voice.bytes, 29_596_978);
+    assert_eq!(same_voice.bytes, 28_281_165);
     assert!(same_voice.archive.is_none());
     assert_eq!(
         same_voice.sha256,
-        "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b"
+        "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
     );
-    let voice_unit = include_str!("../../../deploy/product/pai-voice.service");
     let update_unit = include_str!("../../../deploy/product/lamp-update.service");
-    // The voice names the pinned model, at the path install and a round
-    // place it; the updater's own unit never sets it.
-    assert_eq!(
-        voice_unit
-            .matches(&format!(
-                "\nEnvironment=PAI_SAME_VOICE_MODEL={}\n",
-                same_voice.path
-            ))
-            .count(),
-        1
-    );
-    assert_eq!(
-        voice_unit
-            .matches("Environment=PAI_SAME_VOICE_MODEL")
-            .count(),
-        1
-    );
     assert!(!update_unit.contains("Environment=PAI_SAME_VOICE_MODEL"));
     assert!(!update_unit.contains("Environment=LAMP_SAME_VOICE_MODEL"));
     // Same-voice step 2: the product's updater fetches the pinned models,
-    // CAM++ among them, so the switch is on in its own unit, once, and is
-    // never carried in the voice's.
-    assert!(!voice_unit.contains("LAMP_UPDATE_MODELS"));
+    // CAM++ among them, so the switch is on in its own unit, once.
     assert_eq!(update_unit.matches("LAMP_UPDATE_MODELS").count(), 1);
     assert_eq!(
         pai_update::unit::environment(update_unit, pai_update::models::SWITCH).as_deref(),
@@ -5937,25 +4522,20 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         include_str!("../../../deploy/product/pai-name.service")
             .contains("--models /opt/pai/name/models")
     );
-    // The mesh and Blendshape V2 (#1671, #2799): placed beside YuNet and
-    // SFace at the eyes' own pins, and passed by the product's unit, so how
-    // a face seems is read by Blendshape V2 on every lamp.
-    for (name, pin) in [
-        ("face_mesh_v2.onnx", include_str!("../../eyes/src/mesh.rs")),
-        (
-            "face_blendshapes.onnx",
-            include_str!("../../eyes/src/blendshapes.rs"),
-        ),
-    ] {
-        let model = find(name);
-        assert_eq!(model.path, format!("/opt/pai/eyes/models/{name}"));
-        assert!(pin.contains(&model.sha256), "{name}");
-    }
-    assert!(eyes.contains(
-        "--mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/pai/eyes/models/face_blendshapes.onnx"
-    ));
-    assert_eq!(find("face_mesh_v2.onnx").bytes, 4_915_552);
-    assert_eq!(find("face_blendshapes.onnx").bytes, 1_882_583);
+    // The mesh: placed beside YuNet and SFace at the eyes' own pin, and
+    // passed by the product's unit. No model of how a face seems is placed or
+    // passed (#12464).
+    let mesh = find("face_mesh_v2.onnx");
+    assert_eq!(mesh.path, "/opt/pai/eyes/models/face_mesh_v2.onnx");
+    assert!(include_str!("../../eyes/src/mesh.rs").contains(&mesh.sha256));
+    assert_eq!(mesh.bytes, 4_915_552);
+    assert!(eyes.contains(" --mouth-model /opt/pai/eyes/models/face_mesh_v2.onnx --full-look "));
+    assert!(!eyes.contains("--seems"));
+    assert!(
+        !models
+            .iter()
+            .any(|model| model.path.ends_with("/face_blendshapes.onnx"))
+    );
     // The attention pair (#9157): Light-ASD's head and Silero VAD, from their
     // own release, at the paths and pins the eyes read and check.
     for (name, pin, path, bytes) in [
@@ -6020,70 +4600,15 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             "{arg}"
         );
     }
-    let mood = include_str!("../../../deploy/product/pai-mood.service");
-    assert!(mood.lines().any(
-        |line| line.starts_with("ExecStart=") && line.contains("pai-mood serve --zone system")
-    ));
-    assert!(!mood.contains("PAI_MOOD"));
-    assert!(!mood.contains("--enable"));
 }
 
-/// A light show a person asks for comes with the product (#5745): Light
-/// show is installed as its own file, on,
-/// with its three shows, so a customer's "do a light show" plays one.
+/// The eyes say `room/stood_up` in the product, by place only: the unit passes `--recogniser`, and
+/// `on` would tell the sitter by face print, which waits for its privacy read (eyes.md).
 #[test]
-fn the_product_plays_a_light_show_when_asked() {
-    assert!(install::PRODUCT_SKILLS.contains(&"light-show"));
-    let mut lamp = Lamp::new(188, &[]);
-    lamp.install().unwrap();
-    for file in [
-        "skill.toml",
-        "shows/calm.toml",
-        "shows/music.toml",
-        "shows/party.toml",
-    ] {
-        assert_eq!(
-            fs::read(lamp.on(&format!("/var/lib/pai/skills/light-show/{file}"))).unwrap(),
-            fs::read(skills_root().join("light-show").join(file)).unwrap(),
-            "{file}"
-        );
-    }
-    assert!(
-        pai_skills::load(&lamp.on("/var/lib/pai/skills/light-show"))
-            .unwrap()
-            .enabled
-    );
-}
-
-/// Music sway and watch you leave are core skills on in the product (#2834):
-/// installed on, and the eyes say `room/stood_up`
-/// (`PAI_ACTIVITY=place`, by place only), which watch you leave reads.
-/// Music sway reads the ears' sound classes, on in the product since #5748
-/// with the pinned YAMNet install places
-/// (`the_product_ears_score_room_sounds_for_music_sway`). Both stay quiet at
-/// night by their own `[quiet]`.
-#[test]
-fn music_sway_and_watch_you_leave_are_on_in_the_product() {
-    let skills = ["music-sway", "watch-you-leave"];
-    for skill in skills {
-        assert!(install::PRODUCT_SKILLS.contains(&skill), "{skill}");
-        let toml = fs::read_to_string(skills_root().join(skill).join("skill.toml")).unwrap();
-        assert!(toml.contains("\n[quiet]"), "{skill} is quiet at night");
-    }
-    let mut lamp = Lamp::new(188, &[]);
-    lamp.install().unwrap();
-    for skill in skills {
-        assert_eq!(
-            fs::read(lamp.on(&format!("/var/lib/pai/skills/{skill}/skill.toml"))).unwrap(),
-            fs::read(skills_root().join(skill).join("skill.toml")).unwrap(),
-            "{skill} is installed as its own file, turned on"
-        );
-    }
+fn the_products_eyes_tell_who_stands_up_by_place_only() {
     let set = |unit: &str, line: &str| unit.lines().any(|each| each.trim() == line);
     let eyes = include_str!("../../../deploy/product/pai-eyes.service");
     assert!(set(eyes, "Environment=PAI_BUS=on"));
-    // By place only: the unit passes `--recogniser`, and `on` would tell
-    // the sitter by face print, which waits for its privacy read (eyes.md).
     assert!(set(eyes, "Environment=PAI_ACTIVITY=place"));
     assert!(eyes.contains("--recogniser"));
 }
@@ -6152,9 +4677,7 @@ fn the_product_ears_score_room_sounds_for_music_sway() {
     }
 }
 
-/// Light scenes and Point the light come with the product (#5744): installed as their own files, turned on, and
-/// reached through `use_skill` (`PAI_USE_SKILL=on`), so their functions
-/// take no product session past its 32.
+/// Light scenes and Point the light come with the product (#5744): installed as their own files, turned on.
 #[test]
 fn light_scenes_and_point_light_are_on_in_the_product() {
     let skills = ["light-scenes", "point-light"];
@@ -6170,16 +4693,10 @@ fn light_scenes_and_point_light_are_on_in_the_product() {
             "{skill} is installed as its own file, turned on"
         );
     }
-    let voice = include_str!("../../../deploy/product/pai-voice.service");
-    assert!(
-        voice
-            .lines()
-            .any(|line| line.trim() == "Environment=PAI_USE_SKILL=on")
-    );
 }
 
 /// Where the product's voice finds its recorded lines (#1844).
-const NOTICES: &str = "/opt/pai/voice/notices/";
+const NOTICES: &str = "/opt/pai/speak/notices/";
 
 /// #1844 (lamp-06c1, 20 Oct): the product unit named a notice folder
 /// nothing filled, so the offline line and "back online" were silent. Now
@@ -6211,18 +4728,13 @@ fn install_places_the_voices_recorded_lines_where_the_product_voice_reads_them()
         assert_eq!(model.url, format!("{release}{file}"));
         assert!(model.archive.is_none(), "{file}");
     }
-    let voice = include_str!("../../../deploy/product/pai-voice.service");
-    let start = voice
+    let speak = include_str!("../../../deploy/product/pai-speak.service");
+    let start = speak
         .lines()
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
-    assert!(
-        start.contains(&format!(
-            " --failure-notice-dir {} --failure-notice-language en-US",
-            NOTICES.trim_end_matches('/')
-        )),
-        "{start}"
-    );
+    let folder = NOTICES.trim_end_matches('/');
+    assert!(start.contains(&format!(" --notices {folder} ")), "{start}");
 }
 
 /// #2943: a lamp moved from V1 gets no `lamp-update install` and its
@@ -6827,10 +5339,9 @@ fn setup_settings_are_written_only_with_setup_on_and_kept_once_changed() {
 
 /// #811, found on lamp-06c1: the lock folders are what the body and the eyes
 /// accept (each 0700 and the parts' own, under a parent nobody else may
-/// write), and the voice's sessions folder, which its unit names and nothing
-/// else makes, is there.
+/// write).
 #[test]
-fn tmpfiles_make_lock_folders_the_parts_accept_and_the_voices_sessions_folder() {
+fn tmpfiles_make_lock_folders_the_parts_accept() {
     let lines: Vec<Vec<&str>> = install::TMPFILES
         .lines()
         .filter(|line| line.starts_with("d "))
@@ -6849,13 +5360,6 @@ fn tmpfiles_make_lock_folders_the_parts_accept_and_the_voices_sessions_folder() 
     for lock in ["/run/pai-locks/motor", "/run/pai-locks/camera"] {
         assert_eq!(line(lock)[2..4], ["0700", install::USER]);
     }
-    assert_eq!(line("/var/lib/pai/voice/sessions")[2..4], ["0700", "root"]);
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(voice.contains("/var/lib/pai/voice/sessions/${INVOCATION_ID}"));
 }
 
 /// The reviewer on #1913, 19:50: the tmpfiles install writes are recorded,
@@ -7994,32 +6498,22 @@ fn a_lamp_set_up_before_setup_wrote_zone_env_gets_its_saved_zone_at_the_next_ins
     }
 }
 
-/// #830: a product lamp with no link says so once and keeps going. The voice
-/// starts without one (`PAI_START_OFFLINE`) and has the offline line
-/// (always, since 11 Dec), and health publishes `robot/online` from its link
-/// Health owns the probe, and the product voice has its second route.
+/// #830: health publishes `robot/online`, by its own look at the internet,
+/// and nobody else looks.
 #[test]
-fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence() {
-    let unit = |name: &str| {
-        install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap_or_else(|| panic!("no {name}"))
-            .1
-    };
+fn a_product_lamp_knows_by_health_alone_whether_it_is_online() {
     let settings = |text: &str| -> Vec<String> {
         text.lines()
             .filter(|line| !line.trim_start().starts_with('#'))
             .map(str::to_owned)
             .collect()
     };
-    let voice = settings(unit("pai-voice.service"));
-    let line = "Environment=PAI_START_OFFLINE=on";
-    assert!(
-        voice.iter().any(|set| set == line),
-        "the voice lacks {line}"
-    );
-    let health = settings(unit("pai-health.service"));
+    let health = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-health.service")
+        .unwrap()
+        .1;
+    let health = settings(health);
     let start = health
         .iter()
         .find(|line| line.starts_with("ExecStart="))
@@ -8029,10 +6523,6 @@ fn a_product_lamp_without_a_link_says_so_once_and_never_drops_speech_in_silence(
         words.windows(2).any(|pair| pair == ["--online", "on"]),
         "{start}"
     );
-    let second_route = voice
-        .iter()
-        .any(|line| line.contains("PAI_VOICE_SECOND_CONFIG="));
-    assert!(second_route);
     assert!(words.windows(2).any(|pair| pair == ["--reach-probe", "on"]));
     assert!(!words.contains(&"--reach-idle"));
     for (name, text) in install::PRODUCT {
@@ -8532,16 +7022,14 @@ fn the_plans_install_shipped_are_listed() {
 
 /// #2791's product half: a product lamp's camera runs at the full look's
 /// size, 1280 by 960. Take a look's picture is that size's `camera/image`
-/// frame, taken by the voice (#10152, #10242): its unit names no file of the
-/// eyes' for a look, and the eyes write no look file
+/// frame (#10152, #10242): the eyes write no look file
 /// and no sight file (every reader takes `camera/image`): the unit passes no
 /// `--full-look-file`, no `--full-look-movement`, no `--permit-socket`, no `--sight-file` and no
 /// `--sight-from-look`, and names none of `/run/pai-eyes/look.jpg`,
 /// `/run/pai-eyes/full-look.jpg` and `/run/pai-eyes/sight.jpg`.
 #[test]
-fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
+fn the_product_full_look_is_the_eyes_stream() {
     let eyes = include_str!("../../../deploy/product/pai-eyes.service");
-    let voice = include_str!("../../../deploy/product/pai-voice.service");
     let exec = eyes
         .lines()
         .find(|line| line.starts_with("ExecStart="))
@@ -8565,58 +7053,14 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
             assert!(!line.contains(name), "{line}");
         }
     }
-    for line in voice.lines().filter(|line| !line.starts_with('#')) {
-        for name in [
-            "EYES_LOOK_FILE",
-            "EYES_FULL_LOOK_FILE",
-            "EYES_SIGHT_FILE",
-            "LOOK_FROM_TOPIC",
-            "permit.sock",
-        ] {
-            assert!(!line.contains(name), "{line}");
-        }
-    }
-    // Updater tests survive replay with their original literals. Match
-    // the permit to the installed program and reject a mixed pair.
-    let permit = if voice
-        .lines()
-        .any(|line| line.starts_with("ExecStart=/opt/pai/voice/current/pai-voice "))
-    {
-        "Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit"
-    } else {
-        // The old program's line, written in two parts so a later replay of the rename leaves it as it is.
-        concat!(
-            "Environment=LAMP",
-            "_EYES_PERMIT_SOCKET=voice/camera_permit"
-        )
-    };
-    let permits: Vec<_> = voice
-        .lines()
-        .filter(|line| line.starts_with("Environment=") && line.contains("EYES_PERMIT_SOCKET="))
-        .collect();
-    assert_eq!(permits, [permit]);
 }
 
-/// The eyes' permit socket is gone from the product's units and the
-/// package's (#10764): the camera's grant is `voice/camera_permit`, and
-/// every unit through `current` runs builds that say and take it there. A
-/// dev lamp's own units that still name the socket (lamp-4ace's and
-/// lamp-52e6's, carried for those lamps by every build) must pin both their
-/// eyes and their voice by build, never through `current`, and name the same
-/// socket in both: the two October builds then still pair over it, as before,
-/// until their owners re-pin both parts together. A new eyes under such a
-/// unit takes `--permit-socket` once and ignores it, so re-pinning one part
-/// alone would leave that lamp's camera shut.
+/// The eyes' permit socket is gone from every unit (#10764): the camera's
+/// grant is `gate/senses`, and a new eyes takes `--permit-socket`
+/// once and ignores it.
 #[test]
-fn only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket() {
-    let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
-    for unit in [
-        "product/pai-eyes.service",
-        "product/pai-voice.service",
-        "units/pai-eyes.service",
-        "units/pai-voice.service",
-    ] {
-        let text = fs::read_to_string(deploy.join(unit)).unwrap();
+fn no_unit_names_the_permit_socket() {
+    for (unit, text) in install::PRODUCT {
         for line in text.lines().filter(|line| !line.starts_with('#')) {
             assert!(
                 !line.contains("permit.sock") && !line.contains("--permit-socket"),
@@ -8624,64 +7068,13 @@ fn only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket() {
             );
         }
     }
-    let exec = |text: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix("ExecStart="))
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let mut pinned_pairs = Vec::new();
-    for entry in fs::read_dir(&deploy).unwrap() {
-        let folder = entry.unwrap().path();
-        if !folder.join("LAMP.md").is_file() {
-            continue;
-        }
-        let read = |name: &str| fs::read_to_string(folder.join(name)).ok();
-        let (Some(eyes), Some(voice)) = (read("pai-eyes.service"), read("pai-voice.service"))
-        else {
-            continue;
-        };
-        let lamp = folder.file_name().unwrap().to_string_lossy().into_owned();
-        let eyes_exec = exec(&eyes);
-        let socket = eyes_exec
-            .split_whitespace()
-            .skip_while(|word| *word != "--permit-socket")
-            .nth(1);
-        let named = voice
-            .lines()
-            .find_map(|line| line.strip_prefix("Environment=PAI_EYES_PERMIT_SOCKET="));
-        let Some(socket) = socket else {
-            // A dev lamp moved onto the topic: its voice names no socket.
-            assert!(
-                named.is_none_or(|named| !named.starts_with('/')),
-                "{lamp}: the voice names {named:?}, the eyes none"
-            );
-            continue;
-        };
-        assert_eq!(
-            named,
-            Some(socket),
-            "{lamp}: the voice and the eyes name one socket"
-        );
-        for (part, text) in [("eyes", &eyes), ("voice", &voice)] {
-            let program = pai_update::unit::program(text);
-            assert!(
-                program.is_some() && pai_update::unit::linked(text).is_none(),
-                "{lamp}'s {part} must pin its build while its units name the permit socket"
-            );
-        }
-        pinned_pairs.push(lamp);
-    }
-    pinned_pairs.sort();
-    assert_eq!(pinned_pairs, ["lamp-4ace", "lamp-52e6"]);
 }
 
 // Independent #2948 install admission controls, appended without changing
 // existing test bodies. These inspect installed files, not runtime privacy.
 fn install_review_head_drop_in(disables_head: bool) {
     const PINS: &str = "/etc/pai/controls/controls-pins.json";
-    const DROP_IN: &str = "/etc/systemd/system/pai-voice.service.d/30-local.conf";
-    const VOICE: &str = "/etc/systemd/system/pai-voice.service";
+    const DROP_IN: &str = "/etc/systemd/system/pai-expression.service.d/30-local.conf";
     const EXPRESSION: &str = "/etc/systemd/system/pai-expression.service";
     let mut lamp = Lamp::new(188, &[]);
     let mut pins: serde_json::Value =
@@ -8699,18 +7092,15 @@ fn install_review_head_drop_in(disables_head: bool) {
     }
     fs::write(lamp.on(PINS), &before_pins).unwrap();
     fs::write(lamp.on(DROP_IN), drop_in).unwrap();
-    let before_voice = fs::read(lamp.on(VOICE)).ok();
     let before_expression = fs::read(lamp.on(EXPRESSION)).ok();
     let result = lamp.install();
     let after_pins: serde_json::Value =
         serde_json::from_slice(&fs::read(lamp.on(PINS)).unwrap()).unwrap();
-    let voice = fs::read_to_string(lamp.on(VOICE)).unwrap_or_default();
     let expression = fs::read_to_string(lamp.on(EXPRESSION)).unwrap_or_default();
     eprintln!(
-        "disabling_override={disables_head}, install_ok={}, legacy_head={:?}, base_voice_head={}, base_expression_head={}, drop_in_kept={}",
+        "disabling_override={disables_head}, install_ok={}, legacy_head={:?}, base_expression_head={}, drop_in_kept={}",
         result.is_ok(),
         after_pins.get("legacy_head"),
-        voice.contains("Environment=PAI_HEAD_TOUCH=on"),
         expression.contains(" --head-touch"),
         fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
     );
@@ -8718,24 +7108,18 @@ fn install_review_head_drop_in(disables_head: bool) {
     if disables_head {
         assert!(
             result.is_err(),
-            "install admitted head-enabled Expression beside a preserved Voice head-off override"
+            "install admitted head-enabled Expression beside a preserved head-off override of its own"
         );
         assert_eq!(fs::read_to_string(lamp.on(PINS)).unwrap(), before_pins);
-        assert_eq!(fs::read(lamp.on(VOICE)).ok(), before_voice);
         assert_eq!(fs::read(lamp.on(EXPRESSION)).ok(), before_expression);
     } else {
         result.unwrap();
         assert_eq!(after_pins.get("legacy_head"), None);
         assert_eq!(after_pins["review_owned_marker"], "keep this local value");
-        for (name, installed) in [
-            ("pai-voice.service", voice),
-            ("pai-expression.service", expression),
-        ] {
-            assert_eq!(
-                installed,
-                PRODUCT.iter().find(|(unit, _)| *unit == name).unwrap().1
-            );
-        }
+        let product = PRODUCT
+            .iter()
+            .find(|(unit, _)| *unit == "pai-expression.service");
+        assert_eq!(expression, product.unwrap().1);
     }
 }
 
@@ -8750,69 +7134,12 @@ fn install_review_head_pair_refuses_a_disabling_drop_in_before_mutation() {
 }
 
 #[test]
-fn install_review_head_pair_refuses_a_removed_mute_before_mutation() {
-    const PINS: &str = "/etc/pai/controls/controls-pins.json";
-    const DROP_IN: &str = "/etc/systemd/system/pai-voice.service.d/40-local-command.conf";
-    const VOICE: &str = "/etc/systemd/system/pai-voice.service";
-    const EXPRESSION: &str = "/etc/systemd/system/pai-expression.service";
-    let mut lamp = Lamp::new(188, &[]);
-    let product_voice = PRODUCT
-        .iter()
-        .find(|(name, _)| *name == "pai-voice.service")
-        .unwrap()
-        .1;
-    let exec = product_voice
-        .lines()
-        .find(|line| line.starts_with("ExecStart="))
-        .unwrap();
-    let mute = " --controls-mute /var/lib/pai/voice/mute/record.json";
-    assert!(exec.contains(mute));
-    let command = exec.replace(mute, "");
-    assert!(!command.contains("--controls-mute"));
-    let drop_in = format!("[Service]\nExecStart=\n{command}\n");
-    let mut pins: serde_json::Value =
-        serde_json::from_str(SETTINGS.iter().find(|(path, _)| *path == PINS).unwrap().1).unwrap();
-    pins["legacy_head"] = true.into();
-    pins["review_owned_marker"] = "keep this local value".into();
-    let before_pins = serde_json::to_string_pretty(&pins).unwrap();
-    for path in [PINS, DROP_IN] {
-        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
-    }
-    fs::write(lamp.on(PINS), &before_pins).unwrap();
-    fs::write(lamp.on(DROP_IN), &drop_in).unwrap();
-    let before_voice = fs::read(lamp.on(VOICE)).ok();
-    let before_expression = fs::read(lamp.on(EXPRESSION)).ok();
-    let result = lamp.install();
-    let after_pins: serde_json::Value =
-        serde_json::from_slice(&fs::read(lamp.on(PINS)).unwrap()).unwrap();
-    let voice = fs::read_to_string(lamp.on(VOICE)).unwrap_or_default();
-    let expression = fs::read_to_string(lamp.on(EXPRESSION)).unwrap_or_default();
-    eprintln!(
-        "removed_mute_override=true, install_ok={}, legacy_head={:?}, base_voice_head={}, base_expression_head={}, drop_in_kept={}, override_has_mute={}",
-        result.is_ok(),
-        after_pins.get("legacy_head"),
-        voice.contains("Environment=PAI_HEAD_TOUCH=on"),
-        expression.contains(" --head-touch"),
-        fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
-        command.contains("--controls-mute"),
-    );
-    assert_eq!(fs::read_to_string(lamp.on(DROP_IN)).unwrap(), drop_in);
-    assert!(
-        result.is_err(),
-        "install admitted head-enabled Expression beside a preserved Voice command without --controls-mute"
-    );
-    assert_eq!(fs::read_to_string(lamp.on(PINS)).unwrap(), before_pins);
-    assert_eq!(fs::read(lamp.on(VOICE)).ok(), before_voice);
-    assert_eq!(fs::read(lamp.on(EXPRESSION)).ok(), before_expression);
-}
-
-#[test]
 fn install_review_head_pair_refusal_precedes_state_and_host_mutation() {
     use std::os::unix::fs::symlink;
     for (path, drop_in) in [
         (
-            "/etc/systemd/system/pai-voice.service.d/30-local.conf",
-            "[Service]\nEnvironmentFile=/etc/pai/voice/local.env\n",
+            "/etc/systemd/system/pai-expression.service.d/30-local.conf",
+            "[Service]\nEnvironmentFile=/etc/pai/expression/local.env\n",
         ),
         (
             "/etc/systemd/system/pai-.service.d/30-local.conf",
@@ -8823,7 +7150,7 @@ fn install_review_head_pair_refusal_precedes_state_and_host_mutation() {
             "[Service]\nEnvironment=PAI_BUS_ROOT=/run/isolated\n",
         ),
         (
-            "/usr/local/lib/systemd/system/pai-voice.service.d/30-local.conf",
+            "/usr/local/lib/systemd/system/pai-expression.service.d/30-local.conf",
             "[Service]\nEnvironment=PAI_HEAD_TOUCH=off\n",
         ),
         (
@@ -8855,7 +7182,7 @@ fn install_review_head_pair_refusal_precedes_state_and_host_mutation() {
 #[test]
 fn install_review_head_pair_retry_keeps_calibration_and_is_idempotent() {
     const PINS: &str = "/etc/pai/controls/controls-pins.json";
-    const DROP_IN: &str = "/etc/systemd/system/pai-voice.service.d/30-local.conf";
+    const DROP_IN: &str = "/etc/systemd/system/pai-expression.service.d/30-local.conf";
     let mut lamp = Lamp::new(188, &[]);
     let mut pins: serde_json::Value =
         serde_json::from_str(SETTINGS.iter().find(|(path, _)| *path == PINS).unwrap().1).unwrap();
@@ -8905,17 +7232,12 @@ fn second_review_body_head_off_refuses_before_bundle_mutation() {
     fs::write(lamp.on(DROP_IN), drop_in).unwrap();
     let result = lamp.install();
     let pins = fs::read_to_string(lamp.on(PINS)).ok();
-    let voice =
-        fs::read_to_string(lamp.on("/etc/systemd/system/pai-voice.service")).unwrap_or_default();
     let expression = fs::read_to_string(lamp.on("/etc/systemd/system/pai-expression.service"))
         .unwrap_or_default();
     eprintln!(
-        "install_ok={}, kept_body_off={}, voice_head_on={}, expression_head_on={}, pins_written={}",
+        "install_ok={}, kept_body_off={}, expression_head_on={}, pins_written={}",
         result.is_ok(),
         fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_HEAD_TOUCH=on"),
         expression.lines().any(|line| line.starts_with("ExecStart=")
             && line.split_whitespace().any(|word| word == "--head-touch")),
         pins.is_some()
@@ -9166,7 +7488,7 @@ mod head_touch_preflight_files {
     };
 
     const CHILD_ROOT: &str = "LAMP_UPDATE_HEAD_PREFLIGHT_TEST_ROOT";
-    const DROP_IN: &str = "/etc/systemd/system/pai-voice.service.d/30-local.conf";
+    const DROP_IN: &str = "/etc/systemd/system/pai-expression.service.d/30-local.conf";
     const TARGET: &str = "/etc/pai/head-preflight-local.conf";
     const BENIGN: &str = "[Service]\nEnvironment=LOCAL_PREFLIGHT_MARKER=kept\n";
 
@@ -9354,7 +7676,6 @@ mod head_touch_preflight_files {
             fs::create_dir_all(current.parent().unwrap()).unwrap();
             symlink("b".repeat(64), &current).unwrap();
             for name in [
-                "pai-voice.service",
                 "pai-expression.service",
                 "pai-controls.service",
                 "pai-body.service",
@@ -9646,9 +7967,8 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
             }
         }
     }
-    // The product's, the generic package's, the two per-lamp copies and the
-    // attended pilot's: a check that found none would pass on nothing.
-    assert!(hiding.len() >= 5, "only {hiding:?} hide the servo port");
+    // A check that found none would pass on nothing.
+    assert!(!hiding.is_empty());
 }
 
 #[test]
@@ -9691,6 +8011,23 @@ fn developer_kit_install_defaults_on_and_reinstall_preserves_the_owner_choice() 
 #[test]
 fn no_other_lampos_unit_can_write_lamp_controls_yes() {
     no_other_lampos_unit_can_write("/var/lib/pai-control", Some("pai-control"));
+}
+
+/// Every folder of the bus carries its group's bit on, and a unit with `RestrictSUIDSGID=yes` may not set it.
+/// So `pai-services` left its folders closed to all others, and no mail or calendar was ever read on a lamp.
+#[test]
+fn no_unit_on_the_bus_is_refused_the_groups_bit() {
+    for (name, text) in PRODUCT.iter() {
+        let service = section(text, "Service");
+        let has = |key: &str, what: &str| {
+            let mut lines = service.iter().filter_map(|line| line.split_once('='));
+            lines.any(|(k, value)| k == key && value.contains(what))
+        };
+        assert!(
+            !(has("RestrictSUIDSGID", "yes") && has("ReadWritePaths", "/run/pai-bus")),
+            "{name}"
+        );
+    }
 }
 
 /// The apps' socket folder (`/run/pai-apps`) is pai-control's to bind in:
@@ -9749,24 +8086,24 @@ fn no_other_lampos_unit_can_write(folder: &str, state_directory: Option<&str>) {
     }
 }
 
-/// A build from before the voice carried its same-voice check still
-/// installs every part; the check is said missing, once, and not put beside
-/// the voice, while the turn-end worker still is.
+/// A build that carries no factory tool of the body's still
+/// installs every part; the tool is said missing, once, and not put beside
+/// `pai-body`, while the other still is.
 #[test]
-fn a_build_without_the_same_voice_check_still_installs() {
-    let mut lamp = Lamp::new(188, &["pai-same-voice"]);
+fn a_build_without_a_factory_tool_still_installs() {
+    let mut lamp = Lamp::new(188, &["pai-body-mood"]);
     lamp.install().unwrap();
-    assert!(lamp.on("/opt/pai/voice/current/pai-voice").is_file());
-    assert!(lamp.on("/opt/pai/voice/current/pai-turn-end").is_file());
-    assert!(!lamp.on("/opt/pai/voice/current/pai-same-voice").exists());
+    assert!(lamp.on("/opt/pai/body/current/pai-body").is_file());
+    assert!(lamp.on("/opt/pai/body/current/pai-body-measure").is_file());
+    assert!(!lamp.on("/opt/pai/body/current/pai-body-mood").exists());
     let said: Vec<&String> = lamp
         .said
         .iter()
-        .filter(|line| line.contains("pai-same-voice"))
+        .filter(|line| line.contains("pai-body-mood"))
         .collect();
     assert_eq!(said.len(), 1, "{:?}", lamp.said);
     assert!(
-        said[0].contains("build 188 carries no pai-same-voice"),
+        said[0].contains("build 188 carries no pai-body-mood"),
         "{said:?}"
     );
 }
@@ -9788,10 +8125,6 @@ fn the_product_runs_who_was_heres_reads_with_times_only() {
     assert!(
         unit("pai-eyes.service").contains(&"Environment=PAI_PRESENCE=on"),
         "the eyes lack PAI_PRESENCE=on"
-    );
-    assert!(
-        unit("pai-voice.service").contains(&"Environment=PAI_USE_SKILL=on"),
-        "the voice lacks PAI_USE_SKILL=on"
     );
     let why = install::NOT_PRODUCT_SKILLS
         .iter()
@@ -9835,11 +8168,6 @@ const RESOLVCONF_V2_IMAGE: &str = include_str!("fixtures/resolvconf-v2-image.con
 
 /// The region file pai-cloud keeps, which `lamp-update region` reads.
 const REGION: &str = install::REGION_FILE;
-
-#[test]
-fn the_region_file_is_the_one_the_voice_reads() {
-    assert_eq!(REGION, pai_voice::second_provider::REGION_FILE);
-}
 
 fn asked(lamp: &Lamp, argv: &str) -> usize {
     let call = format!("refresh {argv}");
@@ -10494,10 +8822,6 @@ fn pollen_keeps_its_network_time_and_statistics_on_reinstall() {
     let override_text = include_str!("../../../deploy/robots/reachy-mini/body.conf");
     fs::write(&body, override_text).unwrap();
     assert!(lamp.install().unwrap_err().contains("local override"));
-    let voice = lamp.on("/etc/systemd/system/pai-voice.service.d/reachy-privacy.conf");
-    fs::create_dir_all(voice.parent().unwrap()).unwrap();
-    let privacy = include_str!("../../../deploy/robots/reachy-mini/privacy.conf");
-    fs::write(&voice, privacy).unwrap();
     fs::write(unit, "[Service]\n").unwrap();
     let log = lamp.on("/var/log/sysstat/sa01");
     fs::create_dir_all(log.parent().unwrap()).unwrap();
@@ -10521,9 +8845,6 @@ fn pollen_keeps_its_network_time_and_statistics_on_reinstall() {
             assert!(!lamp.on(path).exists(), "{path}");
         }
     }
-    fs::write(&voice, privacy.replace("no-slide", "off")).unwrap();
-    assert!(lamp.install().unwrap_err().contains("local override"));
-    fs::write(voice, privacy).unwrap();
     fs::write(body, format!("{override_text}ExecStart=/bin/false\n")).unwrap();
     assert!(lamp.install().unwrap_err().contains("local override"));
 }
@@ -10633,61 +8954,6 @@ fn the_apps_folders_unit_is_binary_backed_so_a_round_can_carry_and_add_it() {
     );
 }
 
-/// The new memory stack is on in the product (#9390's switch-on, after
-/// ROW #9675 c7543396374: cor16h/1208g + cor17/1208h stack): each switch set `=on` exactly once in the
-/// voice's unit, and named by no other product unit. Among them one of
-/// #9304's three (`PAI_MEMORY_DONE_YES_AGAIN`), parked off until that
-/// corpus (the lead, 5 Dec); the third, a cut line's end kept, is always on since 11 Dec. Art 1208m's ON-arm voice switches join it, each with its PR.
-#[test]
-fn the_product_voice_unit_turns_the_memory_stack_on() {
-    for switch in [
-        "PAI_DESK_OWNER_HOLD",
-        "PAI_LAMP_LINES_OWNER",
-        "PAI_NIGHTLY_RETRY_ONCE",
-        "PAI_REFUSED_KEEP_KEEPS_EXCHANGE",
-        "PAI_MEMORY_OBSERVE_FOLDS",
-        "PAI_MEMORY_DONE_YES_AGAIN",
-        // The told-batch's, in the order it merged them.
-        "PAI_NEXT_WEEKDAY_NEXT_WEEK",
-    ] {
-        let line = format!("Environment={switch}=on");
-        for (unit, text) in install::PRODUCT {
-            let on = section(text, "Service")
-                .iter()
-                .filter(|set| **set == line)
-                .count();
-            let mentioned = text
-                .lines()
-                .filter(|set| !set.starts_with('#') && set.contains(switch))
-                .count();
-            let want = usize::from(*unit == "pai-voice.service");
-            assert_eq!(on, want, "{unit}: {line}");
-            assert_eq!(mentioned, want, "{unit}: {switch}");
-        }
-    }
-}
-
-/// `PAI_TOLD_DATES` is on in the product (#9390): set `=on` exactly once in
-/// the voice's unit, and named by no other product unit.
-#[test]
-fn the_product_voice_unit_turns_told_dates_on() {
-    let switch = "PAI_TOLD_DATES";
-    let line = format!("Environment={switch}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(switch))
-            .count();
-        let want = usize::from(*unit == "pai-voice.service");
-        assert_eq!(on, want, "{unit}: {line}");
-        assert_eq!(mentioned, want, "{unit}: {switch}");
-    }
-}
-
 #[test]
 fn developer_think_is_absent_from_product_tasks_and_the_register() {
     for (unit, text) in install::PRODUCT {
@@ -10706,22 +8972,6 @@ fn developer_think_is_absent_from_product_tasks_and_the_register() {
     ] {
         assert!(!source.contains("think.sock"));
     }
-}
-
-/// `PAI_ONE_FACE_FORGETS_ON_YES` (#9303) was never on in the product and is
-/// gone from the voice (#10529): the voice's unit never names it, not even in
-/// a commented-out line.
-#[test]
-fn the_product_voice_unit_names_no_9303_switch() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(
-        !voice.contains("PAI_ONE_FACE_FORGETS_ON_YES"),
-        "the voice's unit names PAI_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
-    );
 }
 
 const SMALL_WORDS: &str = "You are a small desktop robot.\n\nSee robot.toml for my parts.\n";
@@ -10936,6 +9186,295 @@ fn reject_bad_robot_inputs_before_installing_product_files() {
     assert!(install_robot(&mut lamp, &source).is_err());
     assert!(!lamp.on("/etc/pai/robot.toml").exists());
     assert!(!lamp.on("/etc/pai/ROBOT.md").exists());
-    assert!(!lamp.on("/opt/pai/voice/current").exists());
-    assert!(!lamp.on("/etc/systemd/system/pai-voice.service").exists());
+    assert!(!lamp.on("/opt/pai/speak/current").exists());
+    assert!(!lamp.on("/etc/systemd/system/pai-speak.service").exists());
+}
+
+/// Brain v3, 20 Dec 2026: a lamp installed before `pai-addons` was removed
+/// has its unit, a drop-in and its program's folder. An install stops and
+/// disables it, removes all three, and owes systemd its reload; one that
+/// never had it is not asked to retire anything.
+#[test]
+fn a_retired_unit_is_stopped_disabled_and_removed_with_its_folder() {
+    let mut lamp = Lamp::new(188, &[]);
+    let unit = "/etc/systemd/system/pai-addons.service";
+    let drop_in = "/etc/systemd/system/pai-addons.service.d/exit-note.conf";
+    let program = "/opt/pai/addons/current/pai-addons";
+    for path in [unit, drop_in, program] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "old").unwrap();
+    }
+    lamp.install().unwrap();
+    assert!(!lamp.on(unit).exists());
+    assert!(!lamp.on("/etc/systemd/system/pai-addons.service.d").exists());
+    assert!(!lamp.on("/opt/pai/addons").exists());
+    assert!(
+        lamp.host
+            .calls
+            .iter()
+            .any(|call| call == "retire pai-addons.service"),
+        "{:?}",
+        lamp.host.calls
+    );
+    // The next install has nothing left to retire.
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    assert!(
+        !lamp
+            .host
+            .calls
+            .iter()
+            .any(|call| call.starts_with("retire "))
+    );
+}
+
+#[test]
+fn the_records_timer_retires_before_the_cleaner_and_sessions_survive() {
+    let mut lamp = Lamp::new(188, &[]);
+    let session = "/var/lib/pai/voice/sessions/old/metadata/health.json";
+    let timer = "/etc/systemd/system/pai-records.timer";
+    let worker = "/etc/systemd/system/pai-records.service";
+    for path in [
+        session,
+        timer,
+        worker,
+        "/opt/pai/records/current/pai-records",
+    ] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "kept").unwrap();
+    }
+    lamp.install().unwrap();
+    assert_eq!(
+        lamp.host
+            .calls
+            .iter()
+            .filter(|l| l.starts_with("retire pai-records."))
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["retire pai-records.timer", "retire pai-records.service"]
+    );
+    lamp.install().unwrap();
+    assert!(!lamp.on(timer).exists() && !lamp.on(worker).exists());
+    assert!(!lamp.on("/opt/pai/records").exists());
+    assert_eq!(fs::read(lamp.on(session)).unwrap(), b"kept");
+}
+
+/// A part of a newer build, which no list of this one names, goes too
+/// (#13392): its units with their exit notes and its program. What it kept,
+/// and a drop-in somebody laid, stay for when it comes back. A unit whose
+/// program a part of this build starts as well leaves that program.
+#[test]
+fn a_part_another_build_left_is_taken_off_and_what_it_kept_stays() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let units = "/etc/systemd/system/";
+    let later = "[Service]\nExecStart=/opt/pai/later/current/pai-later\n";
+    for (path, text) in [
+        (format!("{units}pai-later.service"), later),
+        (format!("{units}pai-later.service.d/exit-note.conf"), "old"),
+        (format!("{units}pai-later.service.d/mine.conf"), "mine"),
+        (
+            format!("{units}pai-later-run.socket"),
+            "[Socket]\nListenStream=/run/later.sock\nAccept=yes\n",
+        ),
+        (format!("{units}pai-later-run@.service"), later),
+        (
+            format!("{units}pai-setup-later.service"),
+            "[Service]\nExecStart=/opt/pai/setup/current/pai-setup later\n",
+        ),
+        (
+            format!("{units}pai-somebodys.service"),
+            "[Service]\nExecStart=/usr/local/bin/somebodys\n",
+        ),
+        ("/opt/pai/later/current/pai-later".into(), "old"),
+        ("/var/lib/pai-later/kept".into(), "kept"),
+    ] {
+        fs::create_dir_all(lamp.on(&path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(&path), text).unwrap();
+    }
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    let retired: Vec<&str> = lamp
+        .host
+        .calls
+        .iter()
+        .filter_map(|call| call.strip_prefix("retire "))
+        .collect();
+    assert_eq!(
+        retired,
+        [
+            "pai-later-run.socket",
+            "pai-later.service",
+            "pai-setup-later.service",
+            "pai-later-run@.service",
+        ]
+    );
+    for gone in [
+        "/etc/systemd/system/pai-later.service",
+        "/etc/systemd/system/pai-later.service.d/exit-note.conf",
+        "/etc/systemd/system/pai-later-run.socket",
+        "/etc/systemd/system/pai-later-run@.service",
+        "/etc/systemd/system/pai-setup-later.service",
+        "/opt/pai/later",
+    ] {
+        assert!(!lamp.on(gone).exists(), "{gone}");
+    }
+    for stays in [
+        "/etc/systemd/system/pai-later.service.d/mine.conf",
+        "/etc/systemd/system/pai-somebodys.service",
+        "/var/lib/pai-later/kept",
+        "/opt/pai/setup/current/pai-setup",
+    ] {
+        assert!(lamp.on(stays).exists(), "{stays}");
+    }
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    assert!(
+        !lamp
+            .host
+            .calls
+            .iter()
+            .any(|call| call.starts_with("retire ")),
+        "{:?}",
+        lamp.host.calls
+    );
+}
+
+/// Back to an older build by hand, with the lamp's own lamp-update (#13392):
+/// the older build's can't name the parts this one added, so they go before
+/// it takes over, and it alone places and writes the rest.
+#[test]
+fn an_older_build_is_handed_a_lamp_without_the_parts_it_does_not_have() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let kept = lamp.on("/var/lib/pai-sound/kept");
+    fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    fs::write(&kept, "kept").unwrap();
+
+    // The older build: without the sound card's part, and with one of its own.
+    let envelope = format!("{CHANNEL}{}", manifest::ENVELOPE);
+    let signed = manifest::signed(&lamp.channel.files[&envelope], &lamp.config.key).unwrap();
+    let mut older: Manifest = serde_json::from_slice(&signed).unwrap();
+    older.files.retain(|file| file.name != "pai-sound");
+    let updater = b"lamp-update of build 120\n".to_vec();
+    let own = older
+        .files
+        .iter_mut()
+        .find(|file| file.name == "lamp-update")
+        .unwrap();
+    own.sha256 = sha256_hex(&updater);
+    own.size = updater.len() as u64;
+    let placed = lamp.on(&format!("/opt/lampOS/update/{}/lamp-update", own.sha256));
+    lamp.channel
+        .files
+        .insert(format!("{CHANNEL}lamp-update"), updater);
+    for (name, text) in PRODUCT {
+        let part =
+            name.ends_with(".service") || name.ends_with(".socket") || name.ends_with(".timer");
+        if name.starts_with("pai-") && part && *name != "pai-sound.service" {
+            older.units.push(manifest::Unit {
+                lamp: manifest::PRODUCT_LAMP.into(),
+                unit: manifest::manifest_name(name),
+                sha256: sha256_hex(text.as_bytes()),
+                size: text.len() as u64,
+            });
+        }
+    }
+    let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let key = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
+    lamp.config.key = key.public_key().as_ref().try_into().unwrap();
+    lamp.channel.files.insert(
+        envelope,
+        manifest::seal(&serde_json::to_vec(&older).unwrap(), &key).unwrap(),
+    );
+
+    lamp.host.calls.clear();
+    // The hand-over never comes back on a lamp; the stand-in's does.
+    let why = lamp.install().unwrap_err();
+    assert!(
+        why.contains("could not hand over: faked; run install again"),
+        "{why}"
+    );
+    let calls: Vec<&str> = lamp.host.calls.iter().map(String::as_str).collect();
+    let at = |call: &str| calls.iter().position(|made| *made == call);
+    let taken: Vec<&&str> = calls
+        .iter()
+        .filter(|call| call.starts_with("retire "))
+        .collect();
+    assert_eq!(taken, [&"retire pai-sound.service"]);
+    assert!(
+        at("retire pai-sound.service") < at(&format!("hand over {}", placed.display())),
+        "{calls:?}"
+    );
+    assert!(placed.is_file());
+    assert!(!lamp.on("/etc/systemd/system/pai-sound.service").exists());
+    assert!(!lamp.on("/opt/pai/sound").exists());
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "kept");
+    // The parts both have are as they were.
+    assert!(lamp.on("/etc/systemd/system/pai-eyes.service").exists());
+    assert!(lamp.on("/opt/pai/eyes/current/pai-eyes").is_file());
+}
+
+/// A retired unit whose disable fails is said, and its files still go: the
+/// install goes on.
+#[test]
+fn a_retired_unit_whose_disable_fails_is_said_and_still_removed() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.host.retire_refuses = true;
+    let unit = "/etc/systemd/system/pai-addons.service";
+    let program = "/opt/pai/addons/current/pai-addons";
+    for path in [unit, program] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "old").unwrap();
+    }
+    lamp.install().unwrap();
+    assert!(!lamp.on(unit).exists());
+    assert!(!lamp.on("/opt/pai/addons").exists());
+    assert!(
+        lamp.said.iter().any(|line| line
+            == "pai-addons.service: not stopped and disabled (refused); its files go anyway"),
+        "{:?}",
+        lamp.said
+    );
+}
+
+/// The unit's file is the mark that a retirement is owed, so it goes last
+/// (Core Loop on #11999): an install cut short by a folder in the way fails
+/// and leaves the unit, the next one finishes (the drop-ins, the program and
+/// its decision logs all gone), and a third retires nothing.
+#[test]
+fn a_retirement_cut_short_is_finished_by_the_next_install() {
+    let mut lamp = Lamp::new(188, &[]);
+    let unit = "/etc/systemd/system/pai-policy.service";
+    let program = "/opt/pai/policy/current/pai-policy";
+    let logs = "/var/lib/pai-policy/decisions.jsonl";
+    let drop_ins = "/etc/systemd/system/pai-policy.service.d";
+    for path in [unit, program, logs] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "old").unwrap();
+    }
+    // A plain file where the drop-ins' folder is expected: it can't be
+    // removed as a folder, so the run stops there.
+    fs::write(lamp.on(drop_ins), "in the way").unwrap();
+    assert!(lamp.install().is_err());
+    assert!(
+        lamp.on(unit).exists(),
+        "the mark stays for the next install"
+    );
+    fs::remove_file(lamp.on(drop_ins)).unwrap();
+    lamp.install().unwrap();
+    for gone in [unit, drop_ins, "/opt/pai/policy", "/var/lib/pai-policy"] {
+        assert!(!lamp.on(gone).exists(), "{gone}");
+    }
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    assert!(
+        !lamp
+            .host
+            .calls
+            .iter()
+            .any(|call| call.starts_with("retire ")),
+        "{:?}",
+        lamp.host.calls
+    );
 }

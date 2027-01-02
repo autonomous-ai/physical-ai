@@ -1,7 +1,11 @@
 use super::*;
 use crate::{ActionCaller, ActionOutcome};
 use pai_bus::Bus;
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
+};
 
 fn effect() -> ActionEffect {
     ActionEffect {
@@ -58,10 +62,13 @@ fn coverage() -> ActionCoverage {
 struct Root(PathBuf);
 impl Root {
     fn new() -> Self {
+        // Tests run side by side: two that began in the same microsecond had one folder, and the first to end took it from the other.
+        static MADE: AtomicU32 = AtomicU32::new(0);
         Self(PathBuf::from(format!(
-            "/tmp/aev-msgs-{}-{}",
+            "/tmp/aev-msgs-{}-{}-{}",
             std::process::id(),
-            pai_bus::monotonic_us()
+            pai_bus::monotonic_us(),
+            MADE.fetch_add(1, Ordering::Relaxed)
         )))
     }
 }

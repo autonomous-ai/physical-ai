@@ -98,7 +98,7 @@ fn validates_and_packs_while_off_but_never_advertises_or_runs_media() {
             .len(),
         1
     );
-    let mut engine = Engine::new(vec![skill.clone()], true);
+    let mut engine = Engine::new(vec![skill.clone()]);
     assert!(engine.tool("play_fixture", &json!({}), 1).is_err());
     assert!(
         engine
@@ -181,7 +181,10 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
     ];
     assert_eq!(
         tools_file_with_requested_audio(&inventory[..4], false),
-        json!({"tools":[{"name":"quiet_note","description":"quiet-first"}]}),
+        json!({
+            "tools":[{"name":"quiet_note","description":"quiet-first"}],
+            "skills":{"quiet_note":"quiet-first"}
+        }),
         "disabled, shadowed and media-off definitions cannot add body or core metadata"
     );
     assert_eq!(
@@ -193,7 +196,12 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
                 {"name":"small_stretch","description":"body-first"}
             ],
             "body":["small_stretch"],
-            "core":["small_stretch"]
+            "core":["small_stretch"],
+            "skills":{
+                "play_fixture":"media-fallback",
+                "quiet_note":"quiet-first",
+                "small_stretch":"body-first"
+            }
         }),
         "media off selects the ordinary fallback without inheriting the omitted grant"
     );
@@ -206,7 +214,12 @@ fn catalog_body_and_core_metadata_follow_filtered_duplicate_tool_winners() {
                 {"name":"small_stretch","description":"body-first"}
             ],
             "body":["play_fixture", "small_stretch"],
-            "core":["play_fixture", "small_stretch"]
+            "core":["play_fixture", "small_stretch"],
+            "skills":{
+                "play_fixture":"audio-fixture",
+                "quiet_note":"quiet-first",
+                "small_stretch":"body-first"
+            }
         }),
         "a later duplicate cannot change the winning definition's body grant or core priority"
     );
@@ -330,7 +343,7 @@ fn requested_audio_refuses_exact_and_ranked_confirmation_tables() {
             )
             .unwrap();
             let skill = load(&path).unwrap();
-            let mut engine = Engine::new(vec![skill], true);
+            let mut engine = Engine::new(vec![skill]);
             let runs = engine.observe("air/state", 1_000_000, br#"{"pm2_5":200}"#, None);
             assert_eq!(runs.len(), 1);
             assert_eq!(runs[0].calls.len(), 1);
@@ -371,7 +384,7 @@ fn requested_audio_refuses_fully_granted_rise_triggers() {
         // legal here. Their working rise must not authorize media.
         fs::write(path.join("skill.toml"), ordinary).unwrap();
         let skill = load(&path).unwrap();
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         assert!(
             engine
                 .observe("air/state", 1_000_000, br#"{"pm2_5":20}"#, None)
@@ -445,7 +458,7 @@ fn requested_audio_refuses_history_that_an_ordinary_tool_can_tell() {
     fs::write(path.join("skill.toml"), ordinary).unwrap();
     let skill = load(&path).unwrap();
     assert_eq!(skill.history.as_ref().unwrap().within_us, 3_600_000_000);
-    let mut engine = Engine::new(vec![skill], true);
+    let mut engine = Engine::new(vec![skill]);
     assert_eq!(engine.topics(), ["room/presence"]);
     assert!(
         engine
@@ -522,7 +535,6 @@ fn requested_audio_refuses_valid_search_and_watch_settings() {
     assert!(skill.requested_audio().is_none() && skill.triggers.is_empty());
     let spec = skill.watch.unwrap();
     assert_eq!(spec.every_us, 600_000_000);
-    assert_eq!(spec.asked_within_us, 30_000_000);
     assert_eq!(spec.most_us, 3_600_000_000);
 
     // Search and watch have their own valid shapes above. Adding their
@@ -572,7 +584,7 @@ say = "Say what you see."
     .unwrap();
     let skill = load(&path).unwrap();
     for permitted in [false, true] {
-        let mut engine = Engine::new(vec![skill.clone()], true);
+        let mut engine = Engine::new(vec![skill.clone()]);
         let found = json!({"place":"found"});
         assert_eq!(
             engine
@@ -641,7 +653,7 @@ fn requested_audio_refuses_valid_nudge_limits_and_stop_settings() {
         let skill = load(&path).unwrap();
         assert_eq!(skill.triggers.len(), 1);
         assert!(skill.requested_audio().is_none());
-        let mut engine = Engine::new(vec![skill], true);
+        let mut engine = Engine::new(vec![skill]);
         assert!(engine.tool("play_fixture", &json!({}), 1).is_ok());
 
         // These controls limit autonomous nudges. A recording must not
@@ -706,7 +718,7 @@ fn requested_audio_refuses_fully_granted_shows_and_choice_steps() {
     fs::write(path.join("skill.toml"), control).unwrap();
     let show = load(&path).unwrap();
     assert!(show.requested_audio().is_none());
-    let calls = Engine::new(vec![show], true)
+    let calls = Engine::new(vec![show])
         .tool("play_fixture", &json!({}), 1)
         .unwrap()
         .calls;
@@ -760,7 +772,7 @@ fn disabled_media_reserves_its_tool_without_advertisement_or_authority() {
                 .is_empty()
         );
     }
-    let mut engine = Engine::new(vec![live.clone()], true);
+    let mut engine = Engine::new(vec![live.clone()]);
     assert!(
         engine
             .tool_with_requested_audio("play_fixture", &json!({}), 1, true)
@@ -963,7 +975,7 @@ fn restored_size_and_modified_time_cannot_hide_audio_or_permission_edits() {
         assert_eq!(after.len(), before.len());
         assert_eq!(after.modified().unwrap(), before.modified().unwrap());
         if relative.ends_with(".wav") {
-            assert!(pai_voice::requested_audio::read_sound(&edited).is_ok());
+            assert!(pai_skills::wav::read_sound(&edited).is_ok());
         } else {
             assert_eq!(
                 toml::from_str::<toml::Value>(&fs::read_to_string(&edited).unwrap()).unwrap()
@@ -1029,7 +1041,7 @@ fn sixteen_maximum_recordings_report_full_content_scan_costs() {
     const ASSETS: usize = 16;
     const FRAMES: u32 = 24_000 * 60;
     assert_eq!(MOST_DEFINITIONS, ASSETS);
-    assert_eq!(pai_voice::requested_audio::MOST_FRAMES, FRAMES);
+    assert_eq!(pai_skills::wav::MOST_FRAMES, FRAMES);
     let mut bytes = Vec::new();
     let mut writer = hound::WavWriter::new(
         std::io::Cursor::new(&mut bytes),
@@ -1439,7 +1451,6 @@ impl Service {
             .env("PAI_REQUESTED_AUDIO", switch)
             .env("PAI_SKILL_ROUTINES", if limits { "on" } else { "off" })
             .env("PAI_OUTPUT_CAPS", if limits { "on" } else { "off" })
-            .env("PAI_SKILLS_ASK", "skip")
             .env(package::ANY_ASKER, if voice { "on" } else { "" })
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -1717,32 +1728,18 @@ impl OpenLease {
         let renewer = std::thread::spawn(move || {
             let mut lease = bus
                 .publisher_declared(
-                    pai_msgs::MicrophonePrivacy::TOPIC,
-                    &pai_msgs::MicrophonePrivacy::declaration(),
-                    "voice",
+                    pai_msgs::GateSenses::TOPIC,
+                    &pai_msgs::GateSenses::declaration(),
+                    "gate",
                 )
                 .unwrap();
-            let clock = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
-            for sequence in 1u64.. {
-                if !flag.load(std::sync::atomic::Ordering::Relaxed) {
-                    break;
-                }
+            let open = pai_msgs::GateSenses {
+                open: true,
+                why: None,
+                name: false,
+            };
+            while flag.load(std::sync::atomic::Ordering::Relaxed) {
                 let now = pai_ipc::monotonic_us();
-                let open = pai_msgs::MicrophonePrivacy {
-                    stamp: pai_msgs::ClockStamp {
-                        clock_id: clock.clone(),
-                        at_us: now,
-                        sequence,
-                    },
-                    session_id: "0123456789abcdef".into(),
-                    controller_boot: "0123456789abcdef0123456789abcdef".into(),
-                    microphone_generation: 1,
-                    observed_us: now,
-                    expires_at_us: now + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
-                    permitted: true,
-                    physical_muted: Some(false),
-                    no_slide: false,
-                };
                 lease.publish_json(now, &open).unwrap();
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
@@ -1860,7 +1857,7 @@ fn another_programs_call_is_refused_while_the_lamp_is_private() {
         };
         let bus = pai_bus::Bus::new(&service.bus).unwrap();
         let mut mute = bus
-            .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+            .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
             .unwrap();
         let said = |muted: bool| VoiceMute {
             muted,

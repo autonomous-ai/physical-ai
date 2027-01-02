@@ -14,7 +14,9 @@ tên máy, gói đã phát hành và kết quả đo của bản cũ.
   `/run/pai-bus` trỏ tới `/run/lampos-bus`, thư mục thật mà trình cập nhật vẫn dùng.
   Chủ sở hữu và nhóm là `root:pai`, quyền `2770`. Bit setgid giúp các mục mới
   kế thừa nhóm. Dịch vụ sản phẩm dùng `ProtectSystem=strict` cần khai báo
-  `ReadWritePaths=/run/pai-bus` để gửi hoặc nhận tin.
+  `ReadWritePaths=/run/pai-bus` để gửi hoặc nhận tin, và không được có `RestrictSUIDSGID=yes`: systemd khi đó từ chối
+  mọi `chmod` có bit này. `pai-services` có dòng đó đến ngày 28/12/2026, nên thư mục của nó ở nguyên 0700 và không
+  chương trình nào gọi được nó.
 - [Thân robot Reachy Mini](../../../robots/reachy-mini/body/README.md).
   [Bản tiếng Việt](../../../robots/reachy-mini/body/README_vi.md) hướng dẫn chạy
   `/opt/pai/robots/reachy-mini/body/main.py`, cấp quyền truy cập bus cho người dùng
@@ -89,19 +91,12 @@ kho mã nguồn và đường dẫn cài trên đèn có thể khác nhau.
 
 | Tài liệu | Chương trình và dữ liệu |
 |---|---|
-| [Biểu cảm khuôn mặt](../../../models/blendshapes/SOURCE.md) | `pai-eyes --seems-blendshapes` dùng cùng `--mouth-model`. `lamp-update install` cài `face_blendshapes.onnx` (1.882.583 byte) từ bản `models-2026-10-16`. |
 | [Chuyển động miệng](../../../models/mouth/SOURCE.md) | `pai-eyes --mouth-model` đọc `face_mesh_v2.onnx` (4.915.552 byte) từ cùng bản phát hành. Kết quả vào nhật ký. Với `PAI_EYES_SPEAKING=on`, trường `speaking` của khuôn mặt ghi `from: mesh`. |
 | [Tên gọi](../../../models/name/SOURCE.md) | `pai-name` nhận ra “Hey Lamp”, “Lamp ơi” và “Lamp” đứng đầu câu. `name.onnx` có cùng định dạng với mô hình đang dùng. |
 | [Phát hiện giọng nói](../../../models/speech/SOURCE.md) | `pai-eyes` đọc `silero_vad_16k_op15.onnx` (1.250.932 byte) với `PAI_EYES_SPEECH_OWN=on`. Có thể chỉ định tệp bằng `PAI_EYES_SPEECH_OWN_MODEL`. Bài kiểm thử trên máy tính tìm tệp trong `os/.cache/speech/`. |
 
-[Chính sách](../../../models/policy/SOURCE.md). Từ `os/`, xuất dữ liệu khởi tạo
-nhúng sẵn rồi kiểm tra SHA-256. Chọn đường dẫn chưa tồn tại. Lệnh này không huấn luyện mô hình.
-
-```sh
-cargo run --release -p pai-policy --bin pai-policy-fit --offline -- \
-  --seed /tmp/lamp-policy-seed-new.json
-shasum -a 256 /tmp/lamp-policy-seed-new.json
-```
+Chính sách: đã gỡ bỏ cùng `pai-policy` (quyết định của chủ sản phẩm, 20/12/2026). Dữ liệu khởi tạo
+`models/policy/local-weights.json` và `pai-policy-fit` không còn nữa.
 
 [YuNet](../../../models/training/npu-yunet/README.md). Thao tác `faces` của
 `pai-npu` dùng YuNet. Ảnh cắt từ bản ghi do `pai-eyes-replay` tạo.

@@ -1,0 +1,19 @@
+# The one record of everything the lamp does, and why (contract 0.124; the PM's 13:11 on #12831, 24 Dec): what the bus shows the
+# lamp said, moved and lit is in it, and each act leads back to what its model was given and what it answered whole.
+# The stream asks a talk its talker leaves unsaid and a move the lamp doesn't have, a talk that is said, a nod by itself and a
+# timer; he asks a question by name; and a dance is cut by "stop". The scripts are `seam-asks-end`'s.
+# Until `pai-thought`, `pai-mind` and `pai-act` all write their rows it fails, and says whose are missing.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script seam-asks-end.model.json --thought-script
+# seam-asks-end.thought.json`; the record is in `DIR/memory/Record`.
+0:05 arrive left stays
+0:05 look away
+0:08 sit
+0:10 look back
+0:16 laugh 0:18
+0:26 knock
+0:36 say what a funny old day
+0:46 say Hey Lamp, what time is it?
+0:56 say the tea needs ten minutes
+1:06 look away
+1:11 say stop
+1:28 end

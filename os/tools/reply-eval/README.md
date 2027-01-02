@@ -4,7 +4,7 @@ Offline preparation and scoring for Third's two goals. It does not call a model,
 record a room, play speech or connect to a lamp. Node 20 or newer; no packages.
 
 The [rubric](RUBRIC.md) is part of the frozen evidence. The implemented checks
-reuse [answer-review accounting](../../docs/voice-eval-answer-review.md): playback
+reuse answer-review accounting: playback
 completion is not correctness, and an absent judgment is not a pass. Character
 comes from [the shipped instruction](../../deploy/character/lamp.txt), whose exact
 run-time hash the holder must record. This tool adds the three-way quality rubric,

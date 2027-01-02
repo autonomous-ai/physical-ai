@@ -20,13 +20,15 @@ impl AccountState {
     pub const TYPE: &str = "pai_msgs/AccountState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "account/state";
+    /// How long what it says holds.
+    pub const LASTS: Duration = Duration::from_secs(15);
 
     /// The newest replaces the last. When it changes and every five seconds,
     /// and it means nothing after fifteen.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Duration::from_secs(5))
-            .lasting(Duration::from_secs(15))
+            .lasting(Self::LASTS)
     }
 }
 

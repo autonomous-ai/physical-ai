@@ -117,7 +117,7 @@ fn searched(token: &str, query: &str) -> String {
 }
 
 const DEEPSEEK: &str = r#"{"results":[
-  {"title":"Lamp news","url":"https://example.com/a","summary":"The summary.","date":"2026-11-20"},
+  {"title":"Lamp news","url":"https://example.com/a","summary":"The summary.","date":"2026-11-20","rerank_score":2.1},
   {"title":"Second","url":"https://example.org/b","text":"Its text."},
   {"title":"No address","summary":"dropped"},
   {"title":"Bad address","url":"javascript:alert(1)","summary":"dropped"}
@@ -249,7 +249,7 @@ async fn deepseeks_answer_is_searxngs_json() {
             "number_of_results": 2,
             "results": [
                 {"title": "Lamp news", "url": "https://example.com/a", "content": "The summary.",
-                 "publishedDate": "2026-11-20", "engine": "deepseek"},
+                 "publishedDate": "2026-11-20", "engine": "deepseek", "score": 2.1},
                 {"title": "Second", "url": "https://example.org/b", "content": "Its text.",
                  "engine": "deepseek"},
             ],
@@ -311,7 +311,7 @@ async fn deepseeks_429_or_5xx_or_timeout_falls_back_to_duckduckgo() {
                 DEEPSEEK.to_owned(),
                 Duration::from_secs(3),
             ),
-            "timeout",
+            "still out",
         ),
         (
             (
@@ -326,7 +326,8 @@ async fn deepseeks_429_or_5xx_or_timeout_falls_back_to_duckduckgo() {
         let (relay, _) = server(vec![failure]).await;
         let (duck, duck_seen) = server(vec![page.clone()]).await;
         let (address, _) = searching(&relay, &duck, |search| {
-            search.within = (Duration::from_millis(300), Duration::from_secs(2));
+            search.slow = Duration::from_millis(300);
+            search.within = Duration::from_secs(2);
         })
         .await;
         let (status, body) = ask(address, &searched(SEARCH, "ducks+%26+lamps")).await;
@@ -343,6 +344,173 @@ async fn deepseeks_429_or_5xx_or_timeout_falls_back_to_duckduckgo() {
         assert!(asked.contains("user-agent: Mozilla/5.0"));
         assert!(!asked.contains(KEY), "the key never goes to the fallback");
     }
+}
+
+/// However the two of them do, a person's search ends within one deadline, with a page if either has one,
+/// and it is called empty only if DeepSeek says so.
+#[tokio::test]
+async fn the_first_engine_with_a_page_wins_and_one_deadline_holds_for_both() {
+    let ms = Duration::from_millis;
+    let deep = |body: &str, after| (200, "application/json", body.to_owned(), after);
+    let duck = |body: &str, after| (200, "text/html", body.to_owned(), after);
+    let (none, no_page) = (r#"{"results":[]}"#, "<html>no results</html>");
+    let blocked = (202, "text/html", "anomaly".to_owned(), ms(0));
+    let never = ms(9_000);
+    for (what, first, second, own, engine, asked_second, most) in [
+        (
+            "as usual",
+            deep(DEEPSEEK, ms(0)),
+            duck(DUCK_PAGE, ms(0)),
+            false,
+            Some("deepseek"),
+            0,
+            290,
+        ),
+        (
+            "slow, and the second is quicker",
+            deep(DEEPSEEK, never),
+            duck(DUCK_PAGE, ms(0)),
+            false,
+            Some("duckduckgo"),
+            1,
+            900,
+        ),
+        (
+            "slow, and still the first",
+            deep(DEEPSEEK, ms(500)),
+            duck(DUCK_PAGE, never),
+            false,
+            Some("deepseek"),
+            1,
+            1_000,
+        ),
+        (
+            "slow, and the second is blocked",
+            deep(DEEPSEEK, ms(500)),
+            blocked.clone(),
+            false,
+            Some("deepseek"),
+            1,
+            1_000,
+        ),
+        (
+            "empty, and the second has it",
+            deep(none, ms(0)),
+            duck(DUCK_PAGE, ms(0)),
+            false,
+            Some("duckduckgo"),
+            1,
+            900,
+        ),
+        (
+            "the second is empty, the first comes",
+            deep(DEEPSEEK, ms(600)),
+            duck(no_page, ms(0)),
+            false,
+            Some("deepseek"),
+            1,
+            1_100,
+        ),
+        (
+            "both empty",
+            deep(none, ms(0)),
+            duck(no_page, ms(0)),
+            false,
+            None,
+            1,
+            900,
+        ),
+        (
+            "the first is down, the second has nothing we can read",
+            (503, "text/plain", "down".to_owned(), ms(0)),
+            duck(no_page, ms(0)),
+            false,
+            None,
+            1,
+            900,
+        ),
+        (
+            "neither comes",
+            deep(DEEPSEEK, never),
+            duck(DUCK_PAGE, never),
+            false,
+            None,
+            1,
+            1_900,
+        ),
+        (
+            "the thinking's own waits for the first",
+            deep(DEEPSEEK, ms(600)),
+            duck(DUCK_PAGE, ms(0)),
+            true,
+            Some("deepseek"),
+            0,
+            1_100,
+        ),
+    ] {
+        let (relay, _) = server(vec![first]).await;
+        let (page, seen) = server(vec![second]).await;
+        let (address, _) = searching(&relay, &page, |search| {
+            search.slow = ms(300);
+            search.within = ms(1_500);
+        })
+        .await;
+        let raw = if own {
+            searched_for_itself("x")
+        } else {
+            searched(SEARCH, "x")
+        };
+        let began = Instant::now();
+        let (status, body) = ask(address, &raw).await;
+        let took = began.elapsed();
+        let answer: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            answer["results"][0]["engine"].as_str(),
+            engine,
+            "{what}: {body}"
+        );
+        assert_eq!(
+            status,
+            if ["nei", "the first is down"]
+                .iter()
+                .any(|w| what.starts_with(w))
+            {
+                502
+            } else {
+                200
+            },
+            "{what}"
+        );
+        assert_eq!(seen.lock().unwrap().len(), asked_second, "{what}");
+        assert!(took < ms(most) + ms(400), "{what}: {took:?}");
+    }
+}
+
+/// Two questions in one line are two searches at once: the second waits up to a second for its turn, which
+/// is no reason to ask the other engine too.
+#[tokio::test]
+async fn a_search_that_waits_for_its_turn_is_not_slow() {
+    let (relay, _) = server(vec![json_answer(DEEPSEEK)]).await;
+    let (duck, seen) = server(vec![(
+        200,
+        "text/html",
+        DUCK_PAGE.to_owned(),
+        Duration::ZERO,
+    )])
+    .await;
+    let (address, _) = searching(&relay, &duck, |search| {
+        search.slow = Duration::from_millis(500);
+    })
+    .await;
+    let asked = searched(SEARCH, "x");
+    let both = tokio::join!(ask(address, &asked), ask(address, &asked));
+    for (status, body) in [both.0, both.1] {
+        assert!(
+            status == 200 && body.contains(r#""engine":"deepseek""#),
+            "{body}"
+        );
+    }
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -420,6 +588,67 @@ fn each_engine_keeps_to_one_a_second_and_its_minutes_budget() {
     );
 }
 
+/// The thinking's own as `pai-search` asks it: the header, the token as the bearer.
+fn searched_for_itself(query: &str) -> String {
+    format!(
+        "GET /v1/search/search?q={query}&format=json HTTP/1.1\r\nHost: 127.0.0.1\r\n\
+         Authorization: Bearer {SEARCH}\r\nX-Lamp-Own: 1\r\n\r\n"
+    )
+}
+
+/// The thinking's own keeps its distance from everybody's; an asked one never waits for it.
+#[test]
+fn an_asked_searchs_turn_is_never_behind_the_thinkings_own() {
+    let now = Instant::now();
+    let mut rate = Rate::new();
+    assert_eq!(rate.take(true, now), Some(Duration::ZERO));
+    assert_eq!(rate.take(false, now), Some(Duration::ZERO));
+    assert_eq!(rate.take(true, now), Some(SPACED));
+    // All of a minute's budget used by its own: the asked ones still have theirs.
+    let mut rate = Rate::new();
+    for second in 0..PER_MINUTE as u64 {
+        let at = now + Duration::from_secs(second);
+        assert_eq!(rate.take(true, at), Some(Duration::ZERO));
+    }
+    let then = now + Duration::from_secs(PER_MINUTE as u64);
+    assert_eq!(rate.take(true, then), None);
+    assert_eq!(rate.take(false, then), Some(Duration::ZERO));
+}
+
+/// Through the forwarder with its real spacing and places: the thinking's search has just started,
+/// and both of the asked ones' places are free. A person's goes to DeepSeek at once.
+#[tokio::test]
+async fn a_persons_search_right_after_the_thinkings_own_starts_at_once() {
+    let slow = Duration::from_secs(5);
+    let (relay, seen) = server(vec![
+        (200, "application/json", DEEPSEEK.to_owned(), slow),
+        json_answer(DEEPSEEK),
+    ])
+    .await;
+    let (address, lines) = searching(&relay, DEAD, |_| {}).await;
+    let mut own = TcpStream::connect(address).await.unwrap();
+    own.write_all(searched_for_itself("own").as_bytes())
+        .await
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while seen.lock().unwrap().is_empty() {
+        assert!(Instant::now() < until, "its own never started");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let began = Instant::now();
+    let (status, _) = ask(address, &searched(SEARCH, "asked")).await;
+    assert_eq!(status, 200);
+    assert!(began.elapsed() < SPACED / 2, "{:?}", began.elapsed());
+    // The asker of its own goes: the search ends then, not at its answer, and its place is free.
+    assert_eq!(ask(address, &searched_for_itself("two")).await.0, 429);
+    drop(own);
+    while !(lines.lock().unwrap().iter()).any(|line| line.contains("its asker is gone")) {
+        assert!(Instant::now() < until, "it ran on");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(ask(address, &searched_for_itself("three")).await.0, 200);
+}
+
 #[tokio::test]
 async fn past_the_lamps_deepseek_budget_the_search_goes_to_duckduckgo() {
     let (relay, seen) = server(vec![json_answer(DEEPSEEK)]).await;
@@ -433,7 +662,7 @@ async fn past_the_lamps_deepseek_budget_the_search_goes_to_duckduckgo() {
     let (address, _) = searching(&relay, &duck, |search| {
         let mut rate = search.deepseek_rate.lock().unwrap();
         let now = Instant::now();
-        rate.at = vec![now; PER_MINUTE];
+        rate.asked.at = vec![now; PER_MINUTE];
     })
     .await;
     let (status, body) = ask(address, &searched(SEARCH, "x")).await;

@@ -12,8 +12,8 @@
 //!
 //! What is taken from a request: the head's pitch, the head's roll and the
 //! base's turn. The shoulder and the elbow are the arm that carries the
-//! lamp and are not moved for expression; a gaze is not taken, because the
-//! body already looks at the face its own eyes report. Off unless the
+//! lamp and are not moved for expression. Where to look is
+//! never asked here (`body/gaze_command` says it). Off unless the
 //! body's environment says `on`.
 
 use pai_bus::Bus;
@@ -260,7 +260,6 @@ mod tests {
                 ..BodyOffsets::ZERO
             },
             hold: false,
-            gaze: None,
         }
     }
 

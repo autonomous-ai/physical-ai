@@ -1,21 +1,30 @@
 //! A lamp's first boot and its way back there (#806, `docs/setup.md`).
 pub mod change;
+pub mod character_topic;
+pub mod consent_out;
 pub mod first_update;
 pub mod first_volume;
 pub mod http;
+pub mod kept_logs;
 pub mod keys;
 pub mod kit;
+pub mod language_topic;
 pub mod light;
+pub mod meeting;
 pub mod parts;
+pub mod place_topic;
 pub mod recover;
 pub mod reset;
 pub mod scan;
 pub mod serve;
+pub mod settings;
 pub mod shutdown;
+pub mod voice_topic;
 pub mod wake;
 pub mod wifi;
 pub mod wifi_change;
 pub mod wifi_counts;
+pub mod zone_topic;
 
 /// The bus name `pai-setup` subscribes under for touch.
 pub const SUBSCRIBER: &str = "setup";

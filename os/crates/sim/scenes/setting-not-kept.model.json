@@ -1,0 +1,21 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "stop watching the desk",
+      "first_ms": 500,
+      "say": "One moment.",
+      "calls": [{"name": "set_setting", "arguments": {"name": "watching_desk", "value": "off"}}]
+    },
+    {
+      "role": "tool",
+      "first_ms": 300,
+      "say": "I couldn't change that."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "say": "Okay."
+    }
+  ]
+}

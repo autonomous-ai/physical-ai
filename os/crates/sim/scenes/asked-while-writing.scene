@@ -1,0 +1,10 @@
+# Somebody asks something else while the lamp's model is still writing its answer, and once more after that. The mind takes the
+# first talk back, and both later questions are answered. Before 25 Dec the stand-in voice refused to end a talk (its caller had
+# no unit), so the virtual lamp said nothing more to the end of the play (the Lead, #12964 8070276129). Run it with
+# `pai-sim run DIR --brain --mind-script asked-while-writing.model.json`.
+0:04 arrive
+0:07 sit
+0:10 say Hey Lamp, tell me about the sea.
+0:14 say Hey Lamp, which mountain is the tallest?
+0:24 say Hey Lamp, how many legs has a spider?
+0:36 end

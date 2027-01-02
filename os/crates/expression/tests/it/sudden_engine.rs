@@ -1,9 +1,9 @@
-//! A glance at a sudden sound (`ears/sudden`): head only, once, its move
-//! read from the startle skill's own file (#2822).
+//! A glance at a sudden sound (`ears/sudden`): head only, asked of `pai-act`
+//! once, its move read from the startle skill's own file (#2822).
 use pai_expression::{Behaviour, Catalogue, Engine, Input, Keyframe, Output, Trigger, startle};
 use pai_msgs::{
-    BodyOffsets, ClockStamp, JointState, Light, Room, RoomState, SuddenSound, Voice, VoiceEvent,
-    VoiceProgress, VoiceTiming,
+    ActFrom, ActRequest, BodyOffsets, ClockStamp, Drawn, JointState, Light, Room, RoomState,
+    SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };
 
 const CLOCK: &str = "sudden-test-boot";
@@ -19,7 +19,7 @@ fn pose(head_pitch: f64, head_roll: f64) -> BodyOffsets {
 
 /// The startle as Expression reads it: from its skill's own file (#2822).
 fn glance() -> Behaviour {
-    startle::parse(include_str!("../../../../../skills/startle/skill.toml")).unwrap()
+    startle::parse(startle::MOVE).unwrap()
 }
 
 /// The glance the catalogues carried before #2822, frame for frame.
@@ -70,6 +70,8 @@ struct Lamp {
     engine: Engine,
     sequence: u64,
     state: Voice,
+    /// The body says where its joints are.
+    joints: bool,
 }
 
 impl Lamp {
@@ -81,6 +83,7 @@ impl Lamp {
         let mut lamp = Self {
             engine: Engine::new(catalogue, true, CLOCK).unwrap(),
             sequence: 0,
+            joints: true,
             state,
         };
         let stamp = lamp.stamp(0);
@@ -122,20 +125,23 @@ impl Lamp {
             timing,
             audio_generation: 1,
             held: false,
+            ring: pai_msgs::RingTurn::default(),
         }));
-        let stamp = self.stamp(at);
-        self.send(Input::Joints {
-            stamp,
-            value: JointState {
-                name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                position: vec![0.0; 5],
-                commanded: vec![],
-                velocity: vec![],
-                effort: vec![],
-            },
-        });
+        if self.joints {
+            let stamp = self.stamp(at);
+            self.send(Input::Joints {
+                stamp,
+                value: JointState {
+                    name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    position: vec![0.0; 5],
+                    commanded: vec![],
+                    velocity: vec![],
+                    effort: vec![],
+                },
+            });
+        }
         let stamp = self.stamp(at);
         self.send(Input::Room {
             stamp,
@@ -161,52 +167,68 @@ impl Lamp {
         });
     }
 
-    /// Ticks every 100 ms from `from` to `to`; whether the glance ran and
-    /// the highest the head went (the most negative pitch).
-    fn watch(&mut self, from: u64, to: u64) -> (bool, f64) {
-        let (mut ran, mut lifted) = (false, 0.0f64);
-        let mut at = from;
-        while at <= to {
+    /// Ticks every 100 ms from `from` to `to`: what it asks of `pai-act`. The offsets never show it.
+    fn watch(&mut self, from: u64, to: u64) -> Vec<ActRequest> {
+        let mut asked = Vec::new();
+        for at in (from..=to).step_by(100_000) {
             let out = self.step(at);
-            ran |= out.state.behaviours.iter().any(|name| name == GLANCE);
-            if let Some(body) = out.body {
-                lifted = lifted.min(body.offsets.head_pitch);
-            }
-            at += 100_000;
+            assert!(!out.state.behaviours.iter().any(|name| name == GLANCE));
+            // Listening and thinking have a posture of their own.
+            let lifted = out.body.unwrap().offsets.head_pitch.abs();
+            assert!(self.state != Voice::Resting || lifted < 1e-9, "{lifted}");
+            let glance = self.engine.take_glance();
+            asked.extend(glance.map(|(heard, clip, head)| {
+                assert!(head, "it is free");
+                startle::ask(clip, heard, at)
+            }));
         }
-        (ran, lifted)
+        asked
     }
 }
 
 #[test]
-fn a_short_sudden_sound_turns_the_head_up_once_and_it_comes_back() {
+fn a_short_sudden_sound_asks_for_one_glance_whole_and_named() {
     let mut lamp = Lamp::new(true, Voice::Resting);
     lamp.step(1_000_000);
     lamp.sound(1_000_000, true);
-    let (ran, lifted) = lamp.watch(1_000_000, 2_400_000);
-    assert!(ran);
-    assert!(lifted < -0.05, "{lifted}");
-    // Back where it was once the clip is over.
-    let (ran, lifted) = lamp.watch(2_800_000, 3_400_000);
-    assert!(!ran && lifted.abs() < 1e-9, "{ran} {lifted}");
+    let asked = lamp.watch(1_000_000, 3_400_000);
+    let [ask] = &asked[..] else {
+        panic!("{asked:?}");
+    };
+    ask.check().unwrap();
+    assert_eq!(ask.id, "glance-1000000");
+    assert_eq!(ask.from, ActFrom::Expression);
+    assert_eq!(ask.action.what, startle::ASKED_AS);
+    // `pai-body` refuses a drawn move under a name of its own.
+    assert!(!pai_msgs::BodyMoveRequest::NAMED.contains(&startle::ASKED_AS));
+    let Some(Drawn::Move(drawn)) = &ask.drawn else {
+        panic!("{ask:?}");
+    };
+    // As the skill draws it: 0.07 rad up, 0.03 to the side, back where it was at 1.6 s.
+    let farthest = |joint: usize| drawn.frames.iter().map(|frame| frame[joint].abs()).max();
+    assert_eq!([0, 1, 2, 3, 4].map(farthest), [46, 20, 0, 0, 0].map(Some));
+    assert!(drawn.frames.iter().all(|frame| frame[0] <= 0), "only up");
+    assert_eq!((drawn.frames[0], drawn.frames[32]), ([0; 5], [0; 5]));
+    assert_eq!((drawn.frames.len(), drawn.step_ms), (33, 50));
+    assert!(drawn.as_it_is, "a knock never stands a folded lamp up");
 }
 
 #[test]
 fn a_second_sound_inside_the_cooldown_gets_nothing_and_one_after_it_a_glance() {
     let mut lamp = Lamp::new(true, Voice::Listening);
     lamp.sound(500_000, true);
-    assert!(lamp.watch(500_000, 2_200_000).0);
+    assert_eq!(lamp.watch(500_000, 2_200_000).len(), 1);
     lamp.sound(4_000_000, true);
-    assert!(!lamp.watch(4_000_000, 5_800_000).0);
+    assert!(lamp.watch(4_000_000, 5_800_000).is_empty());
     lamp.sound(31_000_000, true);
-    assert!(lamp.watch(31_000_000, 32_800_000).0);
+    assert_eq!(lamp.watch(31_000_000, 32_800_000).len(), 1);
 }
 
 #[test]
 fn a_sound_that_went_on_gets_no_glance() {
     let mut lamp = Lamp::new(true, Voice::Resting);
     lamp.sound(500_000, false);
-    assert!(!lamp.watch(500_000, 2_200_000).0);
+    assert!(lamp.watch(500_000, 2_200_000).is_empty());
 }
 
 #[test]
@@ -216,15 +238,30 @@ fn a_sound_while_the_lamp_thinks_gets_a_glance_as_a_person_would() {
     lamp.state = Voice::Thinking;
     lamp.step(200_000);
     lamp.sound(300_000, true);
-    assert!(lamp.watch(300_000, 1_900_000).0);
+    assert_eq!(lamp.watch(300_000, 1_900_000).len(), 1);
+}
+
+/// The ring starts where the head can't: a body that says nothing, as one that is off.
+#[test]
+fn with_no_body_it_still_starts_at_a_sound_once() {
+    let mut lamp = Lamp::new(true, Voice::Resting);
+    lamp.joints = false;
+    lamp.step(1_000_000);
+    lamp.sound(1_000_000, true);
+    let starts: Vec<bool> = (1..=24)
+        .filter_map(|step| {
+            lamp.step(1_000_000 + step * 100_000);
+            lamp.engine.take_glance().map(|(_, _, head)| head)
+        })
+        .collect();
+    assert_eq!(starts, [false]);
 }
 
 #[test]
-fn without_the_skills_startle_nothing_glances() {
+fn without_its_start_nothing_glances() {
     let mut with = Lamp::new(false, Voice::Resting);
     with.sound(500_000, true);
-    let (ran, lifted) = with.watch(500_000, 2_200_000);
-    assert!(!ran && lifted.abs() < 1e-9);
+    assert!(with.watch(500_000, 2_200_000).is_empty());
 }
 
 #[test]
@@ -247,42 +284,21 @@ fn a_glance_that_moves_the_body_or_lasts_or_repeats_is_refused() {
 }
 
 #[test]
-fn the_startle_skills_file_is_the_glance_the_catalogues_had() {
+fn its_file_is_the_glance_the_catalogues_had() {
     assert_eq!(glance(), catalogues_glance_before());
 }
 
-/// The product's catalogue with the skill's startle glances at a short
-/// sound as the catalogue's own clip did before #2822: the same frames.
 #[test]
-fn the_product_with_the_skills_startle_glances_as_before() {
+fn the_product_asks_for_the_glance() {
     let product = include_str!("../../../../deploy/product/settings/expression.json");
-    let mut before = catalogue_from(product, false);
-    before.behaviours.push(catalogues_glance_before());
-    let mut after = catalogue_from(product, false);
-    after.behaviours.push(
-        startle::read(std::path::Path::new(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../skills/startle/skill.toml"
-        )))
-        .unwrap(),
-    );
-    let run = |catalogue: Catalogue| {
-        let mut lamp = Lamp::with(catalogue, Voice::Resting);
-        lamp.step(1_000_000);
-        lamp.sound(1_000_000, true);
-        (1..=24)
-            .map(|step| {
-                let out = lamp.step(1_000_000 + step * 100_000);
-                (
-                    out.state.behaviours.iter().any(|name| name == GLANCE),
-                    out.body.map(|body| body.offsets),
-                )
-            })
-            .collect::<Vec<_>>()
-    };
-    let (before, after) = (run(before), run(after));
-    assert!(after.iter().any(|(ran, _)| *ran));
-    assert_eq!(before, after);
+    let mut lamp = Lamp::with(catalogue_from(product, true), Voice::Resting);
+    lamp.step(1_000_000);
+    lamp.sound(1_000_000, true);
+    let glances = (1..=24).filter(|step| {
+        lamp.step(1_000_000 + step * 100_000);
+        lamp.engine.take_glance().is_some()
+    });
+    assert_eq!(glances.count(), 1);
 }
 
 /// No fallback: a catalogue file's own sudden clip (one written before
@@ -300,14 +316,10 @@ fn a_catalogues_own_sudden_clip_is_never_played() {
             .iter()
             .all(|clip| clip.trigger != Trigger::Sudden)
     );
-    assert_eq!(
-        unread,
-        [format!("behaviours[{at}] (the startle is its skill's)")]
-    );
+    assert_eq!(unread, [format!("behaviours[{at}] (the start is its own)")]);
     let mut lamp = Lamp::with(catalogue_from(&written.to_string(), false), Voice::Resting);
     lamp.sound(500_000, true);
-    let (ran, lifted) = lamp.watch(500_000, 2_200_000);
-    assert!(!ran && lifted.abs() < 1e-9);
+    assert!(lamp.watch(500_000, 2_200_000).is_empty());
     // Old catalogues with a retired remark also load without adding a clip.
     written["behaviours"][at]["trigger"] = "remarked".into();
     let (legacy, unread) = Catalogue::from_json_naming(&written.to_string()).unwrap();
@@ -325,11 +337,10 @@ fn a_catalogues_own_sudden_clip_is_never_played() {
     }
 }
 
-/// A skill file without `[startle]`, or with a startle that moves the
-/// body, is no startle.
+/// A file without `[startle]`, or with one that moves the body, is no start.
 #[test]
-fn a_skill_file_without_a_bounded_startle_is_refused() {
-    let file = include_str!("../../../../../skills/startle/skill.toml");
+fn a_file_without_a_bounded_start_is_refused() {
+    let file = startle::MOVE;
     let cut = file.find("[startle]").unwrap();
     assert!(startle::parse(&file[..cut]).is_err());
     assert!(startle::parse(&file.replacen("shoulder = 0.0", "shoulder = 0.1", 2)).is_err());
@@ -339,32 +350,33 @@ fn a_skill_file_without_a_bounded_startle_is_refused() {
 }
 
 #[test]
-fn a_glance_under_way_finishes_when_the_voice_turns_from_thinking_to_listening() {
-    let mut lamp = Lamp::new(true, Voice::Listening);
-    lamp.step(100_000);
-    lamp.state = Voice::Thinking;
-    lamp.step(200_000);
-    lamp.sound(300_000, true);
-    assert!(lamp.watch(300_000, 600_000).0);
-    // The turn ends: back to listening, as on lamp-4ace when the glance was cut at 0.48 s.
-    lamp.state = Voice::Listening;
-    let (ran, lifted) = lamp.watch(700_000, 1_400_000);
-    assert!(ran && lifted < -0.05, "{ran} {lifted}");
+fn held_by_the_gate_a_sound_gets_no_glance_then_or_after_the_hold_ends() {
+    // `gate/hold`'s `own` (the lamp asleep, Brain v3): a glance at a sound
+    // is the lamp's own act, so none begins; the sound is let go, and the
+    // hold ending does not bring a late glance.
+    let mut lamp = Lamp::new(true, Voice::Resting);
+    lamp.step(1_000_000);
+    lamp.engine.set_own_held(true);
+    lamp.sound(1_000_000, true);
+    assert!(lamp.watch(1_000_000, 2_400_000).is_empty());
+    lamp.engine.set_own_held(false);
+    assert!(lamp.watch(2_500_000, 3_500_000).is_empty());
+    // A sound after the hold ends gets its glance, as before.
+    lamp.sound(6_000_000, true);
+    assert_eq!(lamp.watch(6_000_000, 7_400_000).len(), 1);
 }
 
+/// A hold on the lamp's own light alone (`gate/hold` `light`) holds no
+/// move: a glance at a sound is a move, so it begins; one on its own moves
+/// (`move`) holds it (`GateHold::holds`, #11791's whole read, point 1).
 #[test]
-fn someone_beginning_to_speak_does_not_cut_a_glance_short() {
-    let mut lamp = Lamp::new(true, Voice::Listening);
-    lamp.sound(300_000, true);
-    assert!(lamp.watch(300_000, 500_000).0);
-    let stamp = lamp.stamp(550_000);
-    lamp.send(Input::Activity(pai_msgs::PersonActivity {
-        stamp,
-        session_id: "voice-one".into(),
-        turn: 1,
-        request: 11,
-        speaking: true,
-    }));
-    let (ran, lifted) = lamp.watch(600_000, 1_300_000);
-    assert!(ran && lifted < -0.05, "{ran} {lifted}");
+fn a_light_hold_lets_a_glance_begin_and_a_move_hold_does_not() {
+    for (moves, light, glances) in [(false, true, true), (true, false, false)] {
+        let mut lamp = Lamp::new(true, Voice::Resting);
+        lamp.step(1_000_000);
+        lamp.engine.set_own_held_by(moves, light);
+        lamp.sound(1_000_000, true);
+        let asked = lamp.watch(1_000_000, 2_400_000);
+        assert_eq!(!asked.is_empty(), glances, "moves {moves} light {light}");
+    }
 }

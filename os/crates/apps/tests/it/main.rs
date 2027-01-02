@@ -4,6 +4,7 @@ mod effects;
 mod entry;
 mod facts;
 mod folders;
+mod full_log;
 mod install;
 mod launcher;
 mod lock;

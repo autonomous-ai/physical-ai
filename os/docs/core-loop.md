@@ -1,5 +1,7 @@
 # The lamp's core loop: terms and architecture
 
+> **Version note.** The diagrams and process names below describe the earlier loop. See [the Software V3 voice path](voice-path.md).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Status: the target was approved by the product owner on 30 Nov 2026 ("i like this
@@ -17,15 +19,15 @@ then 16977) unless a line says otherwise.
 |---|---|---|---|---|
 | **Senses** | Programs that turn raw signals into topics | pai-name, pai-ears, pai-eyes, pai-controls, pai-tasks | constant | a "Hey Lamp" score, a face and whether it's known, a tap, the slide's position, a task's progress |
 | **Reflexes** | Instant automatic reactions, no thinking | on the lamp, inside each program | milliseconds | "Hey Lamp" detected → listening; the body perks up; the light shows listening; slide closed → microphone off; a tap → stop talking |
-| **World state** | One shared picture of the moment, kept on the lamp (rule 3) | `pai-world` → `world/state` (#9154) | 1–2 a second | "1 person, known, facing the lamp, not talking; the lamp answered 8 s ago; 1 task running" |
+| **World state** | The shared world: one picture of the moment, kept on the lamp (rule 3) | `pai-world` → `world/state` (#9154) | 1–2 a second | "1 person, known, facing the lamp, not talking; the lamp answered 8 s ago; 1 task running" |
 | **Policy** | Decides *whether and when* the lamp acts, never *what* it says | on the lamp: rules today, Jev only where it wins | milliseconds | a line 10 s after an answer → yes (the window); a reminder due while someone is talking → wait for a pause; a 7th nudge today → drop; slide closed → hold everything |
 | **Fast thinking** | Speech-to-text → **DeepSeek** → a reply and simple actions → speech | pai-voice (Deepgram, DeepSeek, ElevenLabs) | 1.5–2.5 s | "What time is it?" · "Make the light warmer" · "Timer for 10 minutes" · and deciding "this is big, hand it to the agent" |
 | **Deep thinking** | An **agent** working in a loop with tools | pai-tasks → **Hermes** or **OpenClaw** | seconds to minutes | "Find a good Italian place nearby and book it" · "Summarise my unread email" · "Plan my week" |
-| **Actions** | Direct commands that do things | pai-actions, pai-body, the say socket, pai-control | milliseconds | set the light, start a timer, nod, speak a line |
+| **Actions** | Direct commands that do things | pai-act, pai-body, the say socket, pai-control | milliseconds | set the light, start a timer, nod, speak a line |
 | **Feedback** | The person's judgement of what the lamp did | the app's thumbs, "no, I meant…" (#9147, not wired yet) | when given | 👎 on an interruption; "no, I meant the other lamp" |
 | **Goals** | What the person wants over time; the Policy follows them | set by the person, or written by the agent when asked (not built yet) | rarely changes | "Help me focus 9–12" · "Remind me to drink water" · "Quiet after 22:00" |
 | **Topic** | A named stream: one program publishes, any number subscribe, each with its own bounded queue | the lamp's bus | per topic | `voice/state`, `name/heard`, `humans/faces/tracked` |
-| **Direct call (command)** | "Do this and tell me if it worked": a request with an answer | Unix sockets under `/run/pai-*` | milliseconds | voice → pai-actions "set the light"; voice → pai-tasks "start a task" |
+| **Direct call (command)** | "Do this and tell me if it worked": a request with an answer | Unix sockets under `/run/pai-*` | milliseconds | pai-act → pai-light "set the light"; voice → pai-tasks "start a task" |
 
 **Jev** is a decision model (TypeSafe `jev-1.13`), not a language model. It
 takes a structured situation and a small multiple-choice question and returns a
@@ -109,8 +111,8 @@ for "do this"**. The product owner agreed this split on 30 Nov.
 ## The voice, in detail
 
 Subscribers and rates as measured live on lamp-dbda at 21:03 on 30 Nov. Some
-programs subscribe only while they run a step: setup also reads `voice/heard` and
-`voice/said` during setup.
+programs subscribe only while they run a step: setup also reads `hearing/line` and
+`voice/line` during setup.
 
 | Publisher | Topic | Subscribers | How often |
 |---|---|---|---|
@@ -122,8 +124,9 @@ programs subscribe only while they run a step: setup also reads `voice/heard` an
 | pai-voice | `voice/state` | pai-control, pai-expression, pai-policy, pai-skills, lamp-update, setup | on change, plus a 1 s heartbeat in the source (0.4/s measured) |
 | pai-voice | `voice/said` | pai-expression, pai-policy, lamp-update | per answer |
 | pai-voice | `voice/sound`, `voice/progress`, `voice/activity` | pai-expression | per answer, 12.5/s, on change |
-| pai-voice | `voice/mute` | pai-control, pai-expression, lamp-update | 1/s |
-| pai-voice | `voice/privacy` | pai-control, pai-ears, pai-seen | 92/s |
+| pai-voice | `voice/mute` | no program | 1/s |
+| pai-gate | `gate/muted` | pai-control, pai-bridge, pai-expression, lamp-update and the others that go by a mute | 1/s |
+| pai-voice | `voice/privacy` | pai-ears, pai-seen | 92/s |
 | pai-voice | `room/state` | pai-expression, pai-policy | 1/s |
 | pai-controls | `controls/state`, `controls/touch`, `controls/gesture` | pai-voice, pai-control, pai-expression, setup | 49/s, per touch |
 | pai-ears | `ears/level`, `ears/classes`, `ears/sudden` | setup, pai-control, pai-skills, pai-expression | 10/s, 2/s, per sound |
@@ -157,7 +160,7 @@ with no slower answers.
  pai-eyes ────────┼─topics─► pai-expression: body language ─────────► body / light ─┼──► the person
  pai-controls ────┤        pai-body: perk up (reflex) ──────────────► servos ───────┤
  pai-tasks ───────┘        pai-policy (Jev): attention ──► logged only              │
-                    ◄──────── no shared picture · no feedback · no goals ◄────────────┘
+                    ◄──────── no shared world · no feedback · no goals ◄──────────────┘
 ```
 
 Each program decides for itself, so they can clash: on 30 Nov a reminder opened
@@ -167,7 +170,7 @@ minutes. That was fixed in the test kit, not the product.
 ## The target
 
 ```
- SENSES ──topics──► WORLD STATE  (one shared picture: who's here, who's talking to whom,
+ SENSES ──topics──► WORLD STATE  (the shared world: who's here, who's talking to whom,
                                   when the lamp last spoke, tasks running, privacy, time)
                          │
  REFLEXES stay local & instant: wake word · privacy cut · perk-up · light follows voice

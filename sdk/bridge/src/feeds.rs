@@ -7,7 +7,7 @@
 //!
 //! The camera's reader looks, and sends a frame, only while the kit is on
 //! ([`KitGate`]), the privacy slide is open and the lamp is not muted, by
-//! the voice's own word ([`Voice`]): the PM's conditions for letting the
+//! the gate's own word ([`Gate`]): the PM's conditions for letting the
 //! bridge's unit see `camera/image`'s folder (c7719145864, ruling 2), the
 //! third of them no longer the ring's mark but the mute (c7962976286, item 4).
 //!
@@ -15,17 +15,21 @@
 //! joins under the lock the feed tells under ([`Feed::join`]): the client
 //! is given that value, then everything the feed has after it, so no value
 //! falls between the two and none comes twice or out of order.
-use crate::{camera_topic, channels};
+use crate::{
+    camera_topic, channels,
+    old_mute::{Ears, OldMute},
+    talk_lines::{Marks, Talk, Talks},
+};
 use base64::Engine as _;
 use pai_bus::{Bus, Header, Kind, Message, Now, Subscriber};
-use pai_msgs::{MicrophonePrivacy, VoiceMute};
+use pai_msgs::{GateSenses, VoiceMute};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     fmt, fs, io,
     path::PathBuf,
     sync::{
-        Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak,
+        Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
         atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering},
     },
     thread,
@@ -131,6 +135,9 @@ struct Told {
     sender: broadcast::Sender<Arc<Frame>>,
     /// Changed, and joined, under this lock alone.
     kept: Mutex<Option<Kept>>,
+    /// Whether its messages name light sources, told back as their programs chose them
+    /// ([`crate::names`]).
+    names: AtomicBool,
 }
 
 impl Told {
@@ -141,7 +148,11 @@ impl Told {
     /// A bus message to every client, and, of kind `latest`, the value a
     /// client that joins later is given first.
     fn tell(&self, message: &Message) {
-        let frame = Arc::new(Frame::of(message));
+        let mut frame = Frame::of(message);
+        if self.names.load(Ordering::Acquire) {
+            crate::names::told(&mut frame.payload);
+        }
+        let frame = Arc::new(frame);
         let mut kept = self.kept();
         if message.header.kind == Kind::Latest {
             *kept = Some(Kept {
@@ -170,6 +181,15 @@ pub struct Feed {
 }
 
 impl Feed {
+    /// A message of the bridge's own to every client of this feed, kept for none.
+    pub(crate) fn say(&self, payload: Vec<u8>) {
+        let _ = self.told.sender.send(Arc::new(Frame {
+            at_ns: now_ns(),
+            payload,
+            key: None,
+        }));
+    }
+
     /// Listen from now on, and the newest kept value the feed has had unless
     /// it has expired by `now`: both under the lock the feed tells under.
     pub fn join(&self, now: &Now<'_>) -> (broadcast::Receiver<Arc<Frame>>, Option<Arc<Frame>>) {
@@ -229,6 +249,12 @@ impl Drop for Running {
 enum Held {
     Topic(String),
     Camera,
+    Image,
+    Mood,
+    Mute,
+    Talk(&'static str),
+    Room,
+    Gestures,
 }
 
 /// A feed as the bridge keeps it: its holders' handle, and what lets it be
@@ -247,6 +273,13 @@ pub struct Feeds {
     running: Arc<AtomicUsize>,
     most: usize,
     stopping: Arc<AtomicBool>,
+    /// The marked lines, read from the bridge's start ([`Self::marks`]).
+    marks: OnceLock<Arc<Mutex<Marks>>>,
+    /// The words on the two mutes, read from the bridge's start
+    /// ([`Self::mutes`]).
+    mutes: OnceLock<Arc<Mutex<OldMute>>>,
+    /// The gate's words, read from the bridge's start ([`Self::gate`]).
+    gate: OnceLock<Arc<Gate>>,
 }
 
 impl Default for Feeds {
@@ -263,7 +296,53 @@ impl Feeds {
             running: Arc::new(AtomicUsize::new(0)),
             most,
             stopping: Arc::new(AtomicBool::new(false)),
+            marks: OnceLock::new(),
+            mutes: OnceLock::new(),
+            gate: OnceLock::new(),
         }
+    }
+
+    /// The marked lines every talk feed goes by: from the first call on, which
+    /// the bridge makes as it starts, read until the feeds stop.
+    pub fn marks(&self, bus: &Bus, from: GateFrom) -> io::Result<Arc<Mutex<Marks>>> {
+        if let Some(marks) = self.marks.get() {
+            return Ok(marks.clone());
+        }
+        let made = Marks::on(bus, from)?;
+        let marks = self.marks.get_or_init(|| made.clone()).clone();
+        if Arc::ptr_eq(&marks, &made) {
+            let (marks, stopping) = (made, self.stopping.clone());
+            thread::Builder::new().name("marks".into()).spawn(move || {
+                while !stopping.load(Ordering::Acquire) {
+                    marks.lock().unwrap_or_else(PoisonError::into_inner).read();
+                    thread::sleep(WAIT);
+                }
+            })?;
+        }
+        Ok(marks)
+    }
+
+    /// What the gate and the old voice say of the mute: from the first call on,
+    /// which the bridge makes as it starts, read until the feeds stop. A
+    /// reader checked by writer gets no kept word, so one bound when a program
+    /// first asks would tell it muted on an open lamp.
+    pub fn mutes(&self, bus: &Bus, from: GateFrom) -> io::Result<Arc<Mutex<OldMute>>> {
+        if let Some(mutes) = self.mutes.get() {
+            return Ok(mutes.clone());
+        }
+        let mut ears = Ears::on(bus, from)?;
+        let made = Arc::new(Mutex::new(OldMute::default()));
+        let mutes = self.mutes.get_or_init(|| made.clone()).clone();
+        if Arc::ptr_eq(&mutes, &made) {
+            ears.kept(&made);
+            let stopping = self.stopping.clone();
+            thread::Builder::new().name("mutes".into()).spawn(move || {
+                while !stopping.load(Ordering::Acquire) {
+                    ears.listen(&made);
+                }
+            })?;
+        }
+        Ok(mutes)
     }
 
     /// The feed of a bus topic, bound now if nobody holds one, so that what
@@ -272,37 +351,233 @@ impl Feeds {
     /// published meanwhile comes to the thread as a datagram, or from the
     /// topic's file, and is never counted had unseen.
     pub fn topic(&self, bus: &Bus, topic: &str) -> io::Result<Arc<Feed>> {
+        let marks = self.marks.get().cloned();
         self.hold(Held::Topic(topic.to_owned()), |told| {
+            let judged = crate::talk_lines::is_judged(topic);
+            told.names
+                .store(crate::names::tells(topic), Ordering::Release);
             let mut subscriber = bus.subscribe(topic, NAME)?;
             if let Ok(Some(message)) = subscriber.latest()
                 && !message.expired
+                && let Some(message) = for_programs(judged, marks.as_deref(), message)
             {
                 told.tell(&message);
             }
-            Ok(Box::new(move |told, stop| follow(subscriber, told, stop)))
-        })
-    }
-
-    /// The feed of the camera's newest frame ([`look`]), the voice's words
-    /// heard while it runs ([`Voice`]): none if they can't be subscribed to.
-    pub fn camera(&self, camera: Camera) -> io::Result<Arc<Feed>> {
-        self.hold(Held::Camera, |_| {
-            let heard = camera.voice.subscribe(&camera.bus)?;
-            let from = camera.voice;
+            // Who talks is told beside what `pai-world` says (`talk_lines::Talks`).
+            let clock = (topic == pai_msgs::WorldEvent::TOPIC).then(|| bus.clone());
             Ok(Box::new(move |told, stop| {
-                let voice = Voice::default();
-                let done = AtomicBool::new(false);
-                thread::scope(|scope| {
-                    for (subscriber, word) in heard.into_iter().zip([&voice.slide, &voice.mute]) {
-                        let done = &done;
-                        scope.spawn(move || word.follow(subscriber, from, done));
-                    }
-                    // However the looks end, a panic too, the two let go.
-                    let _done = Done(&done);
-                    watch(&camera, &voice, told, stop);
+                let marks = marks.as_deref();
+                let mut talks = clock.zip(marks).map(|(clock, marks)| {
+                    let mut lines = marks.lock().unwrap_or_else(PoisonError::into_inner);
+                    let talks = Talks::since(&mut lines, clock.now().monotonic_us);
+                    drop(lines);
+                    (clock, marks, talks)
+                });
+                follow(subscriber, judged, marks, told, stop, &mut || {
+                    let (clock, marks, talks) = talks.as_mut()?;
+                    let mut lines = marks.lock().unwrap_or_else(PoisonError::into_inner);
+                    talks.news(&mut lines, clock.now().monotonic_us)
                 });
             }))
         })
+    }
+
+    /// The feed of `mood/state` on a lamp that no longer says it ([`OldMood`]),
+    /// for the programs released before: told out of `expression/state`'s mood.
+    pub fn mood(&self, bus: &Bus) -> io::Result<Arc<Feed>> {
+        use std::time::Instant;
+        self.hold(Held::Mood, |told| {
+            let mut subscriber = bus.subscribe(EXPRESSION_STATE, NAME)?;
+            let mut mood = OldMood::default();
+            if let Ok(Some(message)) = subscriber.latest()
+                && !message.expired
+                && let Some(message) = mood.of(&message, Instant::now())
+            {
+                told.tell(&message);
+            }
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    match subscriber.recv(WAIT) {
+                        Ok(Some(message)) => {
+                            if let Some(message) = mood.of(&message, Instant::now()) {
+                                told.tell(&message);
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(_) => thread::sleep(WAIT),
+                    }
+                }
+            }))
+        })
+    }
+
+    /// The feed of `body/gesture`, what a program's gesture is asked as told under the program's
+    /// name ([`crate::gestures`]).
+    pub(crate) fn gestures(
+        &self,
+        bus: &Bus,
+        book: Arc<crate::gestures::Book>,
+    ) -> io::Result<Arc<Feed>> {
+        self.hold(Held::Gestures, |_| {
+            let mut subscriber = bus.subscribe(pai_msgs::BodyGesture::TOPIC, NAME)?;
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    match subscriber.recv(WAIT) {
+                        Ok(Some(message)) => {
+                            let mut frame = Frame::of(&message);
+                            book.told(&mut frame.payload);
+                            let _ = told.sender.send(Arc::new(frame));
+                        }
+                        Ok(None) => {}
+                        Err(_) => thread::sleep(WAIT),
+                    }
+                }
+            }))
+        })
+    }
+
+    /// What the gate says of the senses and of the mute: from the first call on, which the bridge
+    /// makes as it starts, read until the feeds stop, so who asks for the camera is answered at
+    /// once.
+    pub fn gate(&self, bus: &Bus, from: GateFrom) -> io::Result<Arc<Gate>> {
+        if let Some(gate) = self.gate.get() {
+            return Ok(gate.clone());
+        }
+        let heard = from.subscribe(bus)?;
+        let made = Arc::new(Gate::default());
+        let gate = self.gate.get_or_init(|| made.clone()).clone();
+        if Arc::ptr_eq(&gate, &made) {
+            for (subscriber, word) in heard.into_iter().zip([Gate::slide, Gate::mute]) {
+                let (gate, stopping) = (made.clone(), self.stopping.clone());
+                thread::Builder::new()
+                    .name("gate".into())
+                    .spawn(move || word(&gate).follow(subscriber, from, &stopping))?;
+            }
+        }
+        Ok(gate)
+    }
+
+    /// The feed of the camera's newest frame ([`look`]), behind the gate
+    /// ([`Self::gate`]): none if its words can't be subscribed to.
+    pub fn camera(&self, camera: Camera) -> io::Result<Arc<Feed>> {
+        let gate = self.gate(&camera.bus, camera.gate)?;
+        self.hold(Held::Camera, |_| {
+            Ok(Box::new(move |told, stop| {
+                watch(&camera, &gate, told, stop)
+            }))
+        })
+    }
+
+    /// The feed of `camera/image`, the eyes' word on each frame, behind the same gate as the frames:
+    /// while it isn't open nothing is told, and nothing said before it opened is told after.
+    pub fn image(&self, camera: Camera) -> io::Result<Arc<Feed>> {
+        let gate = self.gate(&camera.bus, camera.gate)?;
+        self.hold(Held::Image, |told| {
+            let mut images = camera.bus.subscribe(pai_msgs::ImageRef::TOPIC, NAME)?;
+            let tell = |gate: &Gate, told: &Told, message: &Message| {
+                if gate.was_open(message.header.at_us) {
+                    told.tell(message);
+                }
+            };
+            let kept = move |images: &mut Subscriber, gate: &Gate, told: &Told| {
+                if let Ok(Some(message)) = images.latest()
+                    && !message.expired
+                {
+                    tell(gate, told, &message);
+                }
+            };
+            let mut was_open = open(&camera, &gate);
+            if was_open {
+                kept(&mut images, &gate, told);
+            }
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    let said = images.recv(WAIT);
+                    let is_open = open(&camera, &gate);
+                    if !is_open {
+                        told.kept().take();
+                    } else if let Ok(Some(message)) = &said {
+                        tell(&gate, told, message);
+                    } else if !was_open {
+                        kept(&mut images, &gate, told);
+                    }
+                    was_open = is_open;
+                    if said.is_err() {
+                        thread::sleep(WAIT);
+                    }
+                }
+            }))
+        })
+    }
+
+    /// The feed of `room/state` ([`crate::room_state::Rooms`]).
+    pub fn room(&self, bus: &Bus) -> io::Result<Arc<Feed>> {
+        self.hold(Held::Room, |told| {
+            let mut rooms = crate::room_state::Rooms::on(bus)?;
+            if let Some(message) = rooms.kept() {
+                told.tell(&message);
+            }
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    for message in rooms.next() {
+                        told.tell(&message);
+                    }
+                }
+            }))
+        })
+    }
+
+    /// The feed of `voice/mute` ([`OldMute`]): the bridge's own word of it.
+    pub fn mute(&self, bus: &Bus, from: GateFrom) -> io::Result<Arc<Feed>> {
+        let heard = self.mutes(bus, from)?;
+        self.hold(Held::Mute, |told| {
+            let bus = bus.clone();
+            let mut mute = OldMute::default();
+            mute.hear(&heard);
+            if let Some(message) = mute.tells(bus.now().monotonic_us, bus.now().unix_ms) {
+                told.tell(&message);
+            }
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    thread::sleep(WAIT);
+                    mute.hear(&heard);
+                    let now = bus.now();
+                    if let Some(message) = mute.tells(now.monotonic_us, now.unix_ms) {
+                        told.tell(&message);
+                    }
+                }
+            }))
+        })
+    }
+
+    /// The feed of `voice/heard` or `voice/said` ([`Talk`]).
+    pub fn talk(&self, bus: &Bus, topic: &'static str, from: GateFrom) -> io::Result<Arc<Feed>> {
+        let marks = self.marks(bus, from)?;
+        self.hold(Held::Talk(topic), |told| {
+            told.names
+                .store(crate::names::tells(topic), Ordering::Release);
+            let mut talk = Talk::on(bus, topic, from, marks)?;
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    for message in talk.next() {
+                        told.tell(&message);
+                    }
+                }
+            }))
+        })
+    }
+
+    /// A message of the bridge's own to the clients subscribed to `topic` now, beside what the
+    /// bus says there; with none, nothing is kept.
+    pub fn say(&self, topic: &str, payload: Vec<u8>) {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = held.get(&Held::Topic(topic.to_owned())) {
+            let _ = entry.told.sender.send(Arc::new(Frame {
+                at_ns: now_ns(),
+                payload,
+                key: None,
+            }));
+        }
     }
 
     /// Feed threads alive now.
@@ -350,6 +625,7 @@ impl Feeds {
         let told = Arc::new(Told {
             sender: broadcast::channel(QUEUED).0,
             kept: Mutex::new(None),
+            names: AtomicBool::new(false),
         });
         let work = start(&told)?;
         let life = Arc::new(AtomicU8::new(RUNNING));
@@ -396,14 +672,96 @@ impl Feeds {
     }
 }
 
-/// A bus topic's messages, to every client of its feed.
-fn follow(mut subscriber: Subscriber, told: &Told, stop: &Stop) {
+/// Where the lamp says what it feels now; `mood/state` said it before.
+pub const EXPRESSION_STATE: &str = "expression/state";
+
+use std::time::Instant;
+
+/// `mood/state` as `pai-mood` told it, out of `expression/state`: at once on a
+/// change, and once a second. Only what the lamp still says is in it: no
+/// `awake`, `attention` or `familiar`, and never `felt`.
+#[derive(Default)]
+struct OldMood {
+    /// What was last told (`asleep`, `energy`, `warmth`) and when.
+    last: Option<(Option<bool>, f64, f64, Instant)>,
+    sequence: u64,
+}
+
+impl OldMood {
+    fn of(&mut self, message: &Message, now: Instant) -> Option<Message> {
+        let said: Value = serde_json::from_slice(&message.payload).ok()?;
+        let mood = said.get("mood")?;
+        let (energy, warmth) = (mood["energy"].as_f64()?, mood["warmth"].as_f64()?);
+        let asleep = said["asleep"].as_bool();
+        if let Some((was_asleep, was_energy, was_warmth, at)) = self.last
+            && was_asleep == asleep
+            && (was_energy - energy).abs() < 0.01
+            && (was_warmth - warmth).abs() < 0.01
+            && now.duration_since(at) < Duration::from_secs(1)
+        {
+            return None;
+        }
+        self.last = Some((asleep, energy, warmth, now));
+        self.sequence += 1;
+        let at_us = said["stamp"]["at_us"].as_u64()?;
+        let mut old = json!({
+            "stamp": {"clock_id": said["stamp"]["clock_id"], "at_us": at_us, "sequence": self.sequence},
+            "session_id": format!("{NAME}-{}", std::process::id()),
+            "energy": mood["energy"],
+            "warmth": mood["warmth"],
+            "familiarity": "unknown",
+        });
+        if let Some(asleep) = asleep {
+            old["asleep"] = asleep.into();
+        }
+        if let Ok(breath) = serde_json::from_value::<pai_msgs::MoodBreath>(mood["breath"].clone()) {
+            old["breath"] = json!({"phase": breath.phase_at(at_us) as f32, "pace": breath.pace});
+        }
+        let mut out = message.clone();
+        out.header.topic = crate::channels::MOOD_STATE_TOPIC.to_owned();
+        out.header.kind = Kind::Latest;
+        // As long as `pai-mood`'s own state was good for.
+        out.header.expires_ms = Some(2_500);
+        out.payload = serde_json::to_vec(&old).ok()?;
+        Some(out)
+    }
+}
+
+/// A bus message as programs get it ([`Marks::for_programs`]), the lines read
+/// first. Without them nothing that may tell of a line is told. Sound passes as it is.
+fn for_programs(judged: bool, marks: Option<&Mutex<Marks>>, message: Message) -> Option<Message> {
+    if !judged || message.header.enc != pai_bus::JSON {
+        return Some(message);
+    }
+    let mut marks = marks?.lock().unwrap_or_else(PoisonError::into_inner);
+    marks.read();
+    marks.for_programs(message)
+}
+
+/// A bus topic's messages, to every client of its feed, and the bridge's `own` beside them.
+fn follow(
+    mut subscriber: Subscriber,
+    judged: bool,
+    marks: Option<&Mutex<Marks>>,
+    told: &Told,
+    stop: &Stop,
+    own: &mut dyn FnMut() -> Option<Value>,
+) {
     let mut failing = false;
     while !stop.now() {
+        if let Some(event) = own() {
+            let _ = told.sender.send(Arc::new(Frame {
+                at_ns: now_ns(),
+                payload: event.to_string().into_bytes(),
+                key: None,
+            }));
+        }
         match subscriber.recv(WAIT) {
             Ok(Some(message)) => {
                 failing = false;
-                told.tell(&message);
+                if let Some(message) = for_programs(judged, marks, message) {
+                    told.tell(&message);
+                }
             }
             Ok(None) => {}
             Err(error) => {
@@ -440,8 +798,8 @@ pub struct Camera {
     /// Whether the kit is on, asked first at each look: off, nothing is read
     /// or sent.
     pub kit: KitGate,
-    /// Who the voice's words are taken from.
-    pub voice: VoiceFrom,
+    /// Who the slide's word and the mute's are taken from.
+    pub gate: GateFrom,
     /// The frames' files opened so far by this camera's looks, as
     /// pai-control counts its own (`camera_topic::Topic::reads`).
     pub reads: Arc<AtomicU64>,
@@ -497,76 +855,94 @@ impl fmt::Debug for KitGate {
     }
 }
 
-/// A privacy lease said this long ago or more is a closed slide:
-/// pai-control's `watch::PRIVACY_LAPSE_US`, a voice that stalls stops
-/// renewing it.
-pub const PRIVACY_LAPSE_US: u64 = 1_000_000;
+/// The senses said open this long ago or more are shut: pai-control's
+/// `watch::PRIVACY_LAPSE_US`, a gate that stalls says nothing more.
+pub const PRIVACY_LAPSE_US: u64 = GateSenses::LASTS.as_micros() as u64;
 /// A mute said this long ago or more is a muted lamp: pai-control's
-/// `watch::MUTE_LAPSE_US`, the voice says it every second.
+/// `watch::MUTE_LAPSE_US`, the gate says it every second.
 pub const MUTE_LAPSE_US: u64 = 3_000_000;
 
-/// The voice's service, the one writer of `voice/privacy` and `voice/mute`
-/// on a lamp, as the kernel names each message's sender.
-const VOICE_SERVICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
-/// The voice's name in its messages' headers.
-const VOICE: &str = "voice";
+/// The gate's name in its messages' headers.
+const GATE: &str = "gate";
 
-/// Who the voice's words are taken from.
+/// Who the slide's word and the mute's are taken from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VoiceFrom {
-    /// The voice's service alone ([`VOICE_SERVICE`]): a lamp's.
+pub enum GateFrom {
+    /// The gate's service alone, as the kernel names each message's sender
+    /// ([`GateSenses::WRITERS`], [`VoiceMute::GATE_WRITERS`]): a lamp's.
     Service,
-    /// A simulator's voice, which no service runs and, off Linux, no kernel
-    /// names: a message whose header names the voice.
+    /// A simulator's parts, which no service runs and, off Linux, no kernel
+    /// names: a message whose header names the part.
     Simulator,
 }
 
-impl VoiceFrom {
+impl GateFrom {
     /// The slide's and the mute's subscribers on `bus`.
     fn subscribe(self, bus: &Bus) -> io::Result<[Subscriber; 2]> {
-        let on = |topic, type_name| match self {
-            Self::Service => bus.subscribe_from(topic, NAME, type_name, VOICE_SERVICE),
+        let on = |topic, type_name, writers| match self {
+            Self::Service => bus.subscribe_from(topic, NAME, type_name, writers),
             Self::Simulator => bus.subscribe_typed(topic, NAME, type_name),
         };
         Ok([
-            on(MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE)?,
-            on(VoiceMute::TOPIC, VoiceMute::TYPE)?,
+            on(GateSenses::TOPIC, GateSenses::TYPE, GateSenses::WRITERS)?,
+            on(
+                VoiceMute::GATE_TOPIC,
+                VoiceMute::TYPE,
+                VoiceMute::GATE_WRITERS,
+            )?,
         ])
     }
 }
 
-/// What the voice last said of the slide and of its mute, as pai-control's
+/// What the gate last said of the senses and of the mute, as pai-control's
 /// watch judges them: each closed until it was heard, when it says so, when
 /// it can't be read, and once it is old.
-struct Voice {
+pub struct Gate {
     slide: Word,
     mute: Word,
 }
 
-impl Default for Voice {
+impl Default for Gate {
     fn default() -> Self {
         Self {
-            slide: Word::new(PRIVACY_LAPSE_US, |lease| {
-                lease["permitted"] == true && lease["physical_muted"] != true
-            }),
+            // Open only with the slide open too (or on a lamp with none).
+            slide: Word::new(PRIVACY_LAPSE_US, |senses| senses["open"] == true),
             // Whatever muted it: asleep, a button, the restart guard, an app.
             mute: Word::new(MUTE_LAPSE_US, |mute| mute["muted"] == false),
         }
     }
 }
 
-impl Voice {
+impl Gate {
+    fn slide(&self) -> &Word {
+        &self.slide
+    }
+
+    fn mute(&self) -> &Word {
+        &self.mute
+    }
+
     /// Whether the slide is open and the lamp not muted at `now_us`.
     fn open(&self, now_us: u64) -> bool {
         self.slide.open(now_us) && self.mute.open(now_us)
     }
+
+    /// Whether what was said `at_us` was said since both opened last: what was said before is not
+    /// told once they open.
+    fn was_open(&self, at_us: u64) -> bool {
+        [&self.slide, &self.mute]
+            .iter()
+            .all(|word| at_us >= word.since_us.load(Ordering::Acquire))
+    }
 }
 
-/// One of the voice's words.
+/// One of the two.
 struct Word {
     /// When the newest was said, on this boot's monotonic clock, if it
     /// opens; 0 if it closes, or none was heard.
     said_us: AtomicU64,
+    /// When it opened last, on the same clock.
+    since_us: AtomicU64,
     good_us: u64,
     opens: fn(&Value) -> bool,
 }
@@ -575,6 +951,7 @@ impl Word {
     fn new(good_us: u64, opens: fn(&Value) -> bool) -> Self {
         Self {
             said_us: AtomicU64::new(0),
+            since_us: AtomicU64::new(u64::MAX),
             good_us,
             opens,
         }
@@ -585,17 +962,20 @@ impl Word {
         said_us != 0 && now_us.saturating_sub(said_us) < self.good_us
     }
 
-    fn take(&self, message: &Message, from: VoiceFrom) {
-        if from == VoiceFrom::Simulator && message.header.source != VOICE {
+    fn take(&self, message: &Message, from: GateFrom) {
+        if from == GateFrom::Simulator && message.header.source != GATE {
             return;
         }
         let opens = message.json().is_ok_and(|said| (self.opens)(&said));
         let said_us = if opens { message.header.at_us } else { 0 };
+        if opens && !self.open(said_us) {
+            self.since_us.store(said_us, Ordering::Release);
+        }
         self.said_us.store(said_us, Ordering::Release);
     }
 
     /// Each word as it comes, until `done`.
-    fn follow(&self, mut subscriber: Subscriber, from: VoiceFrom, done: &AtomicBool) {
+    fn follow(&self, mut subscriber: Subscriber, from: GateFrom, done: &AtomicBool) {
         while !done.load(Ordering::Acquire) {
             match subscriber.recv(WAIT) {
                 Ok(Some(message)) => self.take(&message, from),
@@ -604,15 +984,6 @@ impl Word {
                 Err(_) => thread::sleep(WAIT),
             }
         }
-    }
-}
-
-/// Sets its flag when it goes.
-struct Done<'a>(&'a AtomicBool);
-
-impl Drop for Done<'_> {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Release);
     }
 }
 
@@ -629,10 +1000,10 @@ pub fn wanted_file(environment: impl Fn(&str) -> Option<std::ffi::OsString>) -> 
 
 /// The newest frame, each new one once, while the camera may be read
 /// ([`look`]).
-fn watch(camera: &Camera, voice: &Voice, told: &Told, stop: &Stop) {
+fn watch(camera: &Camera, gate: &Gate, told: &Told, stop: &Stop) {
     let mut last = None;
     while !stop.now() {
-        if let Some(frame) = look(camera, voice, &mut last) {
+        if let Some(frame) = look(camera, gate, &mut last) {
             let _ = told.sender.send(Arc::new(frame));
         }
         thread::sleep(camera.every);
@@ -641,21 +1012,21 @@ fn watch(camera: &Camera, voice: &Voice, told: &Told, stop: &Stop) {
 
 /// Whether the camera may be read now: the kit on, asked before anything
 /// else, the slide open and the lamp not muted.
-fn open(camera: &Camera, voice: &Voice) -> bool {
-    camera.kit.on() && voice.open(camera.bus.now().monotonic_us)
+fn open(camera: &Camera, gate: &Gate) -> bool {
+    camera.kit.on() && gate.open(camera.bus.now().monotonic_us)
 }
 
 /// One look: nothing is read or sent unless the camera is [`open`], asked
 /// again once the frame is read, as pai-control asks before a frame leaves.
-fn look(camera: &Camera, voice: &Voice, last: &mut Option<u64>) -> Option<Frame> {
-    if !open(camera, voice) {
+fn look(camera: &Camera, gate: &Gate, last: &mut Option<u64>) -> Option<Frame> {
+    if !open(camera, gate) {
         return None;
     }
     if let Some(wanted) = &camera.wanted {
         let _ = fs::write(wanted, b"");
     }
     let frame = newest(camera, last).ok()?;
-    open(camera, voice).then_some(frame)
+    open(camera, gate).then_some(frame)
 }
 
 /// The frame `camera/image`'s kept message names, as a
@@ -769,6 +1140,47 @@ mod tests {
             }
         }
         seen
+    }
+
+    #[test]
+    fn a_reminders_words_stay_on_the_lamp() {
+        let root = Root::new("reminder");
+        let bus = root.bus();
+        let words = json!({"kind": "reminder", "text": "secret words", "person": "secret-person"});
+        let notice = json!({"id": 1, "delivery": 2, "due_unix_ms": 3, "words": words});
+        let told = json!([{"id": 1, "delivery": 2, "words": words, "said_unix_ms": 5}]);
+        let due = json!({"pending": 1, "oldest": notice, "skill": notice, "yours": [notice, notice], "told": told});
+        let world = json!({"people_in_view": 1, "signals": {"due": due, "told": told}});
+        let feeds = Feeds::default();
+        feeds.marks(&bus, GateFrom::Simulator).unwrap();
+        for (topic, mut body, left) in [
+            (
+                "schedule/due",
+                due,
+                json!({"pending": 1, "oldest": {"id": 1, "delivery": 2, "due_unix_ms": 3}}),
+            ),
+            ("world/state", world, json!({"people_in_view": 1})),
+        ] {
+            let mut state = bus.publisher(topic, Kind::Latest, "fixture").unwrap();
+            state.publish_json(1, &body).unwrap();
+            let feed = feeds.topic(&bus, topic).unwrap();
+            // The first value a client is given, then a live one.
+            assert_eq!(given(&feed, &bus, &left), std::slice::from_ref(&left));
+            let (mut receiver, _) = feed.join(&bus.now());
+            body["pending"] = json!(2);
+            state.publish_json(2, &body).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            let live = loop {
+                match receiver.try_recv() {
+                    Ok(frame) if json_of(&frame)["pending"] == 2 => break json_of(&frame),
+                    _ => assert!(Instant::now() < deadline, "{topic}: no live value"),
+                }
+                thread::sleep(Duration::from_millis(5));
+            };
+            let mut left = left;
+            left["pending"] = json!(2);
+            assert_eq!(live, left);
+        }
     }
 
     #[test]
@@ -906,7 +1318,7 @@ mod tests {
             fresh: camera_topic::FRESH,
             wanted: None,
             kit: KitGate::new(|| true),
-            voice: VoiceFrom::Simulator,
+            gate: GateFrom::Simulator,
             reads: Arc::default(),
         }
     }
@@ -1046,7 +1458,7 @@ mod tests {
             fresh: camera_topic::FRESH,
             wanted,
             kit: KitGate::new(|| true),
-            voice: VoiceFrom::Simulator,
+            gate: GateFrom::Simulator,
             reads: Arc::default(),
         };
         let names = || {
@@ -1132,10 +1544,10 @@ mod tests {
         }
     }
 
-    /// The voice's stand-in: until it is dropped, says the privacy lease
-    /// every 10 ms and the mute every 100 ms (the voice's own is every
+    /// The gate's stand-in: until it is dropped, says the senses
+    /// every 10 ms and the mute every 100 ms (the gate's own is every
     /// second), as `slide` and `mute` have them; none, and it says none. A
-    /// change is said before the call that makes it returns, as the voice
+    /// change is said before the call that makes it returns, as the gate
     /// says its own at once.
     struct Says {
         slide: Arc<Mutex<(Option<bool>, pai_bus::Publisher)>>,
@@ -1151,8 +1563,8 @@ mod tests {
         }
 
         fn start(bus: &Bus, slide: Option<bool>, mute: Option<Value>) -> Self {
-            let slide = Arc::new(Mutex::new((slide, lease_publisher(bus, VOICE))));
-            let mute = Arc::new(Mutex::new((mute, mute_publisher(bus, VOICE))));
+            let slide = Arc::new(Mutex::new((slide, senses_publisher(bus, GATE))));
+            let mute = Arc::new(Mutex::new((mute, mute_publisher(bus, GATE))));
             let stop = Arc::new(AtomicBool::new(false));
             let thread = thread::spawn({
                 let (slide, mute, stop) = (slide.clone(), mute.clone(), stop.clone());
@@ -1161,8 +1573,8 @@ mod tests {
                         if stop.load(Ordering::Acquire) {
                             return;
                         }
-                        if let (Some(open), leases) = &mut *slide.lock().unwrap() {
-                            say_lease(leases, *open);
+                        if let (Some(open), senses) = &mut *slide.lock().unwrap() {
+                            say_senses(senses, *open);
                         }
                         if turn % 10 == 0
                             && let (Some(mute), mutes) = &mut *mute.lock().unwrap()
@@ -1182,8 +1594,8 @@ mod tests {
         }
 
         fn slide(&self, open: bool) {
-            let (slide, leases) = &mut *self.slide.lock().unwrap();
-            say_lease(leases, open);
+            let (slide, senses) = &mut *self.slide.lock().unwrap();
+            say_senses(senses, open);
             *slide = Some(open);
         }
 
@@ -1203,31 +1615,34 @@ mod tests {
         }
     }
 
-    fn lease_publisher(bus: &Bus, source: &str) -> pai_bus::Publisher {
-        let declared = MicrophonePrivacy::declaration();
-        bus.publisher_declared(MicrophonePrivacy::TOPIC, &declared, source)
+    fn senses_publisher(bus: &Bus, source: &str) -> pai_bus::Publisher {
+        let declared = GateSenses::declaration();
+        bus.publisher_declared(GateSenses::TOPIC, &declared, source)
             .unwrap()
     }
 
     fn mute_publisher(bus: &Bus, source: &str) -> pai_bus::Publisher {
-        bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), source)
+        bus.publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), source)
             .unwrap()
     }
 
-    /// `voice/mute` said now.
+    /// `gate/muted` said now.
     fn say_mute(publisher: &mut pai_bus::Publisher, mute: &Value) {
         publisher
             .publish_json(pai_bus::monotonic_us(), mute)
             .unwrap();
     }
 
-    /// `voice/privacy` said now, shaped as `MicrophonePrivacy` is where the
-    /// gate reads it.
-    fn say_lease(publisher: &mut pai_bus::Publisher, open: bool) {
+    /// `gate/senses` said now, shut for the slide where it is not open.
+    fn say_senses(publisher: &mut pai_bus::Publisher, open: bool) {
         publisher
             .publish_json(
                 pai_bus::monotonic_us(),
-                &json!({"permitted": open, "physical_muted": !open, "no_slide": false}),
+                &GateSenses {
+                    open,
+                    why: (!open).then(|| "slide".to_owned()),
+                    name: false,
+                },
             )
             .unwrap();
     }
@@ -1331,8 +1746,8 @@ mod tests {
         assert!(!gate.on(), "unknown content");
     }
 
-    /// Condition (b): a slide that is closed, that the voice never said
-    /// anything of, or whose lease stopped coming, opens nothing and sends
+    /// Condition (b): a slide that is closed, that the gate never said
+    /// anything of, or whose word stopped coming, opens nothing and sends
     /// nothing; nor does an open one while no mute was ever heard.
     #[test]
     fn an_unheard_closed_or_stale_slide_opens_and_sends_nothing() {
@@ -1342,18 +1757,18 @@ mod tests {
         let _eyes = Eyes::start(&bus, &camera.folder);
         let feeds = Feeds::default();
         let (_feed, mut frames) = subscribed(&feeds, &camera);
-        shut(&camera, &mut frames, "a silent voice");
+        shut(&camera, &mut frames, "a silent gate");
         let says = Says::start(&bus, None, Some(json!({"muted": false})));
-        shut(&camera, &mut frames, "no lease");
+        shut(&camera, &mut frames, "no word of the slide");
         says.slide(false);
         shut(&camera, &mut frames, "closed");
         assert_eq!(camera.reads(), 0);
         says.slide(true);
         flows(&mut frames, "open");
-        // The voice stalls: closed within a second.
+        // The gate stalls: closed once its word has run out.
         drop(says);
         thread::sleep(Duration::from_micros(PRIVACY_LAPSE_US));
-        shut(&camera, &mut frames, "a stale lease");
+        shut(&camera, &mut frames, "a stale word");
         let _says = Says::open(&bus);
         flows(&mut frames, "renewed");
 
@@ -1398,34 +1813,36 @@ mod tests {
 
     #[test]
     fn a_word_opens_only_while_it_is_fresh() {
-        let voice = Voice::default();
+        let gate = Gate::default();
         let at = 10_000_000;
-        assert!(!voice.open(at), "unheard");
-        voice.slide.said_us.store(at, Ordering::Release);
-        assert!(!voice.open(at), "no mute heard");
-        voice.mute.said_us.store(at, Ordering::Release);
-        assert!(voice.open(at));
-        assert!(voice.open(at + PRIVACY_LAPSE_US - 1));
-        assert!(!voice.open(at + PRIVACY_LAPSE_US));
-        assert!(voice.mute.open(at + MUTE_LAPSE_US - 1));
-        assert!(!voice.mute.open(at + MUTE_LAPSE_US));
+        assert!(!gate.open(at), "unheard");
+        gate.slide.said_us.store(at, Ordering::Release);
+        assert!(!gate.open(at), "no mute heard");
+        gate.mute.said_us.store(at, Ordering::Release);
+        assert!(gate.open(at));
+        assert!(gate.open(at + PRIVACY_LAPSE_US - 1));
+        assert!(!gate.open(at + PRIVACY_LAPSE_US));
+        assert!(gate.mute.open(at + MUTE_LAPSE_US - 1));
+        assert!(!gate.mute.open(at + MUTE_LAPSE_US));
     }
 
-    /// On a lamp the kernel names the sender: only the voice's service
+    /// On a lamp the kernel names the sender: only the gate's service
     /// opens the camera, whatever a message's header says, and another's
     /// word leaves the gate as it was. A simulator's goes by the header.
     #[test]
-    fn only_the_voice_s_own_word_opens_the_camera() {
+    fn only_the_gate_s_own_word_of_the_mute_opens_the_camera() {
+        const AS_THE_GATE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-gate.service", "root")];
         let root = Root::new("words");
         let bus = root.bus();
         let sender = Arc::new(Mutex::new(("pai-skills.service", 0)));
         let named = sender.clone();
         let mut heard = bus
             .subscribe_from_naming(
-                VoiceMute::TOPIC,
+                VoiceMute::GATE_TOPIC,
                 NAME,
                 VoiceMute::TYPE,
-                VOICE_SERVICE,
+                // As the gate's, with a user every machine has.
+                AS_THE_GATE,
                 Box::new(move |_| {
                     let (unit, uid) = *named.lock().unwrap();
                     Some(pai_bus::caller::Caller {
@@ -1436,41 +1853,132 @@ mod tests {
                 }),
             )
             .unwrap();
-        let [_, mut real] = VoiceFrom::Service.subscribe(&bus).unwrap();
-        let mut says = mute_publisher(&bus, VOICE);
-        let mute = Voice::default().mute;
+        let [_, mut real] = GateFrom::Service.subscribe(&bus).unwrap();
+        let mut says = mute_publisher(&bus, GATE);
+        let mute = Gate::default().mute;
         let mut say = |muted: bool| {
             say_mute(&mut says, &json!({"muted": muted}));
             while let Some(message) = heard.recv(Duration::from_millis(200)).unwrap() {
-                mute.take(&message, VoiceFrom::Service);
+                mute.take(&message, GateFrom::Service);
             }
             mute.open(pai_bus::monotonic_us())
         };
         assert!(!say(false), "another service's");
-        *sender.lock().unwrap() = ("pai-voice.service", 1_000);
+        *sender.lock().unwrap() = ("pai-gate.service", 1_000);
         assert!(!say(false), "another user's service of that name");
-        *sender.lock().unwrap() = ("pai-voice.service", 0);
-        assert!(say(false), "the voice's");
+        *sender.lock().unwrap() = ("pai-gate.service", 0);
+        assert!(say(false), "the gate's");
         *sender.lock().unwrap() = ("pai-skills.service", 0);
         assert!(say(true), "another's word closed it");
-        *sender.lock().unwrap() = ("pai-voice.service", 0);
+        *sender.lock().unwrap() = ("pai-gate.service", 0);
         assert!(!say(true));
-        // This process is not the voice's service.
+        // This process is not the gate's service.
         assert!(real.recv(Duration::from_millis(200)).unwrap().is_none());
 
         let mut heard = bus
-            .subscribe_typed(VoiceMute::TOPIC, "simulated", VoiceMute::TYPE)
+            .subscribe_typed(VoiceMute::GATE_TOPIC, "simulated", VoiceMute::TYPE)
             .unwrap();
         let mut simulated = |source: &str| {
             say_mute(&mut mute_publisher(&bus, source), &json!({"muted": false}));
             while let Some(message) = heard.recv(Duration::from_millis(200)).unwrap() {
                 if !message.json().unwrap()["muted"].as_bool().unwrap() {
-                    mute.take(&message, VoiceFrom::Simulator);
+                    mute.take(&message, GateFrom::Simulator);
                 }
             }
             mute.open(pai_bus::monotonic_us())
         };
         assert!(!simulated(NAME));
-        assert!(simulated(VOICE));
+        assert!(!simulated("voice"));
+        assert!(simulated(GATE));
+    }
+}
+
+#[cfg(test)]
+mod old_mood_tests {
+    use super::*;
+
+    fn said(at_us: u64, energy: f64, felt: bool) -> Message {
+        let mut mood = json!({"energy": energy, "warmth": 0.5,
+            "breath": {"phase": 0.25, "pace": 1.0, "at_us": at_us}});
+        if felt {
+            mood["felt"] = json!({"kind": "glad", "until_us": at_us + 1});
+        }
+        let bus = Bus::new(PathBuf::from(format!(
+            "/tmp/mood-{}-{at_us}",
+            std::process::id()
+        )))
+        .unwrap();
+        let mut subscriber = bus.subscribe(EXPRESSION_STATE, "t").unwrap();
+        let mut publisher = bus
+            .publisher(EXPRESSION_STATE, Kind::Latest, "expression")
+            .unwrap();
+        publisher
+            .publish_json(
+                at_us,
+                &json!({"stamp": {"clock_id": "c", "at_us": at_us, "sequence": 9},
+                "asleep": false, "mood": mood}),
+            )
+            .unwrap();
+        subscriber.recv(Duration::from_secs(2)).unwrap().unwrap()
+    }
+
+    #[test]
+    fn the_old_mood_is_told_in_mains_shape_and_never_what_was_felt() {
+        let mut mood = OldMood::default();
+        let start = Instant::now();
+        let first = mood.of(&said(1_000, 0.5, true), start).unwrap();
+        assert_eq!(first.header.topic, "mood/state");
+        let body: Value = serde_json::from_slice(&first.payload).unwrap();
+        assert_eq!(
+            body["stamp"],
+            json!({"clock_id": "c", "at_us": 1_000, "sequence": 1})
+        );
+        assert_eq!(body["asleep"], false);
+        assert_eq!(body["energy"], 0.5);
+        assert_eq!(body["breath"], json!({"phase": 0.25, "pace": 1.0}));
+        for gone in ["felt", "awake", "attention", "familiar"] {
+            assert!(body.get(gone).is_none(), "{gone}");
+        }
+        // The same again within a second is not told; a change, or a second on, is.
+        assert!(
+            mood.of(
+                &said(2_000, 0.505, false),
+                start + Duration::from_millis(200)
+            )
+            .is_none()
+        );
+        assert!(
+            mood.of(&said(3_000, 0.6, false), start + Duration::from_millis(400))
+                .is_some()
+        );
+        assert!(
+            mood.of(
+                &said(4_000, 0.6, false),
+                start + Duration::from_millis(1_400)
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn the_old_mood_is_a_channel_only_where_the_lamp_stopped_saying_it() {
+        use crate::channels::{Found, MOOD_STATE_TOPIC, Table};
+        let expression = Found::new(EXPRESSION_STATE, "pai_msgs/ExpressionState", "latest");
+        let mood = Found::new(MOOD_STATE_TOPIC, "pai_msgs/MoodState", "latest");
+        let source = |table: &Table| {
+            table
+                .all()
+                .iter()
+                .find(|c| c.topic == MOOD_STATE_TOPIC)
+                .map(|c| c.source)
+        };
+        let mut table = Table::new();
+        assert!(table.update(std::slice::from_ref(&expression)));
+        assert_eq!(source(&table), Some(crate::channels::Source::Mood));
+        assert!(!table.update(std::slice::from_ref(&expression)));
+        assert!(table.update(&[expression, mood]));
+        assert_eq!(source(&table), Some(crate::channels::Source::Bus));
+        assert!(table.update(&[]));
+        assert_eq!(source(&table), None);
     }
 }

@@ -1,0 +1,16131 @@
+{
+"summary": {
+"looks": 396,
+"unique_poses_checked": 7759,
+"aim_pose_colliding": 32,
+"aim_pose_within_2mm": 134,
+"moves_with_a_colliding_frame": 32,
+"worst_still_clear_mm": [
+57.6,
+65.6
+],
+"worst_moving_clear_mm": [
+51.9,
+62.3
+],
+"most_hold_nm": [
+0.72,
+0.72
+],
+"holds_over_rated": [
+0,
+0
+],
+"most_peak_nm": [
+0.93,
+0.93
+],
+"most_speed_rad_s": 1.15,
+"servo_fastest_rad_s": 4.71,
+"most_accel_rad_s2": 3.37,
+"accel_150_rad_s2": 23.0
+},
+"looks": [
+{
+"name": "a-180u-80",
+"look": [
+-180.0,
+-80.0,
+false
+],
+"counts": [
+3275,
+2869,
+2583,
+2176,
+2709
+],
+"off_deg": 0.32,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.2,
+68.2
+],
+"moving_clear_mm": [
+61.4,
+67.8
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.7,
+0.7
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-165u-80",
+"look": [
+-165.0,
+-80.0,
+false
+],
+"counts": [
+3275,
+2870,
+2606,
+2159,
+2703
+],
+"off_deg": 0.26,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.1,
+68.1
+],
+"moving_clear_mm": [
+61.4,
+67.7
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.7,
+0.7
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-150u-80",
+"look": [
+-150.0,
+-80.0,
+false
+],
+"counts": [
+3257,
+2870,
+2622,
+2139,
+2698
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.9,
+68.0
+],
+"moving_clear_mm": [
+61.3,
+67.7
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.7,
+0.7
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-135u-80",
+"look": [
+-135.0,
+-80.0,
+false
+],
+"counts": [
+3226,
+2871,
+2635,
+2113,
+2693
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.6,
+67.9
+],
+"moving_clear_mm": [
+61.3,
+67.7
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.7,
+0.7
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u-80",
+"look": [
+-120.0,
+-80.0,
+false
+],
+"counts": [
+3275,
+2873,
+2657,
+2066,
+2696
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.9,
+68.0
+],
+"moving_clear_mm": [
+61.2,
+67.7
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u-80",
+"look": [
+-105.0,
+-80.0,
+false
+],
+"counts": [
+3225,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.5,
+67.8
+],
+"moving_clear_mm": [
+61.1,
+67.6
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u-80",
+"look": [
+-90.0,
+-80.0,
+false
+],
+"counts": [
+3054,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.1,
+67.6
+],
+"moving_clear_mm": [
+60.7,
+67.3
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u-80",
+"look": [
+-75.0,
+-80.0,
+false
+],
+"counts": [
+2884,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.8,
+68.0
+],
+"moving_clear_mm": [
+61.2,
+67.6
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-60u-80",
+"look": [
+-60.0,
+-80.0,
+false
+],
+"counts": [
+2713,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.4,
+68.9
+],
+"moving_clear_mm": [
+62.8,
+68.5
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-45u-80",
+"look": [
+-45.0,
+-80.0,
+false
+],
+"counts": [
+2542,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.9,
+69.8
+],
+"moving_clear_mm": [
+64.1,
+69.3
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-30u-80",
+"look": [
+-30.0,
+-80.0,
+false
+],
+"counts": [
+2372,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.6,
+68.4
+],
+"moving_clear_mm": [
+62.3,
+68.3
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-15u-80",
+"look": [
+-15.0,
+-80.0,
+false
+],
+"counts": [
+2201,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.2,
+67.6
+],
+"moving_clear_mm": [
+60.8,
+67.4
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a0u-80",
+"look": [
+0.0,
+-80.0,
+false
+],
+"counts": [
+2030,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.8,
+67.4
+],
+"moving_clear_mm": [
+60.4,
+67.2
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a15u-80",
+"look": [
+15.0,
+-80.0,
+false
+],
+"counts": [
+1860,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.4,
+67.8
+],
+"moving_clear_mm": [
+61.1,
+67.5
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a30u-80",
+"look": [
+30.0,
+-80.0,
+false
+],
+"counts": [
+1689,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.1,
+68.7
+],
+"moving_clear_mm": [
+62.8,
+68.5
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a45u-80",
+"look": [
+45.0,
+-80.0,
+false
+],
+"counts": [
+1518,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.0,
+69.8
+],
+"moving_clear_mm": [
+64.4,
+69.4
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a60u-80",
+"look": [
+60.0,
+-80.0,
+false
+],
+"counts": [
+1348,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.7,
+68.5
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a75u-80",
+"look": [
+75.0,
+-80.0,
+false
+],
+"counts": [
+1177,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.3,
+67.7
+],
+"moving_clear_mm": [
+60.8,
+67.4
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a90u-80",
+"look": [
+90.0,
+-80.0,
+false
+],
+"counts": [
+1006,
+2873,
+2660,
+2038,
+2695
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.9,
+67.4
+],
+"moving_clear_mm": [
+60.4,
+67.2
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a105u-80",
+"look": [
+105.0,
+-80.0,
+false
+],
+"counts": [
+848,
+2873,
+2660,
+2035,
+2695
+],
+"off_deg": 0.11,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.4,
+67.8
+],
+"moving_clear_mm": [
+60.9,
+67.5
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.15,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u-80",
+"look": [
+120.0,
+-80.0,
+false
+],
+"counts": [
+990,
+2860,
+2570,
+1965,
+2632
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 75,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.0,
+67.5
+],
+"moving_clear_mm": [
+60.7,
+67.3
+],
+"hold_nm": [
+0.64,
+0.64
+],
+"hold_joint": 3,
+"peak_nm": [
+0.71,
+0.71
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a135u-80",
+"look": [
+135.0,
+-80.0,
+false
+],
+"counts": [
+871,
+2860,
+2567,
+1954,
+2633
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.5,
+67.8
+],
+"moving_clear_mm": [
+61.1,
+67.5
+],
+"hold_nm": [
+0.64,
+0.64
+],
+"hold_joint": 3,
+"peak_nm": [
+0.71,
+0.71
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a150u-80",
+"look": [
+150.0,
+-80.0,
+false
+],
+"counts": [
+847,
+2506,
+2060,
+1925,
+2498
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.07529900066003138,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.07529900066003138,
+"frames": 81,
+"frames_colliding": 39,
+"first_colliding": [
+0.053057307402580675,
+"lower_arm",
+"head"
+],
+"still_clear_mm": [
+74.6,
+75.3
+],
+"moving_clear_mm": [
+71.8,
+73.7
+],
+"hold_nm": [
+0.67,
+0.67
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u-80",
+"look": [
+165.0,
+-80.0,
+false
+],
+"counts": [
+847,
+2514,
+2052,
+1900,
+2507
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.030560894937050748,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.030560894937050748,
+"frames": 81,
+"frames_colliding": 41,
+"first_colliding": [
+0.10635571741051854,
+"lower_arm",
+"head"
+],
+"still_clear_mm": [
+74.8,
+75.4
+],
+"moving_clear_mm": [
+71.7,
+73.6
+],
+"hold_nm": [
+0.66,
+0.66
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u-70",
+"look": [
+-180.0,
+-70.0,
+false
+],
+"counts": [
+2658,
+2877,
+2336,
+2275,
+2647
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 0.9176330099472444,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.0,
+69.2
+],
+"moving_clear_mm": [
+63.8,
+69.1
+],
+"hold_nm": [
+0.59,
+0.59
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-165u-70",
+"look": [
+-165.0,
+-70.0,
+false
+],
+"counts": [
+2542,
+2875,
+2343,
+2291,
+2644
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.6,
+70.1
+],
+"moving_clear_mm": [
+63.6,
+69.0
+],
+"hold_nm": [
+0.6,
+0.6
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-150u-70",
+"look": [
+-150.0,
+-70.0,
+false
+],
+"counts": [
+2431,
+2873,
+2352,
+2306,
+2640
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.2,
+69.3
+],
+"moving_clear_mm": [
+62.8,
+68.5
+],
+"hold_nm": [
+0.6,
+0.6
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-135u-70",
+"look": [
+-135.0,
+-70.0,
+false
+],
+"counts": [
+3275,
+2878,
+2720,
+2167,
+2668
+],
+"off_deg": 0.53,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.7,
+67.9
+],
+"moving_clear_mm": [
+61.2,
+67.6
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u-70",
+"look": [
+-120.0,
+-70.0,
+false
+],
+"counts": [
+3275,
+2879,
+2737,
+2098,
+2660
+],
+"off_deg": 0.16,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.6,
+67.9
+],
+"moving_clear_mm": [
+61.2,
+67.6
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u-70",
+"look": [
+-105.0,
+-70.0,
+false
+],
+"counts": [
+3232,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.2,
+67.7
+],
+"moving_clear_mm": [
+60.9,
+67.5
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u-70",
+"look": [
+-90.0,
+-70.0,
+false
+],
+"counts": [
+3062,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.8,
+67.4
+],
+"moving_clear_mm": [
+60.2,
+67.1
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u-70",
+"look": [
+-75.0,
+-70.0,
+false
+],
+"counts": [
+2891,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.4,
+67.7
+],
+"moving_clear_mm": [
+61.1,
+67.5
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-60u-70",
+"look": [
+-60.0,
+-70.0,
+false
+],
+"counts": [
+2720,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.0,
+68.7
+],
+"moving_clear_mm": [
+62.6,
+68.5
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-45u-70",
+"look": [
+-45.0,
+-70.0,
+false
+],
+"counts": [
+2550,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.8,
+69.7
+],
+"moving_clear_mm": [
+64.0,
+69.2
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-30u-70",
+"look": [
+-30.0,
+-70.0,
+false
+],
+"counts": [
+2379,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.4,
+68.3
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-15u-70",
+"look": [
+-15.0,
+-70.0,
+false
+],
+"counts": [
+2208,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.9,
+67.5
+],
+"moving_clear_mm": [
+60.7,
+67.3
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a0u-70",
+"look": [
+0.0,
+-70.0,
+false
+],
+"counts": [
+2038,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.5,
+67.2
+],
+"moving_clear_mm": [
+60.2,
+67.1
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.67,
+0.67
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a15u-70",
+"look": [
+15.0,
+-70.0,
+false
+],
+"counts": [
+1867,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.1,
+67.5
+],
+"moving_clear_mm": [
+60.8,
+67.4
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a30u-70",
+"look": [
+30.0,
+-70.0,
+false
+],
+"counts": [
+1696,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.7,
+68.5
+],
+"moving_clear_mm": [
+62.5,
+68.3
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a45u-70",
+"look": [
+45.0,
+-70.0,
+false
+],
+"counts": [
+1526,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.9,
+69.7
+],
+"moving_clear_mm": [
+64.2,
+69.3
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a60u-70",
+"look": [
+60.0,
+-70.0,
+false
+],
+"counts": [
+1355,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.5,
+68.4
+],
+"moving_clear_mm": [
+62.1,
+68.2
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a75u-70",
+"look": [
+75.0,
+-70.0,
+false
+],
+"counts": [
+1184,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.0,
+67.5
+],
+"moving_clear_mm": [
+60.7,
+67.3
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a90u-70",
+"look": [
+90.0,
+-70.0,
+false
+],
+"counts": [
+1014,
+2877,
+2728,
+2042,
+2646
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.5,
+67.2
+],
+"moving_clear_mm": [
+60.0,
+66.9
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u-70",
+"look": [
+105.0,
+-70.0,
+false
+],
+"counts": [
+847,
+2877,
+2728,
+2040,
+2645
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.1,
+67.6
+],
+"moving_clear_mm": [
+60.7,
+67.4
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a120u-70",
+"look": [
+120.0,
+-70.0,
+false
+],
+"counts": [
+847,
+2876,
+2720,
+1967,
+2645
+],
+"off_deg": 0.39,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.2,
+67.6
+],
+"moving_clear_mm": [
+60.8,
+67.4
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u-70",
+"look": [
+135.0,
+-70.0,
+false
+],
+"counts": [
+1944,
+2876,
+2340,
+1777,
+2645
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.7,
+67.9
+],
+"moving_clear_mm": [
+61.2,
+67.6
+],
+"hold_nm": [
+0.59,
+0.59
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a150u-70",
+"look": [
+150.0,
+-70.0,
+false
+],
+"counts": [
+1830,
+2878,
+2333,
+1794,
+2649
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.5,
+68.4
+],
+"moving_clear_mm": [
+61.7,
+67.9
+],
+"hold_nm": [
+0.59,
+0.59
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a165u-70",
+"look": [
+165.0,
+-70.0,
+false
+],
+"counts": [
+1712,
+2880,
+2328,
+1812,
+2651
+],
+"off_deg": 0.1,
+"aim_contact": [
+0.07983977031507071,
+"base",
+"head"
+],
+"aim_near_mm": 0.07983977031507071,
+"frames": 71,
+"frames_colliding": 33,
+"first_colliding": [
+0.08074687560943196,
+"base",
+"head"
+],
+"still_clear_mm": [
+63.7,
+69.1
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-180u-60",
+"look": [
+-180.0,
+-60.0,
+false
+],
+"counts": [
+3275,
+2732,
+2359,
+2490,
+2632
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.5,
+71.8
+],
+"moving_clear_mm": [
+66.7,
+70.8
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 3,
+"peak_nm": [
+0.72,
+0.72
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-165u-60",
+"look": [
+-165.0,
+-60.0,
+false
+],
+"counts": [
+3275,
+2859,
+2587,
+2430,
+2624
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.1,
+68.1
+],
+"moving_clear_mm": [
+61.2,
+67.7
+],
+"hold_nm": [
+0.66,
+0.66
+],
+"hold_joint": 3,
+"peak_nm": [
+0.71,
+0.71
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-150u-60",
+"look": [
+-150.0,
+-60.0,
+false
+],
+"counts": [
+3222,
+2863,
+2642,
+2369,
+2605
+],
+"off_deg": 0.33,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.4,
+67.8
+],
+"moving_clear_mm": [
+61.0,
+67.5
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 3,
+"peak_nm": [
+0.7,
+0.7
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u-60",
+"look": [
+-135.0,
+-60.0,
+false
+],
+"counts": [
+3144,
+2867,
+2678,
+2320,
+2593
+],
+"off_deg": 0.22,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 75,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.9,
+67.4
+],
+"moving_clear_mm": [
+60.5,
+67.2
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 3,
+"peak_nm": [
+0.69,
+0.69
+],
+"peak_speed_rad_s": 1.15,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-120u-60",
+"look": [
+-120.0,
+-60.0,
+false
+],
+"counts": [
+3275,
+2890,
+2812,
+2124,
+2613
+],
+"off_deg": 0.57,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.2,
+67.6
+],
+"moving_clear_mm": [
+60.8,
+67.4
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u-60",
+"look": [
+-105.0,
+-60.0,
+false
+],
+"counts": [
+3234,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.8,
+67.4
+],
+"moving_clear_mm": [
+60.6,
+67.3
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u-60",
+"look": [
+-90.0,
+-60.0,
+false
+],
+"counts": [
+3063,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.3,
+67.1
+],
+"moving_clear_mm": [
+60.0,
+67.0
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u-60",
+"look": [
+-75.0,
+-60.0,
+false
+],
+"counts": [
+2893,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.9,
+67.5
+],
+"moving_clear_mm": [
+60.4,
+67.2
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.02,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-60u-60",
+"look": [
+-60.0,
+-60.0,
+false
+],
+"counts": [
+2722,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.6,
+68.4
+],
+"moving_clear_mm": [
+62.0,
+68.1
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-45u-60",
+"look": [
+-45.0,
+-60.0,
+false
+],
+"counts": [
+2551,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.5,
+69.5
+],
+"moving_clear_mm": [
+64.1,
+69.3
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-30u-60",
+"look": [
+-30.0,
+-60.0,
+false
+],
+"counts": [
+2381,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.0,
+68.1
+],
+"moving_clear_mm": [
+61.8,
+68.0
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-15u-60",
+"look": [
+-15.0,
+-60.0,
+false
+],
+"counts": [
+2210,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.5,
+67.2
+],
+"moving_clear_mm": [
+60.2,
+67.1
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a0u-60",
+"look": [
+0.0,
+-60.0,
+false
+],
+"counts": [
+2039,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.0,
+66.9
+],
+"moving_clear_mm": [
+59.7,
+66.7
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a15u-60",
+"look": [
+15.0,
+-60.0,
+false
+],
+"counts": [
+1869,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.6,
+67.3
+],
+"moving_clear_mm": [
+60.3,
+67.1
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a30u-60",
+"look": [
+30.0,
+-60.0,
+false
+],
+"counts": [
+1698,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.2,
+68.2
+],
+"moving_clear_mm": [
+62.0,
+68.1
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a45u-60",
+"look": [
+45.0,
+-60.0,
+false
+],
+"counts": [
+1527,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.6,
+69.6
+],
+"moving_clear_mm": [
+64.1,
+69.3
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a60u-60",
+"look": [
+60.0,
+-60.0,
+false
+],
+"counts": [
+1357,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.1,
+68.1
+],
+"moving_clear_mm": [
+61.6,
+67.8
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a75u-60",
+"look": [
+75.0,
+-60.0,
+false
+],
+"counts": [
+1186,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 69,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.5,
+67.3
+],
+"moving_clear_mm": [
+60.0,
+67.0
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.04,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a90u-60",
+"look": [
+90.0,
+-60.0,
+false
+],
+"counts": [
+1015,
+2889,
+2808,
+2046,
+2600
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.1,
+67.0
+],
+"moving_clear_mm": [
+59.8,
+66.8
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u-60",
+"look": [
+105.0,
+-60.0,
+false
+],
+"counts": [
+847,
+2896,
+2840,
+2044,
+2625
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.6,
+67.3
+],
+"moving_clear_mm": [
+60.4,
+67.2
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a120u-60",
+"look": [
+120.0,
+-60.0,
+false
+],
+"counts": [
+847,
+2895,
+2836,
+1942,
+2631
+],
+"off_deg": 0.86,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.8,
+67.4
+],
+"moving_clear_mm": [
+60.5,
+67.2
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u-60",
+"look": [
+135.0,
+-60.0,
+false
+],
+"counts": [
+878,
+2884,
+2774,
+1802,
+2633
+],
+"off_deg": 0.21,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.9,
+67.4
+],
+"moving_clear_mm": [
+60.6,
+67.3
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.67,
+0.67
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a150u-60",
+"look": [
+150.0,
+-60.0,
+false
+],
+"counts": [
+847,
+2870,
+2733,
+1717,
+2665
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.9,
+68.0
+],
+"moving_clear_mm": [
+61.3,
+67.7
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.68,
+0.68
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u-60",
+"look": [
+165.0,
+-60.0,
+false
+],
+"counts": [
+1445,
+2890,
+2240,
+1594,
+2585
+],
+"off_deg": 0.49,
+"aim_contact": [
+0.031296949204796295,
+"base",
+"head"
+],
+"aim_near_mm": 0.031296949204796295,
+"frames": 69,
+"frames_colliding": 37,
+"first_colliding": [
+0.057604714671054234,
+"base",
+"head"
+],
+"still_clear_mm": [
+63.3,
+68.8
+],
+"moving_clear_mm": [
+63.0,
+68.7
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 2,
+"peak_nm": [
+0.75,
+0.75
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-180u-50",
+"look": [
+-180.0,
+-50.0,
+false
+],
+"counts": [
+3275,
+2847,
+2340,
+2671,
+2548
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.5,
+68.4
+],
+"moving_clear_mm": [
+61.3,
+67.7
+],
+"hold_nm": [
+0.67,
+0.67
+],
+"hold_joint": 3,
+"peak_nm": [
+0.74,
+0.74
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-165u-50",
+"look": [
+-165.0,
+-50.0,
+false
+],
+"counts": [
+3241,
+2847,
+2472,
+2587,
+2531
+],
+"off_deg": 0.45,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.7,
+67.9
+],
+"moving_clear_mm": [
+61.0,
+67.5
+],
+"hold_nm": [
+0.69,
+0.69
+],
+"hold_joint": 3,
+"peak_nm": [
+0.73,
+0.73
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-150u-50",
+"look": [
+-150.0,
+-50.0,
+false
+],
+"counts": [
+3275,
+2808,
+2681,
+2447,
+2610
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.1,
+69.8
+],
+"moving_clear_mm": [
+64.5,
+69.5
+],
+"hold_nm": [
+0.64,
+0.64
+],
+"hold_joint": 3,
+"peak_nm": [
+0.67,
+0.67
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u-50",
+"look": [
+-135.0,
+-50.0,
+false
+],
+"counts": [
+3275,
+2873,
+2804,
+2307,
+2569
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.0,
+68.1
+],
+"moving_clear_mm": [
+61.6,
+67.8
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u-50",
+"look": [
+-120.0,
+-50.0,
+false
+],
+"counts": [
+3275,
+2895,
+2871,
+2162,
+2560
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.2,
+67.6
+],
+"moving_clear_mm": [
+60.9,
+67.4
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 2,
+"peak_nm": [
+0.64,
+0.64
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u-50",
+"look": [
+-105.0,
+-50.0,
+false
+],
+"counts": [
+3235,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.4,
+67.2
+],
+"moving_clear_mm": [
+60.1,
+67.0
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u-50",
+"look": [
+-90.0,
+-50.0,
+false
+],
+"counts": [
+3064,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+59.9,
+66.9
+],
+"moving_clear_mm": [
+59.5,
+66.6
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u-50",
+"look": [
+-75.0,
+-50.0,
+false
+],
+"counts": [
+2894,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.5,
+67.2
+],
+"moving_clear_mm": [
+59.8,
+66.8
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.07,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-60u-50",
+"look": [
+-60.0,
+-50.0,
+false
+],
+"counts": [
+2723,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.2,
+68.2
+],
+"moving_clear_mm": [
+61.4,
+67.8
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-45u-50",
+"look": [
+-45.0,
+-50.0,
+false
+],
+"counts": [
+2552,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.2,
+69.3
+],
+"moving_clear_mm": [
+63.7,
+69.1
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-30u-50",
+"look": [
+-30.0,
+-50.0,
+false
+],
+"counts": [
+2382,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.6,
+67.9
+],
+"moving_clear_mm": [
+61.3,
+67.7
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-15u-50",
+"look": [
+-15.0,
+-50.0,
+false
+],
+"counts": [
+2211,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.0,
+67.0
+],
+"moving_clear_mm": [
+59.6,
+66.7
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a0u-50",
+"look": [
+0.0,
+-50.0,
+false
+],
+"counts": [
+2040,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+59.5,
+66.7
+],
+"moving_clear_mm": [
+59.1,
+66.4
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a15u-50",
+"look": [
+15.0,
+-50.0,
+false
+],
+"counts": [
+1870,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.1,
+67.0
+],
+"moving_clear_mm": [
+59.7,
+66.8
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a30u-50",
+"look": [
+30.0,
+-50.0,
+false
+],
+"counts": [
+1699,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.8,
+68.0
+],
+"moving_clear_mm": [
+61.6,
+67.8
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a45u-50",
+"look": [
+45.0,
+-50.0,
+false
+],
+"counts": [
+1528,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.3,
+69.4
+],
+"moving_clear_mm": [
+63.6,
+69.0
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a60u-50",
+"look": [
+60.0,
+-50.0,
+false
+],
+"counts": [
+1358,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.7,
+67.9
+],
+"moving_clear_mm": [
+61.0,
+67.5
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a75u-50",
+"look": [
+75.0,
+-50.0,
+false
+],
+"counts": [
+1187,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.1,
+67.0
+],
+"moving_clear_mm": [
+59.4,
+66.6
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a90u-50",
+"look": [
+90.0,
+-50.0,
+false
+],
+"counts": [
+1016,
+2904,
+2884,
+2049,
+2548
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+59.6,
+66.7
+],
+"moving_clear_mm": [
+59.2,
+66.5
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u-50",
+"look": [
+105.0,
+-50.0,
+false
+],
+"counts": [
+847,
+2904,
+2884,
+2048,
+2548
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.2,
+67.1
+],
+"moving_clear_mm": [
+59.9,
+66.9
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a120u-50",
+"look": [
+120.0,
+-50.0,
+false
+],
+"counts": [
+847,
+2891,
+2879,
+1900,
+2572
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.2,
+67.6
+],
+"moving_clear_mm": [
+60.9,
+67.5
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 2,
+"peak_nm": [
+0.64,
+0.64
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u-50",
+"look": [
+135.0,
+-50.0,
+false
+],
+"counts": [
+847,
+2916,
+2930,
+1770,
+2644
+],
+"off_deg": 1.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+60.6,
+67.3
+],
+"moving_clear_mm": [
+60.2,
+67.1
+],
+"hold_nm": [
+0.64,
+0.64
+],
+"hold_joint": 2,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u-50",
+"look": [
+150.0,
+-50.0,
+false
+],
+"counts": [
+847,
+2860,
+2655,
+1619,
+2528
+],
+"off_deg": 0.3,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.3,
+67.7
+],
+"moving_clear_mm": [
+60.9,
+67.4
+],
+"hold_nm": [
+0.67,
+0.67
+],
+"hold_joint": 3,
+"peak_nm": [
+0.7,
+0.7
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u-50",
+"look": [
+165.0,
+-50.0,
+false
+],
+"counts": [
+847,
+2836,
+2490,
+1489,
+2534
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.3,
+68.3
+],
+"moving_clear_mm": [
+61.6,
+67.9
+],
+"hold_nm": [
+0.68,
+0.68
+],
+"hold_joint": 3,
+"peak_nm": [
+0.72,
+0.72
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u-40",
+"look": [
+-180.0,
+-40.0,
+false
+],
+"counts": [
+2359,
+3017,
+2050,
+2341,
+2628
+],
+"off_deg": 0.06,
+"aim_contact": [
+0.02019537859562028,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.02019537859562028,
+"frames": 71,
+"frames_colliding": 43,
+"first_colliding": [
+0.04054646864824389,
+"base",
+"head"
+],
+"still_clear_mm": [
+62.8,
+68.5
+],
+"moving_clear_mm": [
+59.0,
+66.4
+],
+"hold_nm": [
+0.6,
+0.6
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-165u-40",
+"look": [
+-165.0,
+-40.0,
+false
+],
+"counts": [
+3275,
+2812,
+2543,
+2727,
+2614
+],
+"off_deg": 0.24,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.1,
+69.3
+],
+"moving_clear_mm": [
+63.2,
+68.8
+],
+"hold_nm": [
+0.67,
+0.67
+],
+"hold_joint": 3,
+"peak_nm": [
+0.7,
+0.7
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-150u-40",
+"look": [
+-150.0,
+-40.0,
+false
+],
+"counts": [
+3275,
+2827,
+2777,
+2545,
+2621
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.8,
+69.7
+],
+"moving_clear_mm": [
+64.3,
+69.4
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 3,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u-40",
+"look": [
+-135.0,
+-40.0,
+false
+],
+"counts": [
+3275,
+2826,
+2857,
+2365,
+2571
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.5,
+70.1
+],
+"moving_clear_mm": [
+65.0,
+69.8
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u-40",
+"look": [
+-120.0,
+-40.0,
+false
+],
+"counts": [
+3275,
+2830,
+2866,
+2188,
+2508
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.0,
+69.8
+],
+"moving_clear_mm": [
+64.8,
+69.7
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u-40",
+"look": [
+-105.0,
+-40.0,
+false
+],
+"counts": [
+3235,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.1,
+68.2
+],
+"moving_clear_mm": [
+61.9,
+68.0
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u-40",
+"look": [
+-90.0,
+-40.0,
+false
+],
+"counts": [
+3065,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.7,
+67.9
+],
+"moving_clear_mm": [
+61.1,
+67.6
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u-40",
+"look": [
+-75.0,
+-40.0,
+false
+],
+"counts": [
+2894,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.2,
+68.2
+],
+"moving_clear_mm": [
+61.4,
+67.7
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a-60u-40",
+"look": [
+-60.0,
+-40.0,
+false
+],
+"counts": [
+2723,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.7,
+69.1
+],
+"moving_clear_mm": [
+62.9,
+68.6
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-45u-40",
+"look": [
+-45.0,
+-40.0,
+false
+],
+"counts": [
+2553,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.5,
+70.1
+],
+"moving_clear_mm": [
+65.1,
+69.8
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-30u-40",
+"look": [
+-30.0,
+-40.0,
+false
+],
+"counts": [
+2382,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.2,
+68.8
+],
+"moving_clear_mm": [
+62.9,
+68.6
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-15u-40",
+"look": [
+-15.0,
+-40.0,
+false
+],
+"counts": [
+2211,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.8,
+68.0
+],
+"moving_clear_mm": [
+61.3,
+67.7
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a0u-40",
+"look": [
+0.0,
+-40.0,
+false
+],
+"counts": [
+2041,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.3,
+67.7
+],
+"moving_clear_mm": [
+60.8,
+67.4
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a15u-40",
+"look": [
+15.0,
+-40.0,
+false
+],
+"counts": [
+1870,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.9,
+68.0
+],
+"moving_clear_mm": [
+61.4,
+67.7
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a30u-40",
+"look": [
+30.0,
+-40.0,
+false
+],
+"counts": [
+1699,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.4,
+68.9
+],
+"moving_clear_mm": [
+63.1,
+68.7
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a45u-40",
+"look": [
+45.0,
+-40.0,
+false
+],
+"counts": [
+1529,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.6,
+70.2
+],
+"moving_clear_mm": [
+64.8,
+69.7
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a60u-40",
+"look": [
+60.0,
+-40.0,
+false
+],
+"counts": [
+1358,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.3,
+68.8
+],
+"moving_clear_mm": [
+62.5,
+68.4
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a75u-40",
+"look": [
+75.0,
+-40.0,
+false
+],
+"counts": [
+1187,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.9,
+68.0
+],
+"moving_clear_mm": [
+61.2,
+67.6
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a90u-40",
+"look": [
+90.0,
+-40.0,
+false
+],
+"counts": [
+1017,
+2883,
+2931,
+2052,
+2502
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.4,
+67.7
+],
+"moving_clear_mm": [
+60.8,
+67.4
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u-40",
+"look": [
+105.0,
+-40.0,
+false
+],
+"counts": [
+847,
+2882,
+2931,
+2051,
+2502
+],
+"off_deg": 0.12,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.0,
+68.1
+],
+"moving_clear_mm": [
+61.7,
+67.9
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a120u-40",
+"look": [
+120.0,
+-40.0,
+false
+],
+"counts": [
+847,
+2886,
+2945,
+1874,
+2531
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.2,
+68.2
+],
+"moving_clear_mm": [
+61.9,
+68.0
+],
+"hold_nm": [
+0.57,
+0.57
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u-40",
+"look": [
+135.0,
+-40.0,
+false
+],
+"counts": [
+847,
+2903,
+2961,
+1696,
+2598
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.7,
+67.9
+],
+"moving_clear_mm": [
+61.3,
+67.7
+],
+"hold_nm": [
+0.6,
+0.6
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u-40",
+"look": [
+150.0,
+-40.0,
+false
+],
+"counts": [
+847,
+2814,
+2730,
+1516,
+2586
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.7,
+69.6
+],
+"moving_clear_mm": [
+64.1,
+69.3
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u-40",
+"look": [
+165.0,
+-40.0,
+false
+],
+"counts": [
+847,
+2806,
+2551,
+1329,
+2633
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.4,
+69.5
+],
+"moving_clear_mm": [
+63.5,
+69.0
+],
+"hold_nm": [
+0.66,
+0.66
+],
+"hold_joint": 3,
+"peak_nm": [
+0.7,
+0.7
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u-30",
+"look": [
+-180.0,
+-30.0,
+false
+],
+"counts": [
+2184,
+3087,
+1974,
+2175,
+2595
+],
+"off_deg": 0.05,
+"aim_contact": [
+0.025122454650893727,
+"base",
+"head"
+],
+"aim_near_mm": 0.025122454650893727,
+"frames": 69,
+"frames_colliding": 45,
+"first_colliding": [
+0.051724229334909756,
+"base",
+"head"
+],
+"still_clear_mm": [
+60.9,
+67.5
+],
+"moving_clear_mm": [
+57.0,
+65.2
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-165u-30",
+"look": [
+-165.0,
+-30.0,
+false
+],
+"counts": [
+2028,
+3087,
+1974,
+2192,
+2596
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.010459014018217843,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.010459014018217843,
+"frames": 69,
+"frames_colliding": 45,
+"first_colliding": [
+0.027981338704236903,
+"base",
+"head"
+],
+"still_clear_mm": [
+60.4,
+67.2
+],
+"moving_clear_mm": [
+56.8,
+65.1
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-150u-30",
+"look": [
+-150.0,
+-30.0,
+false
+],
+"counts": [
+3275,
+2897,
+2962,
+2638,
+2665
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.8,
+68.5
+],
+"moving_clear_mm": [
+62.1,
+68.2
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u-30",
+"look": [
+-135.0,
+-30.0,
+false
+],
+"counts": [
+3275,
+2895,
+2963,
+2414,
+2505
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.5,
+68.4
+],
+"moving_clear_mm": [
+62.1,
+68.2
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u-30",
+"look": [
+-120.0,
+-30.0,
+false
+],
+"counts": [
+3275,
+2847,
+2954,
+2208,
+2467
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.2,
+69.9
+],
+"moving_clear_mm": [
+64.9,
+69.7
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u-30",
+"look": [
+-105.0,
+-30.0,
+false
+],
+"counts": [
+3236,
+2845,
+2968,
+2054,
+2464
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.1,
+69.9
+],
+"moving_clear_mm": [
+64.9,
+69.7
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u-30",
+"look": [
+-90.0,
+-30.0,
+false
+],
+"counts": [
+3065,
+2844,
+2968,
+2054,
+2465
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.8,
+69.7
+],
+"moving_clear_mm": [
+64.5,
+69.5
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u-30",
+"look": [
+-75.0,
+-30.0,
+false
+],
+"counts": [
+2894,
+2844,
+2968,
+2054,
+2465
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.2,
+69.9
+],
+"moving_clear_mm": [
+64.7,
+69.7
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a-60u-30",
+"look": [
+-60.0,
+-30.0,
+false
+],
+"counts": [
+2724,
+2845,
+2968,
+2054,
+2464
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.3,
+70.5
+],
+"moving_clear_mm": [
+65.7,
+70.2
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-45u-30",
+"look": [
+-45.0,
+-30.0,
+false
+],
+"counts": [
+2553,
+2844,
+2968,
+2054,
+2465
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.9,
+71.4
+],
+"moving_clear_mm": [
+67.5,
+71.2
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-30u-30",
+"look": [
+-30.0,
+-30.0,
+false
+],
+"counts": [
+2382,
+2844,
+2968,
+2054,
+2465
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.0,
+70.4
+],
+"moving_clear_mm": [
+65.9,
+70.3
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-15u-30",
+"look": [
+-15.0,
+-30.0,
+false
+],
+"counts": [
+2212,
+2844,
+2968,
+2054,
+2465
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.9,
+69.7
+],
+"moving_clear_mm": [
+64.6,
+69.6
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a0u-30",
+"look": [
+0.0,
+-30.0,
+false
+],
+"counts": [
+2041,
+2845,
+2968,
+2054,
+2464
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.4,
+69.5
+],
+"moving_clear_mm": [
+64.1,
+69.3
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a15u-30",
+"look": [
+15.0,
+-30.0,
+false
+],
+"counts": [
+1870,
+2845,
+2968,
+2054,
+2464
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.8,
+69.7
+],
+"moving_clear_mm": [
+64.5,
+69.5
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a30u-30",
+"look": [
+30.0,
+-30.0,
+false
+],
+"counts": [
+1700,
+2844,
+2968,
+2054,
+2465
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.0,
+70.4
+],
+"moving_clear_mm": [
+65.9,
+70.3
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a45u-30",
+"look": [
+45.0,
+-30.0,
+false
+],
+"counts": [
+1529,
+2845,
+2968,
+2054,
+2464
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.8,
+71.4
+],
+"moving_clear_mm": [
+67.3,
+71.1
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a60u-30",
+"look": [
+60.0,
+-30.0,
+false
+],
+"counts": [
+1358,
+2845,
+2968,
+2054,
+2464
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 63,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.0,
+70.4
+],
+"moving_clear_mm": [
+65.4,
+70.0
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a75u-30",
+"look": [
+75.0,
+-30.0,
+false
+],
+"counts": [
+1188,
+2845,
+2968,
+2054,
+2464
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.9,
+69.7
+],
+"moving_clear_mm": [
+64.3,
+69.4
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.09,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a90u-30",
+"look": [
+90.0,
+-30.0,
+false
+],
+"counts": [
+1017,
+2845,
+2968,
+2054,
+2464
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.5,
+69.5
+],
+"moving_clear_mm": [
+64.2,
+69.3
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u-30",
+"look": [
+105.0,
+-30.0,
+false
+],
+"counts": [
+847,
+2845,
+2968,
+2053,
+2464
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.9,
+69.7
+],
+"moving_clear_mm": [
+64.6,
+69.6
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a120u-30",
+"look": [
+120.0,
+-30.0,
+false
+],
+"counts": [
+847,
+2859,
+2974,
+1853,
+2475
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.3,
+69.4
+],
+"moving_clear_mm": [
+64.1,
+69.3
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u-30",
+"look": [
+135.0,
+-30.0,
+false
+],
+"counts": [
+847,
+2789,
+2963,
+1647,
+2611
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.1,
+72.2
+],
+"moving_clear_mm": [
+68.4,
+71.7
+],
+"hold_nm": [
+0.49,
+0.49
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u-30",
+"look": [
+150.0,
+-30.0,
+false
+],
+"counts": [
+847,
+2801,
+2813,
+1424,
+2613
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.5,
+70.6
+],
+"moving_clear_mm": [
+65.8,
+70.3
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 3,
+"peak_nm": [
+0.63,
+0.63
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u-30",
+"look": [
+165.0,
+-30.0,
+false
+],
+"counts": [
+847,
+2794,
+2491,
+1148,
+2624
+],
+"off_deg": 1.23,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.6,
+69.6
+],
+"moving_clear_mm": [
+63.8,
+69.1
+],
+"hold_nm": [
+0.68,
+0.68
+],
+"hold_joint": 3,
+"peak_nm": [
+0.71,
+0.71
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u-20",
+"look": [
+-180.0,
+-20.0,
+false
+],
+"counts": [
+2101,
+2943,
+1848,
+2082,
+2725
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.014873833687930108,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.014873833687930108,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.021353073360712134,
+"base",
+"head"
+],
+"still_clear_mm": [
+68.5,
+71.8
+],
+"moving_clear_mm": [
+61.5,
+67.8
+],
+"hold_nm": [
+0.29,
+0.29
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-165u-20",
+"look": [
+-165.0,
+-20.0,
+false
+],
+"counts": [
+1934,
+2942,
+1847,
+2086,
+2725
+],
+"off_deg": 0.02,
+"aim_contact": [
+0.01252291367221562,
+"swivel",
+"head"
+],
+"aim_near_mm": 0.01252291367221562,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.07579036690572417,
+"base",
+"head"
+],
+"still_clear_mm": [
+68.6,
+71.8
+],
+"moving_clear_mm": [
+61.5,
+67.8
+],
+"hold_nm": [
+0.29,
+0.29
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-150u-20",
+"look": [
+-150.0,
+-20.0,
+false
+],
+"counts": [
+3275,
+2896,
+2968,
+2719,
+2593
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.8,
+68.6
+],
+"moving_clear_mm": [
+62.5,
+68.4
+],
+"hold_nm": [
+0.58,
+0.58
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u-20",
+"look": [
+-135.0,
+-20.0,
+false
+],
+"counts": [
+3275,
+2791,
+2968,
+2452,
+2505
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.5,
+72.4
+],
+"moving_clear_mm": [
+68.6,
+71.9
+],
+"hold_nm": [
+0.49,
+0.49
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u-20",
+"look": [
+-120.0,
+-20.0,
+false
+],
+"counts": [
+3275,
+2605,
+2877,
+2224,
+2519
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.5,
+74.1
+],
+"moving_clear_mm": [
+72.2,
+73.9
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u-20",
+"look": [
+-105.0,
+-20.0,
+false
+],
+"counts": [
+3233,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.2,
+73.3
+],
+"moving_clear_mm": [
+70.9,
+73.2
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u-20",
+"look": [
+-90.0,
+-20.0,
+false
+],
+"counts": [
+3062,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.0,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.1,
+73.3
+],
+"moving_clear_mm": [
+70.6,
+73.0
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u-20",
+"look": [
+-75.0,
+-20.0,
+false
+],
+"counts": [
+2891,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.4,
+73.5
+],
+"moving_clear_mm": [
+71.1,
+73.3
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.07,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-60u-20",
+"look": [
+-60.0,
+-20.0,
+false
+],
+"counts": [
+2721,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.1,
+73.8
+],
+"moving_clear_mm": [
+71.7,
+73.6
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-45u-20",
+"look": [
+-45.0,
+-20.0,
+false
+],
+"counts": [
+2550,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.0,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.5,
+74.1
+],
+"moving_clear_mm": [
+72.2,
+73.9
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-30u-20",
+"look": [
+-30.0,
+-20.0,
+false
+],
+"counts": [
+2379,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.9,
+73.7
+],
+"moving_clear_mm": [
+71.5,
+73.5
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-15u-20",
+"look": [
+-15.0,
+-20.0,
+false
+],
+"counts": [
+2209,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.5,
+73.5
+],
+"moving_clear_mm": [
+71.2,
+73.3
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a0u-20",
+"look": [
+0.0,
+-20.0,
+false
+],
+"counts": [
+2038,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.0,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.5,
+73.5
+],
+"moving_clear_mm": [
+71.1,
+73.3
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a15u-20",
+"look": [
+15.0,
+-20.0,
+false
+],
+"counts": [
+1867,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.8,
+73.7
+],
+"moving_clear_mm": [
+71.4,
+73.5
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a30u-20",
+"look": [
+30.0,
+-20.0,
+false
+],
+"counts": [
+1697,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.4,
+74.0
+],
+"moving_clear_mm": [
+72.1,
+73.9
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a45u-20",
+"look": [
+45.0,
+-20.0,
+false
+],
+"counts": [
+1526,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.0,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.5,
+74.1
+],
+"moving_clear_mm": [
+72.2,
+73.9
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a60u-20",
+"look": [
+60.0,
+-20.0,
+false
+],
+"counts": [
+1355,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.8,
+73.7
+],
+"moving_clear_mm": [
+71.5,
+73.5
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a75u-20",
+"look": [
+75.0,
+-20.0,
+false
+],
+"counts": [
+1185,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.4,
+73.5
+],
+"moving_clear_mm": [
+71.1,
+73.3
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a90u-20",
+"look": [
+90.0,
+-20.0,
+false
+],
+"counts": [
+1014,
+2588,
+2899,
+2060,
+2538
+],
+"off_deg": 0.0,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.4,
+73.5
+],
+"moving_clear_mm": [
+70.9,
+73.1
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u-20",
+"look": [
+105.0,
+-20.0,
+false
+],
+"counts": [
+847,
+2588,
+2899,
+2055,
+2538
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.7,
+73.6
+],
+"moving_clear_mm": [
+71.4,
+73.5
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a120u-20",
+"look": [
+120.0,
+-20.0,
+false
+],
+"counts": [
+847,
+2263,
+2250,
+1838,
+2233
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": 1.6604138671350672,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.7,
+69.7
+],
+"moving_clear_mm": [
+64.6,
+69.6
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.63,
+0.63
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u-20",
+"look": [
+135.0,
+-20.0,
+false
+],
+"counts": [
+847,
+2853,
+2992,
+1610,
+2466
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.3,
+70.0
+],
+"moving_clear_mm": [
+65.0,
+69.8
+],
+"hold_nm": [
+0.52,
+0.52
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u-20",
+"look": [
+150.0,
+-20.0,
+false
+],
+"counts": [
+847,
+2781,
+2879,
+1342,
+2619
+],
+"off_deg": 0.0,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.7,
+71.9
+],
+"moving_clear_mm": [
+67.9,
+71.4
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u-20",
+"look": [
+165.0,
+-20.0,
+false
+],
+"counts": [
+2214,
+2944,
+1849,
+2008,
+2725
+],
+"off_deg": 0.05,
+"aim_contact": [
+0.013977491628006407,
+"swivel",
+"head"
+],
+"aim_near_mm": 0.013977491628006407,
+"frames": 75,
+"frames_colliding": 47,
+"first_colliding": [
+0.017941593111618692,
+"base",
+"head"
+],
+"still_clear_mm": [
+68.7,
+71.9
+],
+"moving_clear_mm": [
+61.5,
+67.8
+],
+"hold_nm": [
+0.3,
+0.3
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u-10",
+"look": [
+-180.0,
+-10.0,
+false
+],
+"counts": [
+2098,
+3060,
+1851,
+2080,
+2725
+],
+"off_deg": 0.01,
+"aim_contact": [
+0.009656488110401776,
+"swivel",
+"head"
+],
+"aim_near_mm": 0.009656488110401776,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.01972333887920626,
+"base",
+"head"
+],
+"still_clear_mm": [
+65.2,
+69.9
+],
+"moving_clear_mm": [
+58.9,
+66.3
+],
+"hold_nm": [
+0.43,
+0.43
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-165u-10",
+"look": [
+-165.0,
+-10.0,
+false
+],
+"counts": [
+1931,
+3060,
+1851,
+2085,
+2725
+],
+"off_deg": 0.01,
+"aim_contact": [
+0.013764572757869947,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.013764572757869947,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.0031165239642839014,
+"base",
+"head"
+],
+"still_clear_mm": [
+65.2,
+69.9
+],
+"moving_clear_mm": [
+58.9,
+66.3
+],
+"hold_nm": [
+0.43,
+0.43
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-150u-10",
+"look": [
+-150.0,
+-10.0,
+false
+],
+"counts": [
+1764,
+3060,
+1851,
+2090,
+2725
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.013160861171282158,
+"swivel",
+"head"
+],
+"aim_near_mm": 0.013160861171282158,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.04924547661991167,
+"base",
+"head"
+],
+"still_clear_mm": [
+66.0,
+70.4
+],
+"moving_clear_mm": [
+59.2,
+66.5
+],
+"hold_nm": [
+0.43,
+0.43
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-135u-10",
+"look": [
+-135.0,
+-10.0,
+false
+],
+"counts": [
+3275,
+2648,
+2957,
+2476,
+2520
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.3,
+74.6
+],
+"moving_clear_mm": [
+72.6,
+74.1
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u-10",
+"look": [
+-120.0,
+-10.0,
+false
+],
+"counts": [
+3275,
+2576,
+2947,
+2234,
+2502
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.1,
+72.1
+],
+"moving_clear_mm": [
+68.8,
+72.0
+],
+"hold_nm": [
+0.34,
+0.34
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u-10",
+"look": [
+-105.0,
+-10.0,
+false
+],
+"counts": [
+3233,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.7,
+71.4
+],
+"moving_clear_mm": [
+67.5,
+71.2
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u-10",
+"look": [
+-90.0,
+-10.0,
+false
+],
+"counts": [
+3062,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.6,
+71.3
+],
+"moving_clear_mm": [
+67.2,
+71.1
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u-10",
+"look": [
+-75.0,
+-10.0,
+false
+],
+"counts": [
+2891,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.1,
+71.6
+],
+"moving_clear_mm": [
+67.3,
+71.1
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a-60u-10",
+"look": [
+-60.0,
+-10.0,
+false
+],
+"counts": [
+2721,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.1,
+72.1
+],
+"moving_clear_mm": [
+68.4,
+71.8
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-45u-10",
+"look": [
+-45.0,
+-10.0,
+false
+],
+"counts": [
+2550,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.9,
+72.6
+],
+"moving_clear_mm": [
+69.5,
+72.4
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-30u-10",
+"look": [
+-30.0,
+-10.0,
+false
+],
+"counts": [
+2379,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.7,
+71.9
+],
+"moving_clear_mm": [
+68.2,
+71.6
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a-15u-10",
+"look": [
+-15.0,
+-10.0,
+false
+],
+"counts": [
+2209,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.1,
+71.5
+],
+"moving_clear_mm": [
+67.4,
+71.2
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a0u-10",
+"look": [
+0.0,
+-10.0,
+false
+],
+"counts": [
+2038,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.9,
+71.5
+],
+"moving_clear_mm": [
+67.3,
+71.1
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a15u-10",
+"look": [
+15.0,
+-10.0,
+false
+],
+"counts": [
+1867,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.4,
+71.7
+],
+"moving_clear_mm": [
+67.8,
+71.4
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a30u-10",
+"look": [
+30.0,
+-10.0,
+false
+],
+"counts": [
+1697,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.4,
+72.3
+],
+"moving_clear_mm": [
+68.9,
+72.0
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a45u-10",
+"look": [
+45.0,
+-10.0,
+false
+],
+"counts": [
+1526,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.9,
+72.6
+],
+"moving_clear_mm": [
+69.3,
+72.2
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a60u-10",
+"look": [
+60.0,
+-10.0,
+false
+],
+"counts": [
+1355,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.7,
+71.9
+],
+"moving_clear_mm": [
+68.0,
+71.5
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.97,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a75u-10",
+"look": [
+75.0,
+-10.0,
+false
+],
+"counts": [
+1185,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.0,
+71.5
+],
+"moving_clear_mm": [
+67.5,
+71.2
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a90u-10",
+"look": [
+90.0,
+-10.0,
+false
+],
+"counts": [
+1014,
+2550,
+2937,
+2062,
+2500
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.9,
+71.4
+],
+"moving_clear_mm": [
+67.5,
+71.2
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u-10",
+"look": [
+105.0,
+-10.0,
+false
+],
+"counts": [
+847,
+2550,
+2937,
+2057,
+2500
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.3,
+71.7
+],
+"moving_clear_mm": [
+68.0,
+71.5
+],
+"hold_nm": [
+0.33,
+0.33
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a120u-10",
+"look": [
+120.0,
+-10.0,
+false
+],
+"counts": [
+847,
+2193,
+2269,
+1828,
+2209
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.7759493910924522,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.3,
+67.7
+],
+"moving_clear_mm": [
+61.1,
+67.6
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u-10",
+"look": [
+135.0,
+-10.0,
+false
+],
+"counts": [
+847,
+2244,
+2233,
+1586,
+2199
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": 0.9902710806042089,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.7,
+69.1
+],
+"moving_clear_mm": [
+63.5,
+68.9
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u-10",
+"look": [
+150.0,
+-10.0,
+false
+],
+"counts": [
+847,
+2863,
+2997,
+1282,
+2554
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.1,
+69.9
+],
+"moving_clear_mm": [
+64.5,
+69.5
+],
+"hold_nm": [
+0.52,
+0.52
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u-10",
+"look": [
+165.0,
+-10.0,
+false
+],
+"counts": [
+2216,
+3060,
+1851,
+2011,
+2725
+],
+"off_deg": 0.09,
+"aim_contact": [
+0.013965889199367356,
+"base",
+"head"
+],
+"aim_near_mm": 0.013965889199367356,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.11118821025464495,
+"base",
+"head"
+],
+"still_clear_mm": [
+65.5,
+70.1
+],
+"moving_clear_mm": [
+59.0,
+66.4
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.76,
+0.76
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u0",
+"look": [
+-180.0,
+0.0,
+false
+],
+"counts": [
+2112,
+3193,
+1869,
+2100,
+2725
+],
+"off_deg": 0.02,
+"aim_contact": [
+0.0032791687152656434,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.0032791687152656434,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.035258907939845284,
+"base",
+"head"
+],
+"still_clear_mm": [
+61.5,
+67.8
+],
+"moving_clear_mm": [
+56.1,
+64.7
+],
+"hold_nm": [
+0.57,
+0.57
+],
+"hold_joint": 2,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-165u0",
+"look": [
+-165.0,
+0.0,
+false
+],
+"counts": [
+1947,
+3193,
+1869,
+2108,
+2725
+],
+"off_deg": 0.04,
+"aim_contact": [
+0.005584328239943108,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.005584328239943108,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.05365083000650838,
+"base",
+"head"
+],
+"still_clear_mm": [
+61.5,
+67.8
+],
+"moving_clear_mm": [
+56.2,
+64.7
+],
+"hold_nm": [
+0.57,
+0.57
+],
+"hold_joint": 2,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-150u0",
+"look": [
+-150.0,
+0.0,
+false
+],
+"counts": [
+1782,
+3193,
+1868,
+2115,
+2725
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.01313908992752037,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.01313908992752037,
+"frames": 75,
+"frames_colliding": 51,
+"first_colliding": [
+0.14717126342331288,
+"base",
+"head"
+],
+"still_clear_mm": [
+62.5,
+68.4
+],
+"moving_clear_mm": [
+56.5,
+64.9
+],
+"hold_nm": [
+0.57,
+0.57
+],
+"hold_joint": 2,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-135u0",
+"look": [
+-135.0,
+0.0,
+false
+],
+"counts": [
+3275,
+2529,
+2961,
+2484,
+2516
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.2,
+69.9
+],
+"moving_clear_mm": [
+64.9,
+69.7
+],
+"hold_nm": [
+0.43,
+0.43
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u0",
+"look": [
+-120.0,
+0.0,
+false
+],
+"counts": [
+3275,
+2546,
+2976,
+2237,
+2445
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.2,
+70.5
+],
+"moving_clear_mm": [
+65.9,
+70.3
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u0",
+"look": [
+-105.0,
+0.0,
+false
+],
+"counts": [
+3240,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.5,
+74.1
+],
+"moving_clear_mm": [
+71.6,
+73.6
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u0",
+"look": [
+-90.0,
+0.0,
+false
+],
+"counts": [
+3069,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.3,
+74.0
+],
+"moving_clear_mm": [
+71.9,
+73.7
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u0",
+"look": [
+-75.0,
+0.0,
+false
+],
+"counts": [
+2898,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.3,
+74.0
+],
+"moving_clear_mm": [
+71.9,
+73.7
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-60u0",
+"look": [
+-60.0,
+0.0,
+false
+],
+"counts": [
+2728,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.7,
+74.2
+],
+"moving_clear_mm": [
+72.0,
+73.8
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-45u0",
+"look": [
+-45.0,
+0.0,
+false
+],
+"counts": [
+2557,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.3,
+74.5
+],
+"moving_clear_mm": [
+71.8,
+73.7
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-30u0",
+"look": [
+-30.0,
+0.0,
+false
+],
+"counts": [
+2386,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.6,
+74.1
+],
+"moving_clear_mm": [
+71.7,
+73.6
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-15u0",
+"look": [
+-15.0,
+0.0,
+false
+],
+"counts": [
+2216,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.1,
+73.9
+],
+"moving_clear_mm": [
+71.6,
+73.6
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a0u0",
+"look": [
+0.0,
+0.0,
+false
+],
+"counts": [
+2045,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.9,
+73.8
+],
+"moving_clear_mm": [
+71.5,
+73.5
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a15u0",
+"look": [
+15.0,
+0.0,
+false
+],
+"counts": [
+1874,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.0,
+73.8
+],
+"moving_clear_mm": [
+71.6,
+73.6
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a30u0",
+"look": [
+30.0,
+0.0,
+false
+],
+"counts": [
+1704,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.4,
+74.0
+],
+"moving_clear_mm": [
+71.6,
+73.6
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a45u0",
+"look": [
+45.0,
+0.0,
+false
+],
+"counts": [
+1533,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.0,
+74.3
+],
+"moving_clear_mm": [
+71.7,
+73.6
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a60u0",
+"look": [
+60.0,
+0.0,
+false
+],
+"counts": [
+1362,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.7,
+74.2
+],
+"moving_clear_mm": [
+71.8,
+73.7
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a75u0",
+"look": [
+75.0,
+0.0,
+false
+],
+"counts": [
+1192,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.2,
+73.9
+],
+"moving_clear_mm": [
+71.7,
+73.6
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.98,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a90u0",
+"look": [
+90.0,
+0.0,
+false
+],
+"counts": [
+1021,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.0,
+73.8
+],
+"moving_clear_mm": [
+71.7,
+73.7
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u0",
+"look": [
+105.0,
+0.0,
+false
+],
+"counts": [
+850,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.1,
+73.8
+],
+"moving_clear_mm": [
+71.4,
+73.5
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.15,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u0",
+"look": [
+120.0,
+0.0,
+false
+],
+"counts": [
+861,
+2229,
+2344,
+1805,
+2134
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": 1.956278005511562,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.1,
+67.6
+],
+"moving_clear_mm": [
+60.9,
+67.5
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a135u0",
+"look": [
+135.0,
+0.0,
+false
+],
+"counts": [
+847,
+2586,
+2983,
+1578,
+2482
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.9,
+72.0
+],
+"moving_clear_mm": [
+68.6,
+71.8
+],
+"hold_nm": [
+0.3,
+0.3
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u0",
+"look": [
+150.0,
+0.0,
+false
+],
+"counts": [
+847,
+2235,
+2211,
+1259,
+2261
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 0.6567570094547825,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.2,
+68.8
+],
+"moving_clear_mm": [
+63.0,
+68.6
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u0",
+"look": [
+165.0,
+0.0,
+false
+],
+"counts": [
+2200,
+3192,
+1869,
+1987,
+2725
+],
+"off_deg": 0.07,
+"aim_contact": [
+0.00737742494096946,
+"swivel",
+"head"
+],
+"aim_near_mm": 0.00737742494096946,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+0.0759360975815775,
+"base",
+"head"
+],
+"still_clear_mm": [
+61.8,
+68.0
+],
+"moving_clear_mm": [
+56.1,
+64.7
+],
+"hold_nm": [
+0.57,
+0.57
+],
+"hold_joint": 2,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u10",
+"look": [
+-180.0,
+10.0,
+false
+],
+"counts": [
+2212,
+3316,
+1862,
+2233,
+2725
+],
+"off_deg": 0.06,
+"aim_contact": [
+0.013626242383485396,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.013626242383485396,
+"frames": 75,
+"frames_colliding": 51,
+"first_colliding": [
+0.09629038012720975,
+"base",
+"head"
+],
+"still_clear_mm": [
+59.6,
+66.7
+],
+"moving_clear_mm": [
+53.8,
+63.4
+],
+"hold_nm": [
+0.67,
+0.67
+],
+"hold_joint": 2,
+"peak_nm": [
+0.86,
+0.86
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-165u10",
+"look": [
+-165.0,
+10.0,
+false
+],
+"counts": [
+1890,
+3315,
+1879,
+2030,
+2725
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.011290559744309193,
+"swivel",
+"head"
+],
+"aim_near_mm": 0.011290559744309193,
+"frames": 75,
+"frames_colliding": 51,
+"first_colliding": [
+0.08708056187235085,
+"base",
+"head"
+],
+"still_clear_mm": [
+59.2,
+66.5
+],
+"moving_clear_mm": [
+53.8,
+63.4
+],
+"hold_nm": [
+0.68,
+0.68
+],
+"hold_joint": 2,
+"peak_nm": [
+0.87,
+0.87
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-150u10",
+"look": [
+-150.0,
+10.0,
+false
+],
+"counts": [
+3275,
+2525,
+2965,
+2727,
+2514
+],
+"off_deg": 2.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.2,
+69.4
+],
+"moving_clear_mm": [
+63.9,
+69.2
+],
+"hold_nm": [
+0.46,
+0.46
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u10",
+"look": [
+-135.0,
+10.0,
+false
+],
+"counts": [
+3275,
+2658,
+2481,
+2476,
+1775
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.8154884783092242,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.0,
+73.8
+],
+"moving_clear_mm": [
+71.2,
+73.3
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 3,
+"peak_nm": [
+0.65,
+0.65
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u10",
+"look": [
+-120.0,
+10.0,
+false
+],
+"counts": [
+3275,
+2595,
+2685,
+2234,
+1988
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.2,
+75.0
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.51,
+0.51
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u10",
+"look": [
+-105.0,
+10.0,
+false
+],
+"counts": [
+3243,
+2676,
+2583,
+2048,
+1792
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.815580371362171,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.5,
+73.5
+],
+"moving_clear_mm": [
+71.1,
+73.3
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-90u10",
+"look": [
+-90.0,
+10.0,
+false
+],
+"counts": [
+3072,
+2676,
+2583,
+2048,
+1792
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.8155803713621927,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.3,
+73.4
+],
+"moving_clear_mm": [
+71.0,
+73.2
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u10",
+"look": [
+-75.0,
+10.0,
+false
+],
+"counts": [
+2901,
+2676,
+2583,
+2048,
+1792
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.8155803713621703,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.4,
+73.5
+],
+"moving_clear_mm": [
+71.0,
+73.2
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.08,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-60u10",
+"look": [
+-60.0,
+10.0,
+false
+],
+"counts": [
+2731,
+2677,
+2583,
+2048,
+1791
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.8207340834345842,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.8,
+73.7
+],
+"moving_clear_mm": [
+71.3,
+73.4
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a-45u10",
+"look": [
+-45.0,
+10.0,
+false
+],
+"counts": [
+2560,
+2677,
+2583,
+2048,
+1791
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.8207340834346335,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.5,
+74.1
+],
+"moving_clear_mm": [
+71.7,
+73.6
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.63,
+0.63
+],
+"peak_speed_rad_s": 1.05,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a-30u10",
+"look": [
+-30.0,
+10.0,
+false
+],
+"counts": [
+2389,
+2677,
+2583,
+2048,
+1791
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.820734083434614,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.7,
+73.6
+],
+"moving_clear_mm": [
+71.4,
+73.5
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.77,
+"peak_accel_rad_s2": 2.3
+},
+{
+"name": "a-15u10",
+"look": [
+-15.0,
+10.0,
+false
+],
+"counts": [
+2219,
+2677,
+2583,
+2048,
+1791
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.8207340834346115,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.1,
+73.3
+],
+"moving_clear_mm": [
+70.9,
+73.2
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.39,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a0u10",
+"look": [
+0.0,
+10.0,
+false
+],
+"counts": [
+2048,
+2677,
+2583,
+2048,
+1791
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.8207340834345793,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.9,
+73.2
+],
+"moving_clear_mm": [
+70.6,
+73.0
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.05,
+"peak_accel_rad_s2": 0.15
+},
+{
+"name": "a15u10",
+"look": [
+15.0,
+10.0,
+false
+],
+"counts": [
+1877,
+2676,
+2583,
+2048,
+1792
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.8155803713621612,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.1,
+73.3
+],
+"moving_clear_mm": [
+70.8,
+73.1
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.39,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a30u10",
+"look": [
+30.0,
+10.0,
+false
+],
+"counts": [
+1707,
+2676,
+2583,
+2048,
+1792
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.8155803713621534,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.5,
+73.5
+],
+"moving_clear_mm": [
+71.3,
+73.4
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.77,
+"peak_accel_rad_s2": 2.3
+},
+{
+"name": "a45u10",
+"look": [
+45.0,
+10.0,
+false
+],
+"counts": [
+1536,
+2676,
+2583,
+2048,
+1792
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.815580371362233,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+72.3,
+74.0
+],
+"moving_clear_mm": [
+71.6,
+73.5
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.63,
+0.63
+],
+"peak_speed_rad_s": 1.05,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a60u10",
+"look": [
+60.0,
+10.0,
+false
+],
+"counts": [
+1365,
+2677,
+2583,
+2048,
+1791
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.820734083434614,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.7,
+73.7
+],
+"moving_clear_mm": [
+71.2,
+73.3
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.63,
+0.63
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a75u10",
+"look": [
+75.0,
+10.0,
+false
+],
+"counts": [
+1195,
+2676,
+2583,
+2048,
+1792
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.81558037136218,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.2,
+73.4
+],
+"moving_clear_mm": [
+70.8,
+73.1
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.08,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a90u10",
+"look": [
+90.0,
+10.0,
+false
+],
+"counts": [
+1024,
+2677,
+2583,
+2048,
+1791
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.8207340834345933,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.0,
+73.2
+],
+"moving_clear_mm": [
+70.7,
+73.1
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u10",
+"look": [
+105.0,
+10.0,
+false
+],
+"counts": [
+853,
+2676,
+2583,
+2048,
+1792
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.8155803713621819,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.1,
+73.3
+],
+"moving_clear_mm": [
+70.8,
+73.1
+],
+"hold_nm": [
+0.62,
+0.62
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u10",
+"look": [
+120.0,
+10.0,
+false
+],
+"counts": [
+847,
+2463,
+2814,
+1828,
+2249
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": 1.823062721726832,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.3,
+69.4
+],
+"moving_clear_mm": [
+63.9,
+69.2
+],
+"hold_nm": [
+0.49,
+0.49
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u10",
+"look": [
+135.0,
+10.0,
+false
+],
+"counts": [
+847,
+2505,
+2838,
+1586,
+2285
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.7871721752999241,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.1,
+70.4
+],
+"moving_clear_mm": [
+65.9,
+70.3
+],
+"hold_nm": [
+0.4,
+0.4
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u10",
+"look": [
+150.0,
+10.0,
+false
+],
+"counts": [
+848,
+2220,
+2356,
+1286,
+2246
+],
+"off_deg": 0.29,
+"aim_contact": null,
+"aim_near_mm": 1.7930552369174415,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+59.9,
+66.9
+],
+"moving_clear_mm": [
+59.5,
+66.6
+],
+"hold_nm": [
+0.65,
+0.65
+],
+"hold_joint": 2,
+"peak_nm": [
+0.66,
+0.66
+],
+"peak_speed_rad_s": 1.15,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a165u10",
+"look": [
+165.0,
+10.0,
+false
+],
+"counts": [
+2116,
+3322,
+1875,
+1876,
+2725
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.02157809507163411,
+"base",
+"head"
+],
+"aim_near_mm": 0.02157809507163411,
+"frames": 75,
+"frames_colliding": 49,
+"first_colliding": [
+-4.883161668283549,
+"desk",
+"head"
+],
+"still_clear_mm": [
+58.7,
+66.2
+],
+"moving_clear_mm": [
+53.4,
+63.2
+],
+"hold_nm": [
+0.68,
+0.68
+],
+"hold_joint": 2,
+"peak_nm": [
+0.87,
+0.87
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u20",
+"look": [
+-180.0,
+20.0,
+false
+],
+"counts": [
+2211,
+3419,
+1850,
+2222,
+2725
+],
+"off_deg": 0.04,
+"aim_contact": [
+0.01219136462463103,
+"swivel",
+"head"
+],
+"aim_near_mm": 0.01219136462463103,
+"frames": 75,
+"frames_colliding": 51,
+"first_colliding": [
+-2.7700928423617484,
+"desk",
+"head"
+],
+"still_clear_mm": [
+58.3,
+66.0
+],
+"moving_clear_mm": [
+52.1,
+62.4
+],
+"hold_nm": [
+0.72,
+0.72
+],
+"hold_joint": 2,
+"peak_nm": [
+0.93,
+0.93
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-165u20",
+"look": [
+-165.0,
+20.0,
+false
+],
+"counts": [
+2043,
+3419,
+1849,
+2226,
+2725
+],
+"off_deg": 0.02,
+"aim_contact": [
+0.013576500666029988,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.013576500666029988,
+"frames": 75,
+"frames_colliding": 51,
+"first_colliding": [
+-2.8860244463929234,
+"desk",
+"head"
+],
+"still_clear_mm": [
+57.6,
+65.6
+],
+"moving_clear_mm": [
+51.9,
+62.3
+],
+"hold_nm": [
+0.72,
+0.72
+],
+"hold_joint": 2,
+"peak_nm": [
+0.93,
+0.93
+],
+"peak_speed_rad_s": 0.99,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-150u20",
+"look": [
+-150.0,
+20.0,
+false
+],
+"counts": [
+3275,
+2646,
+2493,
+2720,
+1763
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7455828389540518,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.4,
+74.6
+],
+"moving_clear_mm": [
+72.0,
+73.8
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 3,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u20",
+"look": [
+-135.0,
+20.0,
+false
+],
+"counts": [
+3275,
+2638,
+2796,
+2452,
+1975
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.0,
+74.9
+],
+"moving_clear_mm": [
+72.5,
+74.1
+],
+"hold_nm": [
+0.43,
+0.43
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u20",
+"look": [
+-120.0,
+20.0,
+false
+],
+"counts": [
+3275,
+2571,
+2747,
+2224,
+1956
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.9,
+73.2
+],
+"moving_clear_mm": [
+70.4,
+72.9
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u20",
+"look": [
+-105.0,
+20.0,
+false
+],
+"counts": [
+3242,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601537,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+75.0,
+75.5
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u20",
+"look": [
+-90.0,
+20.0,
+false
+],
+"counts": [
+3072,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601477,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.9,
+75.4
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u20",
+"look": [
+-75.0,
+20.0,
+false
+],
+"counts": [
+2901,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601108,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.8,
+75.4
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.08,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-60u20",
+"look": [
+-60.0,
+20.0,
+false
+],
+"counts": [
+2730,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601221,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.9,
+75.5
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a-45u20",
+"look": [
+-45.0,
+20.0,
+false
+],
+"counts": [
+2560,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601361,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+75.1,
+75.6
+],
+"moving_clear_mm": [
+72.1,
+73.8
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.05,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a-30u20",
+"look": [
+-30.0,
+20.0,
+false
+],
+"counts": [
+2389,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601517,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.9,
+75.4
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.77,
+"peak_accel_rad_s2": 2.3
+},
+{
+"name": "a-15u20",
+"look": [
+-15.0,
+20.0,
+false
+],
+"counts": [
+2218,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601652,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.7,
+75.3
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.38,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a0u20",
+"look": [
+0.0,
+20.0,
+false
+],
+"counts": [
+2048,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601208,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.5,
+75.2
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.05,
+"peak_accel_rad_s2": 0.15
+},
+{
+"name": "a15u20",
+"look": [
+15.0,
+20.0,
+false
+],
+"counts": [
+1877,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601168,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.5,
+75.2
+],
+"moving_clear_mm": [
+72.4,
+74.1
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.39,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a30u20",
+"look": [
+30.0,
+20.0,
+false
+],
+"counts": [
+1706,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601392,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.6,
+75.3
+],
+"moving_clear_mm": [
+72.4,
+74.1
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.78,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a45u20",
+"look": [
+45.0,
+20.0,
+false
+],
+"counts": [
+1536,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601381,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.8,
+75.4
+],
+"moving_clear_mm": [
+72.1,
+73.9
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.05,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a60u20",
+"look": [
+60.0,
+20.0,
+false
+],
+"counts": [
+1365,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601517,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.9,
+75.5
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a75u20",
+"look": [
+75.0,
+20.0,
+false
+],
+"counts": [
+1194,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601361,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.7,
+75.4
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.09,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a90u20",
+"look": [
+90.0,
+20.0,
+false
+],
+"counts": [
+1024,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601477,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.6,
+75.3
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u20",
+"look": [
+105.0,
+20.0,
+false
+],
+"counts": [
+853,
+2639,
+2621,
+2048,
+1754
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7755619536601626,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.6,
+75.3
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u20",
+"look": [
+120.0,
+20.0,
+false
+],
+"counts": [
+847,
+2470,
+2883,
+1838,
+2193
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.7111027337030513,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.6,
+68.4
+],
+"moving_clear_mm": [
+62.3,
+68.3
+],
+"hold_nm": [
+0.56,
+0.56
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u20",
+"look": [
+135.0,
+20.0,
+false
+],
+"counts": [
+847,
+2478,
+2867,
+1610,
+2206
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.7591451492126267,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.2,
+68.8
+],
+"moving_clear_mm": [
+62.9,
+68.6
+],
+"hold_nm": [
+0.52,
+0.52
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u20",
+"look": [
+150.0,
+20.0,
+false
+],
+"counts": [
+847,
+2631,
+2536,
+1342,
+1822
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.8213778071117963,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.0,
+74.9
+],
+"moving_clear_mm": [
+72.5,
+74.1
+],
+"hold_nm": [
+0.6,
+0.6
+],
+"hold_joint": 3,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u20",
+"look": [
+165.0,
+20.0,
+false
+],
+"counts": [
+2134,
+3418,
+1852,
+1911,
+2724
+],
+"off_deg": 0.72,
+"aim_contact": [
+0.01565253119054855,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.01565253119054855,
+"frames": 75,
+"frames_colliding": 51,
+"first_colliding": [
+-3.2088432904667457,
+"desk",
+"head"
+],
+"still_clear_mm": [
+57.7,
+65.6
+],
+"moving_clear_mm": [
+51.9,
+62.3
+],
+"hold_nm": [
+0.72,
+0.72
+],
+"hold_joint": 2,
+"peak_nm": [
+0.93,
+0.93
+],
+"peak_speed_rad_s": 1.0,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u30",
+"look": [
+-180.0,
+30.0,
+false
+],
+"counts": [
+1459,
+2830,
+3624,
+1223,
+1589
+],
+"off_deg": 1.87,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 83,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.5,
+70.6
+],
+"moving_clear_mm": [
+66.0,
+70.3
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.91,
+"peak_accel_rad_s2": 1.38
+},
+{
+"name": "a-165u30",
+"look": [
+-165.0,
+30.0,
+false
+],
+"counts": [
+1285,
+2831,
+3624,
+1222,
+1579
+],
+"off_deg": 1.1,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 83,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.4,
+69.4
+],
+"moving_clear_mm": [
+63.5,
+69.0
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.91,
+"peak_accel_rad_s2": 1.38
+},
+{
+"name": "a-150u30",
+"look": [
+-150.0,
+30.0,
+false
+],
+"counts": [
+3275,
+2631,
+2652,
+2638,
+1748
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.7518180508238548,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.7,
+75.3
+],
+"moving_clear_mm": [
+72.5,
+74.1
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u30",
+"look": [
+-135.0,
+30.0,
+false
+],
+"counts": [
+3275,
+2521,
+2799,
+2414,
+1959
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.7,
+70.2
+],
+"moving_clear_mm": [
+65.4,
+70.0
+],
+"hold_nm": [
+0.41,
+0.41
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u30",
+"look": [
+-120.0,
+30.0,
+false
+],
+"counts": [
+3275,
+2596,
+2655,
+2208,
+1722
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": 1.8042191847535116,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.2,
+74.5
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u30",
+"look": [
+-105.0,
+30.0,
+false
+],
+"counts": [
+3242,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.7963748097373782,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.7,
+74.8
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u30",
+"look": [
+-90.0,
+30.0,
+false
+],
+"counts": [
+3071,
+2600,
+2658,
+2047,
+1716
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.79347708514439,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.6,
+74.7
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u30",
+"look": [
+-75.0,
+30.0,
+false
+],
+"counts": [
+2900,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7963748097373706,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.9,
+74.9
+],
+"moving_clear_mm": [
+72.2,
+73.9
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.09,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-60u30",
+"look": [
+-60.0,
+30.0,
+false
+],
+"counts": [
+2730,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.7963748097373706,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.2,
+75.1
+],
+"moving_clear_mm": [
+72.3,
+74.0
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a-45u30",
+"look": [
+-45.0,
+30.0,
+false
+],
+"counts": [
+2559,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.7963748097373382,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.5,
+75.2
+],
+"moving_clear_mm": [
+71.8,
+73.7
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.04,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a-30u30",
+"look": [
+-30.0,
+30.0,
+false
+],
+"counts": [
+2388,
+2600,
+2658,
+2047,
+1716
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7934770851443997,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.1,
+75.0
+],
+"moving_clear_mm": [
+72.1,
+73.9
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.77,
+"peak_accel_rad_s2": 2.3
+},
+{
+"name": "a-15u30",
+"look": [
+-15.0,
+30.0,
+false
+],
+"counts": [
+2218,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.796374809737355,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.0,
+74.9
+],
+"moving_clear_mm": [
+72.1,
+73.9
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.38,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a0u30",
+"look": [
+0.0,
+30.0,
+false
+],
+"counts": [
+2047,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.796374809737342,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.0,
+75.0
+],
+"moving_clear_mm": [
+72.1,
+73.9
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.13,
+"peak_accel_rad_s2": 0.31
+},
+{
+"name": "a15u30",
+"look": [
+15.0,
+30.0,
+false
+],
+"counts": [
+1876,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.7963748097373686,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.2,
+75.1
+],
+"moving_clear_mm": [
+72.1,
+73.9
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.38,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a30u30",
+"look": [
+30.0,
+30.0,
+false
+],
+"counts": [
+1706,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.796374809737355,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.5,
+75.2
+],
+"moving_clear_mm": [
+72.1,
+73.9
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.78,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a45u30",
+"look": [
+45.0,
+30.0,
+false
+],
+"counts": [
+1535,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.7963748097373533,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.4,
+75.2
+],
+"moving_clear_mm": [
+71.9,
+73.7
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.05,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a60u30",
+"look": [
+60.0,
+30.0,
+false
+],
+"counts": [
+1364,
+2600,
+2658,
+2047,
+1716
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.793477085144396,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.0,
+75.0
+],
+"moving_clear_mm": [
+72.3,
+74.0
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a75u30",
+"look": [
+75.0,
+30.0,
+false
+],
+"counts": [
+1194,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.7963748097373686,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.9,
+74.9
+],
+"moving_clear_mm": [
+72.2,
+73.9
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.09,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a90u30",
+"look": [
+90.0,
+30.0,
+false
+],
+"counts": [
+1023,
+2600,
+2658,
+2047,
+1716
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.79347708514439,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.9,
+74.9
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u30",
+"look": [
+105.0,
+30.0,
+false
+],
+"counts": [
+852,
+2601,
+2658,
+2047,
+1715
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": 1.796374809737363,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+74.1,
+75.0
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.15,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u30",
+"look": [
+120.0,
+30.0,
+false
+],
+"counts": [
+847,
+2617,
+2653,
+1853,
+1698
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": 1.8217499858170905,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+75.0,
+75.5
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.48,
+0.48
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u30",
+"look": [
+135.0,
+30.0,
+false
+],
+"counts": [
+847,
+2649,
+2638,
+1647,
+1669
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.911598273006858,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+75.1,
+75.6
+],
+"moving_clear_mm": [
+72.4,
+74.0
+],
+"hold_nm": [
+0.51,
+0.51
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u30",
+"look": [
+150.0,
+30.0,
+false
+],
+"counts": [
+847,
+2508,
+2970,
+1443,
+2190
+],
+"off_deg": 1.35,
+"aim_contact": null,
+"aim_near_mm": 1.7112697015206009,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+61.9,
+68.0
+],
+"moving_clear_mm": [
+61.6,
+67.8
+],
+"hold_nm": [
+0.57,
+0.57
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u30",
+"look": [
+165.0,
+30.0,
+false
+],
+"counts": [
+847,
+2522,
+2961,
+1148,
+2301
+],
+"off_deg": 1.43,
+"aim_contact": null,
+"aim_near_mm": 1.9513110821804902,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.0,
+68.6
+],
+"moving_clear_mm": [
+62.6,
+68.4
+],
+"hold_nm": [
+0.52,
+0.52
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u40",
+"look": [
+-180.0,
+40.0,
+false
+],
+"counts": [
+2747,
+2777,
+3461,
+2727,
+1554
+],
+"off_deg": 1.72,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 75,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.1,
+69.8
+],
+"moving_clear_mm": [
+64.0,
+69.2
+],
+"hold_nm": [
+0.55,
+0.55
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.9,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-165u40",
+"look": [
+-165.0,
+40.0,
+false
+],
+"counts": [
+3275,
+2513,
+2811,
+2727,
+1867
+],
+"off_deg": 0.36,
+"aim_contact": null,
+"aim_near_mm": 1.8804648396551313,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.0,
+68.7
+],
+"moving_clear_mm": [
+62.7,
+68.5
+],
+"hold_nm": [
+0.51,
+0.51
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-150u40",
+"look": [
+-150.0,
+40.0,
+false
+],
+"counts": [
+3275,
+2501,
+2814,
+2545,
+1867
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": 1.8804648396550836,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.7,
+68.5
+],
+"moving_clear_mm": [
+62.4,
+68.3
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u40",
+"look": [
+-135.0,
+40.0,
+false
+],
+"counts": [
+3275,
+2576,
+2900,
+2365,
+1871
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.8846771189539984,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.2,
+70.5
+],
+"moving_clear_mm": [
+65.8,
+70.2
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u40",
+"look": [
+-120.0,
+40.0,
+false
+],
+"counts": [
+3275,
+2557,
+2883,
+2188,
+1870
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": 1.885827163213511,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.8,
+70.2
+],
+"moving_clear_mm": [
+65.1,
+69.9
+],
+"hold_nm": [
+0.41,
+0.41
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u40",
+"look": [
+-105.0,
+40.0,
+false
+],
+"counts": [
+3241,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568257027,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.8,
+72.5
+],
+"moving_clear_mm": [
+69.1,
+72.1
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u40",
+"look": [
+-90.0,
+40.0,
+false
+],
+"counts": [
+3070,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256623,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.7,
+72.5
+],
+"moving_clear_mm": [
+69.2,
+72.2
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u40",
+"look": [
+-75.0,
+40.0,
+false
+],
+"counts": [
+2899,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.11,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256787,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.0,
+72.7
+],
+"moving_clear_mm": [
+69.6,
+72.4
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.08,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-60u40",
+"look": [
+-60.0,
+40.0,
+false
+],
+"counts": [
+2729,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256863,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.8,
+73.1
+],
+"moving_clear_mm": [
+69.8,
+72.6
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a-45u40",
+"look": [
+-45.0,
+40.0,
+false
+],
+"counts": [
+2558,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.902071156825688,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.5,
+73.5
+],
+"moving_clear_mm": [
+70.7,
+73.1
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.05,
+"peak_accel_rad_s2": 3.07
+},
+{
+"name": "a-30u40",
+"look": [
+-30.0,
+40.0,
+false
+],
+"counts": [
+2387,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.11,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568257145,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.6,
+73.0
+],
+"moving_clear_mm": [
+69.7,
+72.5
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.77,
+"peak_accel_rad_s2": 2.61
+},
+{
+"name": "a-15u40",
+"look": [
+-15.0,
+40.0,
+false
+],
+"counts": [
+2217,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256918,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.1,
+72.7
+],
+"moving_clear_mm": [
+69.0,
+72.1
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.39,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a0u40",
+"look": [
+0.0,
+40.0,
+false
+],
+"counts": [
+2046,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256623,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.0,
+72.7
+],
+"moving_clear_mm": [
+68.9,
+72.0
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.21,
+"peak_accel_rad_s2": 0.61
+},
+{
+"name": "a15u40",
+"look": [
+15.0,
+40.0,
+false
+],
+"counts": [
+1875,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.11,
+"aim_contact": null,
+"aim_near_mm": 1.902071156825688,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.3,
+72.8
+],
+"moving_clear_mm": [
+69.3,
+72.3
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.39,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a30u40",
+"look": [
+30.0,
+40.0,
+false
+],
+"counts": [
+1705,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256334,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.1,
+73.3
+],
+"moving_clear_mm": [
+70.2,
+72.8
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.77,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a45u40",
+"look": [
+45.0,
+40.0,
+false
+],
+"counts": [
+1534,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256643,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.5,
+73.5
+],
+"moving_clear_mm": [
+70.6,
+73.0
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.06,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a60u40",
+"look": [
+60.0,
+40.0,
+false
+],
+"counts": [
+1363,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.11,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568257127,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.6,
+73.0
+],
+"moving_clear_mm": [
+69.7,
+72.5
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a75u40",
+"look": [
+75.0,
+40.0,
+false
+],
+"counts": [
+1193,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256956,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.0,
+72.7
+],
+"moving_clear_mm": [
+69.7,
+72.5
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.08,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a90u40",
+"look": [
+90.0,
+40.0,
+false
+],
+"counts": [
+1022,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256623,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.9,
+72.6
+],
+"moving_clear_mm": [
+69.4,
+72.3
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u40",
+"look": [
+105.0,
+40.0,
+false
+],
+"counts": [
+851,
+2563,
+2696,
+2046,
+1678
+],
+"off_deg": 0.11,
+"aim_contact": null,
+"aim_near_mm": 1.9020711568256845,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+70.3,
+72.8
+],
+"moving_clear_mm": [
+69.6,
+72.4
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u40",
+"look": [
+120.0,
+40.0,
+false
+],
+"counts": [
+847,
+2584,
+2683,
+1874,
+1644
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.6,
+73.6
+],
+"moving_clear_mm": [
+71.3,
+73.4
+],
+"hold_nm": [
+0.41,
+0.41
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u40",
+"look": [
+135.0,
+40.0,
+false
+],
+"counts": [
+847,
+2532,
+2650,
+1696,
+1666
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.9222103481954804,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.7,
+71.9
+],
+"moving_clear_mm": [
+68.4,
+71.7
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u40",
+"look": [
+150.0,
+40.0,
+false
+],
+"counts": [
+847,
+2622,
+2659,
+1516,
+1591
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.6,
+74.7
+],
+"moving_clear_mm": [
+72.4,
+74.1
+],
+"hold_nm": [
+0.43,
+0.43
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u40",
+"look": [
+165.0,
+40.0,
+false
+],
+"counts": [
+847,
+2601,
+2679,
+1329,
+1647
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": 1.9869877099030595,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+71.5,
+73.5
+],
+"moving_clear_mm": [
+71.0,
+73.2
+],
+"hold_nm": [
+0.39,
+0.39
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u50",
+"look": [
+-180.0,
+50.0,
+false
+],
+"counts": [
+3275,
+2599,
+2922,
+2671,
+1638
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.3,
+69.4
+],
+"moving_clear_mm": [
+63.6,
+69.0
+],
+"hold_nm": [
+0.46,
+0.46
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-165u50",
+"look": [
+-165.0,
+50.0,
+false
+],
+"counts": [
+3275,
+2573,
+2871,
+2573,
+1672
+],
+"off_deg": 0.07,
+"aim_contact": null,
+"aim_near_mm": 1.897090785002815,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.5,
+69.5
+],
+"moving_clear_mm": [
+63.6,
+69.0
+],
+"hold_nm": [
+0.45,
+0.45
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-150u50",
+"look": [
+-150.0,
+50.0,
+false
+],
+"counts": [
+3275,
+2505,
+2815,
+2438,
+1715
+],
+"off_deg": 0.62,
+"aim_contact": null,
+"aim_near_mm": 1.7963748097373433,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.0,
+68.1
+],
+"moving_clear_mm": [
+61.6,
+67.9
+],
+"hold_nm": [
+0.56,
+0.56
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u50",
+"look": [
+-135.0,
+50.0,
+false
+],
+"counts": [
+3275,
+2543,
+2798,
+2307,
+1675
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.8938960558773266,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.2,
+69.9
+],
+"moving_clear_mm": [
+64.8,
+69.7
+],
+"hold_nm": [
+0.43,
+0.43
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u50",
+"look": [
+-120.0,
+50.0,
+false
+],
+"counts": [
+3275,
+2517,
+2862,
+2150,
+1774
+],
+"off_deg": 0.79,
+"aim_contact": null,
+"aim_near_mm": 1.8162358139916652,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.7,
+68.5
+],
+"moving_clear_mm": [
+62.4,
+68.3
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u50",
+"look": [
+-105.0,
+50.0,
+false
+],
+"counts": [
+3240,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.7,
+70.2
+],
+"moving_clear_mm": [
+65.4,
+70.0
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u50",
+"look": [
+-90.0,
+50.0,
+false
+],
+"counts": [
+3069,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.5,
+70.1
+],
+"moving_clear_mm": [
+65.1,
+69.8
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u50",
+"look": [
+-75.0,
+50.0,
+false
+],
+"counts": [
+2899,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.0,
+70.4
+],
+"moving_clear_mm": [
+65.0,
+69.8
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.08,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a-60u50",
+"look": [
+-60.0,
+50.0,
+false
+],
+"counts": [
+2728,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.2,
+71.1
+],
+"moving_clear_mm": [
+66.2,
+70.5
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a-45u50",
+"look": [
+-45.0,
+50.0,
+false
+],
+"counts": [
+2557,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.5,
+71.8
+],
+"moving_clear_mm": [
+67.4,
+71.2
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.04,
+"peak_accel_rad_s2": 3.07
+},
+{
+"name": "a-30u50",
+"look": [
+-30.0,
+50.0,
+false
+],
+"counts": [
+2387,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.0,
+70.9
+],
+"moving_clear_mm": [
+65.6,
+70.1
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.77,
+"peak_accel_rad_s2": 2.61
+},
+{
+"name": "a-15u50",
+"look": [
+-15.0,
+50.0,
+false
+],
+"counts": [
+2216,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.1,
+70.4
+],
+"moving_clear_mm": [
+64.4,
+69.4
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.38,
+"peak_accel_rad_s2": 1.07
+},
+{
+"name": "a0u50",
+"look": [
+0.0,
+50.0,
+false
+],
+"counts": [
+2045,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.8,
+70.3
+],
+"moving_clear_mm": [
+64.1,
+69.3
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.31,
+"peak_accel_rad_s2": 0.92
+},
+{
+"name": "a15u50",
+"look": [
+15.0,
+50.0,
+false
+],
+"counts": [
+1875,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.3,
+70.6
+],
+"moving_clear_mm": [
+64.7,
+69.6
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.39,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "a30u50",
+"look": [
+30.0,
+50.0,
+false
+],
+"counts": [
+1704,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.5,
+71.2
+],
+"moving_clear_mm": [
+66.2,
+70.5
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.78,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a45u50",
+"look": [
+45.0,
+50.0,
+false
+],
+"counts": [
+1533,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+68.5,
+71.8
+],
+"moving_clear_mm": [
+66.9,
+70.9
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.06,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a60u50",
+"look": [
+60.0,
+50.0,
+false
+],
+"counts": [
+1363,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.9,
+70.9
+],
+"moving_clear_mm": [
+65.9,
+70.3
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a75u50",
+"look": [
+75.0,
+50.0,
+false
+],
+"counts": [
+1192,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.0,
+70.4
+],
+"moving_clear_mm": [
+65.0,
+69.8
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.09,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a90u50",
+"look": [
+90.0,
+50.0,
+false
+],
+"counts": [
+1021,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.09,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.8,
+70.2
+],
+"moving_clear_mm": [
+65.3,
+70.0
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u50",
+"look": [
+105.0,
+50.0,
+false
+],
+"counts": [
+851,
+2525,
+2734,
+2044,
+1640
+],
+"off_deg": 0.08,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.3,
+70.5
+],
+"moving_clear_mm": [
+66.0,
+70.4
+],
+"hold_nm": [
+0.42,
+0.42
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u50",
+"look": [
+120.0,
+50.0,
+false
+],
+"counts": [
+847,
+2546,
+2745,
+1900,
+1627
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+67.2,
+71.1
+],
+"moving_clear_mm": [
+66.9,
+70.9
+],
+"hold_nm": [
+0.37,
+0.37
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u50",
+"look": [
+135.0,
+50.0,
+false
+],
+"counts": [
+847,
+2590,
+2768,
+1754,
+1598
+],
+"off_deg": 0.01,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.2,
+72.2
+],
+"moving_clear_mm": [
+68.8,
+72.0
+],
+"hold_nm": [
+0.3,
+0.3
+],
+"hold_joint": 3,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u50",
+"look": [
+150.0,
+50.0,
+false
+],
+"counts": [
+847,
+2522,
+2765,
+1615,
+1647
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.986987709903066,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.6,
+69.6
+],
+"moving_clear_mm": [
+64.1,
+69.3
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u50",
+"look": [
+165.0,
+50.0,
+false
+],
+"counts": [
+847,
+2604,
+2884,
+1489,
+1653
+],
+"off_deg": 0.02,
+"aim_contact": null,
+"aim_near_mm": 1.9363719797428112,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.9,
+70.9
+],
+"moving_clear_mm": [
+66.3,
+70.6
+],
+"hold_nm": [
+0.37,
+0.37
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u60",
+"look": [
+-180.0,
+60.0,
+false
+],
+"counts": [
+3275,
+2634,
+3107,
+2466,
+1653
+],
+"off_deg": 2.01,
+"aim_contact": null,
+"aim_near_mm": 1.9363719797428578,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.4,
+68.3
+],
+"moving_clear_mm": [
+61.9,
+68.0
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-165u60",
+"look": [
+-165.0,
+60.0,
+false
+],
+"counts": [
+3275,
+2575,
+2919,
+2430,
+1577
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.9,
+68.6
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.52,
+0.52
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-150u60",
+"look": [
+-150.0,
+60.0,
+false
+],
+"counts": [
+3275,
+2581,
+2974,
+2345,
+1667
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": 1.927436711529203,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.7,
+68.5
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u60",
+"look": [
+-135.0,
+60.0,
+false
+],
+"counts": [
+3244,
+2562,
+2938,
+2262,
+1672
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.8970907850027232,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.5,
+68.4
+],
+"moving_clear_mm": [
+61.8,
+68.0
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.15,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-120u60",
+"look": [
+-120.0,
+60.0,
+false
+],
+"counts": [
+3243,
+2563,
+2948,
+2153,
+1697
+],
+"off_deg": 0.11,
+"aim_contact": null,
+"aim_near_mm": 1.8299179994947796,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.7,
+68.5
+],
+"moving_clear_mm": [
+62.0,
+68.1
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-105u60",
+"look": [
+-105.0,
+60.0,
+false
+],
+"counts": [
+3239,
+2515,
+2805,
+2042,
+1608
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.7,
+68.5
+],
+"moving_clear_mm": [
+62.4,
+68.3
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u60",
+"look": [
+-90.0,
+60.0,
+false
+],
+"counts": [
+3067,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.4,
+68.3
+],
+"moving_clear_mm": [
+61.6,
+67.8
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u60",
+"look": [
+-75.0,
+60.0,
+false
+],
+"counts": [
+2897,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.0,
+68.7
+],
+"moving_clear_mm": [
+61.8,
+68.0
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a-60u60",
+"look": [
+-60.0,
+60.0,
+false
+],
+"counts": [
+2727,
+2515,
+2805,
+2042,
+1608
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.6,
+69.6
+],
+"moving_clear_mm": [
+63.0,
+68.7
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a-45u60",
+"look": [
+-45.0,
+60.0,
+false
+],
+"counts": [
+2555,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.2,
+70.5
+],
+"moving_clear_mm": [
+65.0,
+69.8
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.04,
+"peak_accel_rad_s2": 3.07
+},
+{
+"name": "a-30u60",
+"look": [
+-30.0,
+60.0,
+false
+],
+"counts": [
+2385,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.2,
+69.3
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.76,
+"peak_accel_rad_s2": 2.61
+},
+{
+"name": "a-15u60",
+"look": [
+-15.0,
+60.0,
+false
+],
+"counts": [
+2215,
+2515,
+2805,
+2042,
+1608
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.0,
+68.7
+],
+"moving_clear_mm": [
+60.8,
+67.4
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.47,
+"peak_accel_rad_s2": 1.38
+},
+{
+"name": "a0u60",
+"look": [
+0.0,
+60.0,
+false
+],
+"counts": [
+2043,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.7,
+68.5
+],
+"moving_clear_mm": [
+60.2,
+67.1
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.48,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a15u60",
+"look": [
+15.0,
+60.0,
+false
+],
+"counts": [
+1873,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.3,
+68.9
+],
+"moving_clear_mm": [
+61.0,
+67.5
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.48,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a30u60",
+"look": [
+30.0,
+60.0,
+false
+],
+"counts": [
+1703,
+2515,
+2805,
+2042,
+1608
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.9,
+69.7
+],
+"moving_clear_mm": [
+63.1,
+68.7
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 0.79,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a45u60",
+"look": [
+45.0,
+60.0,
+false
+],
+"counts": [
+1531,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.2,
+70.5
+],
+"moving_clear_mm": [
+64.2,
+69.4
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.07,
+"peak_accel_rad_s2": 3.22
+},
+{
+"name": "a60u60",
+"look": [
+60.0,
+60.0,
+false
+],
+"counts": [
+1361,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.1,
+69.3
+],
+"moving_clear_mm": [
+62.5,
+68.4
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a75u60",
+"look": [
+75.0,
+60.0,
+false
+],
+"counts": [
+1191,
+2515,
+2805,
+2042,
+1608
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.0,
+68.6
+],
+"moving_clear_mm": [
+61.9,
+68.0
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a90u60",
+"look": [
+90.0,
+60.0,
+false
+],
+"counts": [
+1019,
+2516,
+2810,
+2043,
+1612
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.6,
+68.5
+],
+"moving_clear_mm": [
+61.9,
+68.0
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u60",
+"look": [
+105.0,
+60.0,
+false
+],
+"counts": [
+850,
+2515,
+2805,
+2042,
+1608
+],
+"off_deg": 0.15,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.3,
+68.8
+],
+"moving_clear_mm": [
+63.0,
+68.7
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.15,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u60",
+"look": [
+120.0,
+60.0,
+false
+],
+"counts": [
+847,
+2517,
+2810,
+1941,
+1608
+],
+"off_deg": 0.82,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.2,
+68.8
+],
+"moving_clear_mm": [
+63.0,
+68.6
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a135u60",
+"look": [
+135.0,
+60.0,
+false
+],
+"counts": [
+847,
+2527,
+2819,
+1818,
+1591
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.3,
+68.9
+],
+"moving_clear_mm": [
+62.8,
+68.6
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u60",
+"look": [
+150.0,
+60.0,
+false
+],
+"counts": [
+847,
+2597,
+3034,
+1724,
+1714
+],
+"off_deg": 0.62,
+"aim_contact": null,
+"aim_near_mm": 1.8006046959037676,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.2,
+68.8
+],
+"moving_clear_mm": [
+62.6,
+68.4
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a165u60",
+"look": [
+165.0,
+60.0,
+false
+],
+"counts": [
+847,
+2548,
+2872,
+1660,
+1569
+],
+"off_deg": 2.45,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.8,
+68.6
+],
+"moving_clear_mm": [
+62.5,
+68.4
+],
+"hold_nm": [
+0.54,
+0.54
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a-180u70",
+"look": [
+-180.0,
+70.0,
+false
+],
+"counts": [
+2660,
+2825,
+3624,
+2262,
+1672
+],
+"off_deg": 1.82,
+"aim_contact": null,
+"aim_near_mm": 1.897090785002739,
+"frames": 83,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.4,
+70.6
+],
+"moving_clear_mm": [
+65.7,
+70.2
+],
+"hold_nm": [
+0.51,
+0.51
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.91,
+"peak_accel_rad_s2": 1.38
+},
+{
+"name": "a-165u70",
+"look": [
+-165.0,
+70.0,
+false
+],
+"counts": [
+2517,
+2825,
+3624,
+2275,
+1673
+],
+"off_deg": 0.99,
+"aim_contact": null,
+"aim_near_mm": 1.8947618986362966,
+"frames": 83,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.7,
+70.2
+],
+"moving_clear_mm": [
+65.3,
+70.0
+],
+"hold_nm": [
+0.51,
+0.51
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.91,
+"peak_accel_rad_s2": 1.38
+},
+{
+"name": "a-150u70",
+"look": [
+-150.0,
+70.0,
+false
+],
+"counts": [
+3275,
+2638,
+3119,
+2207,
+1654
+],
+"off_deg": 2.62,
+"aim_contact": null,
+"aim_near_mm": 1.9278387110699298,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.0,
+68.7
+],
+"moving_clear_mm": [
+62.4,
+68.3
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-135u70",
+"look": [
+-135.0,
+70.0,
+false
+],
+"counts": [
+3275,
+2582,
+2951,
+2169,
+1558
+],
+"off_deg": 0.54,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.9,
+68.6
+],
+"moving_clear_mm": [
+62.4,
+68.3
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-120u70",
+"look": [
+-120.0,
+70.0,
+false
+],
+"counts": [
+3212,
+2578,
+2944,
+2128,
+1562
+],
+"off_deg": 0.1,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.6,
+68.5
+],
+"moving_clear_mm": [
+61.9,
+68.0
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-105u70",
+"look": [
+-105.0,
+70.0,
+false
+],
+"counts": [
+3232,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.8,
+68.5
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "a-90u70",
+"look": [
+-90.0,
+70.0,
+false
+],
+"counts": [
+3061,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.6,
+68.4
+],
+"moving_clear_mm": [
+61.9,
+68.0
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a-75u70",
+"look": [
+-75.0,
+70.0,
+false
+],
+"counts": [
+2891,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 65,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.2,
+68.8
+],
+"moving_clear_mm": [
+62.0,
+68.1
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a-60u70",
+"look": [
+-60.0,
+70.0,
+false
+],
+"counts": [
+2720,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.8,
+69.7
+],
+"moving_clear_mm": [
+63.0,
+68.7
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 2.61
+},
+{
+"name": "a-45u70",
+"look": [
+-45.0,
+70.0,
+false
+],
+"counts": [
+2549,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.3,
+70.5
+],
+"moving_clear_mm": [
+64.9,
+69.7
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.03,
+"peak_accel_rad_s2": 3.07
+},
+{
+"name": "a-30u70",
+"look": [
+-30.0,
+70.0,
+false
+],
+"counts": [
+2379,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.3,
+69.4
+],
+"moving_clear_mm": [
+62.0,
+68.1
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.74,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a-15u70",
+"look": [
+-15.0,
+70.0,
+false
+],
+"counts": [
+2208,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.1,
+68.7
+],
+"moving_clear_mm": [
+60.4,
+67.2
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.74,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a0u70",
+"look": [
+0.0,
+70.0,
+false
+],
+"counts": [
+2037,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.9,
+68.6
+],
+"moving_clear_mm": [
+60.0,
+67.0
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.74,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a15u70",
+"look": [
+15.0,
+70.0,
+false
+],
+"counts": [
+1867,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.5,
+69.0
+],
+"moving_clear_mm": [
+60.9,
+67.4
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.74,
+"peak_accel_rad_s2": 2.45
+},
+{
+"name": "a30u70",
+"look": [
+30.0,
+70.0,
+false
+],
+"counts": [
+1696,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+65.1,
+69.8
+],
+"moving_clear_mm": [
+62.9,
+68.6
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.62,
+0.62
+],
+"peak_speed_rad_s": 0.8,
+"peak_accel_rad_s2": 2.61
+},
+{
+"name": "a45u70",
+"look": [
+45.0,
+70.0,
+false
+],
+"counts": [
+1525,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 53,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+66.2,
+70.5
+],
+"moving_clear_mm": [
+64.3,
+69.4
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.07,
+"peak_accel_rad_s2": 3.37
+},
+{
+"name": "a60u70",
+"look": [
+60.0,
+70.0,
+false
+],
+"counts": [
+1355,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 59,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+64.2,
+69.4
+],
+"moving_clear_mm": [
+62.5,
+68.4
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.61,
+0.61
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 2.76
+},
+{
+"name": "a75u70",
+"look": [
+75.0,
+70.0,
+false
+],
+"counts": [
+1184,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 67,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.1,
+68.7
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "a90u70",
+"look": [
+90.0,
+70.0,
+false
+],
+"counts": [
+1013,
+2572,
+2929,
+2042,
+1561
+],
+"off_deg": 0.14,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 73,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+62.8,
+68.5
+],
+"moving_clear_mm": [
+62.2,
+68.2
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.13,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a105u70",
+"look": [
+105.0,
+70.0,
+false
+],
+"counts": [
+849,
+2572,
+2929,
+2039,
+1561
+],
+"off_deg": 0.13,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.4,
+68.9
+],
+"moving_clear_mm": [
+62.9,
+68.6
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a120u70",
+"look": [
+120.0,
+70.0,
+false
+],
+"counts": [
+902,
+2629,
+3087,
+1937,
+1653
+],
+"off_deg": 0.04,
+"aim_contact": null,
+"aim_near_mm": 1.936371979742895,
+"frames": 77,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.6,
+69.0
+],
+"moving_clear_mm": [
+63.0,
+68.7
+],
+"hold_nm": [
+0.51,
+0.51
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.14,
+"peak_accel_rad_s2": 1.84
+},
+{
+"name": "a135u70",
+"look": [
+135.0,
+70.0,
+false
+],
+"counts": [
+847,
+2580,
+2948,
+1896,
+1556
+],
+"off_deg": 0.68,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 81,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.3,
+68.8
+],
+"moving_clear_mm": [
+62.8,
+68.5
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.1,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "a150u70",
+"look": [
+150.0,
+70.0,
+false
+],
+"counts": [
+983,
+2644,
+3123,
+1779,
+1614
+],
+"off_deg": 0.2,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 75,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.0,
+68.6
+],
+"moving_clear_mm": [
+62.3,
+68.2
+],
+"hold_nm": [
+0.53,
+0.53
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "a165u70",
+"look": [
+165.0,
+70.0,
+false
+],
+"counts": [
+883,
+2655,
+3151,
+1761,
+1614
+],
+"off_deg": 0.24,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 79,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+63.2,
+68.8
+],
+"moving_clear_mm": [
+62.7,
+68.5
+],
+"hold_nm": [
+0.52,
+0.52
+],
+"hold_joint": 2,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "close-90",
+"look": [
+-90.0,
+-88.0,
+true
+],
+"counts": [
+2305,
+2648,
+1824,
+2059,
+2191
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.01842595795880745,
+"base",
+"head"
+],
+"aim_near_mm": 0.01842595795880745,
+"frames": 71,
+"frames_colliding": 41,
+"first_colliding": [
+0.04666348161736845,
+"lower_arm",
+"head"
+],
+"still_clear_mm": [
+73.3,
+74.6
+],
+"moving_clear_mm": [
+67.9,
+71.5
+],
+"hold_nm": [
+0.59,
+0.59
+],
+"hold_joint": 3,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.89,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "close-60",
+"look": [
+-60.0,
+-88.0,
+true
+],
+"counts": [
+1964,
+2648,
+1824,
+2059,
+2191
+],
+"off_deg": 0.03,
+"aim_contact": [
+0.024275024260164726,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.024275024260164726,
+"frames": 71,
+"frames_colliding": 41,
+"first_colliding": [
+0.04666348161733425,
+"lower_arm",
+"head"
+],
+"still_clear_mm": [
+73.0,
+74.4
+],
+"moving_clear_mm": [
+67.7,
+71.3
+],
+"hold_nm": [
+0.59,
+0.59
+],
+"hold_joint": 3,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.89,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "close-30",
+"look": [
+-30.0,
+-88.0,
+true
+],
+"counts": [
+2113,
+2524,
+1823,
+2044,
+2302
+],
+"off_deg": 0.04,
+"aim_contact": [
+0.008636148899871196,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.008636148899871196,
+"frames": 71,
+"frames_colliding": 41,
+"first_colliding": [
+0.029379817110559064,
+"lower_arm",
+"head"
+],
+"still_clear_mm": [
+74.6,
+75.3
+],
+"moving_clear_mm": [
+70.6,
+73.0
+],
+"hold_nm": [
+0.63,
+0.63
+],
+"hold_joint": 3,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.9,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "close0",
+"look": [
+0.0,
+-88.0,
+true
+],
+"counts": [
+1861,
+2783,
+1981,
+2040,
+2198
+],
+"off_deg": 0.12,
+"aim_contact": [
+0.02345381047652678,
+"base",
+"head"
+],
+"aim_near_mm": 0.02345381047652678,
+"frames": 63,
+"frames_colliding": 33,
+"first_colliding": [
+0.04375582861631354,
+"base",
+"head"
+],
+"still_clear_mm": [
+66.2,
+70.5
+],
+"moving_clear_mm": [
+63.6,
+69.0
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 3,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "close30",
+"look": [
+30.0,
+-88.0,
+true
+],
+"counts": [
+1520,
+2783,
+1981,
+2040,
+2198
+],
+"off_deg": 0.12,
+"aim_contact": [
+0.06415046554937956,
+"base",
+"head"
+],
+"aim_near_mm": 0.06415046554937956,
+"frames": 63,
+"frames_colliding": 33,
+"first_colliding": [
+0.09798261532617408,
+"lower_arm",
+"head"
+],
+"still_clear_mm": [
+68.8,
+72.0
+],
+"moving_clear_mm": [
+64.7,
+69.6
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 3,
+"peak_nm": [
+0.78,
+0.78
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "close60",
+"look": [
+60.0,
+-88.0,
+true
+],
+"counts": [
+1179,
+2783,
+1981,
+2040,
+2198
+],
+"off_deg": 0.12,
+"aim_contact": [
+0.07572074116274602,
+"lower_arm",
+"head"
+],
+"aim_near_mm": 0.07572074116274602,
+"frames": 67,
+"frames_colliding": 33,
+"first_colliding": [
+0.10964408547824889,
+"lower_arm",
+"head"
+],
+"still_clear_mm": [
+66.2,
+70.5
+],
+"moving_clear_mm": [
+65.3,
+70.0
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 3,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 1.11,
+"peak_accel_rad_s2": 2.15
+},
+{
+"name": "close90",
+"look": [
+90.0,
+-88.0,
+true
+],
+"counts": [
+3275,
+2900,
+1829,
+2040,
+1974
+],
+"off_deg": 0.03,
+"aim_contact": [
+-6.722445881399153,
+"desk",
+"head"
+],
+"aim_near_mm": -6.722445881399153,
+"frames": 81,
+"frames_colliding": 41,
+"first_colliding": [
+0.0868043097685367,
+"base",
+"head"
+],
+"still_clear_mm": [
+64.4,
+69.4
+],
+"moving_clear_mm": [
+61.1,
+67.6
+],
+"hold_nm": [
+0.49,
+0.49
+],
+"hold_joint": 2,
+"peak_nm": [
+0.78,
+0.78
+],
+"peak_speed_rad_s": 1.12,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "aim_desk",
+"look": [
+0.0,
+-88.0,
+true
+],
+"counts": [
+1861,
+2783,
+1981,
+2040,
+2198
+],
+"off_deg": 0.12,
+"aim_contact": [
+0.02345381047652678,
+"base",
+"head"
+],
+"aim_near_mm": 0.02345381047652678,
+"frames": 63,
+"frames_colliding": 33,
+"first_colliding": [
+0.04375582861631354,
+"base",
+"head"
+],
+"still_clear_mm": [
+66.2,
+70.5
+],
+"moving_clear_mm": [
+63.6,
+69.0
+],
+"hold_nm": [
+0.61,
+0.61
+],
+"hold_joint": 3,
+"peak_nm": [
+0.77,
+0.77
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.99
+},
+{
+"name": "aim_user",
+"look": [
+0.0,
+15.0,
+false
+],
+"counts": [
+2038,
+2583,
+2720,
+2061,
+1965
+],
+"off_deg": 0.05,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.0,
+74.4
+],
+"moving_clear_mm": [
+71.9,
+73.7
+],
+"hold_nm": [
+0.47,
+0.47
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.44,
+"peak_accel_rad_s2": 1.53
+},
+{
+"name": "aim_wall",
+"look": [
+0.0,
+25.0,
+false
+],
+"counts": [
+2037,
+2545,
+2758,
+2060,
+1927
+],
+"off_deg": 0.06,
+"aim_contact": null,
+"aim_near_mm": 1.8171065215041395,
+"frames": 51,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+69.1,
+72.1
+],
+"moving_clear_mm": [
+67.6,
+71.3
+],
+"hold_nm": [
+0.38,
+0.38
+],
+"hold_joint": 3,
+"peak_nm": [
+0.6,
+0.6
+],
+"peak_speed_rad_s": 0.35,
+"peak_accel_rad_s2": 1.23
+},
+{
+"name": "aim_left",
+"look": [
+45.0,
+0.0,
+false
+],
+"counts": [
+1533,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.0,
+74.3
+],
+"moving_clear_mm": [
+71.7,
+73.6
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+},
+{
+"name": "aim_right",
+"look": [
+-45.0,
+0.0,
+false
+],
+"counts": [
+2557,
+2859,
+3365,
+2052,
+2505
+],
+"off_deg": 0.03,
+"aim_contact": null,
+"aim_near_mm": null,
+"frames": 71,
+"frames_colliding": 0,
+"first_colliding": null,
+"still_clear_mm": [
+73.3,
+74.5
+],
+"moving_clear_mm": [
+71.8,
+73.7
+],
+"hold_nm": [
+0.22,
+0.22
+],
+"hold_joint": 5,
+"peak_nm": [
+0.59,
+0.59
+],
+"peak_speed_rad_s": 0.88,
+"peak_accel_rad_s2": 1.69
+}
+]
+}

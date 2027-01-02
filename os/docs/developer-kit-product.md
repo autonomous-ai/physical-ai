@@ -4,7 +4,10 @@ On macOS and Linux, `sdk/start.sh` installs the CLI and lists nearby robots by n
 
 After setup the robot serves the public SDK on port 8765 on its own network.
 Any computer on that network can use the SDK and deploy programs without a
-pairing code, approval or an app step. Use a trusted network. Run `pai robot ls`
+pairing code, approval or an app step. Use a trusted network. While connected, such a computer can
+get what the camera sees and what the lamp hears, unless the slide is shut or
+somebody has muted the lamp. From a lamp that was sent to sleep it gets neither,
+except that a touch opens the lamp's ears for a moment, and not its eyes. Run `pai robot ls`
 and `pai robot doctor` from a computer on it. The separate TLS listener on port 7731
 also starts by default and still requires pairing and grants.
 
@@ -14,7 +17,8 @@ over physical Ethernet or Wi-Fi. A private address alone is insufficient.
 Browser origin checks still apply.
 
 The app's **Connect SDK** switch (`control.set`) closes or reopens both
-network listeners. Root's `pai-setup kit off` and `pai-setup kit on` change
+network listeners. Off also ends the connections that are open. Apps installed
+on the lamp keep the access they were given. Root's `pai-setup kit off` and `pai-setup kit on` change
 the same choice. The one-line simulator starts with the kit on.
 
 The sole stored choice is `/etc/systemd/system/pai-control.service.d/developer.conf`.
@@ -35,8 +39,13 @@ same check. Neither `/etc/pai/kit/on` nor an environment variable overrides it.
 
 With the kit installed, the app and organiser command enter the same
 updater-locked transition before reporting success. It stops Bridge first,
-atomically saves the choice in `developer.conf`, reloads systemd, restores previously
-active Eyes/Tasks, restarts Control, and starts Bridge last for On. Off also
+atomically saves the choice in `developer.conf`, reloads systemd, has the running
+Control read the choice again (`systemctl reload pai-control`, which ends well
+only once its network door is open or shut as the choice says), and starts
+Bridge last for On. No part of the robot is restarted, so its own agent keeps
+its body and its work. Only with something left from before (a pending record,
+an old link, the local-agent drop-in), or when a step of this fails, does it
+restart: it restores previously active Eyes/Tasks and restarts Control. Off also
 removes the local-agent drop-in, as Connect SDK did before. Control keeps its
 product-local sockets with the network door shut. Repeated On makes no changes
 when Bridge is already running; a stopped Bridge is brought back. Off always
@@ -95,18 +104,17 @@ conditions Bridge holds at every look of the camera, in this order
   message nor its file) and sends nothing. A simulator names its
   own switch with `--kit-flag FILE` (a file of Bridge's own user, as pai-sim
   writes it for its pai-control); the product's unit never passes it.
-- **The slide open**, as pai-control judges it: the voice's `voice/privacy`
-  lease says capture is permitted and the switch is not closed, and was said
-  under 1 s ago.
+- **The slide open**, as pai-control judges it: the gate's `gate/senses`
+  says open, and was said under 1.5 s ago.
 - **Not muted** (PM, c7962976286 item 4, in place of the ring's camera mark):
-  the voice's `voice/mute` says it is not muted, and was said under 3 s ago.
+  the gate's `gate/muted` says it is not muted, and was said under 3 s ago.
   Whatever mutes the lamp closes the camera: asleep, a button, the restart
   guard or an app.
 
 A word never heard, too old or unreadable counts as closed, so a first frame
-can wait up to a second for the voice's next mute. Bridge takes both only from
-`pai-voice.service`, as the kernel names each message's sender; a simulator
-runs its voice in no service, so with `--kit-flag` it goes by the name the
+can wait up to a second for the gate's next mute. Bridge accepts both permissions from
+[`pai-gate.service`](../deploy/product/pai-bridge.service), as identified by the kernel.
+On a developer machine, a simulator runs them in no service, so with `--kit-flag` it goes by the name the
 message gives. Bridge asks all three again before a frame goes.
 
 Bridge and its apps
@@ -172,8 +180,8 @@ closures, and retain recovery debt. The next updater round attempts recovery
 before fetching. If recovery fails, or before the normal rollback the record
 cannot be read or a state query fails, the round closes only the kit: it
 records Off, removes the local-agent choice and stops Bridge. Control reads
-these choices at startup. A change on disk alone cannot close a running
-listener. Unless Control already restarted with the new settings in this
+these choices at startup and at a reload. A change on disk alone cannot close a
+running listener. Unless Control already restarted with the new settings in this
 round, the updater reloads systemd and restarts Control without its network
 listener, keeping local product sockets. Control stops only when closure
 cannot be confirmed (for example, a reload failure),

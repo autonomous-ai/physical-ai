@@ -90,7 +90,9 @@ mod name;
 mod publish;
 mod room;
 pub mod service;
+pub mod sim_units;
 mod subscribe;
+mod wait;
 mod wire;
 mod writers;
 #[cfg(test)]
@@ -102,6 +104,7 @@ pub use live::{Drops, Source};
 pub use name::MOST_TOPIC_BYTES;
 pub use publish::{MOST_SUBSCRIBERS, Published, Publisher, SubscriberTotals, Totals};
 pub use subscribe::{Notice, Statistics, Subscriber};
+pub use wait::{Ready, ready_or, wait};
 pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, Now, StampClock};
 pub use writers::{Namer, REFUSED_SAID, Writer, refused_line};
 
@@ -167,6 +170,8 @@ impl Bus {
     /// The bus under `root`. Nothing is created until somebody publishes a
     /// value that is kept, or subscribes.
     pub fn new(root: impl Into<PathBuf>) -> io::Result<Self> {
+        #[cfg(feature = "sim-paths")]
+        crate::sim_units::say_once();
         let root = root.into();
         // A socket is addressed by its path, and a relative one would mean
         // another place to every process with another working directory.
@@ -200,12 +205,16 @@ impl Bus {
     }
 
     /// How long a publisher goes on with the subscribers it knows before it
-    /// reads the directory again: the longest a new subscriber waits for
-    /// its first message, and how often a subscriber with nothing waiting
-    /// looks at `latest`.
+    /// reads the directory again though nothing says that one came or went,
+    /// and how often a subscriber with nothing waiting looks at `latest`.
     pub fn rescan_every(mut self, every: Duration) -> Self {
         self.rescan_every = every;
         self
+    }
+
+    /// [`Self::rescan_every`] as it is: how long a reader may wait on its sockets alone.
+    pub fn looks_every(&self) -> Duration {
+        self.rescan_every
     }
 
     /// How long a publisher may go without showing itself alive before it
@@ -326,6 +335,19 @@ impl Bus {
         Subscriber::bind_callers(self, topic, name, None, None, None, true)
     }
 
+    /// As [`Self::subscribe_passing_callers`], expecting messages of
+    /// `type_name` as [`Self::subscribe_typed`] does: a topic declared as
+    /// another type is refused, and a message naming another type is passed
+    /// over and counted.
+    pub fn subscribe_typed_passing_callers(
+        &self,
+        topic: &str,
+        name: &str,
+        type_name: &str,
+    ) -> io::Result<Subscriber> {
+        Subscriber::bind_callers(self, topic, name, Some(type_name), None, None, true)
+    }
+
     /// Subscribe to `topic` expecting messages of `type_name`. It fails,
     /// with nothing created, if the topic is declared to carry another
     /// type. A topic that nobody has declared yet is subscribed to: its
@@ -359,7 +381,7 @@ impl Bus {
         type_name: &str,
         writers: &'static [Writer],
     ) -> io::Result<Subscriber> {
-        let writers = writers::Writers::new(writers, None);
+        let writers = writers::Writers::new(writers, None).on(&self.root);
         Subscriber::new(self, topic, name, Some(type_name), Some(writers))
     }
 
@@ -377,7 +399,7 @@ impl Bus {
         writers: &'static [Writer],
         name_sender: Namer,
     ) -> io::Result<Subscriber> {
-        let writers = writers::Writers::new(writers, Some(name_sender));
+        let writers = writers::Writers::new(writers, Some(name_sender)).on(&self.root);
         Subscriber::new(self, topic, name, Some(type_name), Some(writers))
     }
 
@@ -423,7 +445,8 @@ impl Bus {
         live::list(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
 
-    /// What each live publisher of the topic could not give each subscriber
+    /// What each publisher of the topic whose process runs, silent past the
+    /// lease or not, could not give each subscriber
     /// since it found it, as its entry said at its last refresh (at most a
     /// second after a drop while it publishes). A subscriber nothing was
     /// dropped for is not listed; one that has gone may be, until its
@@ -579,6 +602,12 @@ mod directory_tests {
             .unwrap();
         super::make_directory(&shared, &shared.join("voice"), 0o770).unwrap();
         assert_eq!(mode(&shared.join("voice")), 0o750);
+        // But for one of its own that nobody else can enter: what a program leaves that made it and
+        // couldn't open it (pai-services on the lamp, until 28 Dec). The next start mends it.
+        std::fs::set_permissions(shared.join("voice"), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+        super::make_directory(&shared, &shared.join("voice/state"), 0o770).unwrap();
+        assert_eq!(mode(&shared.join("voice")), 0o2770);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

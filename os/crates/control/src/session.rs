@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use ring::rand::SystemRandom;
 use serde_json::{Value, json};
@@ -87,10 +88,6 @@ pub trait Parts {
     /// The connection the next `act` or `reply` is for, told just before
     /// it: a part that tells an action's end later sends it there alone.
     fn asking(&mut self, _connection: Option<u64>) {}
-    /// The installed app the request in hand came from, by the app
-    /// socket's cgroup (its id and title), or none: an app's exact `say`
-    /// names it to the voice (#8386's stopgap, `PAI_APP_MEMORY`).
-    fn asking_app(&mut self, _app: Option<(&str, &str)>) {}
     /// How many of `client`'s `say`s the voice said whole (`done` with
     /// `how: finished`) since it was last asked, taken: a skill's `run`
     /// step succeeds only when its run said at least one (#8158). A run's
@@ -120,13 +117,36 @@ pub trait Parts {
 pub enum Reply {
     Now(Value),
     Later(Pending),
+    /// The same, with what is said once the answer is with whoever asked.
+    Given(Pending, Given),
+}
+
+/// What is said once a reply is with whoever asked, and never of one that found nobody: the part sets it as
+/// it answers.
+#[derive(Clone, Default)]
+pub struct Given(Arc<Mutex<Option<Say>>>);
+
+type Say = Box<dyn FnOnce() + Send>;
+
+impl Given {
+    pub(crate) fn then(&self, say: impl FnOnce() + Send + 'static) {
+        *self.0.lock().expect("given") = Some(Box::new(say));
+    }
+
+    /// The reply is there. Blocking.
+    pub(crate) fn is(&self) {
+        let say = self.0.lock().expect("given").take();
+        if let Some(say) = say {
+            say();
+        }
+    }
 }
 
 impl std::fmt::Debug for Reply {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Now(with) => write!(f, "Now({with})"),
-            Self::Later(_) => write!(f, "Later"),
+            Self::Later(_) | Self::Given(..) => write!(f, "Later"),
         }
     }
 }
@@ -142,6 +162,7 @@ pub struct Later {
     pub client: String,
     pub op: &'static str,
     pub run: Pending,
+    pub given: Given,
 }
 
 impl Later {
@@ -239,6 +260,9 @@ pub struct Session {
     /// hold a one-run token (`crate::runs`), and says nothing else of who it
     /// is.
     run_socket: bool,
+    /// Set beside `run_socket` for the robot's own agent, known by its unit
+    /// ([`crate::robot_agent`]): its `hello` needs no token.
+    robot_agent: bool,
     /// Set for a connection that came by the app socket: the installed app
     /// whose cgroup the socket read (`crate::app_socket`). Its `hello` takes
     /// any well-formed client and signature; the grants are the manifest's.
@@ -330,9 +354,13 @@ pub struct Outcome {
 /// by every connection.
 pub struct Door {
     lamp: Value,
-    /// The file the owner's language is read from at each welcome and hello
-    /// (`language`); none, as in tests, says English.
-    language_file: Option<PathBuf>,
+    /// The bus the owner's language is read from at each welcome and hello
+    /// (setup's kept `setup/language`, #10709's A41); none, as in tests,
+    /// says English.
+    language_bus: Option<pai_bus::Bus>,
+    /// The bus a skill push kept for the manage helper is said on
+    /// (`skills/push_kept`, #10709); none, as in tests, says nothing.
+    push_bus: Option<pai_bus::Bus>,
     /// The lamp's build, said in the hello's `lamp` when known, never in the
     /// welcome (`crate::build`): the welcome goes to any connection before it
     /// is known, and the hello's answer only after the signature check.
@@ -491,7 +519,8 @@ impl Door {
     ) -> Self {
         Self {
             lamp: json!({"id": id, "name": name, "v": VERSION}),
-            language_file: None,
+            language_bus: None,
+            push_bus: None,
             build: None,
             codes: Codes::new(),
             code_grants: BTreeSet::new(),
@@ -584,11 +613,18 @@ impl Door {
         self.journal.line(client, now_us, &line);
     }
 
-    /// The owner's language read from `file` (the product's
-    /// `/etc/pai/setup/language`) for the welcome's and the hello's
-    /// `lamp`, at each: `language` is `en` without it.
-    pub fn with_language_file(mut self, file: PathBuf) -> Self {
-        self.language_file = Some(file);
+    /// The owner's language read from setup's kept `setup/language` on
+    /// `bus` for the welcome's and the hello's `lamp`, at each: `language`
+    /// is `en` without it.
+    pub fn with_language_bus(mut self, bus: pai_bus::Bus) -> Self {
+        self.language_bus = Some(bus);
+        self
+    }
+
+    /// `bus` for each skill push kept for the manage helper, said on its
+    /// `skills/push_kept` (#10709) before the helper is asked.
+    pub fn with_push_bus(mut self, bus: pai_bus::Bus) -> Self {
+        self.push_bus = Some(bus);
         self
     }
 
@@ -605,8 +641,8 @@ impl Door {
     fn lamp_info(&self) -> Value {
         let mut lamp = self.lamp.clone();
         let language = self
-            .language_file
-            .as_deref()
+            .language_bus
+            .as_ref()
             .map_or(crate::language::CODES[0], crate::language::read);
         lamp["language"] = json!(language);
         lamp
@@ -747,6 +783,13 @@ impl Door {
         self
     }
 
+    /// A run's write uses the very questions the agent's account changes use.
+    pub fn skill_questions(&mut self, tools: crate::tools::Tools) {
+        if let Some(services) = &mut self.services {
+            services.questions = Some(tools);
+        }
+    }
+
     /// A skill run's `service.read` and `service.write` sent on to
     /// pai-services' tools socket at `socket` .
     pub fn with_skill_services(mut self, socket: PathBuf) -> Self {
@@ -824,6 +867,7 @@ impl Door {
             connection: None,
             local: None,
             run_socket: false,
+            robot_agent: false,
             app: None,
         };
         use base64::Engine as _;
@@ -849,6 +893,14 @@ impl Door {
     pub fn open_run(&mut self) -> (Session, Value) {
         let (mut session, welcome) = self.open();
         session.run_socket = true;
+        (session, welcome)
+    }
+
+    /// [`Door::open_run`] for a peer the socket knows as the robot's own
+    /// agent. With a run's token it is that run, as anyone is.
+    pub fn open_robot_agent(&mut self) -> (Session, Value) {
+        let (mut session, welcome) = self.open_run();
+        session.robot_agent = true;
         (session, welcome)
     }
 
@@ -1295,6 +1347,20 @@ impl Door {
         let Some(client) = session.client.clone() else {
             return refuse(ErrorCode::NoHello, "say hello first".to_owned());
         };
+        // Said here and not left to its having no grant: some ops need none.
+        let tool = matches!(op, Op::ToolCall { .. });
+        let agent = session.robot_agent && client == crate::robot_agent::client();
+        if agent && !tool {
+            return refuse(
+                ErrorCode::NoGrant,
+                crate::robot_agent::ONLY_TOOLS.to_owned(),
+            );
+        }
+        // The robot's tools are its own agent's. A computer, an app and a
+        // skill's run have their own ops, each within the grants a person gave.
+        if tool && !agent {
+            return refuse(ErrorCode::NoGrant, NOT_THE_AGENT.to_owned());
+        }
         // A skill run's linked services: off, nothing else is looked at.
         // A make's tried run's ops are done live within its grants, as its
         // real run's (#8180), but for its `say`: answered at once, below,
@@ -1373,6 +1439,7 @@ impl Door {
                     client,
                     op: journal::op_name(&op),
                     run: Box::new(move || services.call(&line)),
+                    given: Given::default(),
                 }),
                 ..Outcome::default()
             };
@@ -1450,8 +1517,7 @@ impl Door {
                 return match self.leases.take(&client, wanted, *for_ms, now_us) {
                     Ok(held) => ok(re, json!({"lease": held.lease, "for_ms": for_ms})),
                     Err(Refusal::Busy { part, holder }) if holder == client => {
-                        let suspended = self.leases.has_suspended(&client, part, now_us);
-                        reply_refused(Some(re), own_busy(part, suspended))
+                        reply_refused(Some(re), own_busy(part))
                     }
                     Err(refusal) => refused_by_lease(re, refusal),
                 };
@@ -1515,13 +1581,32 @@ impl Door {
                     .part(&client, &part, now_us, Some((&folder, &about)))
                 {
                     Ok(Step::Got(got)) => ok(re, json!({"got": got})),
-                    Ok(Step::Whole { sha256 }) => Outcome {
-                        ask: Some(Ask {
-                            rev: self.rev_of(&client),
-                            ..Ask::install(re, &client, &sha256)
-                        }),
-                        ..Outcome::default()
-                    },
+                    Ok(Step::Whole { sha256 }) => {
+                        // Said on the bus before the helper is asked, as the
+                        // helper refuses a push the bus says is another's.
+                        if let Some(bus) = &self.push_bus
+                            && let Err(error) = push::say_kept(bus, &folder, &sha256)
+                        {
+                            eprintln!(
+                                "pai-control: skill.push: skills/push_kept not said: {error}"
+                            );
+                            self.pushes.installed(Some(folder.as_path()));
+                            return reply_refused(
+                                Some(re),
+                                Error::new(
+                                    ErrorCode::Refused,
+                                    "the lamp could not keep the package",
+                                ),
+                            );
+                        }
+                        Outcome {
+                            ask: Some(Ask {
+                                rev: self.rev_of(&client),
+                                ..Ask::install(re, &client, &sha256)
+                            }),
+                            ..Outcome::default()
+                        }
+                    }
                     Err(error) => reply_refused(Some(re), error),
                 };
             }
@@ -1655,6 +1740,7 @@ impl Door {
                             client,
                             op: journal::op_name(&op),
                             run,
+                            given: Given::default(),
                         }),
                         ..Outcome::default()
                     },
@@ -1738,13 +1824,6 @@ impl Door {
         } else if op.needs_lease() == Some(Part::Body)
             && !self.leases.holds(&client, Part::Body, now_us)
         {
-            // A lease a conversation suspended is still this client's: say
-            // so, so a program waits for the `held` event instead of taking
-            // a second lease (the lead's 4-lamp show, 10 Nov: `no_lease` on
-            // about 1 turn in 6 while `Lease.state` still read held).
-            if self.leases.has_suspended(&client, Part::Body, now_us) {
-                return reply_refused(Some(re), own_busy(Part::Body, true));
-            }
             return refuse(
                 ErrorCode::NoLease,
                 "take a lease on the body first".to_owned(),
@@ -1819,11 +1898,6 @@ impl Door {
             op => op,
         };
         parts.asking(session.connection);
-        parts.asking_app(
-            session
-                .app_peer()
-                .map(|app| (app.name.as_str(), app.title.as_str())),
-        );
         // A make's tried run's `say` is the one op of a try not done live
         // (#8180): the voice holds the make's turn open until the make
         // answers, and the make waits on its try, so a line sent to the
@@ -1843,17 +1917,20 @@ impl Door {
                 if let Some(class) = class {
                     self.rates.count(&client, class, now_us);
                 }
-                match reply {
-                    Reply::Now(with) => ok(re, with),
-                    Reply::Later(run) => Outcome {
-                        later: Some(Later {
-                            re,
-                            client,
-                            op: journal::op_name(&op),
-                            run,
-                        }),
-                        ..Outcome::default()
-                    },
+                let (run, given) = match reply {
+                    Reply::Now(with) => return ok(re, with),
+                    Reply::Later(run) => (run, Given::default()),
+                    Reply::Given(run, given) => (run, given),
+                };
+                Outcome {
+                    later: Some(Later {
+                        re,
+                        client,
+                        op: journal::op_name(&op),
+                        run,
+                        given,
+                    }),
+                    ..Outcome::default()
                 }
             }
             Err(error) => {
@@ -2029,6 +2106,28 @@ impl Door {
                 outcome.close = true;
                 return outcome;
             }
+            if session.robot_agent && token.is_none() {
+                let client = crate::robot_agent::client();
+                // Known to the door as an app is: in memory only, never in
+                // the owner's list of computers.
+                self.clients.add_run(
+                    &client,
+                    crate::robot_agent::NAME,
+                    BTreeSet::new(),
+                    now_us / 1_000_000,
+                );
+                *self.open.entry(client.clone()).or_default() += 1;
+                session.client = Some(client);
+                return ok(
+                    re,
+                    json!({
+                        "lamp": self.lamp,
+                        "grants": [],
+                        "limits": limits(None),
+                        "agent": true,
+                    }),
+                );
+            }
             let run = token.and_then(|token| self.run_of(token, now_us));
             let Some(run) = run else {
                 let mut outcome = reply_refused(
@@ -2136,6 +2235,8 @@ pub const SOUNDS_OFF: &str = "this lamp keeps no computer's clips";
 
 /// Why a skill op is refused on a lamp where skill push is off.
 pub const PUSH_OFF: &str = "skill push is not on this lamp";
+/// A `tool.call` by anyone but the robot's own agent.
+pub const NOT_THE_AGENT: &str = "the robot's tools are for its own agent";
 /// A `play` where no moves are kept, as skill push is off.
 pub const NO_MOVES: &str = "recorded moves come with skill push, which is not on this lamp";
 
@@ -2184,6 +2285,9 @@ fn sounds_limits() -> Value {
         "clip_max_ms": u64::from(crate::sounds::CLIP_MOST_FRAMES) * 1_000
             / u64::from(crate::sounds::CLIP_RATE),
         "clip_max_bytes": crate::sounds::CLIP_MOST_BYTES,
+        // So that a computer can turn a louder clip down itself. A lamp that doesn't say them takes -30 at most.
+        "loudest_dbfs": pai_skills::wav::SOUND_LOUDEST_DBFS,
+        "peak_dbfs": pai_skills::wav::SOUND_PEAK_DBFS,
         "part_max_chars": protocol::SKILL_PART_MAX_CHARS,
         "parts_max": protocol::SOUND_PARTS_MAX,
         "clips_max": crate::sounds::CLIPS_MOST,
@@ -2249,21 +2353,14 @@ fn reply_refused(re: Option<u64>, error: Error) -> Outcome {
     }
 }
 
-/// A take refused because this computer holds the part itself: by a lease
-/// a conversation suspended (it comes back when they stop), or by one it
-/// still has, not "another computer" (the lead's lamp run, 10 Nov).
-fn own_busy(part: Part, suspended: bool) -> Error {
+/// A take refused because this computer holds the part itself, not
+/// "another computer" (the lead's lamp run, 10 Nov).
+fn own_busy(part: Part) -> Error {
     let part = json!(part);
     let part = part.as_str().unwrap_or_default();
     Error::new(
         ErrorCode::Busy,
-        if suspended {
-            format!(
-                "your lease on the {part} is suspended while someone talks to the lamp: it is yours again when they stop"
-            )
-        } else {
-            format!("you already hold the {part}: use the lease you have")
-        },
+        format!("you already hold the {part}: use the lease you have"),
     )
 }
 
@@ -2281,9 +2378,6 @@ fn refused_by_lease(re: u64, refusal: Refusal) -> Outcome {
             ErrorCode::LeaseLost,
             json!(why).as_str().unwrap_or_default(),
         ),
-        Refusal::Suspended => {
-            Error::new(ErrorCode::Busy, "suspended while someone talks to the lamp")
-        }
         Refusal::BadHold => Error::new(
             ErrorCode::BadRequest,
             format!("for_ms: from 1 to {}", protocol::LEASE_MAX_MS),
@@ -2318,11 +2412,7 @@ mod tests {
     #[test]
     fn a_take_refused_by_its_own_lease_does_not_blame_another_computer() {
         assert_eq!(
-            own_busy(Part::Body, true).why,
-            "your lease on the body is suspended while someone talks to the lamp: it is yours again when they stop"
-        );
-        assert_eq!(
-            own_busy(Part::Body, false).why,
+            own_busy(Part::Body).why,
             "you already hold the body: use the lease you have"
         );
     }
@@ -2756,13 +2846,13 @@ mod tests {
         assert_eq!(
             shape(&lines[2]),
             format!(
-                "pai-control: {who}: light (blue, level 2, steady, for_ms 10000): ok, to the ring, by light/request"
+                "pai-control: {who}: light (blue, level 2, steady, for_ms 10000): ok, to the ring, by act/ask"
             )
         );
         assert_eq!(
             shape(&lines[3]),
             format!(
-                "pai-control: {who}: say ({}, exact): ok, to the voice, by say.sock",
+                "pai-control: {who}: say ({}, exact): ok, to the voice, by act/ask",
                 door.journal.said(said)
             )
         );
@@ -3150,7 +3240,10 @@ mod tests {
             .find(|line| line.contains("turn.start ("))
             .expect("a turn's line");
         assert!(turn.contains("30 characters, tag "), "{turn}");
-        assert!(turn.contains("ok, to the voice, by say.sock"), "{turn}");
+        assert!(
+            turn.contains("ok, to the hearing, by hearing/open"),
+            "{turn}"
+        );
         assert!(
             !lines.iter().any(|line| line.contains("today")),
             "{lines:?}"
@@ -3379,8 +3472,8 @@ mod tests {
     }
 
     /// The welcome and the hello both say the owner's language, read at each
-    /// connection: English with no file, the file's code with one, and a
-    /// change shows on the next connection with no restart.
+    /// connection: English with no bus or none kept, setup's kept code with
+    /// one, and a change shows on the next connection with no restart.
     #[test]
     fn welcome_and_hello_say_the_owners_language_read_at_each_connection() {
         let computer = Computer::new(41);
@@ -3399,28 +3492,45 @@ mod tests {
             ("en".into(), "en".into()),
             "no file"
         );
-        let file =
-            std::env::temp_dir().join(format!("lampos-door-language-{}", std::process::id()));
-        std::fs::write(&file, "vi\n").unwrap();
-        let mut door = door.with_language_file(file.clone());
+        // Setup's kept `setup/language` (#10709's A41), read at each.
+        let dir = crate::npu::tests::Dir::new();
+        let bus = pai_bus::Bus::new(&dir.0).unwrap();
+        let mut setup = bus
+            .publisher_declared(
+                pai_msgs::SetupLanguage::TOPIC,
+                &pai_msgs::SetupLanguage::declaration(),
+                "setup",
+            )
+            .unwrap();
+        let mut keep = |language: Value| {
+            setup
+                .publish_json(pai_ipc::monotonic_us(), &json!({ "language": language }))
+                .unwrap();
+        };
+        let mut door = door.with_language_bus(bus.clone());
         assert_eq!(
             said(&mut door, &computer, &mut fake, 2),
+            ("en".into(), "en".into()),
+            "none kept"
+        );
+        keep(json!("vi"));
+        assert_eq!(
+            said(&mut door, &computer, &mut fake, 3),
             ("vi".into(), "vi".into()),
             "vi"
         );
-        std::fs::write(&file, "ko\n").unwrap();
+        keep(json!("ko"));
         assert_eq!(
-            said(&mut door, &computer, &mut fake, 3),
+            said(&mut door, &computer, &mut fake, 4),
             ("ko".into(), "ko".into()),
             "changed"
         );
-        std::fs::write(&file, "klingon\n").unwrap();
+        keep(json!("klingon"));
         assert_eq!(
-            said(&mut door, &computer, &mut fake, 4),
+            said(&mut door, &computer, &mut fake, 5),
             ("en".into(), "en".into()),
             "unknown"
         );
-        let _ = std::fs::remove_file(&file);
     }
 
     /// The build, when the unit handed it in, is said in the hello's `lamp`
@@ -3536,6 +3646,8 @@ mod tests {
                 "rate_hz": 24_000,
                 "clip_max_ms": 30_000,
                 "clip_max_bytes": 1_444_140,
+                "loudest_dbfs": pai_msgs::OwnSound::DBFS,
+                "peak_dbfs": -12.0,
                 "part_max_chars": 49_152,
                 "parts_max": 64,
                 "clips_max": 64,
@@ -3807,17 +3919,7 @@ mod tests {
             1,
         );
         assert_eq!(reply(&joints)["ok"], true);
-        // A conversation suspends it; a hand loses it, and says how.
-        door.leases()
-            .suspend(Some(Part::Body), LeaseWhy::Conversation, 6 * S);
-        let joints = door.handle(
-            &mut session,
-            r#"{"id":9,"op":"joints","lease":"l_1","targets":{"pitch":3},"within_ms":200}"#,
-            &mut fake,
-            6 * S,
-            1,
-        );
-        assert_eq!(code_of(&joints), Some("busy"));
+        // A hand loses it, and says how.
         door.leases().lose(Some(Part::Body), LeaseWhy::Hand, 7 * S);
         let joints = door.handle(
             &mut session,
@@ -4559,6 +4661,67 @@ mod tests {
         let outcome = door.handle(&mut session, &hello, &mut fake, S, 1);
         assert_eq!(reply(&outcome)["ok"], true, "{outcome:?}");
         (door, session, fake)
+    }
+
+    /// The robot's own agent needs no token and gets no op of the door's, one
+    /// that needs no grant (`stop`, `get`) neither. With a run's token it is
+    /// that run; a peer that is not the agent still needs one.
+    #[test]
+    fn the_robots_agent_is_known_without_a_token_and_given_no_older_op() {
+        let (mut door, _, mut fake) = run_door(&[Grant::Light], None);
+        let hello = |token: Option<String>| {
+            let mut hello = json!({"id": 1, "op": "hello", "client": crate::runs::HELLO_CLIENT,
+                "sig": crate::runs::hello_sig()});
+            if let Some(token) = token {
+                hello["token"] = json!(token);
+            }
+            hello.to_string()
+        };
+        let (mut agent, _) = door.open_robot_agent();
+        let early = door.handle(&mut agent, r#"{"id":9,"op":"stop"}"#, &mut fake, S, 1);
+        assert_eq!(reply(&early)["error"]["code"], "no_hello", "{early:?}");
+        let said = door.handle(&mut agent, &hello(None), &mut fake, S, 1);
+        assert_eq!(reply(&said)["ok"], true, "{said:?}");
+        assert_eq!(reply(&said)["agent"], true, "{said:?}");
+        assert_eq!(reply(&said)["grants"], json!([]), "{said:?}");
+        for op in [
+            json!({"id": 2, "op": "stop"}),
+            json!({"id": 3, "op": "get", "state": ["lamp"]}),
+            json!({"id": 4, "op": "subscribe", "events": ["touch"]}),
+            json!({"id": 5, "op": "gesture", "name": "nod"}),
+            json!({"id": 6, "op": "camera.snapshot"}),
+        ] {
+            let refused = door.handle(&mut agent, &op.to_string(), &mut fake, S, 2);
+            assert_eq!(
+                reply(&refused)["error"]["code"],
+                "no_grant",
+                "{op}: {refused:?}"
+            );
+            assert_eq!(
+                reply(&refused)["error"]["why"],
+                crate::robot_agent::ONLY_TOOLS,
+                "{op}: {refused:?}"
+            );
+        }
+        // Its tools are another matter: they go to the part, each call with
+        // the work it names, all on this one session.
+        for task in [7, 9] {
+            let tool = json!({"id": task, "op": "tool.call", "name": "stop", "task": task});
+            let taken = door.handle(&mut agent, &tool.to_string(), &mut fake, S, 2);
+            assert_ne!(reply(&taken)["error"]["code"], "no_grant", "{taken:?}");
+            assert_ne!(reply(&taken)["error"]["code"], "bad_request", "{taken:?}");
+        }
+        let (mut run, _) = door.open_robot_agent();
+        let said = door.handle(&mut run, &hello(Some("T".repeat(43))), &mut fake, S, 3);
+        assert_eq!(reply(&said)["run"], "r1", "{said:?}");
+        let (mut other, _) = door.open_run();
+        let refused = door.handle(&mut other, &hello(None), &mut fake, S, 4);
+        assert_eq!(
+            reply(&refused)["error"]["why"],
+            crate::runs::NO_TOKEN,
+            "{refused:?}"
+        );
+        assert!(refused.close);
     }
 
     fn read_frame(service: &str) -> String {

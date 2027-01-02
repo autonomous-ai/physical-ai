@@ -69,13 +69,18 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
 
 ## What is done
 
-- **Channels**: every bus topic (`Bus::topics`), read again every 2 s, but
-  those that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`: a person's body
-  sounds, #7685, what the lamp did, #7757, how a face seems,
-  `humans/seems`, #1671, and what the person at the desk is doing,
-  `humans/doing_now`, #10529), never channels, so no client reads one, switched on
-  or not; the fields that stay on the lamp (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`:
-  `mood/state`'s `felt`) taken out of each message sent (`channels::payload`,
+- **Channels**: the lamp's topics that are on the list in `src/offered.rs`
+  (`OFFERED`, and the ends of `SERVICES` and `ACTIONS`) and every topic a
+  program makes itself, the bus (`Bus::topics`) read again every 2 s. A new
+  topic of the lamp's is offered once it is on the list; a program that asks for
+  one that isn't is told so. One nothing says any more (`GONE`) stays listed, and
+  a program that asks for it is told what to read instead. The topics that stay on
+  the lamp (`pai_msgs::stays_on_the_lamp`) are never channels, so no client reads
+  one, switched on or not; the fields that stay on the lamp
+  (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`: `expression/state`'s `mood.felt`, and
+  `world/state`'s `self.mood.felt`, `happened`, `signals`, `people.person`,
+  `people.face`, `people.photo`, `focus.line`, `self.timers`, `self.tasks`,
+  `self.sign_in` and `self.unwell`) taken out of each message sent (`channels::payload`,
   `pai_msgs::leaving_the_lamp`); schema
   name the declared type or `json`; schema `{"type":"object"}` (any object:
   Foxglove requires a JSON schema's root to be an object; a payload that is not
@@ -103,8 +108,9 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   publisher instance. So no value falls between, none comes twice, none comes
   older than the one shown. Every subscription joins so: a client's second
   to a topic it reads already, or one again after letting go, is given the
-  kept value first, as a fresh one is. Payloads as the bus has them, never rewritten
-  (`tasks/*` included); `json+pcm` as `{"audio": <header line, whole>,
+  kept value first, as a fresh one is. Payloads as the bus has them, but for what the
+  bridge takes out or tells under a program's own name (`channels::payload`,
+  `src/talk_lines.rs`, `src/gestures.rs`); `json+pcm` as `{"audio": <header line, whole>,
   "pcm_b64": …}`; `none` as `{}`; any other encoding `{"enc", "data_b64"}`.
   Message Data's time is the header's `at_unix_ms` (when published).
 - **Up to 256 topics at once** (all clients together) and 192 subscriptions per
@@ -360,8 +366,8 @@ declared latest); a program's `latest` topic declared and told `latest` to
 every client, its value given to a second subscription and to one again, the
 other kind refused, and only a topic clients made declared; a topic a client
 made going once no client publishes on it, and one declared `latest` staying,
-its value still given; `voice/say` (`exact` added, the caller's own kept, none
-without text, the voice's refusal a response), `body/mood`, a missing
+its value still given; `voice/say` (asked of `pai-act`, its end the
+response, what isn't words refused), `body/mood`, a missing
 `body/gaze`, `lamp/socket` (and a missing path), a missing `schedule/call`,
 `think/fast`, the `think/slow` stub, `memory/call` closed; failures for a
 silent socket, a missing
@@ -528,23 +534,25 @@ the run (57 files built in) and taken out again: not committed on this branch.
   and the bounded, unverified final answer. Subscribe before calling and match
   both identifiers; no replay. The original Tasks bus stays unchanged. Tool-step
   words are deferred. See [the contract](../guide/think-slow.md) (Builder #4 owns it).
-- `voice/say` sends the caller's fields over `{"skill":"bridge"}` (a caller may
-  name another skill), adds `"expires_in_ms": 30000` when none is given (the
-  voice refuses a say without it; 30 s is pai-control's), and adds `"exact":
-  true` to a say with `text` unless the caller gives `exact` (the coordinator's
-  ruling: a developer's say is what they wrote, as pai-control does for a
-  computer). Not with `cache`, `made`, `turn`, `listen`, `stream` or `task_yes`,
-  which the voice refuses beside `exact`. An exact line is rendered straight to
-  speech, no model, and does not wait for the voice's 15 s quiet after a turn:
-  only while the lamp speaks, someone talks with it, an answer is owed or a
-  reminder is said first; it is refused paused or muted (`say::may_play_exact`).
-  `"quiet": true` makes it wait for that quiet as a say does; `"exact": false`
-  gives the words to the model, under the quiet (15 s at normal priority, 1 s
-  from priority 8). The bridge waits for the outcome up to the expiry plus 5
-  minutes.
-- `actions/call` and `skills/call` fill in `"op":"call"` and `"args":{}` when
-  left out and pass every other field as given. `actions/tools` and
-  `skills/tools` fail `no such file` without a `tools.json`.
+- `voice/say` asks `pai-act`, the one door to the lamp's voice, for the line as
+  the program's (`bridge` unless the caller gives a `skill`). The text, 1 to 900
+  bytes, is always said word for word, whatever `exact` says. When it is the
+  line's turn is the lamp's to say, so `priority` and `quiet` change nothing. It
+  may wait `expires_in_ms` to begin (30,000 unless given, 1 to 3,600,000), and
+  the bridge waits for its end up to that plus 5 minutes: `spoken`, `expired`,
+  `dropped`, `unsaid` or `refused`, with `why` where one was given. A `cue`, a sound, a recording or
+  a stream is refused, and so is a line to a muted lamp. A program that leaves has
+  its waiting line taken back. A line sent to the say socket by `robot/socket`
+  goes the same way.
+- `actions/call` is answered by the bridge itself on a lamp without
+  `pai-actions`: the speaker's volume, the timers and reminders, and the light's
+  seven functions (`src/light.rs`) are asked of the parts that have them now, in
+  the shape `pai-actions` answered; any other name gets `{"ok": false, "error":
+  "I can't do that."}`. `actions/tools` lists those the lamp has. Where
+  `pai-actions` still runs, it is asked for what the bridge doesn't answer.
+- `skills/call` fills in `"op":"call"` and `"args":{}` when left out and passes
+  every other field as given. `skills/tools` fails `no such file` without a
+  `tools.json`.
 - `robot/socket` reaches only the kit's own stream sockets
   (`Sockets::streams`: those `voice/say`, `actions/call`, `skills/call`,
   `schedule/call`, `tasks/call` and `think/fast` call), each
@@ -607,24 +615,24 @@ the run (57 files built in) and taken out again: not committed on this branch.
     (`camera/image`'s message or its file) and nothing sent.
     Test: `with_the_kit_off_no_frame_is_opened_or_sent_until_it_is_on`
     (files opened counted, as pai-control's `Topic::reads`).
-  - **The slide open** (`feeds::Voice`), as pai-control's watch judges it:
-    `voice/privacy`'s newest lease says capture is permitted and the switch is
-    not closed, and was said under 1 s ago. Test:
+  - **The slide open** (`feeds::Gate`), as pai-control's watch judges it:
+    `gate/senses`' newest word says `open` true, and was said under 1.5 s ago.
+    Test:
     `an_unheard_closed_or_stale_slide_opens_and_sends_nothing`.
   - **Not muted**, in place of the ring's mark since the PM's c7962976286,
-    item 4: `voice/mute`'s newest word says `muted` false, and was said under
+    item 4: `gate/muted`'s newest word says `muted` false, and was said under
     3 s ago. Whatever mutes it closes the camera (asleep, a button, the
     restart guard, an app). Test:
     `a_muted_lamp_opens_and_sends_nothing_whatever_muted_it_and_unmuted_frames_flow`.
     One frame already read and handed to the subscribers when the mute comes
     can still arrive; the next look sends nothing.
   Both are closed until heard, so a first frame waits up to a second for the
-  voice's next mute, and when a word can't be read. Both are taken only from
-  `pai-voice.service`, as the kernel names each message's sender
+  gate's next mute, and when a word can't be read. Both are taken only from
+  `pai-gate.service`, as the kernel names each message's sender
   (`Bus::subscribe_from`), so never from the topic's kept file. With
-  `--kit-flag`, a simulator's, no service runs the voice: its word is taken by
-  the name in its header (`VoiceFrom`). Test:
-  `only_the_voice_s_own_word_opens_the_camera`.
+  `--kit-flag`, a simulator's, no service runs the gate: its word is taken by
+  the name in its header (`GateFrom`). Test:
+  `only_the_gate_s_own_word_of_the_mute_opens_the_camera`.
   All three are asked again once a frame is read, before it goes.
 - A frame sent is the camera's own, as it made it: the file's bytes, 1280 by
   960 on the product, with no decode or encode. Scaling it to 320 across, as

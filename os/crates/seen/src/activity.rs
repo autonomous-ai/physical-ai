@@ -1,9 +1,10 @@
 //! Activity's sink (#6543 phase 2): the frames' [`Sink`] that sends them to
 //! the perception service in bursts, and reads back what was seen.
 //!
-//! It sits inside the ring's mark ([`crate::mark::Marked`]) and behind the
-//! gate ([`crate::frames::Taker`]), so a frame reaches it only while the
-//! gate is clear and the ring said it drew the mark for that frame.
+//! It sits behind the gate ([`crate::frames::Taker`]), so a frame reaches it
+//! only while the gate is clear: the slide open and capture not muted, the
+//! opt-in, someone there. No ring's mark is asked (the product owner, 23 Dec:
+//! the red dot is removed).
 //!
 //! - **One burst of [`FRAMES`] frames every [`EVERY_US`]**, while it may
 //!   (the retreat below): it wants a frame ([`Sink::ready`]) only while a
@@ -58,6 +59,8 @@ use std::time::{Duration, Instant};
 pub const FRAMES: u32 = 8;
 /// Between two frames asked of the camera in a burst.
 pub const SPACING_US: u64 = 1_200_000;
+/// For how long its eyes are on them in one burst.
+pub const WATCHED_US: u64 = (FRAMES as u64 - 1) * SPACING_US;
 /// From one burst's start to the next's, by default. A burst under way
 /// holds the next back until it ends, so two never overlap and none is
 /// queued.

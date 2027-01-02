@@ -1,0 +1,10 @@
+# Asleep already folded (Mood's #12665): he folds the lamp and leaves; 15 minutes later it falls asleep, and a folded
+# lamp stays down (no rising while asleep). He comes back and it wakes. Run at 14:00 and ten times speed.
+0:05 arrive
+0:08 sit
+0:30 lamp folds
+0:40 stand
+0:45 leave
+17:30 arrive
+17:33 sit
+18:30 end

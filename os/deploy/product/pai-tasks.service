@@ -47,10 +47,6 @@ Environment=PAI_SKILL_DEFAULT_AGENT=on
 # and agents.defaults elevatedDefault=full, sandbox.mode=off into openclaw.json at every start, inside openclaw-ns, and a
 # gateway make gets the guide's pai-skills pack check (owner: "whatever V1 gave, we give"; 18 Nov: the lamp is one
 # user's, OpenClaw unrestricted on it).
-# An OpenClaw task's own steps on the bus (#7267, docs/tasks.md "An agent's steps"): each tool call, its result's first
-# 120 bytes, the agent's reply and an error, read from its session in OpenClaw's SQLite every second (read-only),
-# nothing written. Read while pai-peek is in monitor mode (#9211: the words go only to its socket, the bus
-# copy has none).
 # --reply-named (#5535) types the work into the session the person names (pai-voice.service's PAI_TASKS_REPLY_NAMED),
 # never a new one.
 # A follow-up for a session --close-told already closed (#5978): it is found by its last ask with `harness show`
@@ -74,14 +70,14 @@ InaccessiblePaths=-/run/pai-apps
 # --set-up-later starts the part with no targets.json yet (hand-overs off, said why), rather than
 # failing at every start after `lamp-update harness-on` (lamp-c0a4, 3 Nov); --targets-from-machines
 # claude then writes targets.json from the person's machines once Harness is signed in (#1676).
-# --sign-in-by-code lets the person sign Harness in by its 8-digit code, by voice (PAI_TASKS_SIGN_IN in
-# pai-voice.service, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in both,
+# --sign-in-by-code lets the person sign Harness in by its 8-digit code, by voice (contract
+# 0.235, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in pai-cloud.service,
 # #5198, docs/tasks.md). The socket is lampos's, so any unit run as lampos can connect to it; pai-tasks
 # reads each caller from the kernel (SO_PEERCRED and its cgroup) and closes any that is not
 # pai-cloud.service run as lampos (#5379).
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/tasks/current/pai-tasks serve --enable --watch --progress --push-wait --close-told --reply-named --harness-as-person --set-up-later --targets-from-machines claude --engines-from-machines --folder-missing --sign-in-by-code --app-socket /run/pai-tasks/app.sock --dir /var/lib/pai-tasks/store --socket /run/pai-tasks/request.sock --voice-socket /run/pai-tasks/voice.sock --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness
+ExecStart=/opt/pai/tasks/current/pai-tasks serve --enable --watch --progress --push-wait --close-told --answer-ended --reply-named --harness-as-person --set-up-later --targets-from-machines claude --engines-from-machines --folder-missing --sign-in-by-code --app-socket /run/pai-tasks/app.sock --dir /var/lib/pai-tasks/store --socket /run/pai-tasks/request.sock --voice-socket /run/pai-tasks/voice.sock --targets /var/lib/pai-tasks/targets.json --harness /usr/local/bin/harness
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

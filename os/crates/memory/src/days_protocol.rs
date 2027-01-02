@@ -9,6 +9,15 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The kept thing whose place another takes, in whosever scope it is.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Takes {
+    person: Who,
+    id: u64,
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -221,6 +230,51 @@ enum Extra {
         /// As `search`'s, but a recall answers no `aliases`.
         #[serde(default)]
         alias: bool,
+        /// What was told before what was asked (`Wider::told_first`).
+        /// Absent, as before.
+        #[serde(default)]
+        told_first: bool,
+        /// By meaning, words and names together (contract 0.239): with
+        /// `with_room` alone.
+        #[serde(default)]
+        fused: bool,
+        /// The room's lines too, in one list by time, each with its number in
+        /// the whole store as its `id` ([`Days::recall_with_room`]).
+        #[serde(default)]
+        with_room: bool,
+        /// With `with_room` and `fused`: what words and names find, at once. The
+        /// question's meaning is begun, for the same ask without this field.
+        #[serde(default)]
+        words_first: bool,
+    },
+    /// What somebody asked the lamp to remember ([`Days::keep`]).
+    Keep {
+        #[serde(default)]
+        person: Who,
+        at_unix_ms: u64,
+        text: String,
+        #[serde(default)]
+        speaker: Option<String>,
+    },
+    /// What somebody asked of the lamp from then on ([`Days::asked`], `crate::asked`).
+    Asked {
+        person: Who,
+        at_unix_ms: u64,
+        text: String,
+        #[serde(default)]
+        takes: Option<Takes>,
+    },
+    /// A correction by the number a `with_room` recall gave
+    /// (contract 0.239): the text takes the place of that kept thing, in
+    /// whosever scope it is. Checked as `remember`'s `replaces`.
+    Correct {
+        at_unix_ms: u64,
+        text: String,
+        replaces: u64,
+        #[serde(default)]
+        shown: Vec<u64>,
+        #[serde(default)]
+        speaker: Option<String>,
     },
     Forget {
         #[serde(default)]
@@ -302,36 +356,6 @@ enum Extra {
         person: Who,
         session: String,
     },
-    /// #1693 (3): one open thread to ask about once (`Days::follow_up`).
-    FollowUp {
-        #[serde(default)]
-        person: Who,
-        /// #1693: an observation with an event day is asked about after
-        /// it, first (`Days::follow_up_with`). Without it, as before.
-        #[serde(default)]
-        events: bool,
-        /// #1693 (the first builder on #2602, 22 Oct 09:4x, and 13:1x for
-        /// an undated one): the one given, dated or not, is marked asked by
-        /// `follow_up_asked`, not when given (`Days::follow_up_until_asked`).
-        /// Without it, as before.
-        #[serde(default)]
-        until_asked: bool,
-    },
-    /// #1693: the lamp asked about follow-up `id`, given with `until_asked`
-    /// (`Days::follow_up_asked`).
-    FollowUpAsked {
-        #[serde(default)]
-        person: Who,
-        id: u64,
-    },
-    /// The voice's `PAI_MEMORY_EVENTS` (the first builder on #2602, 22 Oct
-    /// 22:17): the session follow-up `id` was offered in began with a
-    /// request, so the offer is taken back (`Days::follow_up_unoffered`).
-    FollowUpUnoffered {
-        #[serde(default)]
-        person: Who,
-        id: u64,
-    },
     ConversationEnd {
         #[serde(default)]
         person: Who,
@@ -403,9 +427,10 @@ enum Extra {
         #[serde(default)]
         settle: bool,
     },
-    /// Nightly pass B (#9396): the known persons' days within `days_back`
-    /// not yet applied, ids and days only (`Days::nightly_pending`).
-    NightlyPending { days_back: u32 },
+    /// Nightly pass B (#9396): the known persons' days that are over and
+    /// not yet read, ids and days only (`Days::nightly_pending`), whose week just over has no
+    /// chapter (`weeks`), and who has something newer than their summary (`about`).
+    NightlyPending {},
     /// Weekly chapters (B2): a known person's items of a week over, from
     /// its Monday `week` (`Days::weekly_prepare`).
     WeeklyPrepare {
@@ -477,89 +502,6 @@ enum Extra {
         #[serde(default)]
         person: Who,
     },
-    /// The voice's `PAI_SERVICE_RECORDS` (connector records, PR 1a): one
-    /// service record put, new or updated in place
-    /// (`Days::service_record_put`). A known person's only.
-    ServiceRecord {
-        #[serde(default)]
-        person: Who,
-        key: String,
-        service: String,
-        action: String,
-        status: String,
-        #[serde(default)]
-        reason: String,
-        #[serde(default)]
-        detail: Option<Value>,
-        #[serde(default)]
-        result_id: String,
-        asked_unix_ms: u64,
-        changed_unix_ms: u64,
-        #[serde(default)]
-        links: Vec<String>,
-        #[serde(default)]
-        replaced_by: String,
-        /// The linked-service memory plan, slice 1: each optional, so a
-        /// voice that sends none of them puts a `voice` record as before
-        /// (`service_records::RecordIn`).
-        #[serde(default)]
-        source_kind: Option<String>,
-        #[serde(default)]
-        source_ref: Option<Value>,
-        #[serde(default)]
-        summary: Option<String>,
-        #[serde(default)]
-        deed_unix_ms: Option<u64>,
-    },
-    /// An agent's record with no person. Memory finds the owner from the task
-    /// row the voice wrote (`Days::linked_record_put`). Every field is
-    /// required, `source_kind` and `summary` among them; a blank summary
-    /// is refused `empty`.
-    LinkedRecord {
-        source_kind: String,
-        task: String,
-        run: String,
-        n: u32,
-        action: String,
-        status: String,
-        deed_unix_ms: u64,
-        summary: String,
-        source_ref: Value,
-    },
-    /// `PAI_SERVICE_RECORDS`: a known person's records, the latest change
-    /// first (`Days::service_records`); with `about` (the voice's
-    /// `PAI_SERVICE_RECORDS_TOLD`, a recall's words), those its words
-    /// match, the best first, whatever their age
-    /// (`Days::service_records_about`).
-    ServiceRecords {
-        #[serde(default)]
-        person: Who,
-        #[serde(default)]
-        limit: Option<u64>,
-        #[serde(default)]
-        about: Option<String>,
-        /// With `about`: at most this many linked records among the
-        /// `limit` (the voice's `PAI_SERVICE_RECORDS_LINKED_TOLD`). An
-        /// older build refuses the field.
-        #[serde(default)]
-        linked_most: Option<u64>,
-        /// The one record of this key, or none (the voice's
-        /// `record_source`, `PAI_SERVICE_RECORDS_SOURCE`); `about` and
-        /// `limit` are not read with it. An older build refuses the field.
-        #[serde(default)]
-        key: Option<String>,
-    },
-    /// `PAI_SERVICE_RECORDS`: the records about a forget's key words
-    /// removed (`Days::service_records_forget`).
-    ServiceRecordsForget {
-        #[serde(default)]
-        person: Who,
-        #[serde(default)]
-        about: Vec<Vec<String>>,
-        /// Every row of `person`, whatever `about` says.
-        #[serde(default)]
-        all: bool,
-    },
     /// The next page of the exchanges a forget removed that its answer had
     /// no room for (#7771, `"exchanges_more":true`), by the
     /// `exchanges_token` that answer gave: a token not kept is refused
@@ -606,34 +548,13 @@ enum Extra {
         person: Who,
         about: Vec<Vec<String>>,
     },
-    /// The voice's `PAI_SERVICE_CONTACTS` (connector records, PR 1c): a
-    /// known person's mail contact saved, new or replacing the address
-    /// kept for that name (`Days::service_contact_put`).
-    ServiceContact {
-        #[serde(default)]
-        person: Who,
-        name: String,
-        address: String,
-        at_unix_ms: u64,
-    },
-    /// `PAI_SERVICE_CONTACTS`: a known person's contacts, or the one of
-    /// `name` (`Days::service_contacts`).
-    ServiceContacts {
-        #[serde(default)]
-        person: Who,
-        #[serde(default)]
-        name: Option<String>,
-    },
-    /// `PAI_SERVICE_CONTACTS`: the contacts about a forget's key words
-    /// removed (`Days::service_contacts_forget`).
-    ServiceContactsForget {
-        #[serde(default)]
-        person: Who,
-        #[serde(default)]
+    /// The room's own exchanges and kept things about a subject forgotten
+    /// (contract 0.105, `Days::room_forget_about`), asked by `pai-mind`,
+    /// with who said the line that asks it when the lamp knows (0.278).
+    ForgetAbout {
         about: Vec<Vec<String>>,
-        /// Every row of `person`, whatever `about` says.
         #[serde(default)]
-        all: bool,
+        speaker: Option<String>,
     },
     /// #2176 (5a): the room's entries become someone known's (`Days::adopt`).
     Adopt {
@@ -648,6 +569,38 @@ enum Extra {
     /// #7771: a scope's exchanges after `after`, oldest first, paged
     /// (`Days::exchanges_after`), for a save the server never took.
     ExchangesAfter {
+        #[serde(default)]
+        person: Who,
+        after: u64,
+        #[serde(default)]
+        limit: Option<u64>,
+    },
+    /// Everybody who said something, with where their newest `back` lines
+    /// begin (`Days::said_by`), for `pai-learn`'s lists.
+    SaidBy { back: u64 },
+    /// Room lines, by id and time, whose speaker the eyes know only now
+    /// (`Days::whose`).
+    Whose {
+        speaker: String,
+        lines: Vec<(u64, u64)>,
+    },
+    /// What the lamp asked somebody in this exchange, they left there
+    /// (`Days::left_there`).
+    LeftThere {
+        speaker: String,
+        number: u64,
+        at_unix_ms: u64,
+    },
+    /// What was looked up for one of the room's lines, by its id and time
+    /// (`Days::found`).
+    Found {
+        id: u64,
+        at_unix_ms: u64,
+        text: String,
+    },
+    /// What one person said, or the room's, wherever it stands
+    /// (`Days::said_after`).
+    SaidAfter {
         #[serde(default)]
         person: Who,
         after: u64,
@@ -863,6 +816,127 @@ fn recalled_with_days(
                 label_entry(told, words);
             }
         }
+    }
+    Ok(answer)
+}
+
+/// Memory's id of another known person who said an entry of the room's, on the store's own answer
+/// alone: the service has their name take its place (contract 0.239).
+pub(crate) const SPEAKER_ID: &str = "speaker_id";
+
+/// The most lines a `with_room` recall gives, and of their words: with the
+/// rest of each entry they fit one message of the bus (contract 0.239).
+pub const ROOM_LINES: usize = 200;
+pub const ROOM_BYTES: usize = 32 * 1024;
+/// What of a message of the bus is left for them: its header takes some.
+pub(crate) const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
+
+/// A `with_room` recall ([`Days::recall_with_room`]): the best lines that fit,
+/// by time. `rank`, with a question, is each one's place among them best first (1 the best), which
+/// the order by time no longer says. `id` is the line's number in the whole store, which `correct`
+/// takes; `speaker` is `this` for the one asked for, `other` for another one
+/// memory knows, and absent when nobody knows. `kept_that_day` stands with a kept one: how many were
+/// kept that day in all, as a question finds the ones that fit it. `said_those_days`, when days are
+/// asked, is how many exchanges they have in all, found by the words or not, and here or not: none for a
+/// request that leaves some out by itself (`guest`, `not_ids`).
+fn with_the_room(
+    store: &mut Days,
+    person: &Person,
+    asked: &Ask<'_>,
+    wider: crate::days::Wider,
+    strength: bool,
+    words_first: bool,
+    vector_wait: &mut Option<std::time::Duration>,
+) -> Result<Value> {
+    let (found, mut more, by_question) =
+        store.recall_with_room(person, asked, wider, words_first, vector_wait)?;
+    // Each scope's days, tasks and guests are read once for all its lines.
+    let mut dressed = std::collections::HashMap::new();
+    let room = Person::everyone();
+    let kept_day = |entry: &Entry| match entry {
+        Entry::Kept(kept) => Day::at(kept.at_unix_ms, &store.local).map(|day| day.to_string()),
+        Entry::Exchange(_) => None,
+    };
+    let days: Vec<Option<String>> = found.iter().map(|line| kept_day(&line.entry)).collect();
+    let asked_of: BTreeSet<String> = days.iter().flatten().cloned().collect();
+    let mut kept_on: BTreeMap<String, u64> = BTreeMap::new();
+    let of_all = !wider.guest && wider.not_ids.is_empty();
+    let mut said_those_days = None;
+    for scope in std::iter::once(person).chain((person != &room).then_some(&room)) {
+        if !asked_of.is_empty() {
+            for (day, many) in store.how_many_kept(scope, &asked_of)? {
+                *kept_on.entry(day).or_default() += many;
+            }
+        }
+        if of_all && let Some(many) = store.how_many_said(scope, asked, wider)? {
+            *said_those_days.get_or_insert(0) += many;
+        }
+        let its: Vec<_> = found.iter().filter(|line| line.scope == *scope).collect();
+        if its.is_empty() {
+            continue;
+        }
+        let entries: Vec<Entry> = its.iter().map(|line| line.entry.clone()).collect();
+        let mut answer = recalled_with_days(store, scope, &entries, strength, usize::MAX)?;
+        let answers = answer["entries"].as_array_mut().into_iter().flatten();
+        for (line, entry) in its.iter().zip(answers) {
+            dressed.insert(line.number, entry.take());
+        }
+    }
+    let mut speakers = store.speakers_of_lines(&found)?;
+    let (mut words, mut bytes) = (0, 0);
+    let mut told = Vec::new();
+    let mut ranked = 0;
+    for (line, day) in found.into_iter().zip(days) {
+        let mut entry = dressed.remove(&line.number).unwrap_or_default();
+        entry["id"] = json!(line.number);
+        if let Some(many) = day.and_then(|day| kept_on.get(&day)) {
+            entry["kept_that_day"] = json!(many);
+        }
+        let whose = if line.scope.as_str() != Person::EVERYONE {
+            Some("this")
+        } else {
+            speakers.remove(&line.number).map(|speaker| {
+                if speaker == person.as_str() {
+                    "this"
+                } else {
+                    // For their name: the service puts it here, and gives no id.
+                    entry[SPEAKER_ID] = json!(speaker);
+                    "other"
+                }
+            })
+        };
+        if let Some(whose) = whose {
+            entry["speaker"] = json!(whose);
+        }
+        if line.changed {
+            entry["changed"] = json!(true);
+        }
+        if told.len() == asked.limit {
+            more = true;
+            break;
+        }
+        // Its place among those told, best first, before they go by time: only a line the question
+        // found has one, not what was kept on the days asked nor their other lines. With two scopes
+        // the fused order takes the best of each in turn.
+        if by_question.contains(&line.number) {
+            entry["rank"] = json!(ranked + 1);
+        }
+        let text = line.entry.bytes();
+        let wire = entry.to_string().len() + 1;
+        if words + text > asked.max_bytes || bytes + wire > ROOM_ANSWER {
+            more = true;
+            continue;
+        }
+        words += text;
+        bytes += wire;
+        ranked += usize::from(entry.get("rank").is_some());
+        told.push((line.entry.at_unix_ms(), line.number, entry));
+    }
+    told.sort_by_key(|(at, number, _)| (*at, *number));
+    let entries: Vec<Value> = told.into_iter().map(|(_, _, entry)| entry).collect();
+    let mut answer = json!({"ok":true,"entries":entries,"more":more});
+    if let Some(many) = said_those_days {
+        answer["said_those_days"] = json!(many);
     }
     Ok(answer)
 }
@@ -1119,7 +1193,7 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
         }),
         // The app's removal of a person: theirs and their rules scope in
         // one transaction (`Days::forget_person`). Counts only.
-        Request::ForgetPerson { person } => {
+        Request::ForgetPerson { person, said } => {
             let person = match person {
                 Who::Id(id) if pai_msgs::known::is_person_id(&id) => one(Who::Id(id))?,
                 _ => {
@@ -1129,15 +1203,33 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
                     ));
                 }
             };
+            // First, while it is still known which of the room's lines are theirs.
+            let of_the_room = match said {
+                true => store.forget_said(person.as_str())?,
+                false => 0,
+            };
             let (removed, rules) = store.forget_person(&person)?;
-            json!({"ok":true,"removed":removed,"rules":rules})
+            let mut gone = json!({"ok":true,"removed":of_the_room + removed,"rules":rules});
+            if said {
+                gone["unseen"] = store.said_unseen()?.into();
+            }
+            gone
         }
         Request::Status { person } => value(Response::Status {
             people: store.status(some(person, true)?.as_ref())?,
         }),
     })
 }
-fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
+/// `text` when the store holds the whole of it. The talk says what it keeps, so a longer one is told
+/// back to it, to be said shorter or as two: cut, it would have told somebody that all of it is kept.
+fn whole(text: &str) -> Result<&str> {
+    if crate::store::tidy(text, usize::MAX).len() > crate::store::TEXT_BYTES {
+        return Err(Error::new("too_long", "more than is held of one thing"));
+    }
+    Ok(text)
+}
+
+fn extra(store: &mut Days, request: Extra) -> Result<Value> {
     Ok(match request {
         Extra::AppendLinked {
             person,
@@ -1249,6 +1341,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 meaning_query: meaning_query.as_deref(),
                 alias,
                 aliases: aliases.as_deref(),
+                told_first: false,
             };
             let also = also_words(also);
             let started = std::time::Instant::now();
@@ -1395,7 +1488,17 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day_lines,
             spread,
             alias,
+            told_first,
+            fused,
+            with_room,
+            words_first,
         } => {
+            if (fused && !with_room) || (words_first && !fused) {
+                return Err(Error::new(
+                    "bad_request",
+                    "`fused` goes with `with_room`, and `words_first` with both",
+                ));
+            }
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
             let spanned = day_from.is_some();
@@ -1414,13 +1517,35 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 guest,
                 day_lines,
                 spread,
-                fused: false,
+                fused,
                 meaning_within: None,
                 meaning_query: None,
                 alias,
                 aliases: None,
+                told_first,
             };
-            let asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
+            let mut asked = ask(query.as_deref(), day.as_deref(), limit, max_bytes)?;
+            if with_room {
+                let most = |asked: Option<u64>, or: usize, most: usize| {
+                    asked.map_or(or, |asked| usize::try_from(asked).unwrap_or(most).min(most))
+                };
+                asked.limit = most(limit, asked.limit, ROOM_LINES);
+                asked.max_bytes = most(max_bytes, asked.max_bytes, ROOM_BYTES);
+                let mut vector_wait = None;
+                let mut answer = with_the_room(
+                    store,
+                    &person,
+                    &asked,
+                    wider,
+                    strength,
+                    words_first,
+                    &mut vector_wait,
+                )?;
+                if let Some(wait) = vector_wait {
+                    answer["vector_wait_us"] = json!(wait.as_micros());
+                }
+                return Ok(answer);
+            }
             let (entries, more) = store.recall_wider_more(&person, &asked, wider)?;
             let mut recalled =
                 recalled_with_days(store, &person, &entries, strength, asked.max_bytes)?;
@@ -1447,6 +1572,71 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 )?);
             }
             recalled
+        }
+        Extra::Keep {
+            person,
+            at_unix_ms,
+            text,
+            speaker,
+        } => value(Response::Added {
+            id: store.keep(&one(person)?, at_unix_ms, whole(&text)?, speaker.as_deref())?,
+        }),
+        Extra::Asked {
+            person,
+            at_unix_ms,
+            text,
+            takes,
+        } => {
+            let takes = match takes {
+                Some(old) => Some((one(old.person)?, old.id)),
+                None => None,
+            };
+            let takes = takes.as_ref().map(|(whose, id)| (whose, *id));
+            match store.asked(&one(person)?, at_unix_ms, whole(&text)?, takes)? {
+                (id, true) => json!({"ok":true,"id":id,"existing":true}),
+                (id, false) => value(Response::Added { id }),
+            }
+        }
+        Extra::Correct {
+            at_unix_ms,
+            text,
+            replaces,
+            shown,
+            speaker,
+        } => {
+            let refused = |code, message| Err(Error::refused(code, message));
+            whole(&text)?;
+            if !shown.contains(&replaces) {
+                return refused(
+                    "not_shown",
+                    "only a kept thing that was shown can be replaced",
+                );
+            }
+            let Some((scope, id)) = store.numbered(replaces)? else {
+                return refused("unknown", "no line has this number");
+            };
+            // Corrected already: whoever asks was told of the one before.
+            if (store.record(&scope, id)?)
+                .is_some_and(|old| crate::days::replaceable(&old.kind) && !old.active)
+            {
+                return Err(Error::new(
+                    pai_msgs::memory_asked::CHANGED_SINCE,
+                    "it was already replaced",
+                ));
+            }
+            // Who said it is kept beside the room's lines alone.
+            let speaker = speaker.filter(|_| scope.as_str() == Person::EVERYONE);
+            let id = store.remember_replacing_on_by(
+                &scope,
+                at_unix_ms,
+                &text,
+                &[],
+                id,
+                &[id],
+                None,
+                speaker.as_deref(),
+            )?;
+            json!({"ok":true,"id":id,"replaced":replaces})
         }
         Extra::Forget {
             person,
@@ -1539,19 +1729,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
         Extra::SessionClose { person, session } => {
             store.session_close(&one(person)?, &session)?;
             json!({"ok":true})
-        }
-        Extra::FollowUp {
-            person,
-            events,
-            until_asked,
-        } => {
-            json!({"ok":true,"follow_up":store.follow_up_until_asked(&one(person)?,events,until_asked)?})
-        }
-        Extra::FollowUpAsked { person, id } => {
-            json!({"ok":true,"asked":store.follow_up_asked(&one(person)?,id)?})
-        }
-        Extra::FollowUpUnoffered { person, id } => {
-            json!({"ok":true,"unoffered":store.follow_up_unoffered(&one(person)?,id)?})
         }
         Extra::ConversationEnd {
             person,
@@ -1673,13 +1850,17 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             feelings,
             settle,
         } => store.nightly_apply(&one(person)?, &job, &proposal, patterns, feelings, settle)?,
-        Extra::NightlyPending { days_back } => {
-            let pending: Vec<Value> = store
-                .nightly_pending(days_back)?
+        Extra::NightlyPending {} => {
+            let (days, weeks) = store.nights_owed()?;
+            let pending: Vec<Value> = days
                 .into_iter()
-                .map(|(person, day)| json!({"person":person,"day":day}))
+                .map(|(person, day, after)| json!({"person":person,"day":day,"after_id":after}))
                 .collect();
-            json!({"ok":true,"pending":pending})
+            let weeks: Vec<Value> = weeks
+                .into_iter()
+                .map(|(person, week)| json!({"person":person,"week":week}))
+                .collect();
+            json!({"ok":true,"pending":pending,"weeks":weeks})
         }
         Extra::WeeklyPrepare { person, week } => {
             match store.weekly_prepare(&one(person)?, &week)? {
@@ -1738,114 +1919,6 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             store.forget_mark(&one(person)?)?;
             json!({"ok":true})
         }
-        Extra::ServiceRecord {
-            person,
-            key,
-            service,
-            action,
-            status,
-            reason,
-            detail,
-            result_id,
-            asked_unix_ms,
-            changed_unix_ms,
-            links,
-            replaced_by,
-            source_kind,
-            source_ref,
-            summary,
-            deed_unix_ms,
-        } => {
-            let kept = store.service_record_put(
-                &one(person)?,
-                &crate::service_records::RecordIn {
-                    key,
-                    service,
-                    action,
-                    status,
-                    reason,
-                    detail,
-                    result_id,
-                    asked_unix_ms,
-                    changed_unix_ms,
-                    links,
-                    replaced_by,
-                    source_kind,
-                    source_ref,
-                    summary,
-                    deed_unix_ms,
-                },
-            )?;
-            json!({"ok":true,"status":kept})
-        }
-        Extra::LinkedRecord {
-            source_kind,
-            task,
-            run,
-            n,
-            action,
-            status,
-            deed_unix_ms,
-            summary,
-            source_ref,
-        } => {
-            let (key, kept) = store.linked_record_put(
-                &crate::service_records::LinkedIn {
-                    source_kind,
-                    task,
-                    run,
-                    n,
-                    action,
-                    status,
-                    deed_unix_ms,
-                    summary,
-                    source_ref,
-                },
-                now,
-            )?;
-            json!({"ok":true,"status":kept,"key":key})
-        }
-        Extra::ServiceRecords {
-            person,
-            limit,
-            about,
-            linked_most,
-            key,
-        } => {
-            let limit = limit.unwrap_or(crate::service_records::LIST_MOST as u64) as usize;
-            let linked_most = linked_most.map(|most| usize::try_from(most).unwrap_or(usize::MAX));
-            let records = match (key, about) {
-                (Some(key), _) => store.service_record_keyed(&one(person)?, &key)?,
-                (None, about) => match about {
-                    Some(about) => {
-                        store.service_records_about(&one(person)?, &about, limit, linked_most)?
-                    }
-                    None => store.service_records(&one(person)?, limit)?,
-                },
-            };
-            json!({"ok":true,"records":records})
-        }
-        Extra::ServiceContact {
-            person,
-            name,
-            address,
-            at_unix_ms,
-        } => {
-            let kept = store.service_contact_put(&one(person)?, &name, &address, at_unix_ms)?;
-            json!({"ok":true,"kept":kept})
-        }
-        Extra::ServiceContacts { person, name } => {
-            json!({"ok":true,"contacts":store.service_contacts(&one(person)?, name.as_deref())?})
-        }
-        Extra::ServiceContactsForget { person, about, all } => {
-            let person = one(person)?;
-            if all {
-                json!({"ok":true,"removed":store.service_contacts_forget_all(&person)?})
-            } else {
-                let forgot = store.service_contacts_forget(&person, &about)?;
-                json!({"ok":true,"removed":forgot.removed,"records":forgot.records,"addresses":forgot.addresses})
-            }
-        }
         Extra::ForgotExchanges { token } => {
             let (page, more) = token
                 .and_then(|token| store.forgot_page(&token, MOST_PAGED_EXCHANGES))
@@ -1883,16 +1956,11 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             json!({"ok":true,"removed":store.forget_app_facts(&source)?})
         }
         Extra::ExchangesForget { person, about } => {
-            json!({"ok":true,"removed":store.exchanges_forget(&one(person)?, &about)?})
+            forgot_by_words(store.exchanges_forget(&one(person)?, &about)?)
         }
-        Extra::ServiceRecordsForget { person, about, all } => {
-            let person = one(person)?;
-            let removed = if all {
-                store.service_records_forget_all(&person)?
-            } else {
-                store.service_records_forget(&person, &about)?
-            };
-            json!({"ok":true,"removed":removed})
+        Extra::ForgetAbout { about, speaker } => {
+            let asker = speaker.as_deref().and_then(Person::new);
+            forgot_by_words(store.room_forget_about(&about, asker.as_ref())?)
         }
         Extra::Adopt { person, to, ids } => {
             let to = one(Who::Id(to))?;
@@ -1914,6 +1982,39 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
         } => {
             let (exchanges, more) =
                 store.exchanges_after(&one(person)?, after, limit.unwrap_or(20))?;
+            json!({"ok":true,"exchanges":exchanges,"more":more})
+        }
+        Extra::Whose { speaker, lines } => {
+            json!({"ok":true,"theirs":store.whose(&speaker, &lines)?})
+        }
+        Extra::LeftThere {
+            speaker,
+            number,
+            at_unix_ms,
+        } => {
+            json!({"ok":true,"left":store.left_there(&speaker, number, at_unix_ms)?})
+        }
+        Extra::Found {
+            id,
+            at_unix_ms,
+            text,
+        } => {
+            json!({"ok":true,"found":store.found(id, at_unix_ms, &text)?})
+        }
+        Extra::SaidBy { back } => {
+            let said: serde_json::Map<String, Value> = store
+                .said_by(back)?
+                .into_iter()
+                .map(|(who, after)| (who, json!(after)))
+                .collect();
+            json!({"ok":true,"said":said})
+        }
+        Extra::SaidAfter {
+            person,
+            after,
+            limit,
+        } => {
+            let (exchanges, more) = store.said_after(&one(person)?, after, limit.unwrap_or(20))?;
             json!({"ok":true,"exchanges":exchanges,"more":more})
         }
         Extra::Semantic {
@@ -1985,13 +2086,18 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
     let mut who = "?".to_owned();
     // Only this request's forgets are told in its answer.
     store.take_forgot();
+    store.take_forgot_from();
     store.take_unsent();
     store.unsent_asked = false;
+    // A forget by subject's shape for the log: how many subjects and words, never the words (#13157).
+    let mut about = None;
     let result = (|| -> Result<Value> {
         if line.len() > protocol::MOST_LINE_BYTES {
             return Err(Error::new("too_long", "a request line is at most 64 KiB"));
         }
         store.maintain(now)?;
+        // What aged out is not this request's forget: its notes are pruned with their days.
+        store.take_erased();
         let mut parsed: Value = serde_json::from_slice(line)
             .map_err(|_| Error::new("bad_json", "the request is not JSON"))?;
         // A forget the voice asked to keep for the account's history
@@ -2006,6 +2112,14 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 .and_then(|fields| fields.remove(pai_msgs::MEMORY_HISTORY_UNSENT_FIELD))
                 .is_some_and(|asked| asked == true);
         let parsed = parsed;
+        if let Some(subjects) = parsed.get("about").and_then(Value::as_array) {
+            let words = subjects
+                .iter()
+                .filter_map(Value::as_array)
+                .map(Vec::len)
+                .sum::<usize>();
+            about = Some((subjects.len(), words));
+        }
         let name = parsed
             .get("op")
             .and_then(Value::as_str)
@@ -2016,9 +2130,6 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "forget",
             "session_open",
             "session_close",
-            "follow_up",
-            "follow_up_asked",
-            "follow_up_unoffered",
             "conversation_end",
             "tidy_apply",
             "adopt",
@@ -2040,14 +2151,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "role_end",
             "role_set_session",
             "role_end_session",
-            "service_record",
-            "service_records",
-            "service_records_forget",
-            "linked_record",
-            "service_contact",
-            "service_contacts",
-            "service_contacts_forget",
             "exchanges_forget",
+            "forget_about",
             pai_msgs::app_fact::REMEMBER_OP,
             pai_msgs::app_fact::FORGET_OP,
             pai_msgs::MEMORY_FORGOT_EXCHANGES_OP,
@@ -2056,6 +2161,14 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP,
             crate::history_store::ISSUED_OP,
             "exchanges_after",
+            "said_by",
+            "whose",
+            "found",
+            pai_msgs::memory_told::LeftThere::OP,
+            "said_after",
+            "keep",
+            "correct",
+            pai_msgs::memory_asked::KEEP,
         ];
         const OLD: &[&str] = &[
             "append",
@@ -2096,6 +2209,10 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "day_lines",
                 "spread",
                 "alias",
+                "told_first",
+                "fused",
+                "with_room",
+                "words_first",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
@@ -2105,7 +2222,6 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 store,
                 serde_json::from_value(parsed)
                     .map_err(|_| Error::new("bad_request", "invalid fields for this operation"))?,
-                now,
             )
         } else {
             legacy(
@@ -2151,17 +2267,46 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         Ok(response) => {
             // A `talk_notes` answer's are its notes: counted as `entries`
             // said 0 for each lookup on lamp-06c1 (30 Oct), found or not.
-            let count = response
+            let listed = response
                 .get("entries")
                 .or_else(|| response.get("talk_notes"))
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len);
-            let outcome = format!("ok entries={count}");
+                .and_then(Value::as_array);
+            let count = listed.map_or(0, Vec::len);
+            // A forget answers how many went, and no entries: `entries=0` said a forget that worked
+            // found nothing (Jade, 29 Dec, #13157).
+            let mut outcome = match response["removed"].as_u64().filter(|_| listed.is_none()) {
+                Some(removed) => format!("ok removed={removed}"),
+                None => format!("ok entries={count}"),
+            };
+            if let Some(kept) = response["kept_lines"].as_u64() {
+                outcome.push_str(&format!(" kept_lines={kept}"));
+            }
+            // How many, never their words.
+            if let Some(unsure) = response["unsure"].as_array() {
+                outcome.push_str(&format!(" unsure={}", unsure.len()));
+            }
+            if let Some(replies) = response["unsure_replies"].as_u64() {
+                outcome.push_str(&format!(" unsure_replies={replies}"));
+            }
+            if let Some((subjects, words)) = about {
+                outcome.push_str(&format!(" subjects={subjects} words={words}"));
+            }
+            outcome.push_str(&entry_ids_field(listed.map_or(&[], Vec::as_slice)));
+            // Even when the caller has already gone on with the words alone.
+            if let Some(wait) = response["vector_wait_us"].as_u64() {
+                outcome.push_str(&format!(" vector_wait_us={wait}"));
+            }
             // Reads, maintenance and successful no-op removals must not
             // clear an earlier failure to add a record.
             let wrote = matches!(
                 op.as_str(),
-                "append" | "remember" | "append_linked" | "remember_app_fact"
+                "append"
+                    | "remember"
+                    | "keep"
+                    | "correct"
+                    | "append_linked"
+                    | "remember_app_fact"
+                    | pai_msgs::memory_asked::KEEP
             ) && response["existing"] != true;
             (response, outcome, false, wrote)
         }
@@ -2196,6 +2341,45 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         wrote,
         forgot,
     }
+}
+
+/// The most entry ids one journal line names (#10740).
+const LOGGED_IDS: usize = 32;
+
+/// ` ids=12,34,56` for an answer's entries, in answer order, so a kit can
+/// score which lines a recall returned (#10740). Ids only, never a word;
+/// past `LOGGED_IDS`, `,+N` counts the rest. Nothing when no entry has an id.
+/// An entry without a u64 id is skipped, so `entries=N` may then name fewer
+/// ids; no answer mixes the two today.
+fn entry_ids_field(entries: &[Value]) -> String {
+    let ids: Vec<u64> = entries.iter().filter_map(|e| e["id"].as_u64()).collect();
+    if ids.is_empty() {
+        return String::new();
+    }
+    let shown: Vec<String> = ids.iter().take(LOGGED_IDS).map(u64::to_string).collect();
+    let mut field = format!(" ids={}", shown.join(","));
+    if ids.len() > LOGGED_IDS {
+        field.push_str(&format!(",+{}", ids.len() - LOGGED_IDS));
+    }
+    field
+}
+
+/// A forget by words' answer: how many went whole, and `kept_lines`, when some, how many exchanges
+/// lost only the lamp's reply and kept their own line (`Days::forget_each`). Something was forgotten
+/// when either is above none. `unsure`, when some: the lines of exchanges left, with all made from
+/// them, as the words can't tell whether they are about the thing; the person is asked, and their yes
+/// forgets one by its own words. The lamp's reply of each went in place, counted in `unsure_replies`,
+/// not in `removed` or `kept_lines`, as they haven't said yet.
+fn forgot_by_words((removed, kept_lines, unsure): crate::days::ByWords) -> Value {
+    let mut told = json!({"ok": true, "removed": removed});
+    if kept_lines > 0 {
+        told["kept_lines"] = kept_lines.into();
+    }
+    if !unsure.is_empty() {
+        told["unsure_replies"] = unsure.len().into();
+        told["unsure"] = unsure.into();
+    }
+    told
 }
 
 #[cfg(test)]
@@ -2238,6 +2422,399 @@ mod tests {
     }
 
     const NOW_MS: u64 = NOW;
+
+    /// Synthetic history, no embedding model or voice. Time the two requests from
+    /// pai-mind through the protocol, including JSON, on a fresh and a warm store.
+    #[test]
+    #[ignore = "local timing for room recall"]
+    fn time_room_recall() {
+        const SAM: &str = "p-0123456789abcdef";
+        for n in [200, 4000] {
+            let (_dir, mut store) = Scratch::new("room-recall-count");
+            store.db.execute_batch(&format!(
+                "BEGIN;
+                 INSERT OR IGNORE INTO people(person) VALUES ('everyone'),('{SAM}');
+                 WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<{n})
+                 INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,used_unix_ms,active)
+                 SELECT 'everyone',i,'exchange',{NOW}-i,'2026-10-13',
+                   'the violin is in the attic by the blue box '||i,'All right.','','{NOW}',1 FROM seq;
+                 INSERT INTO search(rowid,body) SELECT rid,heard FROM entries;
+                 INSERT INTO speakers(rid,speaker) SELECT rid,'{SAM}' FROM entries WHERE id%3=0;
+                 COMMIT;"
+            )).unwrap();
+            for (query, expected) in [("violin", 200), ("basket", 0)] {
+                let calls = [true, false].map(|first| {
+                    json!({"op":"recall","person":SAM,"query":query,"with_room":true,"fused":true,
+                            "words_first":first,"limit":200,"max_bytes":32768,"recall_v2":true,
+                            "stem":true,"told_first":true})
+                    .to_string()
+                });
+                let mut times = Vec::new();
+                let mut reference = None;
+                for _ in 0..11 {
+                    let start = std::time::Instant::now();
+                    let replies = calls
+                        .each_ref()
+                        .map(|call| answer(&mut store, call.as_bytes(), NOW).line);
+                    times.push(start.elapsed().as_micros());
+                    assert_eq!(replies[0], replies[1]);
+                    assert_eq!(
+                        reference.get_or_insert_with(|| replies[0].clone()),
+                        &replies[0]
+                    );
+                }
+                let reply: Value = serde_json::from_str(&reference.unwrap()).unwrap();
+                assert_eq!(reply["ok"], true, "{reply}");
+                let entries = reply["entries"].as_array().unwrap();
+                assert_eq!(entries.len(), expected);
+                let first = times.remove(0);
+                times.sort_unstable();
+                eprintln!(
+                    "paired recall rows={n} found={expected} us: first {first} median {} p90 {}",
+                    u128::midpoint(times[4], times[5]),
+                    times[8]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn five_long_stories_leave_the_forty_short_lines_behind_them_in_reach() {
+        let (_dir, mut store) = Scratch::new("stories");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let reply = answer(store, request.to_string().as_bytes(), NOW);
+            let told: Value = serde_json::from_str(&reply.line).unwrap();
+            assert_eq!(told["ok"], true);
+            told
+        };
+        let sam = "p-0123456789abcdef";
+        for n in 0..45 {
+            let said = if n < 40 {
+                format!("note {n}")
+            } else {
+                "s".repeat(7000)
+            };
+            let mut row =
+                json!({"op":"append","at_unix_ms":NOW-45+n,"heard":"orchard","said":said});
+            if n == 44 {
+                // A second scope must also fit when the two lists are put together.
+                row["person"] = json!(sam);
+            }
+            send(&mut store, row);
+        }
+        for size in [2400, 32768] {
+            let mut ask = json!({"op":"recall","query":"orchard","limit":200,"max_bytes":size,
+                "person":sam,"with_room":true,"recall_v2":true});
+            for names in [true, false] {
+                if !names {
+                    ask.as_object_mut().unwrap().remove("person");
+                }
+                let answer = send(&mut store, ask.clone());
+                let lines = answer["entries"].as_array().unwrap();
+                let notes: Vec<_> = lines
+                    .iter()
+                    .filter_map(|e| e["said"].as_str()?.strip_prefix("note "))
+                    .collect();
+                assert_eq!(notes, (0..40).map(|n| n.to_string()).collect::<Vec<_>>());
+                if names || size == 2400 {
+                    assert_eq!(answer["more"], true);
+                }
+                assert_eq!(lines.len(), if size == 2400 { 40 } else { 44 });
+            }
+        }
+    }
+
+    #[test]
+    fn the_next_morning_a_question_finds_the_end_of_the_whole_exchange() {
+        let (dir, mut store) = Scratch::new("whole-exchange");
+        let evening = NOW - 16 * 3_600_000;
+        let morning = NOW - 4 * 3_600_000;
+        let heard = format!(
+            "{}Where did I put my turquoise scarf?",
+            "I checked upstairs. ".repeat(50)
+        );
+        let said = format!("{}The bottom drawer.", "à ".repeat(991));
+        assert_eq!(said.chars().count(), 2000);
+        let send = |store: &mut Days, request: Value, at| -> Value {
+            let response = answer(store, request.to_string().as_bytes(), at);
+            let told: Value = serde_json::from_str(&response.line).unwrap();
+            assert_eq!(told["ok"], true, "{told}");
+            told
+        };
+        send(
+            &mut store,
+            json!({"op":"append","at_unix_ms":evening,"heard":heard,"said":said}),
+            evening,
+        );
+        drop(store);
+        let mut store = dir.open();
+        let ask = |word: &str, bytes| {
+            json!({"op":"recall","query":word,"max_bytes":bytes,
+            "with_room":true,"limit":200,"fused":true,"words_first":true,"recall_v2":true,"stem":true})
+        };
+        // The budget of one question leaves the stored exchange untouched.
+        let small = send(&mut store, ask("checked", 512), morning);
+        assert_eq!(small["entries"], json!([]));
+        for word in ["turquoise", "drawer"] {
+            let found = send(&mut store, ask(word, 32768), morning);
+            let entries = found["entries"].as_array().unwrap();
+            assert_eq!(entries.len(), 1, "{word}");
+            assert_eq!(entries[0]["heard"], heard);
+            assert_eq!(entries[0]["said"], said);
+        }
+    }
+
+    /// A word in most of what the room has takes nothing; one in a few takes those (0.105).
+    #[test]
+    fn a_rooms_forget_by_a_word_in_most_of_it_takes_nothing() {
+        let (_scratch, mut store) = Scratch::new("forget-about-much");
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        for n in 0..40_u64 {
+            let heard = if n < 3 {
+                "the lamp and tea"
+            } else {
+                "the lamp"
+            };
+            let line = json!({"op":"append","at_unix_ms":NOW - 1_000 + n,"heard":format!("{heard} {n}"),"said":"Ok."});
+            assert_eq!(send(&mut store, line)["ok"], true);
+        }
+        let ask = |word: &str| json!({"op":"forget_about","about":[[word]]});
+        let much = send(&mut store, ask("lamp"));
+        assert_eq!(much["error"], "too_much", "{much}");
+        assert_eq!(send(&mut store, ask("tea"))["removed"], 3);
+        // The log says how many went, and the subjects' shape without their words (#13157).
+        let again = answer(&mut store, ask("tea").to_string().as_bytes(), NOW);
+        assert_eq!(again.line, json!({"ok":true,"removed":0}).to_string());
+        assert_eq!(
+            again.log,
+            "forget_about person=everyone ok removed=0 subjects=1 words=1"
+        );
+    }
+
+    /// What the talk forgets for somebody, by the words it names it with (contracts 0.105 and 0.278):
+    /// the thing kept and the talk about it go, whatever their accents and number. Everything else
+    /// stays, the newest kept too when nothing was found, and the same said again is kept again.
+    #[test]
+    fn what_the_talk_forgets_goes_with_the_talk_about_it_and_the_rest_stays() {
+        let (_scratch, mut store) = Scratch::new("forget-as-the-talk");
+        let (ana, binh) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let mut at = NOW - 60_000;
+        let mut send = |mut request: Value| -> Value {
+            at += 1_000;
+            if request["op"] != "forget_about" {
+                request["at_unix_ms"] = at.into();
+            }
+            let line = answer(&mut store, request.to_string().as_bytes(), at).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let said = |who: &str, heard: &str| json!({"op":"append","speaker":who,"heard":heard,"said":"Okay."});
+        let keep = |who: &str, text: &str| json!({"op":"remember","speaker":who,"text":text});
+        let colour = "Their favourite colour is violet";
+        for request in [
+            said(ana, "my favourite colour is violet"),
+            keep(ana, colour),
+            said(binh, "xe dap cua toi mau do"),
+            keep(binh, "Two bicycles, one red and one green"),
+            said(ana, "my sister's wedding is in Paris"),
+            keep(ana, "Their sister's wedding is in Paris"),
+        ] {
+            send(request);
+        }
+        for (words, goes) in [
+            (vec!["piano"], false),
+            // Every one of the words, never one of them alone.
+            (vec!["wedding", "Hanoi"], false),
+            (vec!["favourite", "colour"], true),
+            (vec!["favourite", "colour"], false),
+            (vec!["xe", "đạp"], true),
+            (vec!["bicycle"], true),
+        ] {
+            let told = send(json!({"op":"forget_about","about":[words],"speaker":ana}));
+            // How many is not said for sure: a kept thing takes the line it came from along.
+            assert_eq!(told["removed"] != 0, goes, "{words:?} {told}");
+        }
+        send(keep(ana, colour));
+        let left: Vec<String> = store
+            .db
+            .prepare("SELECT coalesce(nullif(text,''),heard) FROM entries ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            left,
+            [
+                "my sister's wedding is in Paris",
+                "Their sister's wedding is in Paris",
+                colour
+            ]
+        );
+    }
+
+    /// A forget takes what was told of the thing it names, not a line of theirs about something else
+    /// that the lamp's reply went over too. Jade, 30 Dec (kit-nova-1229, s025/s026/s035): the reply to
+    /// "my husband drives a red Fiat" named the blue Volvo, and "forget what I said about my car"
+    /// (`removed=2 subjects=1 words=2`) took the husband's car with it. The reply goes, the line stays
+    /// under its own id, and it is told apart from what went (`kept_lines`). A line of theirs with any
+    /// word of the thing goes whole, as before: "I drive a Volvo." answered "A blue Volvo, nice!".
+    #[test]
+    fn a_forget_keeps_a_line_of_theirs_only_the_lamps_reply_named_it_in() {
+        let husband = "Hey, Lamp. My husband drives a red Fiat.";
+        let (_scratch, mut store) = Scratch::new("forget-by-their-line");
+        let mut at = NOW - 60_000;
+        let mut send = |store: &mut Days, mut request: Value| {
+            at += 1_000;
+            if request["op"] == "append" {
+                request["at_unix_ms"] = at.into();
+            }
+            answer(store, request.to_string().as_bytes(), at)
+        };
+        let said = |heard: &str, said: &str| json!({"op":"append","heard":heard,"said":said});
+        for request in [
+            said(
+                "Hey, Lamp. I drive a blue Volvo.",
+                "A blue Volvo! Is it the old boxy kind, or a newer one?",
+            ),
+            said(
+                husband,
+                "A red Fiat! So there's a blue Volvo and a red Fiat on the drive. Is the Fiat the little round one, or one of the newer ones?",
+            ),
+            said("Hey, Lamp. I drive a Volvo.", "A blue Volvo, nice!"),
+        ] {
+            let told: Value = serde_json::from_str(&send(&mut store, request).line).unwrap();
+            assert_eq!(told["ok"], true, "{told}");
+        }
+        let told = send(
+            &mut store,
+            json!({"op":"forget_about","about":[["blue", "volvo"]]}),
+        );
+        assert_eq!(
+            told.line,
+            json!({"ok":true,"removed":2,"kept_lines":1}).to_string()
+        );
+        assert_eq!(
+            told.log,
+            "forget_about person=everyone ok removed=2 kept_lines=1 subjects=1 words=2"
+        );
+        let left: Vec<(u64, String, String)> = store
+            .db
+            .prepare("SELECT id,heard,said||text FROM entries ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(left, [(2, husband.to_owned(), String::new())]);
+        let found: i64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM search WHERE search MATCH 'volvo'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(found, 0);
+    }
+
+    /// A line of theirs goes with a forget when it names the thing, or has a word of it beside a reply
+    /// that names it. A subject put together from the line and the reply is no answer either way: the
+    /// line stays and is told back (`unsure`), for the person to be asked, and their yes forgets it by
+    /// its own words; the lamp's reply goes at once, as a no leaves it.
+    /// Nova, 30 Dec (kit-nova-1229, s027/s028/s038, follow.journal 1588 `removed=2 subjects=1
+    /// words=2`): "forget about my yoga class" took the
+    /// pottery class too, for its line has "class" and the reply to it "yoga". "I'm off to yoga
+    /// tonight." answered "Enjoy the class!" is the same words the other way about, and is about yoga:
+    /// after their yes nothing of yoga is left.
+    #[test]
+    fn a_forget_never_puts_a_subject_together_from_their_line_and_the_reply() {
+        let yoga = (
+            "Hey Lamp, my yoga class is on Thursday mornings.",
+            "Thursday mornings! Is that the one where you stretch out on the mat?",
+        );
+        let pottery = (
+            "Hey Lamp, my pottery class is on Monday evenings.",
+            "Monday evenings! So you've got pottery on Monday and yoga on Thursday. What do you make in pottery?",
+        );
+        let tonight = ("I'm off to yoga tonight.", "Enjoy the class!");
+        for (unsure, yes) in [(pottery, None), (tonight, Some(["yoga", "tonight"]))] {
+            let (_scratch, mut store) = Scratch::new("forget-by-parts");
+            let mut ids = Vec::new();
+            for (at, (heard, said)) in [yoga, unsure].into_iter().enumerate() {
+                let at = NOW - 60_000 + at as u64 * 1_000;
+                let line = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":said});
+                let told = answer(&mut store, line.to_string().as_bytes(), at).line;
+                let told: Value = serde_json::from_str(&told).unwrap();
+                ids.push(told["id"].as_u64().unwrap());
+            }
+            // What the talk made of their unsure line alone stays with it after a no.
+            let note = json!({"op":"talk_note","text":"They take a class on Monday evenings.","source_ids":[ids[1]]});
+            let told = answer(&mut store, note.to_string().as_bytes(), NOW).line;
+            assert!(told.contains("\"ok\":true"), "{told}");
+            let notes = |store: &Days| -> i64 {
+                store
+                    .db
+                    .query_row(
+                        "SELECT count(*) FROM entries WHERE kind='observation'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap()
+            };
+            let forget = |store: &mut Days, words: &[&str]| {
+                let forget = json!({"op":"forget_about","about":[words]});
+                answer(store, forget.to_string().as_bytes(), NOW)
+            };
+            let told = forget(&mut store, &["yoga", "class"]);
+            assert_eq!(
+                told.line,
+                json!({"ok":true,"removed":1,"unsure":[unsure.0],"unsure_replies":1}).to_string()
+            );
+            assert_eq!(
+                told.log,
+                "forget_about person=everyone ok removed=1 unsure=1 unsure_replies=1 subjects=1 words=2"
+            );
+            let left = |store: &Days| -> Vec<(String, String)> {
+                store
+                    .db
+                    .prepare(
+                        "SELECT heard,said||text FROM entries WHERE kind='exchange' ORDER BY id",
+                    )
+                    .unwrap()
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .unwrap()
+                    .collect::<rusqlite::Result<_>>()
+                    .unwrap()
+            };
+            let yoga_found = |store: &Days| -> i64 {
+                store
+                    .db
+                    .query_row(
+                        "SELECT count(*) FROM search WHERE search MATCH 'yoga'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap()
+            };
+            // Their line stays until they say, and the lamp's reply, with a word of the thing, went:
+            // after a no, nothing of yoga is left and their pottery line still is, with the note.
+            assert_eq!(left(&store), [(unsure.0.to_owned(), String::new())]);
+            assert_eq!(notes(&store), 1);
+            let Some(yes) = yes else {
+                assert_eq!(yoga_found(&store), 0);
+                continue;
+            };
+            let told = forget(&mut store, &yes);
+            assert_eq!(told.line, json!({"ok":true,"removed":1}).to_string());
+            assert_eq!(left(&store), []);
+            assert_eq!(yoga_found(&store), 0);
+            assert_eq!(notes(&store), 0);
+        }
+    }
 
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
     /// matching turns): every matching turn goes, none other, and each is
@@ -2351,6 +2928,64 @@ mod tests {
         assert_eq!(queued, 0, "nothing queued for the account");
         assert!(store.take_forgot().is_empty());
         assert_eq!(store.take_unsent(), None);
+    }
+
+    /// #13092 finding 3, over the socket: `exchanges_forget` (a forget by
+    /// words in a person's own scope) takes the kept thing remembered only
+    /// from the matching exchange; one also remembered from a line that
+    /// stays keeps that line as its source and stays.
+    #[test]
+    fn a_forget_by_words_takes_what_was_kept_only_from_it() {
+        let (scratch, mut store) = Scratch::new("forget-words-kept");
+        let minh = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let line = |store: &mut Days, heard: &str| -> u64 {
+            send(
+                store,
+                json!({"op":"append_linked","person":minh,"at_unix_ms":NOW,"heard":heard,"said":"ok","source_ids":[]}),
+            )["id"]
+                .as_u64()
+                .unwrap()
+        };
+        let keep = |store: &mut Days, text: &str, from: &[u64]| -> u64 {
+            send(
+                store,
+                json!({"op":"remember","person":minh,"at_unix_ms":NOW,"text":text,"source_ids":from}),
+            )["id"]
+                .as_u64()
+                .unwrap()
+        };
+        let bike = line(&mut store, "my bicycle is the blue one by the door");
+        let asked = line(&mut store, "please remember the red helmet");
+        keep(
+            &mut store,
+            "The bicycle is the blue one by the door.",
+            &[bike],
+        );
+        keep(
+            &mut store,
+            "The red helmet goes with the bicycle.",
+            &[bike, asked],
+        );
+        let forgot = send(
+            &mut store,
+            json!({"op":"exchanges_forget","person":minh,"about":[["bicycle"]]}),
+        );
+        assert_eq!(forgot["removed"], 1, "{forgot}");
+        let texts = |store: &mut Days| -> Vec<String> {
+            send(store, json!({"op":"kept","person":minh}))["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["text"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(texts(&mut store), ["The red helmet goes with the bicycle."]);
+        drop(store);
+        let mut store = scratch.open();
+        assert_eq!(texts(&mut store), ["The red helmet goes with the bicycle."]);
     }
 
     /// #7771: a forget's answer names the exchanges it removed, by scope
@@ -3110,6 +3745,335 @@ mod tests {
 
     /// #3987: a recall, legacy or with #2176's fields, carries a kept
     /// thing's day as `kept` does, and none on an undated one.
+    /// "What did I tell you to remember yesterday?" shares no word with what it asks for: what was
+    /// kept is found by its day, beside the talk that has the word, and also when its words are too common to find anything. By no other day, by no words
+    /// alone, and never what is another person's own.
+    #[test]
+    fn what_was_kept_is_found_by_its_day_whatever_the_words() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("kept-by-its-day");
+        let (sam, mia) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let kept = |person: Option<&str>, at: u64, text: &str| {
+            let mut keep = json!({"op":"remember","at_unix_ms":at,"text":text});
+            if let Some(person) = person {
+                keep["person"] = json!(person);
+            }
+            keep
+        };
+        let said = |at: u64, heard: &str| json!({"op":"append","at_unix_ms":at,"heard":heard,"said":"Okay."});
+        let yesterday = NOW - DAY;
+        for request in [
+            kept(None, yesterday - DAY, "The plumber has the spare key"),
+            said(yesterday, "put on your list that the blue box is Lan's"),
+            kept(None, yesterday + 1, "The blue box is Lan's"),
+            kept(Some(sam), yesterday + 2, "Water the fern on Sundays"),
+            kept(Some(mia), yesterday + 3, "The gift is under the stairs"),
+            said(yesterday + 4, "how tall is a giraffe"),
+            kept(None, NOW, "Buy oat milk"),
+        ] {
+            send(&mut store, request);
+        }
+        let find = |store: &mut Days, query: &str, days: Option<(&str, &str)>, first: bool| {
+            let mut ask = json!({"op":"recall","person":sam,"query":query,"fused":true,
+                "with_room":true,"limit":200,"max_bytes":32768,"recall_v2":true,"stem":true,
+                "told_first":true,"words_first":first});
+            if let Some((from, to)) = days {
+                ask["day_from"] = json!(from);
+                ask["day_to"] = json!(to);
+            }
+            let found = send(store, ask);
+            let words = |entry: &Value| {
+                let words = entry["text"].as_str().or(entry["heard"].as_str());
+                words.unwrap().to_owned()
+            };
+            let entries = found["entries"].as_array().unwrap();
+            entries.iter().map(words).collect::<Vec<_>>()
+        };
+        let talk = "put on your list that the blue box is Lan's";
+        let (rooms, sams) = ("The blue box is Lan's", "Water the fern on Sundays");
+        let besides = "how tall is a giraffe";
+        let one = Some(("2026-10-12", "2026-10-12"));
+        // At once by words, and again with the meaning.
+        for first in [true, false] {
+            for words in ["list", "remember"] {
+                let found = find(&mut store, words, one, first);
+                assert_eq!(found, [talk, rooms, sams, besides], "{words}");
+            }
+        }
+        assert_eq!(
+            find(
+                &mut store,
+                "list",
+                Some(("2026-10-12", "2026-10-13")),
+                false
+            ),
+            [talk, rooms, sams, besides, "Buy oat milk"]
+        );
+        // With no day, the words alone find.
+        assert_eq!(find(&mut store, "list", None, false), [talk]);
+    }
+
+    /// What was said again or put right later was kept on its first day too: that day finds it, in
+    /// the words it has now, and says when they are others. The old words are never told.
+    #[test]
+    fn a_kept_thing_is_found_by_the_day_of_every_version_of_it() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("kept-by-every-day");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let yesterday = NOW - DAY;
+        let first = |store: &mut Days, text: &str| {
+            let keep = json!({"op":"remember","at_unix_ms":yesterday,"text":text});
+            send(store, keep)["id"].as_u64().unwrap()
+        };
+        let again = |store: &mut Days, text: &str, old: u64| {
+            let right =
+                json!({"op":"remember","at_unix_ms":NOW,"text":text,"replaces":old,"shown":[old]});
+            send(store, right);
+        };
+        let dentist = first(&mut store, "The dentist is on Friday");
+        let fern = first(&mut store, "Water the fern");
+        again(&mut store, "The dentist is on Monday", dentist);
+        again(&mut store, "water the fern", fern);
+        for (query, from, to, told) in [
+            ("remember", "2026-10-12", "2026-10-12", yesterday),
+            ("remember", "2026-10-13", "2026-10-13", NOW),
+            ("remember", "2026-10-12", "2026-10-13", NOW),
+            // With no question, a day is read as it was.
+            ("", "2026-10-13", "2026-10-13", NOW),
+        ] {
+            let ask = json!({"op":"recall","query":query,"with_room":true,"fused":true,"limit":200,
+                "max_bytes":32768,"recall_v2":true,"day_from":from,"day_to":to});
+            let found = send(&mut store, ask);
+            let entries = found["entries"].as_array().unwrap();
+            let kept: Vec<_> = entries
+                .iter()
+                .map(|entry| (&entry["text"], &entry["at_unix_ms"], &entry["changed"]))
+                .collect();
+            let changed = if told == NOW {
+                Value::Null
+            } else {
+                json!(true)
+            };
+            assert_eq!(
+                kept,
+                [
+                    (&json!("The dentist is on Monday"), &json!(told), &changed),
+                    (&json!("water the fern"), &json!(told), &Value::Null),
+                ],
+                "{query} {from} {to}"
+            );
+        }
+    }
+
+    /// What a question finds of a day can be a part of it: each kept thing says how many were kept that
+    /// day, theirs and the room's, and never what another person has of their own.
+    #[test]
+    fn a_kept_thing_says_how_many_were_kept_that_day() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("how-many-that-day");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let (sam, other) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let yesterday = NOW - DAY;
+        let mut keep = |person: Option<&str>, at: u64, text: &str| {
+            let mut ask = json!({"op":"remember","at_unix_ms":at,"text":text});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            send(&mut store, ask)["id"].as_u64().unwrap()
+        };
+        keep(None, yesterday, "The walnuts are in the blue tin");
+        keep(None, yesterday, "The bus leaves at nine");
+        keep(Some(sam), yesterday, "The spare key is under the pot");
+        keep(Some(other), yesterday, "The ladder is at the neighbour's");
+        let paint = keep(None, NOW, "The paint is dry on Friday");
+        let right = json!({"op":"remember","at_unix_ms":NOW,"text":"The paint is dry on Sunday",
+            "replaces":paint,"shown":[paint]});
+        send(&mut store, right);
+        for (person, query, many) in [
+            (Some(sam), "walnuts", 3),
+            (None, "walnuts", 2),
+            (Some(sam), "paint", 1),
+        ] {
+            let mut ask = json!({"op":"recall","query":query,"with_room":true,"fused":true,
+                "limit":200,"max_bytes":32768,"recall_v2":true,"stem":true});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            let found = send(&mut store, ask);
+            let entries = found["entries"].as_array().unwrap();
+            let one = entries
+                .iter()
+                .find(|one| one["text"].as_str().unwrap().contains(query))
+                .unwrap();
+            assert_eq!(one["kept_that_day"], many, "{person:?} {query} {found}");
+        }
+    }
+
+    /// The lines go by time, so each says its place among them best first: the best one by a
+    /// question's words was said before the others and comes first by time only by chance.
+    #[test]
+    fn a_question_tells_each_line_its_place_best_first() {
+        let (_scratch, mut store) = Scratch::new("rank-best-first");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let said = [
+            "my brother lives by the harbour",
+            "the harbour ferry is late on sundays",
+            "the window in the hall sticks",
+            "the harbour wall was painted blue",
+        ];
+        for (at, heard) in said.iter().enumerate() {
+            send(
+                &mut store,
+                json!({"op":"append","at_unix_ms":NOW - 60_000 * (10 - at as u64),"heard":heard,"said":"ok"}),
+            );
+        }
+        let asked = |store: &mut Days, query: Option<&str>, day: Option<&str>| -> Vec<Value> {
+            let mut ask = json!({"op":"recall","with_room":true,"limit":200,"max_bytes":32768,
+                "recall_v2":true,"stem":true,"told_first":true});
+            if let Some(query) = query {
+                ask["query"] = query.into();
+            }
+            if let Some(day) = day {
+                (ask["day_from"], ask["day_to"]) = (day.into(), day.into());
+            }
+            send(store, ask)["entries"].as_array().unwrap().clone()
+        };
+        let recall = |store: &mut Days, query: Option<&str>| asked(store, query, None);
+        let found = recall(&mut store, Some("which window sticks in the harbour hall"));
+        let heard: Vec<&str> = found
+            .iter()
+            .map(|one| one["heard"].as_str().unwrap())
+            .collect();
+        // By time, as before.
+        let by_time: Vec<&str> = said
+            .iter()
+            .copied()
+            .filter(|one| heard.contains(one))
+            .collect();
+        assert_eq!(heard, by_time, "{found:?}");
+        let best = found.iter().find(|one| one["rank"] == 1).expect("a first");
+        assert_eq!(best["heard"], "the window in the hall sticks", "{found:?}");
+        let mut ranks: Vec<u64> = found
+            .iter()
+            .map(|one| one["rank"].as_u64().unwrap())
+            .collect();
+        ranks.sort_unstable();
+        assert_eq!(ranks, (1..=found.len() as u64).collect::<Vec<_>>());
+        // With no question there is no best, only the newest.
+        assert!(
+            recall(&mut store, None)
+                .iter()
+                .all(|one| one.get("rank").is_none())
+        );
+        // What was kept that day and the day's other lines come beside what the question found, and
+        // have no place among them.
+        send(
+            &mut store,
+            json!({"op":"remember","at_unix_ms":NOW - 1_000,"text":"Buy milk on the way home"}),
+        );
+        let day = asked(&mut store, Some("sticks"), Some("2026-10-13"));
+        assert_eq!(day.len(), said.len() + 1, "{day:?}");
+        assert!(day.iter().any(|one| one["kind"] == "kept"), "{day:?}");
+        let ranked: Vec<&Value> = day.iter().filter(|one| one.get("rank").is_some()).collect();
+        assert_eq!(ranked.len(), 1, "{day:?}");
+        assert_eq!(ranked[0]["heard"], "the window in the hall sticks");
+        assert_eq!(ranked[0]["rank"], 1);
+    }
+
+    /// Words that find nothing of a day don't mean that nothing was said on it: they say what of it comes
+    /// first, and the rest comes too. How much was said on it in all is told, theirs and the room's, and
+    /// never what another person has of their own.
+    #[test]
+    fn a_day_asked_with_words_has_all_that_was_said_on_it() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("how-much-that-day");
+        let (sam, other) = ("p-0123456789abcdef", "p-fedcba9876543210");
+        let yesterday = NOW - DAY;
+        for (n, person, at) in [
+            ("zero", None, yesterday),
+            ("one", None, yesterday + 1),
+            ("two", Some(sam), yesterday + 2),
+            ("three", Some(other), yesterday + 3),
+            ("four", None, NOW),
+        ] {
+            let mut ask = json!({"op":"append","at_unix_ms":at,"heard":format!("I am Dora, {n}"),"said":"Hello"});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            let line = answer(&mut store, ask.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{ask} {told}");
+        }
+        let day = Day::at(yesterday, &store.local).unwrap().to_string();
+        // Asked for a part of the lines alone, it isn't told what the days have in all.
+        for part in [json!({"guest":true}), json!({"not_ids":[1]})] {
+            let mut ask = json!({"op":"recall","with_room":true,"fused":true,"recall_v2":true,
+                "query":"visitor","day_from":day,"day_to":day});
+            let part = part.as_object().unwrap().clone();
+            ask.as_object_mut().unwrap().extend(part);
+            let line = answer(&mut store, ask.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{ask} {told}");
+            assert!(told.get("said_those_days").is_none(), "{ask} {told}");
+        }
+        let mut recall = |person: Option<&str>, words: Option<&str>, days: bool, limit: u64| {
+            let mut ask = json!({"op":"recall","with_room":true,"fused":true,"limit":limit,
+                "max_bytes":32768,"recall_v2":true,"stem":true});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            if let Some(words) = words {
+                ask["query"] = words.into();
+            }
+            if days {
+                ask["day_from"] = day.clone().into();
+                ask["day_to"] = day.clone().into();
+            }
+            let line = answer(&mut store, ask.to_string().as_bytes(), NOW).line;
+            serde_json::from_str::<Value>(&line).unwrap()
+        };
+        for (person, many) in [(Some(sam), 3), (None, 2)] {
+            // Words nobody said bring what the days alone bring.
+            for words in [Some("visitor"), None] {
+                let all = recall(person, words, true, 200);
+                assert_eq!(all["entries"].as_array().unwrap().len(), many, "{all}");
+                assert_eq!(all["said_those_days"], many, "{all}");
+                assert_eq!(all["more"], false, "{all}");
+            }
+            // With room for one alone it is the one they name, though it is the oldest.
+            let one = recall(person, Some("zero"), true, 1);
+            assert_eq!(one["entries"][0]["heard"], "I am Dora, zero", "{one}");
+            assert_eq!(
+                (&one["said_those_days"], &one["more"]),
+                (&json!(many), &json!(true))
+            );
+        }
+        let bare = recall(None, Some("visitor"), false, 200);
+        assert_eq!(bare["entries"], json!([]), "{bare}");
+        assert!(bare.get("said_those_days").is_none(), "{bare}");
+    }
+
     #[test]
     fn recall_returns_the_day_attached_to_a_dated_fact() {
         let (_scratch, mut store) = Scratch::new("recall-event-day");
@@ -3137,6 +4101,50 @@ mod tests {
             assert_eq!(of(&dated["id"])["on"], "2026-10-16", "{request}");
             assert!(of(&plain["id"]).get("on").is_none(), "{request} {found}");
         }
+    }
+
+    /// `told_first`: a question asked often before doesn't fill its own recall. What was told
+    /// comes first, and earlier askings only take the places left; without it, as before.
+    #[test]
+    fn a_question_asked_often_still_finds_what_was_told() {
+        let (_scratch, mut store) = Scratch::new("told-first");
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let mut heard = |line: &str| {
+            let kept = send(
+                &mut store,
+                json!({"op":"append","at_unix_ms":NOW,"heard":line,"said":"Hmm."}),
+            );
+            assert_eq!(kept["ok"], true, "{kept}");
+        };
+        heard("I might make some green tea before bed, want to watch me make it?");
+        heard("My sister Mia is visiting on Sunday, so I have to finish this long report.");
+        for _ in 0..6 {
+            heard("Who is visiting on Sunday?");
+        }
+        let mut recall = |told_first: bool, limit: u64| -> Vec<String> {
+            let mut ask = json!({"op":"recall","query":"Who is visiting on Sunday?","recall_v2":true,"stem":true,"limit":limit,"max_bytes":1500});
+            if told_first {
+                ask["told_first"] = true.into();
+            }
+            let found = send(&mut store, ask);
+            let entries = found["entries"].as_array().unwrap();
+            entries
+                .iter()
+                .map(|entry| entry["heard"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert!(!recall(false, 6).iter().any(|line| line.contains("Mia")));
+        let told = recall(true, 6);
+        assert_eq!(told.len(), 6);
+        assert!(told[0].contains("Mia"), "{told:?}");
+        // A question that matches is still found when nothing told takes its place.
+        assert_eq!(
+            told.iter().filter(|line| line.ends_with('?')).count(),
+            5,
+            "{told:?}"
+        );
     }
 
     /// #3987 with #3627: a bounded span keeps the event day on its kept
@@ -3505,6 +4513,39 @@ mod tests {
         }
     }
 
+    /// #10740: a lookup's journal line names the ids it answered, in answer
+    /// order, never a word; past `LOGGED_IDS` the rest are counted.
+    #[test]
+    fn a_lookup_log_line_names_its_entry_ids_and_no_words() {
+        let (_scratch, mut store) = Scratch::new("lookup-ids-log");
+        for text in [
+            "the spare key is under the blue pot",
+            "the car key hangs by the door",
+        ] {
+            let request = json!({"op":"remember","at_unix_ms":NOW,"text":text});
+            answer(&mut store, request.to_string().as_bytes(), NOW);
+        }
+        let found = answer(&mut store, br#"{"op":"search","query":"key"}"#, NOW);
+        let response: Value = serde_json::from_str(&found.line).unwrap();
+        let ids: Vec<String> = response["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].to_string())
+            .collect();
+        assert_eq!(ids.len(), 2, "{}", found.line);
+        assert_eq!(
+            found.log,
+            format!("search person=everyone ok entries=2 ids={}", ids.join(","))
+        );
+        assert!(!found.log.contains("pot") && !found.log.contains("door"));
+        let many: Vec<Value> = (1..=34).map(|id| json!({"id":id,"text":"x"})).collect();
+        let field = entry_ids_field(&many);
+        assert!(field.starts_with(" ids=1,2,3,"), "{field}");
+        assert!(field.ends_with(",31,32,+2"), "{field}");
+        assert_eq!(entry_ids_field(&[json!({"text":"no id"})]), "");
+    }
+
     /// #2176, `PAI_MEMORY_REMEMBER_ONCE`: with `once`, what this person
     /// already keeps, active and the same words ignoring case, spacing and
     /// a final punctuation mark, is that kept thing, and nothing is written.
@@ -3562,7 +4603,7 @@ mod tests {
     }
 
     /// #2510, `PAI_MEMORY_REPLACES`: a correction replaces a kept thing
-    /// by link, only one of this person's, kept, active, not newer and
+    /// by link, only one of this person's, kept or said, active, not newer and
     /// shown this session; each refusal says why and writes nothing. The
     /// old one is then only history, and forgetting either removes both.
     #[test]
@@ -3599,7 +4640,6 @@ mod tests {
                 (green(MAI, NOW + 1, 1, json!([2])), "not_shown"),
                 (green(BEN, NOW + 1, 1, json!([1])), "unknown"),
                 (green(MAI, NOW + 1, 9, json!([9])), "unknown"),
-                (green(MAI, NOW + 1, 2, json!([2])), "not_kept"),
                 (green(MAI, NOW - 1, 1, json!([1])), "not_older"),
             ] {
                 let (line, wrote, log) = ask(request.clone());

@@ -1,5 +1,7 @@
 # Opt-in local audio diagnostics
 
+> **Version note.** The capture and reporting commands for `pai-voice` here refer to the old test harness. See [Software V3 sound input and playback](programs/pai-sound.md).
+
 `pai_voice::diagnostics` records bounded local evidence for investigating capture,
 echo cancellation, VAD and self-interruptions. It is inactive unless its caller
 explicitly constructs a `Recorder`. It opens no audio device, reads no microphone,
