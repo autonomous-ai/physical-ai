@@ -26,10 +26,17 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc18.dev0 · not released
+## 0.1.113rc18 · not released
 
-- On the lamp's next software, Brain v3, a skill with a trigger may not start every time: the trigger tells the lamp when the skill could fit, and the lamp decides whether it's a good moment. Your skill isn't broken, and you needn't change it. A skill with nothing but one set time of day still starts at that time; one with a window of hours doesn't always.
+- It has everything listed under 0.1.113rc17 and 0.1.113rc16 too, which were never published. Above all: FILAMENT's official run is one night, a new one each time, and your own tracks have no points of their own any more. The `PROBLEM.md` that 0.1.113rc15 writes still says they have. If you have a `dj-club` folder already, run `pai env open dj-club` once more after the update: it keeps your files and brings the new `PROBLEM.md`.
+- `pai robot use lamp-1a2b` finds a real robot by its network name, adds it and selects it.
+- On a Mac, `pai robot use lamp-1a2b` no longer waits up to 12 s for a lamp whose Connect SDK is off, and a JavaScript program in Node reaches a robot by its name, such as `lamp-1a2b.local`. It used to time out there.
+- `pai env ls` ends with the rooms that count for your total, each with its command. The first time you open one from the site, `pai` says who made it. Without a network the list is as before.
+- `light` works through a silent moment of the robot, and says once when it had to. It used to fail with "says no clock".
+- In your own tests, a quick `FakeBody` from `pai.testing` now says the robot's clock every 200 ms, as a robot does, and `FakeRing` gives a light back at once.
+- A move that stops before its end says so, with the robot's reason where it gives one. It no longer guesses that the robot knows too many moves, and no longer advises to restart it.
 - The virtual robot from `pai robot new` can't run skills, and now says so: `pai skill deploy` prints `(off: this virtual robot can't run skills)` and where your skill does run. It used to print `(on)`.
+- On the lamp's next software, Brain v3, a skill with a trigger may not start every time: the trigger tells the lamp when the skill could fit, and the lamp decides whether it's a good moment. Your skill isn't broken, and you needn't change it. A skill with nothing but one set time of day still starts at that time; one with a window of hours doesn't always.
 - When a relay or proxy in your network answers for the site (502, 503 or 504), or the line breaks, pai asks again for about half a minute before it says it could not reach the site. It says that it is trying again. It never repeats an upload.
 
 ## 0.1.113rc17 · not released
