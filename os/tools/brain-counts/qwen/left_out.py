@@ -6,15 +6,16 @@ Asks no model.
     python3 -B left_out.py --read KEY SHEET SHEET
     python3 -B left_out.py --test
 
-The files are those of `one_small_thing.py`, and so are the thoughts that stay. `sheet.csv` has a row for each that is left out, and 12 of those that stay, by lot among them, for comparison; which is which stands in `key.csv` alone. Each row: the second of the film, what the lamp said to itself then (`seeing:` and
-`the people:`), and every line a look wrote from a minute before to a minute after. **It is what the lamp saw of a free film, in its own words; it prints numbers alone.** Two readers, each alone, with the film beside it: one who knows that desk, and one who has only the film.
+The files are those of `one_small_thing.py`, and so are the thoughts that stay. `sheet.csv` has a row for each that is left out, and 25 of those that stay, by lot among them; which is which stands in `key.csv` alone. Each row: the second of the film, what the lamp said to itself then (`seeing:` and
+`the people:`), and what every look said whole (`thing`, `who`, `doing`, `seen`) from the thought that stays before it to the one that stays behind it, each with its second. **It is what the lamp saw of a free film, in its own words; it prints numbers alone.**
 
-**Bars, set on 2 January, 14:44, before anybody has read a row:**
-| of the thoughts left out | |
+**How it is judged, and the bars, are Touch's** (8302009344, 2 January, 14:43, before a row was seen): by the words first, each thing that it says held against the looks around it; then in the film, only what is nowhere there.
+| of those left out, something that is nowhere in the looks, is so in the film, and has passed | then |
 |---|---|
-| both readers: it says something that no line of a look says, and it is so in the film | at most 1 in 4. *Else the plan takes something with it, and where a find waits it is asked "what do you see?" as well (the PM, 8301971496)* |
-| both: and somebody who sat there would still want to know it an hour later | at most 2 |
-Beside them, no bar: how often what it says there is not so, and the same for the 12 that stay."""
+| 0 to 2 | the plan may go on to a lamp, as far as this goes |
+| 3 to 5 | told one by one, and the PM decides |
+| 6 and more | where a find waits it is asked "what do you see?" as well |
+Somebody else judges ten of them again, by lot, without the first one's marks."""
 import argparse
 import csv
 import pathlib
@@ -26,46 +27,38 @@ import one_small_thing as O
 import turned_or_talking as T
 import waits_for as W
 
-AROUND_S, STAY = 60, 12
+STAY = 25
 OUT, STAYS = "left out", "stays"
-HEAD = ("row", "second of the film", "what the lamp said to itself", "what its looks wrote, a minute before and after", "does it say something of the room that none of these lines says? yes or no", "what", "is that so in the film? yes, no or can't tell",
-        "would somebody who sat there still want to know it an hour later? yes or no")
-PLACE = re.compile(r"^ *-? *(\d+) (s|min) ago[:,] (you looked[^\n]*)", re.M)
+HEAD = ("row", "second of the film", "what the lamp said to itself", "what its looks said, each with its second", "what of it stands nowhere there (empty: nothing)", "in the film: so, not so or can't be seen", "passed, or stands in later looks or thoughts: passed or stands")
+SAYS = ("thing", "who", "doing", "seen")
 
 
 def looks(folder, since, until):
-    """{(when, in the record's seconds): what a look wrote}, each once: its finds by the world's list, and by what the moments were told."""
-    found, parts = {}, {}
+    """[(when it answered, in the record's seconds; what the look said, without its noes)], in order."""
+    found = []
     for row in T.M.rows(folder):
-        for part in row.get("parts") or []:
-            parts[part["is"]] = part["text"]
-        if row.get("what") == "part":
-            parts[row["is"]] = row["text"]
-        elif row.get("by") == "stream" and row.get("what") == "facts" and since <= row["at_ms"] < until:
-            world = T.resolved(W.with_me.of(row, "words", "world") or {}, parts)
-            for one in W.with_me.of(world, "happened", "entries") or []:
-                if isinstance(one, dict) and one.get("kind") == "found" and one.get("found"):
-                    found[one["found"]["what"]] = (row["at_ms"] - (row["at_us"] - one["at_us"]) / 1_000) / 1_000
-    return sorted((at_s, what) for what, at_s in found.items())
+        if row.get("what") != "answered" or not str(row.get("id", "")).endswith("-look") or not since <= row["at_ms"] < until:
+            continue
+        text = T.M.of(row, "words", "text") or ""
+        lines = [(label, (W.field(text, label) or "").strip()) for label in SAYS]
+        said = " | ".join(f"{label}: {what}" for label, what in lines if what and what.lower().rstrip(".") not in ("no", "none", "nothing"))
+        found.append((row["at_ms"] / 1_000, said or "nothing is different"))
+    return sorted(found)
 
 
 def rows(thoughts, lines, began_s, film):
     """(second of the film, what it said to itself, the looks' lines, left out or not)."""
     begun = D.times(film)[0]
     stay = {id(min(thoughts, key=lambda one, at=at: abs(one[0] - began_s - at))) for at in begun}
+    within = [one for one in thoughts if began_s <= one[0] < began_s + film["seconds"]]
+    stays = [one[0] for one in within if id(one) in stay]
     out = []
-    for one in thoughts:
-        at_s, messages, text = one
-        if not began_s <= at_s < began_s + film["seconds"]:
-            continue
+    for one in within:
+        at_s, _, text = one
         said = " · ".join(filter(None, (W.field(text, label) for label in ("seeing", "the people"))))
-        near = [what for when, what in lines if abs(when - at_s) <= AROUND_S]
-        # A first look at a place is no find: it stands in the moment that was told it.
-        for other_s, others, _ in thoughts:
-            for n, unit, what in PLACE.findall(others[-1]["content"]):
-                when = other_s - int(n) * (60 if unit == "min" else 1)
-                if abs(when - at_s) <= AROUND_S and not any(line in what for line in near) and what not in near:
-                    near.append(what)
+        since = max((at for at in stays if at < at_s), default=began_s)
+        until = min((at for at in stays if at > at_s), default=began_s + film["seconds"])
+        near = [f"{round(when - began_s)} s: {what}" for when, what in lines if since <= when <= until]
         out.append((round(at_s - began_s), said, near, STAYS if id(one) in stay else OUT))
     return out
 
@@ -77,7 +70,7 @@ def sheet(its, folder):
     random.Random(13470).shuffle(lines)
     folder = pathlib.Path(folder)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for name, head, each in (("sheet.csv", HEAD, [(n, second, said, "\n".join(near) or "nothing", "", "", "", "") for n, (second, said, near, _) in enumerate(lines)]), ("key.csv", ("row", "which"), [(n, one[3]) for n, one in enumerate(lines)])):
+    for name, head, each in (("sheet.csv", HEAD, [(n, second, said, "\n".join(near) or "nothing", "", "", "") for n, (second, said, near, _) in enumerate(lines)]), ("key.csv", ("row", "which"), [(n, one[3]) for n, one in enumerate(lines)])):
         with open(folder / name, "w", newline="", encoding="utf-8") as out:
             csv.writer(out).writerows([head, *each])
     some = sorted(len(one[2]) for one in left)
@@ -85,24 +78,23 @@ def sheet(its, folder):
 
 
 def read(key, sheets):
-    which = {row[0]: row[1] for row in key[1:]}
-    answers = [{row[0]: (row[4].strip().lower(), row[6].strip().lower().replace("’", "'"), row[7].strip().lower()) for row in one[1:]} for one in sheets]
-    if any(set(one) != set(which) or any(new not in ("yes", "no") or new == "yes" and (so not in ("yes", "no", "can't tell") or keeps not in ("yes", "no")) for new, so, keeps in one.values()) for one in answers):
-        print("A sheet has rows missing, or an answer that isn't one of the words asked for.")
-        return None
-    print("| | rows | both: no look says it | … and it is so | … and one would still want to know it | either: it is not so |\n|---|---:|---:|---:|---:|---:|")
-    held = None
-    for name in (OUT, STAYS):
-        its = [[one[row] for one in answers] for row, by in which.items() if by == name]
-        new = [pair for pair in its if all(one[0] == "yes" for one in pair)]
-        so = [pair for pair in new if all(one[1] == "yes" for one in pair)]
-        keeps = [pair for pair in so if all(one[2] == "yes" for one in pair)]
-        wrong = sum(any(one[0] == "yes" and one[1] == "no" for one in pair) for pair in its)
-        print(f"| {name} | {len(its)} | {len(new)} | {len(so)} | {len(keeps)} | {wrong} |")
-        if name == OUT:
-            held = bool(its) and 4 * len(so) <= len(its) and len(keeps) <= 2
-    print(f"\n**{'HELD: the plan takes next to nothing with it' if held else 'MISSED: where a find waits, it is asked what it sees as well'}**")
-    return held
+    """Each reader's sheet by itself; the second may have only some of the rows."""
+    which, result = {row[0]: row[1] for row in key[1:]}, []
+    print("| | rows | says something that no look does | so | not so | can't be seen | **so, and passed** |\n|---|---:|---:|---:|---:|---:|---:|")
+    for n, one in enumerate(sheets, 1):
+        its = {row[0]: (row[4].strip(), row[5].strip().lower().replace("’", "'"), row[6].strip().lower()) for row in one[1:]}
+        if set(its) - set(which) or any(new and (so not in ("so", "not so", "can't be seen") or so == "so" and stands not in ("passed", "stands")) for new, so, stands in its.values()):
+            print("A sheet has a row that isn't one, or an answer that isn't one of the words asked for.")
+            return None
+        for name in (OUT, STAYS):
+            rows_ = [its[row] for row in its if which[row] == name]
+            new = [row for row in rows_ if row[0]]
+            passed = sum(row[1:] == ("so", "passed") for row in new)
+            print(f"| reader {n}, {name} | {len(rows_)} | {len(new)} | {sum(row[1] == 'so' for row in new)} | {sum(row[1] == 'not so' for row in new)} | {sum(row[1].startswith('can') for row in new)} | **{passed}** |")
+            if name == OUT and n == 1:
+                result = passed
+    print(f"\n**{'the plan may go on to a lamp, as far as this goes' if result <= 2 else 'told one by one, and the PM decides' if result <= 5 else 'where a find waits it is asked what it sees as well'}**")
+    return result
 
 
 def test():
@@ -110,30 +102,31 @@ def test():
     import tempfile
     film = {"seconds": 2_280, "thoughts": [{"at": 28.0 * n, "long": 1.3, "again_min": 10} for n in range(80)], "finds": [{"at": 10.0 * n, "kind": "doing", "began": n % 3 == 0} for n in range(228)]}
     said = "seeing: they type {n}\nthe people: one, busy\nactions: none"
-    told = "Events since the last moment:\n  - 5 s ago: you looked where you hadn't looked before: \"a shelf {n}\"\n"
-    thoughts = [(1_000 + one["at"], [{"role": "user", "content": told.replace("{n}", str(n))}], said.replace("{n}", str(n))) for n, one in enumerate(film["thoughts"])]
-    its = rows(thoughts, [(1_000 + 10 * n, f"line {n}") for n in range(228)], 1_000, film)
+    thoughts = [(1_000 + one["at"], [{"role": "user", "content": "x"}], said.replace("{n}", str(n))) for n, one in enumerate(film["thoughts"])]
+    its = rows(thoughts, [(1_000.2 + 10 * n, f"line {n}") for n in range(228)], 1_000, film)
     left = [one for one in its if one[3] == OUT]
-    assert len(its) == 80 and 50 <= len(left) <= 60 and its[10][0] == 280 and its[10][1] == "they type 10 · one, busy"
-    assert "line 22" in its[10][2] and "line 34" in its[10][2] and "line 21" not in its[10][2] and any("a shelf 10" in line for line in its[10][2]) and not any("a shelf 20" in line for line in its[10][2])
+    assert len(its) == 80 and 50 <= len(left) <= 60 and its[10][:2] == (280, "they type 10 · one, busy")
+    stays = [one[0] for one in its if one[3] == STAYS]
+    one = left[20]
+    since, until = max(at for at in stays if at < one[0]), min(at for at in stays if at > one[0])
+    assert one[2] == [f"{10 * n} s: line {n}" for n in range(228) if since <= 10 * n + 0.2 <= until] and len(one[2]) > 3, (one, since, until)
     with tempfile.TemporaryDirectory() as folder:
         folder = pathlib.Path(folder)
-        found = {"kind": "found", "at_us": 4_000_000, "since_us": 1, "found": {"what": "holds a pen"}}
-        (folder / "day.1.jsonl").write_text("\n".join(json.dumps({"by": "stream", "what": "facts", "id": f"t{n}", "at_ms": 100_000 + 10_000 * n, "at_us": 10_000_000 + 10_000_000 * n, "facts": {}, "words": {"world": {"happened": {"entries": [{"part": "p"}]}}}, "parts": [{"is": "p", "text": json.dumps(found)}]}) for n in range(3)) + "\n")
-        assert looks(folder, 0, 10**9) == [(94.0, "holds a pen")], looks(folder, 0, 10**9)
+        answer = "changed: yes\nthing: no\nwho: No.\ndoing: they hold a pen\nseen: A desk."
+        (folder / "day.1.jsonl").write_text("\n".join(json.dumps({"by": "stream", "what": "answered", "id": name, "at_ms": 5_000 + n, "words": {"text": text}}) for n, (name, text) in enumerate((("s-1-look", answer), ("s-2", "seeing: x"), ("s-3-look", "changed: no"), ("s-4-face", "them: smiles")))) + "\n")
+        assert looks(folder, 0, 10**9) == [(5.0, "doing: they hold a pen | seen: A desk."), (5.002, "nothing is different")], looks(folder, 0, 10**9)
         sheet(its, folder)
         key, blank = (list(csv.reader(open(folder / name, encoding="utf-8", newline=""))) for name in ("key.csv", "sheet.csv"))
-    assert len(blank) == len(left) + STAY + 1 and not any(cell in (OUT, STAYS) for row in blank for cell in row)
+    assert len(blank) == len(left) + min(STAY, len(stays)) + 1 and not any(cell in (OUT, STAYS) for row in blank for cell in row)
 
-    def fill(new=0, keeps=0, wrong=0):
+    def fill(passed=0, stands=0, wrong=0, rows_=999):
         out, n = [blank[0]], 0
-        for row, (_, by) in zip(blank[1:], key[1:]):
+        for row, (_, by) in zip(blank[1:rows_], key[1:]):
             n += by == OUT
-            yes = by == OUT and n <= new + wrong
-            out.append([*row[:4], "yes" if yes else "no", "", ("yes" if n <= new else "no") if yes else "", ("yes" if n <= keeps else "no") if yes else ""])
+            says = ("a hand", "so", "passed") if n <= passed else ("a hand", "so", "stands") if n <= passed + stands else ("a hand", "not so", "") if n <= passed + stands + wrong else ("", "", "")
+            out.append([*row[:4], *(says if by == OUT else ("", "", ""))])
         return out
-    most = len(left) // 4
-    assert read(key, [fill(most), fill(most)]) and not read(key, [fill(most + 1), fill(most + 1)]) and read(key, [fill(most + 9), fill(most)]) and not read(key, [fill(5, 3), fill(5, 3)]) and read(key, [fill(wrong=20), fill(wrong=20)]) and read(key, [blank, fill()]) is None
+    assert [read(key, [fill(n, 7, 9), fill(rows_=12)]) for n in (2, 5, 6)] == [2, 5, 6] and read(key, [[blank[0], [*blank[1][:4], "a hand", "", ""]]]) is None
     print("test: green")
 
 
