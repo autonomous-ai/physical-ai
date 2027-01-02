@@ -1,0 +1,2 @@
+lines.jsonl: twelve pieces of the AMI Meeting Corpus (https://groups.inf.ed.ac.uk/ami/corpus/), sound Mix-Headset, as our own reader wrote them on 2 January 2027; the meetings and seconds are in pieces.json, drawn by pick.py by the corpus' own topics (manual annotations 1.6.2).
+Licence: Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: cut, and written down by a machine, with its mistakes.

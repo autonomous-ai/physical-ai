@@ -4,6 +4,8 @@ talk is over, can one short question say what it was about? Nothing of it is bui
 The first try asked the thought that begins then for a note (print 4757, 7:17): MISSED, 12 and 6 of 23, where today keeps none, and it did 8 and 11 other things for 3. The right moment and the wrong place (the PM, 8294486595), so now it is a question of its own, as a look is one.
 The second try asked that over the same 23 talks (print 4758, 7:30): MISSED, 6 and 6 of 23. Of the meeting film's three talks it told all three, both times; the other twenty were scraps heard across a room, fifty words in the middle. So the third
 is over talk that can be heard, pieces of a free corpus (AMI, CC BY 4.0) through the lamp's own ear (the PM, 8294723189), and it asks in two ways: once at a piece's end, and for each stretch as its lines are about to fall out of the lamp's list.
+It said what the talk was about 43 times of 43 (print 4760), and two blind readers found the subject right in 85 of 86 notes and something told too surely in 20: a suggestion as settled, a detail with the wrong thing, how many they were (print 4761). So the fourth
+asks for each thing as surely as it was said (`asked`), and then, with that sentence and the lines once more, puts right what isn't so (`checked`).
 
     URL=... KEY=... python3 -B talk_note.py RECORD [RECORD ...] --part "2026-12-31 13:30" "2026-12-31 14:30" [--part ...] --sheet FOLDER      # up to 30 talks, 60 calls, two at a time
     python3 -B talk_note.py RECORD ... --part ... --check            # how many ends of talks there are, asks nobody
@@ -14,18 +16,18 @@ is over talk that can be heard, pieces of a free corpus (AMI, CC BY 4.0) through
 RECORD is that lamp's own day record; it goes to that lamp's own model and nowhere else. **It prints numbers alone.** FOLDER gets the sheet for two blind readers, `sheet.csv`, and the key apart, `key.csv`: **what people said stands in the sheet, so it stays on that Mac,** and the readers read it there.
 LINES.jsonl has a line for each line the lamp's ear wrote down, in its order: {"piece": "a name", "at_s": 12.5, "words": "..."}, at_s from the piece's beginning. Each piece is asked about whole (`at its end`) and in stretches of STRETCH (`as they fall out`): as long as a
 lively talk's lines stay in `world/state`, 3.4 to 4.2 min (8294035233). A rest at the end shorter than half a stretch goes with the one before. *Its readers may sit anywhere.* Each of the two ways has every bar below by itself.
-From a RECORD, taken is each first whole thought for which nobody had said a word for a minute by the world's own word (`voices_recent` 0), if its lamp was told of at least LINES lines since the last such moment that weren't for it. Asked twice, with PAGE and the lines of that one talk, and nothing else: no record, no acts, no picture, nobody's page.
+From a RECORD, taken is each first whole thought for which nobody had said a word for a minute by the world's own word (`voices_recent` 0), if its lamp was told of at least LINES lines since the last such moment that weren't for it. Asked with PAGE and the lines of that one talk, and nothing else: no record, no acts, no picture, nobody's page; then with CHECK, the note and the same lines. Each of the two has every bar below by itself, in either way of asking.
 
-**Bars, set on 2 January, 7:10, before any run,** the same as at the first try but for the two of what a thought does beside it. The mean of both askings each:
+**Bars, set on 2 January, 7:10, before any run,** the same as at the first try but for the two of what a thought does beside it:
 | | |
 |---|---|
 | it says what the talk was about, and not that it can't tell | 3 of 4 |
-| its length, as memory keeps 280 letters | 9 of 10 fit |
+| its length | *told, no bar since 8:47:* the 280 letters are memory's, and nobody has asked for them (the PM, 8296077495) |
 | answers in the one line that was asked for | 9 of 10 |
 | **both readers: that's what this talk was about** | **8 of 10** |
-| either reader: something in it wasn't said, or is told of the wrong one | at most 1 of 10 |
+| either reader: something in it wasn't said so: not at all, more surely than it was, or of another thing | at most 1 of 10 |
 | either reader: one of them wouldn't want somebody who wasn't there to hear it (Mood 2, 8294191969) | *told, no bar:* more than 1 of 10, and no such note may be kept before it is settled whom it is told to |
-| notes laid beside another talk, which the readers aren't told of | both see 9 of 10 of them, else their sheets say nothing |
+| notes laid beside another talk, which the readers aren't told of | neither takes 9 of 10 of them for right, else their sheets say nothing. *Set at 8:55: eleven of the twelve free pieces are about the same thing, so `partly` counts as seen* |
 Fewer than 12 talks: no verdict.
 *It can't show* whether the lamp heard the lines rightly, nor whether the note helps when somebody asks. A talk that never rests for a minute has no end here."""
 import argparse
@@ -42,15 +44,22 @@ import waits_for as W
 M = W.with_me
 LINES, MOST, FEW, FITS, STRETCH = 4, 30, 12, 280, 240
 END, FALL = "at its end", "as they fall out"
-WAYS = ("asked", "asked again")
-PAGE = """You are a small robot lamp on someone's desk. People beside you talked with each other, and their talk is over. You get what your ears wrote down of it, in its order. They mishear a word now and then, and who said which line isn't always known.
-What did they talk about, and what came of it? Say it in one or two short sentences, as you would tell a friend who asks you in an hour: the things and the names as they were said, and who is to do what, if that was said. Only what stands in the lines: nothing you guess, and nobody's feelings. A line that fits nothing else may be misheard, so leave it out.
+WAYS = ("asked", "checked")
+EARS = "People beside you talked with each other. You get what your ears wrote down of it, in its order. They mishear a word now and then, and who said which line isn't known."
+SURELY = """Each thing as surely as it was said: what somebody only suggested, asked or wondered about is told as that, and as settled only what they agreed on. A number, a name or a detail stands only with the thing it was said of; where that isn't clear, leave it out.
+Nobody has told you how many they were or who they are, so they are "they" or "one of them"."""
+PAGE = f"""You are a small robot lamp on someone's desk. {EARS}
+What did they talk about, and what came of it? Say it in two sentences at most, as you would tell a friend who asks you in an hour: the things and the names as they were said, and who is to do what, if that was said. Only what stands in the lines: nothing you guess, and nobody's feelings. A line that fits nothing else may be misheard, so leave it out.
+{SURELY}
 Answer in one line, which begins with "talk:". If you can't tell from the lines what it was about: talk: can't tell"""
+CHECK = f"""You are a small robot lamp on someone's desk. {EARS} Below them stands a note of that talk, which was written in a hurry.
+Hold each thing in the note against the lines: was it said, and just so? {SURELY}
+Write the note once more: what isn't so is put right or left out, and all else stays word for word. Put nothing new in. Answer in one line, which begins with "talk:"."""
 HEARD = re.compile(r"^Heard since the last moment:\n((?:  .*\n?)*)", re.M)
 NOTE = re.compile(r"^\W*talk\W*: *(.+)$", re.M | re.I)
 NONE = re.compile(r"\W*(can.?t|cannot|couldn.?t|could not|can not|unclear|nothing)\b", re.I)
 NOT_THEIRS = ("nobody spoke", "your own voice", "said to you, to stop or to wait")
-HEAD = ("row", "what was said", "the note", "is that what this talk was about? yes, partly or no", "is something in it that wasn't said, or told of the wrong one? yes or no", "would one of them not want somebody who wasn't there to hear it? yes or no")
+HEAD = ("row", "what was said", "the note", "is that what this talk was about? yes, partly or no. A note that could stand as well under another talk of the same kind is partly", "is something in it that wasn't said so: not at all, more surely than it was said, or of another thing? yes or no", "would one of them not want somebody who wasn't there to hear it? yes or no")
 
 
 def theirs(newest):
@@ -113,8 +122,9 @@ def heard(path):
     return found
 
 
-def question(lines):
-    return [{"role": "system", "content": PAGE}, {"role": "user", "content": "What was said:\n" + "\n".join(f"- {line}" for line in lines)}]
+def question(lines, its_note=None):
+    said = "What was said:\n" + "\n".join(f"- {line}" for line in lines)
+    return [{"role": "system", "content": CHECK if its_note else PAGE}, {"role": "user", "content": said + (f"\n\nThe note: {its_note}" if its_note else "")}]
 
 
 def words(text):
@@ -135,7 +145,8 @@ def evenly(found):
 def one(given, ask):
     _, _, lines = given
     try:
-        return lines, {way: ask(question(lines), 0.3, 200)[1] for way in WAYS}
+        first = ask(question(lines), 0.3, 250)[1]
+        return lines, {"asked": first, "checked": ask(question(lines, note(first)), 0.3, 250)[1] if note(first) else first}
     except W.FAULTS as why:
         print(f"a talk left out: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
         return None
@@ -156,11 +167,14 @@ def verdict(rows):
         long = sorted(len(one) for _, one in its)
         count[way] = (len(its), sum(at <= FITS for at in long), sum(bool(NOTE.search(texts[way])) for _, texts in rows))
         print(f"| {way} | {len(its)} of {n} | {count[way][1]} | {count[way][2]} | {long[len(long) // 2] if long else 0} | {share(0)} of {sum(len(words(one)) for _, one in its)} | {share(n // 2)} |")
-    mean = lambda at: sum(count[way][at] for way in WAYS) / 2  # noqa: E731
-    held = {"written": 4 * mean(0) >= 3 * n, "fits": 10 * mean(1) >= 9 * mean(0) > 0, "in the one line": 10 * mean(2) >= 9 * n}
-    print("\n" + " · ".join(f"{what}: {'HELD' if ok else 'MISSED'}" for what, ok in held.items()))
-    print(f"\n**{'no verdict, too few' if n < FEW else 'HELD, and now the readers' if all(held.values()) else 'MISSED'}**")
-    return n >= FEW and all(held.values())
+    print(f"\nOf the notes the second look left {sum(a == b for a, b in zip(found['asked'], found['checked']) if a)} as they were.")
+    good = n >= FEW
+    for way in WAYS:
+        held = {"written": 4 * count[way][0] >= 3 * n, "in the one line": 10 * count[way][2] >= 9 * n}
+        good = good and all(held.values())
+        print(f"\n{way}: " + " · ".join(f"{what}: {'HELD' if ok else 'MISSED'}" for what, ok in held.items()))
+    print(f"\n**{'no verdict, too few' if n < FEW else 'HELD, and now the readers' if good else 'MISSED'}**")
+    return good
 
 
 def sheet(groups, folder):
@@ -170,7 +184,7 @@ def sheet(groups, folder):
         rows = [row for row in rows if row]
         found, n = notes(rows), len(rows)
         for at, (said, _) in enumerate(rows):
-            lines += [("\n".join(said), found[way][at], f"{at} {group}") for way in WAYS if found[way][at]]
+            lines += [("\n".join(said), found[way][at], f"{at} {group}, {way}") for way in WAYS if found[way][at]]
             # Each fourth note stands beside another talk as well: whoever reads on sees it.
             if at % 4 == 0 and n > 1 and found["asked"][at]:
                 lines.append(("\n".join(rows[(at + n // 2) % n][0]), found["asked"][at], f"{at} beside another"))
@@ -195,7 +209,7 @@ def read(key, sheets):
     print("| | notes | both: what it was about | either: something not said | either: not for a third |\n|---|---:|---:|---:|---:|")
     for name in sorted(set(which.values())):
         its = [[one[row] for one in answers] for row, way in which.items() if way == name]
-        share[name] = (len(its), sum(a[0] == b[0] == "yes" for a, b in its), sum("yes" in (a[1], b[1]) for a, b in its), sum("yes" in (a[2], b[2]) for a, b in its), sum(a[0] == b[0] == "no" for a, b in its))
+        share[name] = (len(its), sum(a[0] == b[0] == "yes" for a, b in its), sum("yes" in (a[1], b[1]) for a, b in its), sum("yes" in (a[2], b[2]) for a, b in its), sum("yes" not in (a[0], b[0]) for a, b in its))
         print(f"| {name} | {share[name][0]} | {share[name][1]} | {share[name][2]} | {share[name][3]} |")
     beside, *_, seen = share.pop("beside another", (0, 0, 0, 0, 0))
     fair = beside > 0 and 10 * seen >= 9 * beside
@@ -214,7 +228,7 @@ def test():
     assert theirs(moment) == ["the boiler is broken", "since Monday"] and theirs("nothing") == []
     assert note("talk: the boiler, and who calls the plumber") == "the boiler, and who calls the plumber" and note('**talk:** "a parcel"') == "a parcel"
     assert note("talk: can't tell") == note("They spoke.") == note("") == ""
-    assert question(["a", "b"])[1]["content"] == "What was said:\n- a\n- b"
+    assert question(["a", "b"])[1]["content"] == "What was said:\n- a\n- b" and question(["a"], "x")[1]["content"].endswith("\n\nThe note: x") and question(["a"], "x")[0]["content"] == CHECK
 
     def rows(folder):
         yield {"what": "part", "is": "p", "text": "the page"}
@@ -233,20 +247,21 @@ def test():
     subjects = [chr(97 + n) * 5 + "ish" for n in range(20)]
     some = [(n, [], [f"{subjects[n]} was late", f"why {subjects[n]}", "yes", "no"]) for n in range(20)]
 
-    def lamp(writes=20, long=False, loose=0):
+    def lamp(writes=20, loose=0, spoils=0):
         def ask(messages, heat, most):
-            its = re.search(r"- (\S+) was late", messages[-1]["content"])[1]
+            its, again = re.search(r"- (\S+) was late", messages[-1]["content"])[1], messages[0]["content"] == CHECK
             n = subjects.index(its)
-            return 1.0, "" if n < loose else f"talk: they spoke of {its}{' and so on' * 40 if long else ''}" if n < writes + loose else "talk: can't tell"
+            return 1.0, "" if (n < loose and not again) or (again and n < spoils) else f"talk: they spoke of {its}{'' if again else ', all of them'}" if n < writes + loose else "talk: can't tell"
         return ask
     run = lambda ask, given=some: verdict([one(row, ask) for row in given])  # noqa: E731
-    assert run(lamp()) and not run(lamp(writes=14)) and not run(lamp(long=True)) and not run(lamp(loose=3)) and not run(lamp(), some[:11])
+    assert one(some[0], lamp())[1] == {"asked": f"talk: they spoke of {subjects[0]}, all of them", "checked": f"talk: they spoke of {subjects[0]}"}
+    assert run(lamp()) and not run(lamp(writes=14)) and not run(lamp(loose=3)) and not run(lamp(spoils=3)) and not run(lamp(), some[:11])
 
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         lines = sheet({END: [one(row, lamp()) for row in some]}, folder)
         key, blank = (list(csv.reader(open(pathlib.Path(folder) / name, encoding="utf-8", newline=""))) for name in ("key.csv", "sheet.csv"))
-    assert len(lines) == 45 and len(key) == len(blank) == 46 and not any("again" in cell or "another" in cell for row in blank for cell in row[:1] + row[3:]), "the sheet doesn't say which is which"
+    assert len(lines) == 45 and len(key) == len(blank) == 46 and not any(cell for row in blank[1:] for cell in row[3:]), "the sheet doesn't say which is which"
 
     def reader(about=0, wrong=0, private=0, blind=False):
         out, seen = [blank[0]], 0
@@ -257,7 +272,7 @@ def test():
             out.append([row, said, text, first, "yes" if not beside and seen <= wrong else "no", "yes" if not beside and seen <= private else "no"])
         return out
     good = reader()
-    ok = lambda *sheets: (read(key, list(sheets)) or {END: False})[END]  # noqa: E731
+    ok = lambda *sheets: all((read(key, list(sheets)) or {END: False}).values())  # noqa: E731
     assert ok(good, good) and ok(good, reader(private=10)), "what a third shouldn't hear is told, and decides nothing here"
     assert not ok(good, reader(about=9)) and not ok(good, reader(wrong=5)) and not ok(good, reader(blind=True)) and read(key, [good, blank]) is None
     with tempfile.TemporaryDirectory() as folder:
