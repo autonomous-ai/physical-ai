@@ -74,7 +74,16 @@ test("a light asked for while the robot is silent counts on from the clock it sa
   const { robot, requests } = recordingRobot();
   robot._clockIn("expression/state", { stamp: { clock_id: "test", at_us: 5_000_000 } }, performance.now() - 3000);
   robot.latest = async () => null; // silent
-  await robot.light("blue", 4, 1);
+  const { warn } = console;
+  const told = [];
+  console.warn = (line) => told.push(line);
+  try {
+    await robot.light("blue", 4, 1);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(told.length, 1);
+  assert.match(told[0], /silent for a moment.*it may not come/);
   assert.equal(requests[0].clock_id, "test");
   assert.ok(Math.abs(requests[0].until_us - 9_000_000) < 500_000, String(requests[0].until_us));
 });

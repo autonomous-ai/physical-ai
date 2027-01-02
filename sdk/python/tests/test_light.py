@@ -163,12 +163,17 @@ def claimed(bridge) -> dict:
     return asked(bridge)[-1]["claim"]
 
 
-def test_a_light_asked_for_while_the_lamp_is_silent_counts_on_from_the_clock_it_said(bridge, conn):
+def test_a_light_asked_for_while_the_lamp_is_silent_counts_on_from_the_clock_it_said(bridge, conn, caplog):
     # 2 Jan, knock_thought: the lamp was silent for a second as it was knocked on, and the kit said
     # it had no clock, though the program had read it at its start.
     FakeBody(bridge).known_to(conn)
     before = time.monotonic()
     assert conn.latest("expression/state")["stamp"]["at_us"] == 5_000_000_000  # the program's own read
+    conn.light("red", 3, seconds=0.05, wait=False)
+    until(lambda: asked(bridge))
+    with bridge.lock:
+        bridge.published.clear()
+    assert caplog.records == []  # a robot that speaks: nothing to say
     silent(bridge)
     glow = conn.light("purple", 3, seconds=20, wait=False)
     passed = time.monotonic() - before
@@ -180,6 +185,9 @@ def test_a_light_asked_for_while_the_lamp_is_silent_counts_on_from_the_clock_it_
     glow.release()  # and is given back in the silence too
     until(lambda: len(asked(bridge)) == 2)
     assert asked(bridge)[-1]["claim"]["until_us"] < claim["until_us"] - 7_000_000
+    # Its light may be gone for good, and nothing would show: said once, and where to look.
+    (told,) = [record.getMessage() for record in caplog.records]
+    assert "has been silent for a moment" in told and "glow.shown says whether it came" in told
 
 
 def test_a_clock_listened_to_that_fell_silent_is_counted_on_from_when_it_came(bridge, conn):

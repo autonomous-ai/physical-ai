@@ -341,6 +341,7 @@ class Lamp:
         self._replacing = threading.Lock()  # one light() replacement at a time, whole
         self._glows_lock = threading.Lock()
         self._clock: tuple[str, int, float] | None = None  # the robot's clock as last read here (_lamp_now)
+        self._silent = False  # _lamp_now last had to count on from that one
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
             "serverInfo": self._on_server_info,
@@ -898,6 +899,7 @@ class Lamp:
         last one read on this connection counted on instead; it is the clock of the robot's whole
         boot, and a robot that starts anew ends the connection."""
         received = time.monotonic()
+        self._silent = False
         with self._cond:
             there = "expression/state" in self._channel_of
             listened = self._topics.get("expression/state")
@@ -909,6 +911,7 @@ class Lamp:
         if not isinstance(clock, str) or not _whole(at):
             if self._clock is not None:
                 clock, at, received = self._clock
+                self._silent = True
             elif there and state is None:
                 raise ServiceError("the robot was silent just now (nothing came on expression/state), so its light can't be asked for: try again")
             else:
@@ -3127,6 +3130,10 @@ class Glow:
             if self._done.is_set():  # given back as it was about to be asked again
                 return
             clock, now = self._lamp._lamp_now()
+            if self._lamp._silent and self._renewing is None:
+                # Said once a light: the robot's light may be gone for good, and nothing would show.
+                log.warning("pai: the robot has been silent for a moment (nothing came on expression/state); "
+                            "the light is asked for all the same, and its glow.shown says whether it came")
             claim = dict(self._claim, clock_id=clock, until_us=now + int(hold * 1e6))
             self._lamp._publish(_LIGHT, {"claim": claim, "light": self._light}, marks=marks)
         if (left is None or left > hold) and self._renewing is None:
