@@ -11,8 +11,9 @@ An Intel Mac without a container. Its makers say how: the slim package with ONNX
 | how a talk is given | one document a talk, `[time] who: words` a row, its start as its time | "acceptable"; they prefer JSON, whose roles know only user and assistant, and here many speak |
 | `context` | a sentence for each record, below | "always set it" |
 | missions | none | advised for one's own field; left out, as no other system gets a hint of what will be asked |
-| search | `recall` as it comes: `mid`, all three kinds, 4,096 tokens, the question's own time | default |
-| what it makes of it behind (observations) | on, and waited for before a question | default |
+| search | `budget` high, 32,768 tokens of facts, 16,384 of the passages they came from, no list of names, all three kinds, the question's own time | [their own benchmark](https://github.com/vectorize-io/agent-memory-benchmark), `_recall_kwargs`, for long talk; the plain default is `mid` and 4,096 |
+| what it hands on | words, dates, `proof_count`, each passage once | its own answer has them all |
+| what it makes of it behind (observations) | on, and waited for before a question | default. *In their own benchmark it is off unless asked for* |
 | `cryptography` | 48.0.1 | 50 or newer, for which there is no Intel build. It touches no memory; this runs behind the lock |
 
 **`HINDSIGHT_CONTEXT`**
@@ -23,7 +24,7 @@ An Intel Mac without a container. Its makers say how: the slim package with ONNX
 | B, the outside test | `Messages from a company's work chat. Each row: when, who wrote it / their role / channel / phase / topic, the words.` |
 | C | follows once the record is there |
 
-One run each, nothing tried beforehand but the made-up month with `broker.py --stand-in`, which asks no model.
+A store that is full is asked once more with `HINDSIGHT_KEPT=OUT/arm`, which takes nothing in and asks no model. One run each, nothing tried beforehand but the made-up month with `broker.py --stand-in`, which asks no model.
 
     ./fetch.sh FOLDER
     HINDSIGHT=FOLDER/venv/bin/hindsight-api HINDSIGHT_MODELS=FOLDER/models SANDBOX=../groupmem/shut.sb \

@@ -4,9 +4,12 @@
     hindsight.py FOLDER     from its image: BENCH_MODEL_URL is the broker's address as the container sees it; DOCKER_CONTEXT picks the machine
                             with HINDSIGHT=…/bin/hindsight-api and HINDSIGHT_MODELS=FOLDER (../hindsight/fetch.sh makes both): without a
                             container, from its own package with the database inside, under `sandbox-exec` with SANDBOX
+    HINDSIGHT_KEPT=OUT/arm  asks a store that an earlier run has filled and takes nothing in; no program may still be on it
+    HINDSIGHT_API_DATABASE_URL  a database that stands already, for the same
     HINDSIGHT_CONTEXT       what the record is, in a sentence, as its makers ask for with every talk
 
-It tells each found fact as Hindsight's own answer has it: its words and its dates. Hindsight says which talk a fact came
+It is asked as its makers ask it over long talk in their own benchmark (`_recall_kwargs`, vectorize-io/agent-memory-benchmark), and tells each
+found fact as its own answer has it: its words, its dates, how many facts prove it, and the passage it came from, once. Hindsight says which talk a fact came
 from, not which line, so `ids` is empty. A forget takes the talk's document away and gives it again without the lines.
 
 It runs in the Docker network `memory-arms`, which must let it reach the broker and nothing else: in the machine Docker runs
@@ -24,6 +27,8 @@ BANK = f"http://127.0.0.1:{PORT}/v1/default/banks/lamp"
 NETWORK = os.environ.get("HINDSIGHT_NETWORK", "memory-arms")
 OUTSIDE = "import socket; socket.create_connection(('1.1.1.1', 443), 4)"
 CONTEXT = os.environ.get("HINDSIGHT_CONTEXT", "What was said to a desk robot (`lamp`) and what it answered. Each row: when, who said it, the words.")
+ASK = {"budget": "high", "max_tokens": 32768, "include": {"entities": None, "chunks": {"max_tokens": 16384}}}
+KEPT = os.environ.get("HINDSIGHT_KEPT")
 # The image's two models, run by ONNX Runtime: an Intel Mac has no PyTorch new enough. BGE takes no words in front and is read at its first token.
 ONNX = {"EMBEDDINGS_PROVIDER": "onnx", "EMBEDDINGS_ONNX_MODEL_ID": "BAAI/bge-small-en-v1.5", "EMBEDDINGS_ONNX_POOLING": "cls",
         "EMBEDDINGS_ONNX_QUERY_PREFIX": "", "EMBEDDINGS_ONNX_PASSAGE_PREFIX": "", "EMBEDDINGS_ONNX_DIMENSIONS": "384",
@@ -65,7 +70,8 @@ class Hindsight:
                     self.stop()
                     raise
                 time.sleep(1)
-        call("PUT", "", {})
+        if not KEPT:
+            call("PUT", "", {})
 
     def start_here(self, folder, settings):
         shut = ["sandbox-exec", "-f", os.path.abspath(os.environ["SANDBOX"])]
@@ -77,6 +83,14 @@ class Hindsight:
                 raise SystemExit("hindsight: HINDSIGHT_MODELS lacks a model; ../hindsight/fetch.sh first")
         env = {"PATH": os.path.dirname(PROGRAM) + ":/usr/bin:/bin:/usr/sbin:/sbin", "HOME": folder, "TZ": str(ZONE), "LANG": "en_US.UTF-8", **settings,
                **{f"HINDSIGHT_API_{key}": value for key, value in ONNX.items()}, "HINDSIGHT_API_HOST": "127.0.0.1", "HINDSIGHT_API_PORT": str(PORT)}
+        if "HINDSIGHT_API_DATABASE_URL" in os.environ:
+            env["HINDSIGHT_API_DATABASE_URL"] = os.environ["HINDSIGHT_API_DATABASE_URL"]
+        else:
+            env["HINDSIGHT_API_DATABASE_URL"] = self.database(shut, env, folder)
+        with open(os.path.join(folder, "hindsight.log"), "a") as log:
+            self.program = subprocess.Popen([*shut, PROGRAM], env=env, cwd=folder, stdout=log, stderr=log)
+
+    def database(self, shut, env, folder):
         # Under the lock its own start of the database never ends: `pg0 info` can't see the one it has just started. So it's started here, under the same lock.
         base = glob.glob(os.path.join(os.path.dirname(os.path.dirname(PROGRAM)), "lib/python*/site-packages/pg0/bin/pg0"))[0]
         told = subprocess.run([*shut, base, "start", *(f"--{key}=hindsight" for key in ("name", "username", "password", "database"))],
@@ -85,9 +99,7 @@ class Hindsight:
         if not found:
             self.stop()
             raise SystemExit("hindsight: its database doesn't start: " + told[-600:])
-        env["HINDSIGHT_API_DATABASE_URL"] = found[1]
-        with open(os.path.join(folder, "hindsight.log"), "w") as log:
-            self.program = subprocess.Popen([*shut, PROGRAM], env=env, cwd=folder, stdout=log, stderr=log)
+        return found[1]
 
     def start_in_docker(self, folder, settings):
         subprocess.run(["docker", "run", "-d", "--rm", "--name", self.name, "--network", NETWORK, "-p", f"127.0.0.1:{PORT}:8888",
@@ -122,9 +134,14 @@ class Hindsight:
             time.sleep(1)
 
     def ask(self, asked):
-        found = call("POST", "/memories/recall", {"query": asked["text"], "query_timestamp": local(asked["at_ms"]).isoformat()})
-        told = ("text", "occurred_start", "occurred_end", "mentioned_at")
-        return "\n".join(json.dumps({key: fact[key] for key in told if fact.get(key)}, ensure_ascii=False) for fact in found["results"])
+        found = call("POST", "/memories/recall", {"query": asked["text"][:1900], "query_timestamp": local(asked["at_ms"]).isoformat(), **ASK})
+        passages, rows = dict(found.get("chunks") or {}), []
+        for fact in found["results"]:
+            row = {key: fact[key] for key in ("text", "occurred_start", "occurred_end", "mentioned_at", "proof_count") if fact.get(key)}
+            if passage := passages.pop(fact.get("chunk_id"), None):
+                row["passage"] = passage["text"]
+            rows.append(json.dumps(row, ensure_ascii=False))
+        return "\n".join(rows)
 
     def forget(self, ids):
         for name, lines in self.talks.items():
@@ -164,13 +181,16 @@ class Hindsight:
 
 def main():
     arm = None
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that what it started ends with it
     try:
         for asked in map(json.loads, sys.stdin):
-            arm = arm or Hindsight(os.path.abspath(sys.argv[1]))
+            arm = arm or Hindsight(os.path.abspath(KEPT or sys.argv[1]))
             op, answer = asked["op"], {"ok": True}
             if op == "about":
                 answer = {"name": "hindsight", "version": "hindsight-api-slim 1.4.1" if PROGRAM else IMAGE,
                           "settings": "its own; trace without words" + ("; the image's two models by ONNX Runtime" if PROGRAM else "")}
+            elif KEPT and op in ("load", "settle", "forget"):
+                answer = {"ok": True} if op != "forget" else {"cannot": "the store is an earlier run's"}
             elif op == "load":
                 arm.load(asked["lines"])
             elif op == "settle":
