@@ -855,6 +855,10 @@ pub struct WorldHeard {
     /// not. Kept however long ago; absent until somebody has since `pai-world` began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_to_it_ms_ago: Option<u64>,
+    /// Since when somebody has a part in the talk that is open with the lamp: they called it or said something to it since that talk began, or its
+    /// voice answers a line. `conversation_open` is so behind any words of the lamp's, a remark of its own in a room where nobody speaks too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talks_us: Option<u64>,
 }
 
 impl WorldHeard {
@@ -948,6 +952,8 @@ impl WorldView {
     /// ([`WorldHeard::said_to_it_ms_ago`]): for the lamp's own judgment as well.
     pub const TOWARD: &str = "people.toward_us";
     pub const SAID_TO_IT: &str = "heard.said_to_it_ms_ago";
+    /// [`WorldHeard::talks_us`].
+    pub const TALKS: &str = "heard.talks_us";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const SIGNALS: &str = "signals";

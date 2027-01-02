@@ -613,11 +613,11 @@ What its voice did for a line is told as that, `your act: nod (did, by your voic
 That somebody is speaking or has paused is a state its moment tells and no event of its list any more: these were three in four, and with a thought a minute they pushed out of its text who had come and who had left. Of who came and is out of sight as it thinks it is told both.
 
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). Where somebody is, a moment says it in up to three facts, each with its time (`View::with_it_told`, contract 0.624):
-"Somebody is talking with you now.", "Somebody's face is turned your way, for 12 min now." and "Nobody has said anything to you for at least 38 min."
+"Somebody is talking with you now." (only where they have a part in the talk, and not behind a remark of its own), "Somebody's face is turned your way, for 12 min now." and "Nobody has said anything to you for at least 38 min."
 or "Somebody last said something to you 5 min ago.". Until 2 January it was one sentence, "Somebody is turned to you or talking with you now.": a
 face that looks past it at a screen got the words of somebody who speaks to it, and at a desk where nobody did, eight of thirteen acts in ten minutes
 were a listener's (#13470). Else it says
-"You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
+"You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them looking at
 you or talking with you" (where the eyes can't tell which way somebody is turned, in the dark, out of the picture or with the slide shut, "nobody here is
 talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by the world's word of its arm (`turning::ArmMoves`, `signals.now.arm`): one of them stands elsewhere
 than within the last second by as much as a move of the head takes, some six degrees, and it is one move to its end, whoever wished it. What moves again within the same act (`now.doing`) is that move still: most gestures hold still in their middle. What had ended before the act began is none of it. A breath is under that. Until 30 December it was an act that had ended, or its base at rest elsewhere: a nod for somebody's

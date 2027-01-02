@@ -13573,3 +13573,83 @@ fn when_somebody_last_said_something_to_it_is_kept() {
     anew.world.takes_up(left, None, at + S);
     assert_eq!(ago(&mut anew, at + 2 * S), Some(602_000));
 }
+
+/// A talk is open behind any words of the lamp's. Somebody talks with it only where they have a part in it: behind a remark of its own at a quiet
+/// desk nobody does, behind its answer to them they do, and so they do once they answer a remark (Brain Loop on #13470, 2 January).
+#[test]
+fn behind_a_remark_of_its_own_nobody_talks_with_it() {
+    let talks = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        view.check().unwrap();
+        let since = view.heard.and_then(|heard| heard.talks_us);
+        (view.state.conversation_open, since.is_some())
+    };
+    let line = |id: &str, at: u64| {
+        json!({"line": id, "final": true, "called": {"open": false}, "start_us": at - S, "opened": "person",
+            "words": "What is that?", "sound": {"for_ms": 700}})
+    };
+    let remark = |run: &mut Replay, at: u64| {
+        run.voice(at, "speaking");
+        assert_eq!(talks(run, at), (true, false));
+        run.voice(at + S, "resting");
+    };
+    let mut run = Replay::new();
+    run.voice(T0, "resting");
+    assert_eq!(talks(&mut run, T0), (false, false));
+    remark(&mut run, T0 + S);
+    assert_eq!(talks(&mut run, T0 + 7 * S), (true, false));
+    // They answer it.
+    run.feed(
+        Input::HearingLine,
+        "hear",
+        T0 + 9 * S,
+        line("l-1", T0 + 9 * S),
+    );
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + 10 * S,
+        verdict("l-1", true, true, T0 + 10 * S),
+    );
+    assert_eq!(talks(&mut run, T0 + 10 * S), (true, true));
+    // It has said its answer, and they say nothing for 5 s.
+    run.voice(T0 + 11 * S, "speaking");
+    run.voice(T0 + 13 * S, "resting");
+    assert_eq!(talks(&mut run, T0 + 18 * S), (true, true));
+    // That talk is over, and behind a remark later nobody talks with it.
+    run.voice(T0 + 100 * S, "resting");
+    assert_eq!(talks(&mut run, T0 + 100 * S), (false, false));
+    remark(&mut run, T0 + 101 * S);
+    run.voice(T0 + 106 * S, "resting");
+    assert_eq!(talks(&mut run, T0 + 106 * S), (true, false));
+}
+
+/// They ask without its name, and a talk opens only once it thinks of its answer: behind that answer somebody talks with it all the same.
+#[test]
+fn whoever_asked_without_its_name_talks_with_it_behind_the_answer() {
+    let mut run = Replay::new();
+    run.voice(T0, "resting");
+    run.world.view(T0, false);
+    let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0 + S, "opened": "person",
+        "words": "What is that?", "sound": {"for_ms": 700}});
+    run.feed(Input::HearingLine, "hear", T0 + 2 * S, line);
+    run.world.view(T0 + 2 * S, false);
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + 3 * S,
+        verdict("l-1", true, true, T0 + 3 * S),
+    );
+    run.world.view(T0 + 3 * S, false);
+    for (s, state) in [(4, "thinking"), (5, "speaking"), (8, "resting")] {
+        let at = T0 + s * S;
+        // The mind says each second which line it is at.
+        let talk = json!({"at_us": at, "answers": "l-1", "at_it": state != "resting"});
+        run.feed(Input::Talk, "mind", at, talk);
+        run.voice(at, state);
+        run.world.view(at, false);
+    }
+    let view = run.world.view(T0 + 13 * S, false);
+    assert!(view.state.conversation_open);
+    assert!(view.heard.unwrap().talks_us.is_some());
+}

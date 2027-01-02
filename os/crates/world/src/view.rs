@@ -399,6 +399,8 @@ pub(crate) struct Grown {
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     said: crate::said::Said,
+    /// Since when a talk is open, whoever opened it, and since when somebody has a part in it ([`WorldHeard::talks_us`]).
+    talk_open: Option<(u64, Option<u64>)>,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
     /// The same without what was only heard: a radio talks and laughs too.
@@ -2879,6 +2881,23 @@ impl World {
 
     /// The moment with Brain v3's parts, as of `now_us`. What changed in it
     /// since the last one waits in [`World::take_events`].
+    /// Since when somebody has a part in the talk, which is `open` or not ([`WorldHeard::talks_us`]).
+    fn talks_us(&mut self, open: bool, now_us: u64) -> Option<u64> {
+        let called =
+            (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= crate::CALL_CARRIES_US);
+        let answers = self.signals.at(now_us, now_us).talk.is_some();
+        let said_us = self.grown.said.last_to_it_us();
+        let (since, had) = self
+            .grown
+            .talk_open
+            .filter(|_| open)
+            .unwrap_or((now_us, None));
+        let theirs = called || answers || said_us.is_some_and(|at| at >= since);
+        let talks_us = had.or(theirs.then_some(now_us)).filter(|_| open);
+        self.grown.talk_open = open.then_some((since, talks_us));
+        talks_us
+    }
+
     pub fn view(&mut self, now_us: u64, quiet_hours: bool) -> WorldView {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
@@ -2890,6 +2909,7 @@ impl World {
         {
             self.sign_over(said_us);
         }
+        let talks_us = self.talks_us(state.conversation_open, now_us);
         let grown = &self.grown;
         let posture = grown
             .posture
@@ -3092,6 +3112,7 @@ impl World {
             spoke_ms_ago: grown.said.last_us().map(ago),
             called_ms_ago: grown.called_at.map(ago),
             said_to_it_ms_ago: grown.said.last_to_it_us().map(ago),
+            talks_us,
             music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
             music_stopped_ms_ago: grown.music_stopped_at.filter(|_| sound_known).map(ago),
             music_style_guess_best_first: music
@@ -3471,16 +3492,16 @@ pub fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bo
 /// what order the music's styles come.
 fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
     let kinds = |heard: Option<&WorldHeard>| {
-        heard.map_or((false, false, false, false, false, false), |heard| {
-            (
-                heard.laughed_ms_ago.is_some(),
-                heard.spoke_ms_ago.is_some(),
-                heard.called_ms_ago.is_some(),
-                heard.said_to_it_ms_ago.is_some(),
-                heard.music_playing_s.is_some(),
-                heard.music_stopped_ms_ago.is_some(),
-            )
-        })
+        let heard = heard.cloned().unwrap_or_default();
+        [
+            heard.laughed_ms_ago.is_some(),
+            heard.spoke_ms_ago.is_some(),
+            heard.called_ms_ago.is_some(),
+            heard.said_to_it_ms_ago.is_some(),
+            heard.talks_us.is_some(),
+            heard.music_playing_s.is_some(),
+            heard.music_stopped_ms_ago.is_some(),
+        ]
     };
     kinds(a) == kinds(b)
 }

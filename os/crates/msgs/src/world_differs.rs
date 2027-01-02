@@ -205,7 +205,7 @@ const LEFT_OUT: [(&str, &str); 10] = [
     (
         "at_ms seq news watching_s window_left_ms lamp_last_spoke_ms_ago since_us nobody_since_us heard_us felt_us looked_us unseen_since_us last_sign_us \
          last_heard_us laughed_ms_ago music_stopped_ms_ago spoke_ms_ago called_ms_ago raised_hand_ms_ago face_ms_ago here_s away_s again_us \
-         toward_us said_to_it_ms_ago sits_since_us stirred_us ready_us failed_since_us",
+         toward_us said_to_it_ms_ago talks_us sits_since_us stirred_us ready_us failed_since_us",
         "an age or a clock: it goes on by itself",
     ),
     (
