@@ -1,0 +1,29 @@
+12 at its end, 31 as they fall out.
+
+## at its end
+
+12 talks, 1357 lines in them, the longest 170.
+
+| | says what it was about | fits | in the one line | letters, the middle one | of its words, in the lines | by chance |
+|---|---:|---:|---:|---:|---:|---:|
+| asked | 12 of 12 | 2 | 12 | 399 | 256 of 351 | 90 |
+| asked again | 12 of 12 | 1 | 12 | 383 | 248 of 337 | 82 |
+
+written: HELD · fits: MISSED · in the one line: HELD
+
+**MISSED**
+
+## as they fall out
+
+31 talks, 1357 lines in them, the longest 76.
+
+| | says what it was about | fits | in the one line | letters, the middle one | of its words, in the lines | by chance |
+|---|---:|---:|---:|---:|---:|---:|
+| asked | 31 of 31 | 16 | 31 | 280 | 425 of 647 | 99 |
+| asked again | 31 of 31 | 16 | 31 | 274 | 454 of 678 | 97 |
+
+written: HELD · fits: MISSED · in the one line: HELD
+
+**MISSED**
+
+The sheet: 97 rows, for two readers who each get a copy and not the key.
