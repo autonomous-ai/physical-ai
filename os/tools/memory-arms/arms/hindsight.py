@@ -94,7 +94,8 @@ class Hindsight:
             env["HINDSIGHT_API_DATABASE_URL"] = os.environ["HINDSIGHT_API_DATABASE_URL"]
         else:
             env["HINDSIGHT_API_DATABASE_URL"] = self.database(shut, env, folder)
-        with open(os.path.join(folder, "hindsight.log"), "a") as log:
+        self.log = os.path.join(folder, "hindsight.log")
+        with open(self.log, "a") as log:
             self.program = subprocess.Popen([*shut, PROGRAM], env=env, cwd=folder, stdout=log, stderr=log)
 
     def database(self, shut, env, folder):
@@ -171,6 +172,14 @@ class Hindsight:
                 self.keep(name)
         self.settle()
 
+    def kept_in_part(self):
+        """A talk of which it could read only some of the facts is told in its log alone, and nowhere else."""
+        try:
+            with open(self.log, errors="replace") as log:
+                return sum("Fact extraction kept" in line for line in log)
+        except (AttributeError, OSError):  # in a container its log lies elsewhere
+            return None  # not looked at, which isn't none
+
     def look(self, words):
         """Where the words still are, by its own lists of memories and of whole talks; and the talks it kept nothing of."""
         q = urllib.parse.quote(words)
@@ -181,7 +190,8 @@ class Hindsight:
         where = ["grep", "-rliaF", words, self.kept] if self.program else ["docker", "exec", self.name, "grep", "-rliaF", words, "/home/hindsight/.pg0"]
         held = subprocess.run(where, capture_output=True, text=True).stdout if words else ""
         return {"places": places, "files": len(held.splitlines()), "talks": len(talks), "empty": sum(not talk["memory_unit_count"] for talk in talks),
-                "given_again": self.given_again, "failed": call("GET", "/stats").get("failed_operations")}
+                "given_again": self.given_again, "failed": call("GET", "/stats").get("failed_operations"),
+                "kept_in_part": self.kept_in_part()}
 
     def stop(self):
         if PROGRAM:
