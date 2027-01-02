@@ -15,6 +15,8 @@ pub(crate) struct Said {
     lines: VecDeque<Line>,
     /// The latest of those let go of.
     before: Option<u64>,
+    /// The latest of those let go of that was for the lamp.
+    before_to_it: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -26,6 +28,8 @@ struct Line {
     over_us: Option<u64>,
     /// Nobody said it.
     nobody: bool,
+    /// It was for the lamp, by the last word on it.
+    to_it: bool,
 }
 
 impl Said {
@@ -47,14 +51,19 @@ impl Said {
     pub fn judged(&mut self, verdict: &CallVerdict) {
         let nobody = nobodys(verdict);
         let known = self.lines.iter().any(|known| known.id == verdict.line);
-        if verdict.settled && (nobody || known) {
-            self.line(&verdict.line).nobody = nobody;
+        // For the lamp too, though read before the line: else nobody would have said it anything.
+        let to_it = verdict.to_the_lamp() == Some(true) && !verdict.line.is_empty();
+        if verdict.settled && (nobody || to_it || known) {
+            let line = self.line(&verdict.line);
+            line.nobody = nobody;
+            line.to_it = verdict.to_the_lamp() == Some(true);
         }
     }
 
-    /// Somebody spoke last then, by an earlier start's word.
-    pub fn since_before(&mut self, at_us: Option<u64>) {
+    /// Somebody spoke last then, and last to the lamp then, by an earlier start's word.
+    pub fn since_before(&mut self, at_us: Option<u64>, to_it_us: Option<u64>) {
         self.before = self.before.max(at_us);
+        self.before_to_it = self.before_to_it.max(to_it_us);
     }
 
     fn line(&mut self, id: &str) -> &mut Line {
@@ -63,12 +72,15 @@ impl Said {
                 && let Some(oldest) = self.lines.pop_front().filter(|line| !line.nobody)
             {
                 self.before = self.before.max(oldest.at_us);
+                let to_it_us = oldest.at_us.filter(|_| oldest.to_it);
+                self.before_to_it = self.before_to_it.max(to_it_us);
             }
             self.lines.push_back(Line {
                 id: id.to_owned(),
                 at_us: None,
                 over_us: None,
                 nobody: false,
+                to_it: false,
             });
             self.lines.len() - 1
         });
@@ -78,6 +90,12 @@ impl Said {
     pub fn last_us(&self) -> Option<u64> {
         let said = self.lines.iter().filter(|line| !line.nobody);
         said.filter_map(|line| line.at_us).max().max(self.before)
+    }
+
+    /// When somebody last said something to the lamp.
+    pub fn last_to_it_us(&self) -> Option<u64> {
+        let said = self.lines.iter().filter(|line| line.to_it && !line.nobody);
+        (said.filter_map(|line| line.at_us).max()).max(self.before_to_it)
     }
 }
 
@@ -111,6 +129,39 @@ mod tests {
         said.judged(&verdict("c", false, Some("own")));
         said.told("c", true, false, 40);
         assert_eq!(said.last_us(), Some(30));
+    }
+
+    /// What others say to each other is nothing said to the lamp; a line taken for its own and then not, by its better words, never was.
+    #[test]
+    fn what_was_said_to_the_lamp_is_known_by_the_last_word_on_each_line() {
+        let mut said = Said::default();
+        said.told("a", true, true, 10);
+        assert_eq!(
+            said.last_to_it_us(),
+            None,
+            "nobody has said yet whom it was for"
+        );
+        said.judged(&verdict("a", true, None));
+        said.told("b", true, true, 20);
+        said.judged(&verdict("b", false, Some("person")));
+        assert_eq!((said.last_us(), said.last_to_it_us()), (Some(20), Some(10)));
+        said.told("c", true, true, 30);
+        said.judged(&verdict("c", true, None));
+        assert_eq!(said.last_to_it_us(), Some(30));
+        said.judged(&verdict("c", false, Some("person")));
+        assert_eq!(said.last_to_it_us(), Some(10));
+        // The verdict is read first.
+        said.judged(&verdict("d", true, None));
+        assert_eq!(said.last_to_it_us(), Some(10));
+        said.told("d", true, true, 40);
+        assert_eq!(said.last_to_it_us(), Some(40));
+        // Long ago by now, and let go of.
+        for n in 0..2 * PENDING_MOST {
+            said.told(&format!("other-{n}"), true, true, 50);
+        }
+        assert_eq!(said.last_to_it_us(), Some(40));
+        said.since_before(Some(70), Some(60));
+        assert_eq!((said.last_us(), said.last_to_it_us()), (Some(70), Some(60)));
     }
 
     /// Read a second time once it is over, by better words or by the same: they spoke when they did (Arena on #13080, 29 Dec).

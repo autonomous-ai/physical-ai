@@ -79,6 +79,7 @@ heard.music_stopped_ms_ago	now	hearing/line ears/classes	.	How long ago music st
 heard.music_style_guess_best_first	now	hearing/line ears/classes	.	What kind of music it may be
 heard.spoke_ms_ago	now	hearing/line ears/classes	35776	How long ago somebody last spoke, to the lamp or not
 heard.called_ms_ago	now	hearing/line ears/classes	35817	How long ago it last heard its name
+heard.said_to_it_ms_ago	now	hearing/line ears/classes	.	How long ago somebody last said something to the lamp
 seen.raised_hand_ms_ago	now	humans/gestures humans/faces/tracked	.	How long ago somebody raised a hand
 seen.face_ms_ago	now	humans/gestures humans/faces/tracked	24707	How long ago a face was last in view
 seen.face_at	now	humans/gestures humans/faces/tracked	587	Where in the picture that was

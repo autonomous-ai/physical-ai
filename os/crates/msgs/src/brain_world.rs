@@ -69,6 +69,11 @@ pub struct WorldPerson {
     /// could.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again_us: Option<u64>,
+    /// Since when their face has been turned to the lamp, by their head ([`crate::Face::is_toward`]): until that turns
+    /// away for more than a bad look. `facing` goes by their eyes and says in turn yes and no of somebody at a screen. Absent while it is turned
+    /// away, and until the eyes could tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toward_us: Option<u64>,
     /// Talking now.
     pub speaking: bool,
     /// How long they have been there, in seconds.
@@ -846,6 +851,10 @@ pub struct WorldHeard {
     /// long ago; absent until it has been called since `pai-world` began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called_ms_ago: Option<u64>,
+    /// How long ago somebody last said something to the lamp, by `pai-mind`'s last word on each line: with its name or without, seen or
+    /// not. Kept however long ago; absent until somebody has since `pai-world` began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_to_it_ms_ago: Option<u64>,
 }
 
 impl WorldHeard {
@@ -935,6 +944,10 @@ impl WorldView {
     pub const VISIT: &str = "people.visit";
     /// Since when the eyes can tell again which way they are turned ([`WorldPerson::again_us`]): for the lamp's own judgment.
     pub const AGAIN: &str = "people.again_us";
+    /// Since when their face is turned to the lamp ([`WorldPerson::toward_us`]), and when somebody last said something to it
+    /// ([`WorldHeard::said_to_it_ms_ago`]): for the lamp's own judgment as well.
+    pub const TOWARD: &str = "people.toward_us";
+    pub const SAID_TO_IT: &str = "heard.said_to_it_ms_ago";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const SIGNALS: &str = "signals";

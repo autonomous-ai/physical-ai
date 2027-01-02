@@ -247,6 +247,8 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::PHOTO),
     (WorldView::TOPIC, WorldView::VISIT),
     (WorldView::TOPIC, WorldView::AGAIN),
+    (WorldView::TOPIC, WorldView::TOWARD),
+    (WorldView::TOPIC, WorldView::SAID_TO_IT),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -1023,6 +1025,15 @@ impl Face {
     /// head (`facing`). Nothing when neither is known.
     pub fn turned_to_lamp(&self) -> Option<bool> {
         self.looking.or(self.facing)
+    }
+
+    /// Whether their face is turned to the lamp, by their head: eyes that go to a screen and back with the head where it was are
+    /// no turning away. Eyes that meet the lamp are a face turned to it, however the head was read. Nothing when neither is known.
+    pub fn is_toward(&self) -> Option<bool> {
+        match self.looking {
+            Some(true) => Some(true),
+            _ => self.facing,
+        }
     }
 
     /// How far across the picture the middle of this face is, from 0 to 1, and past them where it lies outside. The
@@ -4304,6 +4315,8 @@ mod tests {
                 ("world/state", "people.photo"),
                 ("world/state", "people.visit"),
                 ("world/state", "people.again_us"),
+                ("world/state", "people.toward_us"),
+                ("world/state", "heard.said_to_it_ms_ago"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),

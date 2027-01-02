@@ -13467,3 +13467,109 @@ fn a_forget_told_by_its_event_and_by_its_mark_is_one() {
         assert_eq!(words.collect::<Vec<_>>(), stays, "{comes:?}");
     }
 }
+
+/// Somebody at a screen looks up and down with their head where it was: since when their face is turned to the lamp goes on over that, and over a look
+/// that can't tell, another passing id of theirs and a new start. Only a head that turns away ends it, and one bad look is none.
+#[test]
+fn since_when_a_face_is_turned_to_it_goes_by_the_head_and_not_by_the_eyes() {
+    let mut run = Replay::new();
+    let look = |run: &mut Replay,
+                at: u64,
+                id: &str,
+                looking: Option<bool>,
+                facing: Option<bool>| {
+        let mut face = json!({"id": id, "xmin": 0.4, "ymin": 0.2, "xmax": 0.6, "ymax": 0.5, "confidence": 0.9});
+        if let Some(looking) = looking {
+            face["looking"] = looking.into();
+        }
+        if let Some(facing) = facing {
+            face["facing"] = facing.into();
+        }
+        run.feed(Input::Faces, "eyes", at, json!({"faces": [face]}));
+        run.presence(at, true, 0);
+        let view = run.world.view(at, false);
+        view.check().unwrap();
+        (view.people[0].facing, view.people[0].toward_us)
+    };
+    let from = T0 + S;
+    assert_eq!(look(&mut run, T0, "f1", None, Some(false)), (false, None));
+    assert_eq!(
+        look(&mut run, from, "f1", Some(true), Some(true)),
+        (true, Some(from))
+    );
+    for n in 1..60 {
+        let down = n % 2 == 1;
+        let its = look(&mut run, from + n * S, "f1", Some(!down), Some(true));
+        assert_eq!(its, (!down, Some(from)), "{n}");
+    }
+    assert_eq!(
+        look(&mut run, from + 60 * S, "f1", None, None).1,
+        Some(from)
+    );
+    // Found anew under another id in the next look: the same stay.
+    assert_eq!(
+        look(&mut run, from + 61 * S, "f2", None, Some(true)).1,
+        Some(from)
+    );
+    let at = from + 61 * S;
+    let left: WorldView =
+        serde_json::from_slice(&serde_json::to_vec(&run.world.view(at, false)).unwrap()).unwrap();
+    let mut anew = Replay::new();
+    anew.world.takes_up(left, None, at + S);
+    assert_eq!(
+        look(&mut anew, at + 2 * S, "f2", Some(false), Some(true)),
+        (false, Some(from))
+    );
+    // One bad look is no turn of the head; one that holds is.
+    let head = |run: &mut Replay, ms: u64, to: bool| {
+        look(run, at + 3 * S + ms * MS, "f2", Some(false), Some(to)).1
+    };
+    assert_eq!(head(&mut anew, 0, false), Some(from));
+    assert_eq!(head(&mut anew, 250, true), Some(from));
+    assert_eq!(head(&mut anew, 500, false), Some(from));
+    assert_eq!(head(&mut anew, 1_000, false), None);
+    assert_eq!(head(&mut anew, 1_250, true), Some(at + 4_250 * MS));
+}
+
+/// When somebody last said something to the lamp is known by its verdict, however long ago, and goes on over a new start; what others say to each other is none.
+#[test]
+fn when_somebody_last_said_something_to_it_is_kept() {
+    let mut run = Replay::new();
+    let line = |id: &str, at: u64| {
+        json!({"line": id, "final": true, "called": {"open": false}, "start_us": at, "opened": "person",
+            "words": "Good morning.", "sound": {"for_ms": 700}})
+    };
+    let ago = |run: &mut Replay, at: u64| {
+        run.world
+            .view(at, false)
+            .heard
+            .and_then(|heard| heard.said_to_it_ms_ago)
+    };
+    run.feed(Input::HearingLine, "hear", T0, line("l-1", T0 - S));
+    assert_eq!(ago(&mut run, T0), None);
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + S,
+        verdict("l-1", true, true, T0 + S),
+    );
+    run.feed(
+        Input::HearingLine,
+        "hear",
+        T0 + 60 * S,
+        line("l-2", T0 + 59 * S),
+    );
+    run.feed(
+        Input::Verdict,
+        "call",
+        T0 + 61 * S,
+        verdict("l-2", false, true, T0 + 61 * S),
+    );
+    let at = T0 + 600 * S;
+    assert_eq!(ago(&mut run, at), Some(600_000));
+    let mut left = run.world.view(at, false);
+    left.happened.get_or_insert_default();
+    let mut anew = Replay::new();
+    anew.world.takes_up(left, None, at + S);
+    assert_eq!(ago(&mut anew, at + 2 * S), Some(602_000));
+}

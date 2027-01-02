@@ -145,6 +145,10 @@ struct FaceKept {
     came: u64,
     /// Since when it is in every look: whoever comes back into one is only by their place who they were.
     back: u64,
+    /// Since when their face is turned to the lamp ([`WorldPerson::toward_us`]); none while it is turned away, or nobody could tell yet.
+    toward: Option<u64>,
+    /// Since when their head is read as turned away, before that has held as any reading of a face must ([`crate::changes::HELD_US`]).
+    off: Option<u64>,
     /// Memory's id for whose face it is, as the eyes knew it, each from when on; none while they don't.
     names: Vec<(u64, Option<String>)>,
     /// How long that person had been out of view before this stay, when they were here before.
@@ -889,6 +893,8 @@ impl Grown {
                 seen: left_us,
                 came: since,
                 back: left_us,
+                toward: one.toward_us,
+                off: None,
                 names: person.map(|id| (since, Some(id))).into_iter().collect(),
                 away: one.away_s.map(|s| u64::from(s) * 1_000_000),
                 was: face.was,
@@ -951,6 +957,11 @@ impl Grown {
                     .unwrap_or_else(|| (new_n, id.clone(), at_us, None, false));
                 self.face_n = self.face_n.max(n);
                 let visit = self.visit_of(&id, &track, since);
+                // Found anew under another id, they are turned the way they were till a look says otherwise.
+                let before = self.tracks.iter().filter(|kept| kept.track == track);
+                let toward = before
+                    .max_by_key(|kept| kept.seen)
+                    .and_then(|kept| kept.toward);
                 self.tracks.push_back(FaceKept {
                     id: id.clone(),
                     n,
@@ -960,6 +971,8 @@ impl Grown {
                     seen: at_us,
                     came: at_us,
                     back: at_us,
+                    toward,
+                    off: None,
                     names: Vec::new(),
                     away,
                     guessed,
@@ -976,6 +989,19 @@ impl Grown {
                 kept.back = at_us;
             }
             kept.seen = at_us;
+            match face.is_toward() {
+                Some(true) => {
+                    kept.off = None;
+                    kept.toward = kept.toward.or(Some(at_us));
+                }
+                Some(false) => {
+                    let off = *kept.off.get_or_insert(at_us);
+                    if at_us.saturating_sub(off) >= crate::changes::HELD_US {
+                        kept.toward = None;
+                    }
+                }
+                None => {}
+            }
             kept.body = body.of(face).or(kept.body);
             let wide = f64::from((face.xmax - face.xmin).clamp(0.0, 1.0));
             kept.places.push_back((at_us, middle_of(face), wide));
@@ -2682,7 +2708,8 @@ impl World {
             .take_up(list, !nothing_forgotten, left_us, now_us);
         let ago = |ms: Option<u64>| ms.map(|ms| left_us.saturating_sub(ms * 1_000));
         if let Some(heard) = &left.heard {
-            self.grown.said.since_before(ago(heard.spoke_ms_ago));
+            let to_it_us = ago(heard.said_to_it_ms_ago);
+            (self.grown.said).since_before(ago(heard.spoke_ms_ago), to_it_us);
             self.grown.called_at = ago(heard.called_ms_ago);
             self.grown.laughed_at = ago(heard.laughed_ms_ago);
         }
@@ -3064,6 +3091,7 @@ impl World {
                 .map(ago),
             spoke_ms_ago: grown.said.last_us().map(ago),
             called_ms_ago: grown.called_at.map(ago),
+            said_to_it_ms_ago: grown.said.last_to_it_us().map(ago),
             music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
             music_stopped_ms_ago: grown.music_stopped_at.filter(|_| sound_known).map(ago),
             music_style_guess_best_first: music
@@ -3299,6 +3327,7 @@ impl World {
                     }),
                     // Known from what came before: `Changes`.
                     again_us: None,
+                    toward_us: kept.and_then(|kept| Some(kept.toward?.max(since))),
                     speaking: match face.speaking {
                         Some(SpeakingState::Yes) => true,
                         Some(SpeakingState::No) => false,
@@ -3442,11 +3471,12 @@ pub fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bo
 /// what order the music's styles come.
 fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
     let kinds = |heard: Option<&WorldHeard>| {
-        heard.map_or((false, false, false, false, false), |heard| {
+        heard.map_or((false, false, false, false, false, false), |heard| {
             (
                 heard.laughed_ms_ago.is_some(),
                 heard.spoke_ms_ago.is_some(),
                 heard.called_ms_ago.is_some(),
+                heard.said_to_it_ms_ago.is_some(),
                 heard.music_playing_s.is_some(),
                 heard.music_stopped_ms_ago.is_some(),
             )

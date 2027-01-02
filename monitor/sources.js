@@ -80,7 +80,7 @@
     [/^(What you took as said to you|People have talked here since then)/, "People", "said since then", "state.here + state.happened"],
     [/^Somebody is in need: /, "People", "in need", "state.signals.in_need_us"],
     // Talk
-    [/^Somebody is turned to you or talking with you now/, "Talk", "with it", "state.facing_lamp + state.conversation_open + state.signals.talk"],
+    [/^(Somebody is talking with you now|Somebody's face is turned your way|\d+ faces are turned your way|Nobody has said anything to you|Somebody last said something to you)/, "Talk", "with it", "state.facing_lamp + state.people + state.conversation_open + state.signals.talk + state.heard"],
     [/^Someone (is speaking|has paused in the middle|else goes on talking)/, "Talk", "speaking", "state.turn"],
     [/^Someone told you to wait/, "Talk", "told to wait", "state.signals.told_to_wait"],
     [/^They are talking with you, and your voice is answering/, "Talk", "its voice", "state.signals.talk"],
