@@ -3,10 +3,11 @@
 
     URL=... KEY=... [MODEL=...] python3 -B either_half.py times FOUND EVENTS NEW        # one short call a question
     python3 -B either_half.py hold OLD NEW TABLE PROOFS [PROOFS...]                     # asks nobody
+    python3 -B either_half.py two FOUND NEW FOUND_TWO NEW_TWO                            # those alone that got two; then `all_that_was.py lay` and `answer.py`
     python3 -B either_half.py --test
 
 FOUND, EVENTS and OLD are `at_that_time.py`'s, TABLE is `all_that_was.py`'s, a line of PROOFS is {"id", "rows": [the log's ids]}. NEW gets {"id", "stretches": [{"from", "until"}, ...]}.
-`hold` says for how many questions something of the proof lies within a stretch, before and now, and how wide the stretches are: a wider net would bring more by itself.
+A question that got one stretch keeps OLD's, word for word, so nothing differs for it and it needn't be asked again. `hold` says for how many questions something of the proof lies within a stretch, before and now, and how wide the stretches are: a wider net would bring more by itself.
 Prints numbers alone."""
 import concurrent.futures
 import datetime
@@ -56,6 +57,15 @@ def times(found, events, out, ask=answer.call):
     print("questions", len(said), "| no time", many.count(0), "| one stretch", many.count(1), "| two", many.count(2), "| more", sum(n > 2 for n in many), "| failed or not in the form", sum("failed" in row for row in said))
 
 
+def two(found, new, found_two, new_two):
+    got = [row for row in time_of.rows_of(new) if len(row.get("stretches", [])) > 1]
+    names = {row["id"] for row in got}
+    rows = [row for row in time_of.rows_of(found) if row["id"] in names and "failed" not in row]
+    time_of.write(new_two, got)
+    time_of.write(found_two, rows)
+    print("questions with two stretches", len(rows))
+
+
 def hold(old, new, table, *proofs):
     spans = {}
     for thing in time_of.rows_of(table):
@@ -64,7 +74,7 @@ def hold(old, new, table, *proofs):
     ms = lambda text: datetime.datetime.strptime(text, time_of.AS).replace(tzinfo=answer.ZONE).timestamp() * 1000  # noqa: E731
     pairs = lambda given: [(ms(one["from"]), ms(one["until"]) + 60000) for one in given]  # noqa: E731
     before = {row["id"]: pairs([row] if row.get("from") else []) for row in time_of.rows_of(old)}
-    now = {row["id"]: pairs(row.get("stretches", [])) for row in time_of.rows_of(new)}
+    now = {row["id"]: pairs(row["stretches"]) if len(row.get("stretches", [])) > 1 else before.get(row["id"], []) for row in time_of.rows_of(new)}
     proof = {}
     for path in proofs:
         for row in time_of.rows_of(path):
@@ -103,6 +113,8 @@ def test():
         assert [len(row["stretches"]) for row in time_of.rows_of(place("new"))] == [2, 1, 0]
         time_of.write(place("table"), [{"at": ms("2026-12-30 19:00"), "end": ms("2026-12-30 19:00"), "rows": ["a"]}, {"at": ms("2026-12-30 06:00"), "end": ms("2026-12-30 06:40"), "rows": ["b"]}])
         time_of.write(place("proofs"), [{"id": 1, "rows": ["a"]}, {"id": 2, "rows": ["b"]}, {"id": 3, "rows": ["b"]}])
+        two(place("found"), place("new"), place("found2"), place("new2"))
+        assert [row["id"] for row in time_of.rows_of(place("found2"))] == [1] == [row["id"] for row in time_of.rows_of(place("new2"))]
         import contextlib
         import io
         with contextlib.redirect_stdout(io.StringIO()) as said:
@@ -119,6 +131,8 @@ if __name__ == "__main__":
         test()
     elif given[:1] == ["times"] and len(given) == 4:
         times(*given[1:])
+    elif given[:1] == ["two"] and len(given) == 5:
+        two(*given[1:])
     elif given[:1] == ["hold"] and len(given) >= 5:
         hold(*given[1:])
     else:

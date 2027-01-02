@@ -189,18 +189,19 @@ def lay(things, found, times, meanings, out, *proofs):
             continue
         asked_of, its = of_mark[mark(row["q"])], when.get(row["id"]) or {}
         blocks, given, within = [], [], []
-        if its.get("from"):
-            begins, ends = (datetime.datetime.strptime(its[name], time_of.AS).replace(tzinfo=answer.ZONE) for name in ("from", "until"))
-            first, last = bisect.bisect_left(at, begins.timestamp() * 1000), bisect.bisect_left(at, (ends.timestamp() + 60) * 1000)
-            within = [place for place in every[:last] if place >= first or things[place]["end"] >= begins.timestamp() * 1000]
+        # One stretch, or `either_half.py`'s two: the room is the same for both together.
+        spans = [[datetime.datetime.strptime(one[name], time_of.AS).replace(tzinfo=answer.ZONE) for name in ("from", "until")] for one in its.get("stretches") or ([its] if its.get("from") else [])]
+        if spans:
+            within = sorted({place for begins, ends in spans for place in every[:bisect.bisect_left(at, (ends.timestamp() + 60) * 1000)] if things[place]["end"] >= begins.timestamp() * 1000})
             got = sorted(within if len(within) <= WITHIN else joined(row["q"], within, things, have, of, asked_of)[:WITHIN])
             whole = "all" if len(got) == len(within) else f"{len(got)} of the {len(within)} things"
-            blocks.append(block(f"from {begins:%A, %-d %B, %H:%M} to {ends:%A, %-d %B, %H:%M}, the time they ask about, {whole} that happened, that was said or that you wrote down:", [things[place] for place in got]))
+            named = ", or ".join(f"from {begins:%A, %-d %B, %H:%M} to {ends:%A, %-d %B, %H:%M}" for begins, ends in spans)
+            blocks.append(block(f"{named}, the time they ask about, {whole} that happened, that was said or that you wrote down:", [things[place] for place in got]))
             given += got
         taken = set(within)
         rest = [place for place in every if place not in taken]
-        other = sorted(joined(row["q"], rest, things, have, of, asked_of)[:MOST - WITHIN if its.get("from") else MOST])
-        blocks.append(block(f"from {'other times' if its.get('from') else 'all these days'}, what comes nearest to the question:", [things[place] for place in other]))
+        other = sorted(joined(row["q"], rest, things, have, of, asked_of)[:MOST - WITHIN if spans else MOST])
+        blocks.append(block(f"from {'other times' if spans else 'all these days'}, what comes nearest to the question:", [things[place] for place in other]))
         given += other
         after.append({**row, "thinking_back": blocks, "whose": {}, "rows": sorted({name for place in given for name in things[place]["rows"]}),
                       "laid": {"within": len(within), "told": len(given), "letters": sum(map(len, blocks)), "sorts": dict(collections.Counter(things[place]["sort"].split(" ")[0] for place in given))}})
@@ -254,6 +255,12 @@ def test():
         # The warm light began within the stretch; the line of 15:01 comes from other times.
         assert "15:04:00 you looked, and saw: a green bottle" in text and one["laid"]["within"] == 4 and text.index("green bottle") < text.index("Is it clean") and "r4" in one["rows"] and "- old" not in text, one["laid"]
         assert two["laid"]["within"] == 0 and two["laid"]["told"] == 9 and three["failed"] == "late"
+        # Two stretches: what lies in either, and nothing twice.
+        half = lambda first, last: {"from": f"2026-12-30 {first}", "until": f"2026-12-30 {last}"}  # noqa: E731
+        time_of.write(place("times"), [{"id": 1, "stretches": [half("15:03", "15:12"), half("15:39", "15:41"), half("15:03", "15:05")]}])
+        lay(place("table"), place("found"), place("times"), place("vectors"), place("out"))
+        one = time_of.rows_of(place("out"))[0]
+        assert one["laid"]["within"] == 6 and "15:12, or from Wednesday, 30 December, 15:39" in one["thinking_back"][0], one["laid"]
         got = joined("How loud were you?", list(range(9)), time_of.rows_of(place("table")), [set()] * 9, {t["text"]: [float("volume" in t["text"])] for t in time_of.rows_of(place("table"))}, [1.0])
         assert got[0] == 8
     print("test ok")
