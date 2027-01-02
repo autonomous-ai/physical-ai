@@ -267,14 +267,11 @@ fn the_voices_record_is_carried_over_once() {
     assert!(mute::carry_over(&muted, &voice).unwrap());
     assert!(muted.join(mute::CARRIED).exists());
     assert_eq!(mute::load(&muted, &voice), Mute::Muted);
-    // Done once: the voice's record no longer counts, and nothing is redone.
-    std::fs::write(
-        &voice,
-        r#"{"version":1,"clock_id":"b","muted":false,"through_us":6}"#,
-    )
-    .unwrap();
+    // Done once: nothing is redone, and lifted here it stays lifted, whatever the voice's record still says.
     assert!(!mute::carry_over(&muted, &voice).unwrap());
-    assert_eq!(mute::load(&muted, &voice), Mute::Muted);
+    mute::keep(&muted, &mute::Record::open()).unwrap();
+    assert!(!mute::carry_over(&muted, &voice).unwrap());
+    assert_eq!(mute::load(&muted, &voice), Mute::Open);
     let asleep = gate("asleep");
     std::fs::write(
         &voice,
@@ -314,6 +311,138 @@ fn the_voices_record_is_carried_over_once() {
     assert!(none.join(mute::CARRIED).exists());
     assert!(mute::read(&none).is_none());
     assert_eq!(mute::load(&none, &voice), Mute::Open);
+}
+
+/// The lamp went back to an older build and came here again: what somebody did there is the newer word, a mute and a lift alike.
+/// Until it's taken over, a mute in either record is one. What didn't change since, or says nothing new, changes nothing.
+#[test]
+fn a_mute_taken_on_an_older_build_in_between_is_carried_over_too() {
+    let record = |muted: bool, more: &str, at: u32| {
+        format!(r#"{{"version":1,"clock_id":"boot-7","muted":{muted},"through_us":{at}{more}}}"#)
+    };
+    let (open, muted) = (record(false, "", 5), record(true, "", 9));
+    let asleep = record(true, r#","reason":"sleep""#, 9);
+    let mine = |mute: Mute| mute::Record {
+        muted: mute != Mute::Open,
+        sleep: matches!(mute, Mute::PutToSleep | Mute::PutToSleepAndMuted),
+        control: mute == Mute::PutToSleepAndMuted,
+        by: "button".into(),
+        ..mute::Record::open()
+    };
+    for (name, first, own, then, before, after) in [
+        (
+            "muted there",
+            &open,
+            Mute::Open,
+            muted.as_str(),
+            Mute::Muted,
+            Mute::Muted,
+        ),
+        (
+            "put to sleep there",
+            &open,
+            Mute::Open,
+            &asleep,
+            Mute::PutToSleep,
+            Mute::PutToSleep,
+        ),
+        (
+            "lifted there",
+            &open,
+            Mute::Muted,
+            &record(false, "", 9),
+            Mute::Muted,
+            Mute::Open,
+        ),
+        (
+            "not to be read",
+            &open,
+            Mute::Open,
+            "{",
+            Mute::Muted,
+            Mute::Muted,
+        ),
+        (
+            "the same word, a start later",
+            &open,
+            Mute::Open,
+            &record(false, "", 9),
+            Mute::Open,
+            Mute::Open,
+        ),
+        (
+            "never there, muted here",
+            &open,
+            Mute::Muted,
+            &open,
+            Mute::Muted,
+            Mute::Muted,
+        ),
+        (
+            "never there, lifted here",
+            &muted,
+            Mute::Open,
+            &muted,
+            Mute::Open,
+            Mute::Open,
+        ),
+        (
+            "no record any more",
+            &open,
+            Mute::Muted,
+            "\n",
+            Mute::Muted,
+            Mute::Muted,
+        ),
+        (
+            "never one before",
+            &"\n".to_owned(),
+            Mute::Open,
+            &muted,
+            Mute::Muted,
+            Mute::Muted,
+        ),
+        (
+            "as much as it can say of both mutes",
+            &open,
+            Mute::PutToSleepAndMuted,
+            &muted,
+            Mute::Muted,
+            Mute::PutToSleepAndMuted,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (gate, voice) = (dir.path().join("gate"), dir.path().join("record.json"));
+        std::fs::create_dir(&gate).unwrap();
+        std::fs::write(&voice, first).unwrap();
+        mute::carry_over(&gate, &voice).unwrap();
+        mute::keep(&gate, &mine(own)).unwrap();
+        std::fs::write(&voice, then).unwrap();
+        assert_eq!(mute::load(&gate, &voice), before, "{name}, before");
+        mute::carry_over(&gate, &voice).unwrap();
+        assert_eq!(mute::load(&gate, &voice), after, "{name}, taken over");
+        // Taken over once: what is done here afterwards stands, over a power cut too.
+        mute::keep(&gate, &mine(Mute::Muted)).unwrap();
+        assert!(!mute::carry_over(&gate, &voice).unwrap(), "{name}");
+        assert_eq!(mute::load(&gate, &voice), Mute::Muted, "{name}, later");
+    }
+}
+
+/// An older gate's mark is empty: what the voice's record was then, nobody kept. So the gate's own word stands, and from there
+/// on a change is seen.
+#[test]
+fn beside_an_older_gates_empty_mark_the_gates_own_word_stands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (gate, voice) = (dir.path().join("gate"), dir.path().join("record.json"));
+    std::fs::create_dir(&gate).unwrap();
+    std::fs::write(gate.join(mute::CARRIED), "").unwrap();
+    let said = r#"{"version":1,"clock_id":"b","muted":true,"through_us":5}"#;
+    std::fs::write(&voice, said).unwrap();
+    assert!(!mute::carry_over(&gate, &voice).unwrap());
+    assert_eq!(mute::load(&gate, &voice), Mute::Open);
+    std::fs::write(&voice, said.replace('5', "6")).unwrap();
+    assert!(mute::carry_over(&gate, &voice).unwrap());
+    assert_eq!(mute::load(&gate, &voice), Mute::Muted);
 }
 
 /// The voice ran unmuted and was killed, or the power went: the disk says "muted" and the guard's mark says that it was only the guard. A lamp updated then
