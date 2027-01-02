@@ -428,17 +428,28 @@ mod tests {
     }
 
     /// The product unit pins mic1's capture level before ears starts, at
-    /// the level its rise and quiet were measured at (#694), and a lamp
-    /// without the card still starts it (`-`).
+    /// the level its rise and quiet were measured at (#694): HAT v1's on the
+    /// C-Media card, HAT v2's on the board's codec, both by the card's name
+    /// (#12192). A lamp without either card still starts it (`-`).
     #[test]
     fn the_product_unit_pins_the_room_microphones_level() {
         let unit = include_str!("../../../deploy/product/pai-ears.service");
+        let levels: Vec<_> = unit
+            .lines()
+            .filter(|line| line.contains("amixer") && !line.starts_with('#'))
+            .collect();
+        assert_eq!(
+            levels,
+            [
+                "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4",
+                r#"ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset "name='ADCL PGA Volume'" 10"#,
+                r#"ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset "name='ADCR PGA Volume'" 10"#,
+            ]
+        );
         let pre = unit
             .lines()
-            .position(|line| {
-                line == "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4"
-            })
-            .expect("the capture level's line");
+            .position(|line| line == levels[2])
+            .expect("the last level's line");
         let start = unit
             .lines()
             .position(|line| line.starts_with("ExecStart=/opt/pai/ears/current/pai-ears "))
