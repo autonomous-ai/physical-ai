@@ -3,7 +3,7 @@
 From a record of a day: one row for each heard line, numbers, codes and the line's id. No word of anybody's, no clock time, no id of a face or a person.
 A voice's number on the lamp is the host's clock at the moment the voice was first told apart, so it isn't printed: voices are numbered 1, 2, 3 in each FOLDER, in the order they come, and a number means nothing outside it. Where a later line puts an earlier one's voice right, that one is printed.
 Only heard lines are printed (an id of 16 random hex, "-line-" and a count, which holds no time). Typed lines are left out, as their id holds the clock; so is any id of another shape.
-FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with payload_b64), or a bus.jsonl; each may be .gz. Rows go to stdout, tab-separated:
+FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with header and payload_b64), or a bus.jsonl; each may be .gz. For the face's size and the seconds, also humans_faces_tracked.jsonl and speaker_played.jsonl; without them, or without a row's header, those columns are gaps. Rows go to stdout, tab-separated:
   line    the line's id
   db      loudest over the room's own quiet (`sound.over_room_db`)
   faced   somebody was turned to the lamp as it was said, not surely the speaker
@@ -12,37 +12,51 @@ FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with payload_b64), or
   put_right  the voice first told for the line was put right later
   open    the line was for the lamp, by the judge's settled verdict; why: what opened it
   said_to whom it was said to, where it wasn't for the lamp
+  face_h  height of the face of whoever was seen saying it, as a share of the picture's height (the middle of the looks during the line)
+  big_h   the same of the largest face in view during the line, whoever spoke
+  since_lamp_s  seconds from the last sound that left the lamp's speaker to the line's beginning; 0 if it sounded as the line began or after; "-" if none before in the folder
 "-" is a gap. The reader's mark, right or wrong, is laid beside by line id; it isn't made here."""
 import base64, gzip, json, os, re, sys
 TOPICS = ("hearing/line", "call/verdict")
+ALSO = ("humans/faces/tracked", "speaker/played")   # wanted, not needed
 HEARD = re.compile(r"[0-9a-f]{16}-line-[0-9]{1,12}")
-HEAD = ("line", "db", "faced", "seen", "voice", "put_right", "open", "why", "said_to")
+HEAD = ("line", "db", "faced", "seen", "voice", "put_right", "open", "why", "said_to", "face_h", "big_h", "since_lamp_s")
 def lines_of(p):
     with (gzip.open if p.endswith(".gz") else open)(p, "rt") as f:
         yield from f
 def one(d, n):
     return next((os.path.join(d, n + e) for e in ("", ".gz") if os.path.exists(os.path.join(d, n + e))), None)
 def read(d):
-    """(topic, body) in the order recorded, and how many rows couldn't be read"""
+    """(topic, body, line or None, the row's own time in the lamp's µs or None) in the order recorded, and how many rows couldn't be read"""
     out, bad = [], 0
-    files = [(t, one(d, t.replace("/", "_") + ".jsonl")) for t in TOPICS]
-    if not all(p for _, p in files):
-        bus = one(d, "bus.jsonl")
-        if not bus: sys.exit(f"{d}: needs {' and '.join(t.replace('/', '_') + '.jsonl' for t in TOPICS)}, or bus.jsonl")
-        files = [(None, bus)]
+    name = lambda t: t.replace("/", "_") + ".jsonl"
+    files = [(t, one(d, name(t))) for t in TOPICS + ALSO]
+    if not all(p for t, p in files if t in TOPICS):
+        files = [(None, one(d, "bus.jsonl"))]
+        if not files[0][1]: sys.exit(f"{d}: needs {' and '.join(map(name, TOPICS))}, or bus.jsonl")
     for topic, p in files:
+        if not p: continue
         for row in lines_of(p):
-            if topic is None and not any(t in row for t in TOPICS): continue
+            if topic is None and not any(t in row for t in TOPICS + ALSO): continue
             try:
                 m = json.loads(row)
-                t, b = (topic, json.loads(base64.b64decode(m["payload_b64"]))) if topic else (m["t"], m["b"])
-                if t in TOPICS: out.append((t, b, b["line"]))
+                if topic: t, b = topic, json.loads(base64.b64decode(m["payload_b64"]))
+                else:
+                    t = m.get("t") or m["header"]["topic"]
+                    b = m["b"] if "b" in m else json.loads(base64.b64decode(m["payload_b64"]))
+                if t in TOPICS: out.append((t, b, b["line"], None))
+                elif t in ALSO: out.append((t, b, None, (m.get("header") or {}).get("at_us")))
             except (ValueError, KeyError, TypeError): bad += 1
     return out, bad
 def table(M):
     L, V, now, first = {}, {}, {}, {}
-    for t, b, line in M:
-        if t == "hearing/line":
+    looks, played = [], []
+    for t, b, line, at in M:
+        if t == "humans/faces/tracked":
+            if at is not None: looks.append((at, {f.get("id"): f["ymax"] - f["ymin"] for f in b.get("faces") or []}))
+        elif t == "speaker/played":
+            if isinstance(b.get("start_us"), int) and isinstance(b.get("end_us"), int): played.append((b["start_us"], b["end_us"]))
+        elif t == "hearing/line":
             for x in b.get("voices") or []: now[x.get("of")] = x.get("voice")   # known better later (contract 0.512); no number: like nobody's
             if b.get("final"): L[line] = b; first.setdefault(line, (b.get("sound") or {}).get("voice"))   # said again once it is read better: the last one counts
         elif b.get("settled"): V[line] = b
@@ -50,6 +64,16 @@ def table(M):
     gap = lambda x: "-" if x is None else str(x)
     def number(x): return str(x) if isinstance(x, int) else "-"
     def code(x): return x if isinstance(x, str) and re.fullmatch(r"[a-z_]{1,24}", x) else "-"
+    def middle(xs): return f"{sorted(xs)[len(xs) // 2]:.2f}" if xs else "-"
+    def sizes(b):
+        a, z = b.get("start_us"), b.get("end_us")
+        if not isinstance(a, int): return "-", "-"
+        seen = [f for at, f in looks if a <= at <= (z if isinstance(z, int) else a)]
+        return middle([f[b.get("face")] for f in seen if b.get("face") in f]), middle([max(f.values()) for f in seen if f])
+    def since(b):
+        a = b.get("start_us")
+        before = [end for start, end in played if isinstance(a, int) and start <= a]
+        return f"{max(0, a - max(before)) / 1e6:.1f}" if before else "-"
     rows, voices = [], {}
     def nth(x): return str(voices.setdefault(x, len(voices) + 1)) if isinstance(x, int) else "-"
     for line, b in L.items():
@@ -58,7 +82,7 @@ def table(M):
         called = (v or {}).get("called") or {}
         rows.append((line, number(s.get("over_room_db")), yes(b.get("faced")), yes(b.get("face")), nth(now[line] if line in now else s.get("voice")),
                      yes((now[line] if line in now else s.get("voice")) != first[line]),
-                     gap(None if v is None else yes(called.get("open"))), code(called.get("why")), code((v or {}).get("said_to"))))
+                     gap(None if v is None else yes(called.get("open"))), code(called.get("why")), code((v or {}).get("said_to")), *sizes(b), since(b)))
     return rows
 def test():
     said, clock = "a secret sentence", 86400123456
@@ -70,15 +94,24 @@ def test():
          line(typed, sound=dict(voice=clock + 1)), verdict(typed, called=dict(open=True, why="typed")),
          line(n(2), sound=dict(voice=clock + 9000000)), verdict(n(2), called=dict(open=False), said_to="person"), line(n(3), sound=dict(voice=clock)), line(n(4)),
          ("hearing/line", dict(line=n(5), final=True), n(5)), ("hearing/line", dict(line=n(6), final=False, words=said), n(6))]
+    M = [m + (None,) for m in M]
     R = table(M)
-    assert R == [(n(1), "21", "yes", "yes", "1", "no", "yes", "name", "-"), (n(2), "-", "no", "no", "2", "no", "no", "-", "person"),
-                 (n(3), "-", "no", "no", "1", "no", "-", "-", "-"), (n(4), "-", "no", "no", "-", "no", "-", "-", "-")], R
+    gaps = ("-", "-", "-")
+    assert R == [(n(1), "21", "yes", "yes", "1", "no", "yes", "name", "-") + gaps, (n(2), "-", "no", "no", "2", "no", "no", "-", "person") + gaps,
+                 (n(3), "-", "no", "no", "1", "no", "-", "-", "-") + gaps, (n(4), "-", "no", "no", "-", "no", "-", "-", "-") + gaps], R
     text = "\n".join("\t".join(r) for r in R)
     assert all(x not in text for x in (said, "1767", str(clock)[:6], "f7", "typed", "6a1f"))
+    T = lambda rows: table([m + (None,) for m in rows])
     later = line(n(2), sound=dict(voice=clock + 5), voices=[dict(of=n(1), voice=clock + 5), dict(of=n(3))])
-    assert [r[4] for r in table([line(n(1), sound=dict(voice=clock)), line(n(3), sound=dict(voice=clock)), later])] == ["1", "-", "1"]
-    assert [r[5] for r in table([line(n(1), sound=dict(voice=clock)), line(n(3), sound=dict(voice=clock)), later])] == ["yes", "yes", "no"]
-    assert table([line(n(7)), verdict(n(7), called=dict(open=False, why=said), said_to=said)])[0][6:] == ("no", "-", "-")
+    assert [r[4] for r in T([line(n(1), sound=dict(voice=clock)), line(n(3), sound=dict(voice=clock)), later])] == ["1", "-", "1"]
+    assert [r[5] for r in T([line(n(1), sound=dict(voice=clock)), line(n(3), sound=dict(voice=clock)), later])] == ["yes", "yes", "no"]
+    assert T([line(n(7)), verdict(n(7), called=dict(open=False, why=said), said_to=said)])[0][6:9] == ("no", "-", "-")
+    face = lambda at, **h: ("humans/faces/tracked", dict(faces=[dict(id=i, ymin=0.1, ymax=0.1 + v) for i, v in h.items()]), None, at)
+    sound = lambda a, z: ("speaker/played", dict(of="x", start_us=a, end_us=z), None, z)
+    spoken = lambda i, a, **b: ("hearing/line", dict(line=i, final=True, words=said, start_us=a, end_us=a + 2_000_000, **b), i, None)
+    R = table([sound(1_000_000, 3_000_000), face(9_000_000, f1=0.2, f2=0.4), face(10_000_000, f1=0.3), sound(20_000_000, 21_000_000),
+               spoken(n(1), 8_500_000, face="f1"), spoken(n(2), 20_500_000), spoken(n(3), 500_000)])
+    assert [r[9:] for r in R] == [("0.30", "0.40", "5.5"), ("-", "-", "0.0"), ("-", "-", "-")], R
     print("test: all as it should be")
 def main():
     if "--test" in sys.argv: return test()
