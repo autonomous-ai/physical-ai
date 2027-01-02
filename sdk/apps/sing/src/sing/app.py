@@ -253,6 +253,9 @@ LOOKUP_S = 9.0  # the whole lookup: MusicBrainz's name, then the free sources (`
 NAMES_S = 1.5  # MusicBrainz's part of it
 # The owner's word (1 Jan): a look-up longer than 3 to 4 s gets one short line, so nobody thinks the lamp didn't hear.
 WAIT_TOLD_S = 3.5
+# How long a found song waits for a wait line already sent to be said before its first clip: plumbing, a bound on a
+# one-line say, so a voice that never answers can't hold the song.
+SAID_WITHIN_S = 6.0
 
 
 def keep(song: dict, wanted: str) -> str:
@@ -673,21 +676,30 @@ class App:
         """The song looked up (`look_up`), kept, queued and sung; or a line said when it isn't found or isn't free.
         It runs as the singer's one task, so a stop at any point ends it all (a look-up still running in its thread
         is left to time out and its answer dropped)."""
-        lamp = self.lamp
         wanted = str(args.get("song") or "")
         t0 = time.monotonic()
-        waiting = asyncio.ensure_future(self.wait_told())
+        told = asyncio.Event()  # set once the wait line is sent: from then it is let finish, so no clip covers it
+        waiting = asyncio.ensure_future(self.wait_told(mine, self.singer.stops, told))
         try:
             song, how, resolved = await asyncio.to_thread(look_up, wanted)
         except asyncio.CancelledError:
+            waiting.cancel()  # stopped: a line not yet sent never is
             raise
         except Exception as error:
             song, how, resolved = None, type(error).__name__, None
-        finally:
-            waiting.cancel()  # found, not found or stopped: the wait is over, nothing more said of it
         year = resolved and resolved.get("year")
-        named = "yes" if resolved else "no"
-        log(f"looked up in {time.monotonic() - t0:.1f} s: {how} (named: {named}, year {year})")
+        log(f"looked up in {time.monotonic() - t0:.1f} s: {how} (named: {'yes' if resolved else 'no'}, year {year})")
+        if not told.is_set():
+            waiting.cancel()  # found or not before the wait ran out: nothing said of it
+        try:
+            await self.found(args, mine, wanted, song, how, resolved, waiting if told.is_set() else None)
+        finally:
+            waiting.cancel()
+
+    async def found(self, args: dict, mine: int, wanted: str, song, how: str, resolved, saying) -> None:
+        """The look-up's answer: a line said when it isn't found or isn't free, else the song queued and sung. A
+        wait line still being said (`saying`) is let finish just before the first clip, not before the queue."""
+        lamp = self.lamp
         if self.singer.calls != mine:  # another song was asked for while this one was looked up: that one is sung
             return
         if how == "protected":
@@ -714,14 +726,23 @@ class App:
         if self.singer.calls != mine:  # another song was asked for while this one was queued: that one is sung
             asyncio.get_running_loop().run_in_executor(None, cancel, song_queued["id"])
             return
+        if saying is not None:
+            await asyncio.wait({saying}, timeout=SAID_WITHIN_S)
+            if self.singer.calls != mine:  # a newer song was asked for while the line was said
+                asyncio.get_running_loop().run_in_executor(None, cancel, song_queued["id"])
+                return
         await self.singer.sing(score, song_queued)
 
-    async def wait_told(self) -> None:
+    async def wait_told(self, mine: int, stops: int, told: asyncio.Event) -> None:
         """Said once when the look-up outlasts `WAIT_TOLD_S`, so a person who asked isn't left wondering whether the
-        lamp heard; a quick look-up says nothing and just sings. Cancelled as the look-up ends."""
+        lamp heard; a quick look-up says nothing and just sings. Not said once another song was asked or it was
+        stopped; cancelled as the look-up ends, unless already sent, when the look-up waits for it to be said."""
         await asyncio.sleep(WAIT_TOLD_S)
+        if self.singer.calls != mine or self.singer.stops != stops:
+            return
+        told.set()
         try:
-            await self.lamp.say("Hang on, finding the words.")
+            await self.lamp.say("Hang on, finding the words.", wait=True)
         except Exception as error:
             log(f"say: {type(error).__name__}")
 

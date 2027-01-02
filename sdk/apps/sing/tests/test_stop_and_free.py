@@ -30,7 +30,7 @@ class StandInLamp:
         self.said, self.played, self.uploaded, self.stopped = [], [], [], 0
         self.next_id = 1
 
-    async def say(self, text):
+    async def say(self, text, **_):
         self.said.append(text)
 
     async def upload_sound(self, name, wav):
@@ -161,6 +161,51 @@ class StopWhileLookingUp(unittest.TestCase):
         asyncio.run(case())
         self.assertEqual([score["title"] for score in self.queued], ["Another Tune"])
         self.assertEqual(lamp.said, [])
+
+    def test_a_song_asked_while_looking_up_long_gets_no_wait_line(self):
+        self.queue_s = 0.5  # the newer song is still being queued when the old look-up's wait runs out
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            sing.singer.hears_done = True
+            await sing.answer_of("sing", {"song": "made up tune"})
+            await asyncio.sleep(STOP_AT_S)
+            await sing.answer_of("sing", {"song": "another tune"})
+            await asyncio.sleep(LOOKUP_S + 0.3)
+
+        with mock.patch.object(app, "WAIT_TOLD_S", 0.4):
+            asyncio.run(case())
+        self.assertEqual(lamp.said, [])
+
+    def test_a_wait_line_being_said_is_let_finish_before_the_song(self):
+        import time
+        heard = {}
+
+        class SlowSay(StandInLamp):
+            async def say(self, text, wait=False, **_):
+                # the line is heard for 0.5 s, from 0.4 s to 0.9 s; `wait` returns when it has been said
+                heard["said_until"] = time.monotonic() + 0.5
+                self.said.append(text)
+                if wait:
+                    await asyncio.sleep(0.5)
+
+            async def request(self, op, **fields):
+                heard.setdefault("first_play", time.monotonic())
+                return await super().request(op, **fields)
+
+        lamp = SlowSay()
+
+        async def case():
+            sing = app.App(lamp)
+            sing.singer.hears_done = True
+            await sing.answer_of("sing", {"song": "made up tune"})  # looked up until 0.6 s, mid-line
+            await asyncio.sleep(LOOKUP_S + 0.6)
+
+        with mock.patch.object(app, "WAIT_TOLD_S", 0.4):
+            asyncio.run(case())
+        self.assertEqual(lamp.said, [WAIT])
+        self.assertGreaterEqual(heard["first_play"], heard["said_until"] - 0.02)  # no clip over the line
 
     def test_a_stop_while_the_found_song_is_queued_cancels_it_there(self):
         self.queue_s = 0.5
