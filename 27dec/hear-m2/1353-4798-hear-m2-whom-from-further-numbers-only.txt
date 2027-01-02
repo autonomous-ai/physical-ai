@@ -1,0 +1,5 @@
+| | lines | further, some words twice | | further, each word once | |
+|---|---:|---:|---|---:|---|
+| given to the lamp as told today: lost | 15 | 8 | no verdict, too few | 7 | no verdict, too few |
+| given to somebody else, or not surely: now the lamp's | 95 | 2 | HELD | 3 | HELD |
+its two answers differ: today 47, further 35, once 28 (a change no bigger than that is none) | other words than asked for 0 {'calls': 661, 'prompt_tokens': 604355, 'completion_tokens': 1381}
