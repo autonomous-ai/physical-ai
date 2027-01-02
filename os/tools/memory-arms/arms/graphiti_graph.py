@@ -6,8 +6,9 @@
                                               GRAPH_BOLT its own empty Neo4j, e.g. bolt://127.0.0.1:17687, on this machine alone
 
 It runs itself again under `sandbox-exec` with SANDBOX, a profile that lets it reach this machine alone, and won't start if
-the outside answers; its reports to its maker are off. The search is its default: facts, by words and by meaning, ten of
-them, each told with the days it was true. It says which talk a fact came from, not which line, so `ids` is empty. A forget
+the outside answers; its reports to its maker are off. It is asked as its makers ask
+it over a long talk (zep-papers, `zep_locomo_search.py`): 20 facts, put in order by a cross-encoder and each told with the days it
+was true, and 20 things with what is known of them, by words and by meaning. It says which talk a fact came from, not which line, so `ids` is empty. A forget
 removes the talk's episode and adds the talk again without the lines.
 
 **Not with Relate, the database that runs inside it:** there Graphiti's search by words wants the question's first word to stand
@@ -40,6 +41,9 @@ def day(at):
     return at.astimezone(ZONE).strftime("%Y-%m-%d %H:%M") if at else None
 
 
+PROBE = "Where is the cup?", ["It rained all day.", "The cup stands on the desk."]
+
+
 class Graph:
     def __init__(self, folder):
         from graphiti_core import Graphiti
@@ -55,13 +59,24 @@ class Graph:
         embed = OpenAIEmbedderConfig(api_key="none", embedding_model=os.environ["EMBED_MODEL"], embedding_dim=DIM, base_url=os.environ["EMBED_URL"])
         folder = os.environ.get("GRAPH_AT", folder)
         self.store, self.kept = os.environ.get("GRAPH_FILES", ""), os.path.join(folder, "talks.jsonl")
+        self.cross, self.order = OpenAIRerankerClient(config=config), None  # with the client their README hands it, it can't ask at all
         self.graph = Graphiti(graph_driver=Neo4jDriver(uri=os.environ["GRAPH_BOLT"], user="neo4j", password="none"), llm_runtime=LLMRuntime(model=LLMTransport(client).model(name)),
-                              embedder=OpenAIEmbedder(config=embed), cross_encoder=OpenAIRerankerClient(client=client, config=config))
+                              embedder=OpenAIEmbedder(config=embed), cross_encoder=self.cross)
         self.talks, self.episodes, self.empty, self.broken = {}, {}, set(), set()
         self.before = {}
         if os.path.exists(self.kept):
             with open(self.kept, encoding="utf-8") as rows:
                 self.before = {row["talk"]: row for row in map(json.loads, rows)}
+
+    async def how_to_order(self):
+        """The cross-encoder asks the model for the chance of a single word. Where that doesn't come, or puts the rain before the cup, it's RRF."""
+        try:
+            first = (await self.cross.rank(PROBE[0], PROBE[1]))[0][0]
+            self.order = "cross_encoder" if first == PROBE[1][1] else "rrf"
+            why = None if self.order != "rrf" else "the wrong one first"
+        except Exception as error:
+            self.order, why = "rrf", type(error).__name__
+        print(f"graphiti: facts in order by {self.order}", why or "", file=sys.stderr, flush=True)
 
     async def keep(self, name):
         lines = self.talks[name]
@@ -97,9 +112,14 @@ class Graph:
             else:
                 await self.keep(name)
         elif op == "ask":
-            found = await self.graph.search(asked["text"], group_ids=[GROUP])
-            return {"found": "\n".join(json.dumps({key: value for key, value in (("fact", edge.fact), ("true_from", day(edge.valid_at)),
-                    ("true_until", day(edge.invalid_at))) if value}, ensure_ascii=False) for edge in found.edges), "ids": []}
+            if self.order is None:
+                await self.how_to_order()
+            facts = await self.graph.search(asked["text"], group_ids=[GROUP], scope="edges", reranker=self.order, limit=20)
+            things = await self.graph.search(asked["text"], group_ids=[GROUP], scope="nodes", reranker="rrf", limit=20)
+            told = [json.dumps({key: value for key, value in (("fact", edge.fact), ("true_from", day(edge.valid_at)),
+                    ("true_until", day(edge.invalid_at))) if value}, ensure_ascii=False) for edge in facts.edges]
+            told += [json.dumps({"thing": node.name, "known": node.summary}, ensure_ascii=False) for node in things.nodes]
+            return {"found": "\n".join(told), "ids": []}
         elif op == "forget":
             for name, lines in self.talks.items():
                 left = [line for line in lines if line["id"] not in asked["ids"]]
@@ -111,7 +131,7 @@ class Graph:
         elif op == "look":
             return {**await self.look(asked["words"]), "talks": len(self.talks), "empty": len(self.empty), "broken": len(self.broken)}
         elif op == "about":
-            return {"name": "graphiti", "version": "1.0.1", "settings": {"graph": "neo4j 5.26", "search": "its default", "embedding": os.environ["EMBED_MODEL"], "dim": DIM, "one_after_the_other": True}}
+            return {"name": "graphiti", "version": "1.0.1", "settings": {"graph": "neo4j 5.26", "search": "20 facts by cross-encoder if the model can, 20 things by RRF", "embedding": os.environ["EMBED_MODEL"], "dim": DIM, "one_after_the_other": True}}
         elif op != "settle":
             return {"cannot": f"no op {op}"}
         return {"ok": True}

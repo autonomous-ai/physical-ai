@@ -8,13 +8,15 @@
 | embedding | `nomic-embed-text`, 768 numbers, by Ollama (id `0a109f422b47`) | what they name for running at home |
 | what goes in | a talk is an episode of the kind `message`, a line `who: text`; its time is its first line's, in UTC | their form for a talk of many turns |
 | how | one episode after the other | "each episode is added sequentially and awaited". Several at once is a mode one has to turn on |
-| search | `search(question)` and nothing else: facts alone, by words and by meaning, joined by RRF, ten | all its defaults |
-| told to the model | each fact with the days it was true from and until | the same three in their `search_results_to_context_string` |
+| search | by words and by meaning: 20 facts put in order by its cross-encoder, 20 things by RRF | as in their own measurement over long talks, `getzep/zep-papers`, `locomo_eval/zep_locomo_search.py`. *Its plain default would be ten facts and no things* |
+| told to the model | each fact with the days it was true from and until, each thing with its summary | both in their `search_results_to_context_string` and in that measurement |
 | reports to its maker | off, and no way out of the machine | |
 
 **What isn't as it comes, and why**
 - Not Relate, the database inside it, which would need no server: with it the search by words wants the question's first word and lets the rest count for nothing.
 - Not the FalkorDB inside it: there's none for a Mac with an Intel chip.
 - A talk it can't take in is tried once more and then left out and counted. A program that stops at one talk would have no number at all.
+- Its cross-encoder asks the model for one word, "True" or "False", and how sure it is. If our Qwen's server doesn't tell that, or puts the wrong one of two made-up lines first, the facts go by RRF. That's looked at once, before the first question and by no question, and stands in `NAME.err`.
+- The cross-encoder makes its own client. Their README hands it the `OpenAIGenericClient`, and with that one it ends in an `AttributeError`.
 
 **Known beforehand:** a line's own time isn't told, only its talk's first. It says which talk a fact came from and not which line, so `ids` stays empty.

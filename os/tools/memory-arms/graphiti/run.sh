@@ -3,11 +3,12 @@
 #
 #   run.sh prepare FOLDER               Neo4j 5.26.0, Java 21 and Ollama by their sums, its nomic-embed-text, Graphiti by requirements.txt (a Mac with an Intel chip); asks no model
 #   run.sh go FOLDER RECORD NAME        RECORD has lines.jsonl and questions.jsonl -> FOLDER/NAME/found.jsonl. Stopped? The same line again goes on behind the last talk
+#   run.sh again FOLDER RECORD NAME     asks a record that is through once more from its graph, and takes nothing in again; what was found before stays as NAME-before
 #   run.sh how FOLDER NAME              how far it is, numbers alone
 #
 # go needs BENCH_MODEL_URL, the broker on this machine. PORT is its database's and the one after it its embedding's, 18920 without one: two records at once need two.
 set -u; H=$(cd "$(dirname "$0")" && pwd); A=$(dirname "$H"); DO=${1:-}; F=${2:-}
-[ -n "$F" ] || { sed -n '2,8p' "$0"; exit 1; }
+[ -n "$F" ] || { sed -n '2,9p' "$0"; exit 1; }
 umask 077; mkdir -p "$F"; F=$(cd "$F" && pwd)
 case $DO in
 prepare)
@@ -24,9 +25,11 @@ prepare)
   "$F/neo/ollama/ollama" serve > "$F/neo/ollama.out" 2>&1 & one=$!; trap 'kill $one 2>/dev/null' EXIT; sleep 3
   "$F/neo/ollama/ollama" pull nomic-embed-text > /dev/null 2>&1 || { echo "nomic-embed-text wasn't fetched"; exit 1; }
   "$F/neo/ollama/ollama" list; echo prepared;;
-go)
+again|go)
   R=$(cd "$3" && pwd) && N=$4 && P=${PORT:-18920} && E=$((P+1)) && : "${BENCH_MODEL_URL:?the broker, please}" || exit 1
-  O="$F/$N"; [ -e "$O/counts.json" ] && { echo "$N is through already"; exit 1; }
+  O="$F/$N"
+  if [ "$DO" = again ]; then [ -e "$O/counts.json" ] && [ ! -e "$O-before" ] && mv "$O" "$O-before" || { echo "$N isn't through yet, or was asked again before"; exit 1; }; fi
+  [ -e "$O/counts.json" ] && { echo "$N is through already"; exit 1; }
   for p in "$P" "$E"; do lsof -nP -iTCP:"$p" -sTCP:LISTEN > /dev/null && { echo "port $p is taken"; exit 1; }; done
   D="$F/$N.graph"; mkdir -p "$D/conf" "$D/data" "$D/logs" "$D/run"; cp "$F"/neo/neo4j-community-5.26.0/conf/*.xml "$D/conf/"
   printf '%s\n' "server.directories.data=$D/data" "server.directories.logs=$D/logs" "server.directories.run=$D/run" server.default_listen_address=127.0.0.1 "server.bolt.listen_address=127.0.0.1:$P" \
@@ -60,5 +63,5 @@ if found:
     print("asked", len(found), "| found nothing", sum(not row["found"] for row in found), "| of the first ten", sum(not row["found"] for row in found[:10]), "| letters found, middle", sorted(len(row["found"]) for row in found)[len(found) // 2])
 P
   ;;
-*) sed -n '2,8p' "$0"; exit 1;;
+*) sed -n '2,9p' "$0"; exit 1;;
 esac
