@@ -16,7 +16,7 @@ FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with header and paylo
   big_h   the same of the largest face in view during the line, whoever spoke
   since_lamp_s  seconds from the last sound that left the lamp's speaker to the line's beginning; 0 if it sounded as the line began or after; "-" if none before in the folder
 "-" is a gap. The reader's mark, right or wrong, is laid beside by line id; it isn't made here."""
-import base64, gzip, json, lzma, os, re, sys
+import base64, collections, gzip, json, lzma, os, re, sys
 TOPICS = ("hearing/line", "call/verdict")
 ALSO = ("world/state", "humans/faces/tracked", "speaker/played")   # wanted, not needed
 HEARD = re.compile(r"[0-9a-f]{16}-line-[0-9]{1,12}")
@@ -35,7 +35,7 @@ def of_world(b):
             "open": {open_["line"]: small(open_)} if open_.get("line") else {}}
 def read(d):
     """(topic, body, line or None, the row's own time in the lamp's µs or None) in the order recorded, and how many rows couldn't be read"""
-    out, bad = [], 0
+    out, bad = [], collections.Counter()   # of rows not read: (topic, what was wrong)
     name = lambda t: t.replace("/", "_") + ".jsonl"
     files = [(t, one(d, name(t))) for t in TOPICS + ALSO]
     if not all(p for t, p in files if t in TOPICS):
@@ -47,6 +47,7 @@ def read(d):
             if topic is None and not any(t in row for t in TOPICS + ALSO): continue
             try:
                 m = json.loads(row)
+                if "declaration" in m and "header" not in m and "payload_b64" not in m: continue   # a recorder's first line: what the topic is
                 if topic: t, b = topic, json.loads(base64.b64decode(m["payload_b64"]))
                 else:
                     t = m.get("t") or m["header"]["topic"]
@@ -54,7 +55,8 @@ def read(d):
                 if t in TOPICS: out.append((t, b, b["line"], None))
                 elif t == "world/state": out.append((t, of_world(b), None, None))
                 elif t in ALSO: out.append((t, b, None, (m.get("header") or {}).get("at_us")))
-            except (ValueError, KeyError, TypeError): bad += 1
+            except (ValueError, KeyError, TypeError) as e:
+                bad[(topic or next((t for t in TOPICS + ALSO if t in row), "?"), type(e).__name__, "whole" if row.endswith("\n") else "cut off")] += 1
     return out, bad
 def table(M):
     L, V, now, first = {}, {}, {}, {}
@@ -76,9 +78,10 @@ def table(M):
     def code(x): return x if isinstance(x, str) and re.fullmatch(r"[a-z_]{1,24}", x) else "-"
     def middle(xs): return f"{sorted(xs)[len(xs) // 2]:.2f}" if xs else "-"
     def sizes(b, face):
-        a, z = b.get("start_us"), b.get("end_us")
+        # a heard line has no end: it is its start and how long the speech went on (`sound.for_ms`)
+        a, for_ms = b.get("start_us"), (b.get("sound") or {}).get("for_ms")
         if not isinstance(a, int): return "-", "-"
-        seen = [f for at, f in looks if a <= at <= (z if isinstance(z, int) else a)]
+        seen = [f for at, f in looks if a <= at <= a + 1000 * (for_ms if isinstance(for_ms, int) else 0)]
         return middle([f[face] for f in seen if face in f]), middle([max(f.values()) for f in seen if f])
     def since(b):
         a = b.get("start_us")
@@ -100,7 +103,10 @@ def table(M):
 def test():
     said, clock = "a secret sentence", 86400123456
     n = lambda k: f"0123456789abcdef-line-{k}"
-    line = lambda i, **b: ("hearing/line", dict(line=i, final=True, words=said, start_us=1767300000000000, **b), i)
+    # as a real heard line is written (its shape alone): no end, no face; how long it was is in `sound.for_ms`
+    def real(i, start=1767300000000000, for_ms=1400, sound=None, **b):
+        return dict(line=i, final=True, called=dict(open=False), start_us=start, words=said, sound=dict(for_ms=for_ms, heard_by="server", **(sound or {})), opened="person", **b)
+    line = lambda i, **b: ("hearing/line", real(i, **b), i)
     verdict = lambda i, **b: ("call/verdict", dict(line=i, settled=True, at_us=1767300001000000, **b), i)
     typed = "typed-712-6a1f3c09b2e40"
     M = [line(n(1), faced=True, face="f7", sound=dict(over_room_db=21, voice=clock)), verdict(n(1), called=dict(open=True, why="name")),
@@ -121,12 +127,12 @@ def test():
     assert T([line(n(7)), verdict(n(7), called=dict(open=False, why=said), said_to=said)])[0][6:9] == ("no", "-", "-")
     face = lambda at, **h: ("humans/faces/tracked", dict(faces=[dict(id=i, ymin=0.1, ymax=0.1 + v) for i, v in h.items()]), None, at)
     sound = lambda a, z: ("speaker/played", dict(of="x", start_us=a, end_us=z), None, z)
-    spoken = lambda i, a, **b: ("hearing/line", dict(line=i, final=True, words=said, start_us=a, end_us=a + 2_000_000, **b), i, None)
+    spoken = lambda i, a, **b: ("hearing/line", real(i, a, 2000, **b), i, None)
     R = table([sound(1_000_000, 3_000_000), face(9_000_000, f1=0.2, f2=0.4), face(10_000_000, f1=0.3), sound(20_000_000, 21_000_000),
                spoken(n(1), 8_500_000, face="f1"), spoken(n(2), 20_500_000), spoken(n(3), 500_000)])
     assert [r[9:] for r in R] == [("0.30", "0.40", "5.5"), ("-", "-", "0.0"), ("-", "-", "-")], R
     state = lambda b: ("world/state", of_world(b), None, None)
-    heard = lambda i: ("hearing/line", dict(line=i, final=True, words=said, face=None, faced=False, start_us=8_500_000, end_us=9_900_000), i, None)
+    heard = lambda i: spoken(i, 8_500_000)
     W = state({"signals": {"line": {"line": n(2), "face": "f1", "faced": False, "words": said}},
                "happened": {"entries": [{"ref": n(1), "heard": {"face": "f2", "faced": True, "words": said, "name": "Ann"}}, {"ref": "other"}]}})
     R = table([heard(n(1)), heard(n(2)), heard(n(3)), face(9_000_000, f1=0.2, f2=0.4), W])
@@ -141,5 +147,5 @@ def main():
         M, bad = read(d.rstrip("/"))
         R = table(M)
         for r in R: print("\t".join(r))
-        print(f"{len(R)} lines, {bad} rows not read", file=sys.stderr)
+        print(f"{len(R)} lines, {sum(bad.values())} rows not read" + "".join(f"; {n} of {t} ({e}, {how})" for (t, e, how), n in sorted(bad.items())), file=sys.stderr)
 if __name__ == "__main__": main()
