@@ -1108,6 +1108,21 @@ fn only_the_lamps_own_service_is_told_how_long_an_answer_can_be() {
     assert_eq!(model.body(&unsaid).get("max_tokens"), None);
 }
 
+/// Where an answer ends our own service alone is told; to another it is asked as ever, and whoever asks reads the longer one as well.
+#[test]
+fn only_the_lamps_own_service_is_told_where_an_answer_ends() {
+    let asked = Ask {
+        ends_at: Some("\nseen:"),
+        ..Ask::line("s", WORDS, Vec::new())
+    };
+    let model = over_http2(1);
+    assert_eq!(model.body(&asked).get("stop"), None);
+    let model = model.the_lamps_own();
+    assert_eq!(model.body(&asked)["stop"], json!(["\nseen:"]));
+    let other = Ask::line("s", WORDS, Vec::new());
+    assert_eq!(model.body(&other).get("stop"), None);
+}
+
 /// The stop reason uses the last allowed piece. `[DONE]` crosses the limit, so the
 /// client's failure must also be a failure in the journal, despite the stop reason.
 #[tokio::test]

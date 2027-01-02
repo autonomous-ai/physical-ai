@@ -21,6 +21,9 @@ use std::time::{Duration, Instant};
 pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/describe.md");
 /// What it is asked of the picture last written down and the one of now.
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
+/// Where the answer to [`AGAIN`] ends: before its last line, what else the picture shows. It went onto the lamp's disk for a day, where no program read it, and was 37 of 100 letters of all that a look
+/// wrote (print 4769 on #13470, 2 January). The page asks for it still, to the letter: what stands before a line can't hang on it, and another page would be another question.
+const ENDS_AT: &str = "\nseen:";
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
 /// A description not whole in this long is let go.
@@ -248,6 +251,8 @@ pub struct Said {
     /// Whether somebody is at its own desk, if only by an arm. Absent when it said neither yes nor no.
     pub near: Option<bool>,
     pub seen: Option<String>,
+    /// Whether it is an answer: it says what is seen, or, ended before that ([`ENDS_AT`]), whether anything changed and what they do. One that ran out of room or broke off fails before it comes here.
+    pub whole: bool,
 }
 
 impl Said {
@@ -321,6 +326,8 @@ pub fn read(answer: &str) -> Said {
         }
         had.push(label);
     }
+    said.whole =
+        said.seen.is_some() || said.changed.is_some() && had.iter().any(|label| label == "doing");
     said
 }
 
@@ -417,10 +424,13 @@ fn asks_beside(called: &str, older: &Frame, newer: &Frame, now_us: u64) -> Ask {
         Some(cut) => cut.map(|jpeg| crate::stream::jpeg_url(&jpeg)),
         None => [older.data_url(), newer.data_url()],
     };
-    asks(
-        AGAIN,
-        with_pictures(&told, &pictures.each_ref().map(String::as_str)),
-    )
+    Ask {
+        ends_at: Some(ENDS_AT),
+        ..asks(
+            AGAIN,
+            with_pictures(&told, &pictures.each_ref().map(String::as_str)),
+        )
+    }
 }
 
 struct Running {
@@ -1068,7 +1078,7 @@ impl Describer {
     fn once_more(&mut self, said: Said) -> Option<Said> {
         let running = self.running.as_mut()?;
         let names = said.changed != Some(false)
-            && said.seen.is_some()
+            && said.whole
             && said.thing.as_deref().is_some_and(|thing| !thing.is_empty());
         let beside = (running.beside).filter(|_| names && !running.again);
         let place = beside
@@ -1097,7 +1107,7 @@ impl Describer {
     /// picture would only be dreamt of twice. Nothing while that is asked. Without a newer one of that place it is told as what may be wrong.
     fn asks_who_came(&mut self, said: Said) -> Option<Said> {
         let running = self.running.as_ref()?;
-        let doubted = said.changed != Some(false) && said.seen.is_some() && came(&said.who);
+        let doubted = said.changed != Some(false) && said.whole && came(&said.who);
         let beside = (running.beside).filter(|_| doubted).filter(|beside| {
             !self.anybody_since(beside.of_us) || !self.bears_out(&said.who, beside.of_us)
         });
@@ -1284,7 +1294,8 @@ impl Describer {
                 }
                 Ended::Same { of_ms, at_ms }
             }
-            (Ok(mut said), _) if said.seen.is_some() => {
+            // A first look has nothing but what it sees.
+            (Ok(mut said), _) if said.seen.is_some() || said.whole && beside.is_some() => {
                 let at_us = frame.at_us;
                 // Before the older one is let go.
                 // Or by the looks themselves: what is different on a desk where somebody sits, if only by an arm, didn't move by itself.
@@ -1351,7 +1362,8 @@ impl Describer {
                 }
                 Ended::Written {
                     at_ms,
-                    text: said.seen.take().unwrap_or_default(),
+                    // For the lamp's own day: beside an older picture what was different, as what else is seen isn't written there.
+                    text: (said.seen.take().or_else(|| said.different())).unwrap_or_default(),
                     new: said.different().zip(beside).map(|(what, beside)| New {
                         what,
                         // Where it doesn't say, there may be one.
@@ -1531,12 +1543,13 @@ mod tests {
                 .unwrap()
                 .push(serde_json::to_string(&ask.messages).unwrap());
             let answer = self.answers.lock().unwrap().pop_front();
+            let answer = answer.map(|answer| ended_there(answer, ask.ends_at));
             let (tx, rx) = mpsc::channel(4);
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(40)).await;
                 match answer {
                     Some(answer) => {
-                        let _ = tx.send(Piece::Text(answer.to_owned())).await;
+                        let _ = tx.send(Piece::Text(answer)).await;
                         let _ = tx.send(Piece::Done).await;
                     }
                     None => tx.closed().await,
@@ -1544,6 +1557,18 @@ mod tests {
             });
             rx
         }
+    }
+
+    /// `answer` as our service gives it, which ends it at `end`. Of those below that haven't the page's line of what they do it says that they do nothing; and `near`, which the page asks for no
+    /// more, stands behind `seen` in them.
+    fn ended_there(answer: &str, end: Option<&str>) -> String {
+        let Some((said, behind)) = end.and_then(|end| answer.split_once(end)) else {
+            return answer.to_owned();
+        };
+        let near = behind.lines().filter(|line| line.starts_with("near:"));
+        let does = (!said.contains("\ndoing:")).then_some("doing: no");
+        let all: Vec<_> = [said].into_iter().chain(near).chain(does).collect();
+        all.join("\n")
     }
 
     const S: u64 = 1_000_000;
@@ -2289,8 +2314,8 @@ mod tests {
             let Ended::Written { new, text, at_ms } = ended(&mut describer).await else {
                 panic!("not written");
             };
-            assert_eq!((text.as_str(), at_ms), ("Somebody.", 2));
             let new = new.unwrap();
+            assert!(new.told().contains(text.split(';').next().unwrap()) && at_ms == 2);
             assert_eq!(new.borne_out(), (seen, who), "{again}");
             assert_eq!(new.told().contains("saw them both times"), who && !seen);
             assert_eq!(new.told().contains("may be wrong"), !who);
@@ -2921,7 +2946,7 @@ mod tests {
             "thing: new, a notebook\nseen: A notebook.",
             "changed: yes\nthing: new, a \"red\" box, left of the notebook\nseen: A notebook, a mug and a red box.",
             "changed: no\nthing: new, a box\nseen:",
-            "changed: yes\nnew:\nseen: A notebook.",
+            "changed: yes\nthing:\nseen: A notebook.",
         ]);
         assert!(describer.show(&frame(0, 1), 0, 1));
         assert_eq!(ended(&mut describer).await, written(1, "A notebook."));
@@ -2929,7 +2954,7 @@ mod tests {
         let Ended::Written { text, new, .. } = ended(&mut describer).await else {
             panic!("not written");
         };
-        assert_eq!(text, "A notebook, a mug and a red box.");
+        assert_eq!(text, "new, a \"red\" box, left of the notebook");
         assert_eq!(
             new.unwrap().told(),
             "you looked where you had looked 23 min before, and this is different there now: \"new, a 'red' box, left of the notebook\""
@@ -2940,7 +2965,7 @@ mod tests {
             Ended::Same { of_ms: 2, at_ms: 3 }
         );
         assert!(describer.show(&frame(25 * 60 * S, 4), 25 * 60 * S, 4));
-        assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
+        assert_eq!(ended(&mut describer).await, written(4, ""));
     }
 
     /// What is different is told whatever it is. A thing, who came or went, and how somebody sits now are kept apart by the model's own yes and no.
@@ -3325,7 +3350,12 @@ mod tests {
             }
         );
         assert!(describer.show(&frame(20 * S, 3), 21 * S, 20));
-        assert_eq!(ended(&mut describer).await, written(20, "He left."));
+        let left = ended(&mut describer).await;
+        assert_eq!(
+            left,
+            written(20, ""),
+            "nothing is different, by its own lines"
+        );
         let asked = model.asked.lock().unwrap();
         let shows = |at: usize, mark: u8| asked[at].contains(&frame(0, mark).data_url());
         assert!(shows(0, 1) && !asked[0].contains("older"));
@@ -3383,8 +3413,49 @@ mod tests {
                 said(None, Some("a desk")),
             ),
         ] {
-            assert_eq!(read(answer), want, "{answer}");
+            let whole = want.seen.is_some();
+            assert_eq!(read(answer), Said { whole, ..want }, "{answer}");
         }
+    }
+
+    /// The look ends before the last line of its page: all that is read stands in front of it, and an answer that has it is read as one that hasn't. A line asked for behind it would never come.
+    #[test]
+    fn a_look_ends_before_what_nobody_reads() {
+        let labels = ["changed", "thing", "who", "doing", "seen"];
+        let asked: Vec<_> = (AGAIN.lines())
+            .filter_map(|line| line.split_once(": "))
+            .map(|(label, _)| label)
+            .filter(|label| label.chars().all(char::is_lowercase))
+            .collect();
+        assert_eq!(asked, labels, "the page");
+        let ask = asks_beside("The older one", &frame(0, 1), &frame(S, 2), 2 * S);
+        assert_eq!(ask.ends_at, Some(ENDS_AT));
+        for answer in [
+            "changed: yes\nthing: new, a cup, on the left\nwho: came, somebody in a coat\ndoing: they put it down\nseen: A desk and a cup.",
+            "changed: yes\nthing: no\nwho: no\ndoing: no\nseen: A desk.",
+            "**changed:** yes\n**thing:** moved, a pen\n**who:** no\n**doing:** they write\nseen: A desk.",
+        ] {
+            let (all, cut) = (read(answer), read(answer.split_once(ENDS_AT).unwrap().0));
+            assert!(all.whole && cut.whole && cut.seen.is_none(), "{answer}");
+            let seen = all.seen.clone();
+            assert_eq!(Said { seen, ..cut }, all, "{answer}");
+        }
+        // Without what they do it isn't an answer, nor without a word on whether anything changed.
+        for half in [
+            "changed: yes\nthing: new, a cup\nwho: no",
+            "doing: they write",
+            "doing: no",
+        ] {
+            assert!(!read(half).whole, "{half}");
+        }
+    }
+
+    /// A first look has nothing but what it sees: without that it is none, though it says what they do.
+    #[tokio::test]
+    async fn a_first_look_needs_what_it_sees() {
+        let (_model, mut describer) = describer(&["changed: yes\ndoing: they write"]);
+        assert!(describer.show(&frame(0, 1), 0, 1));
+        assert!(matches!(ended(&mut describer).await, Ended::Failed(_)));
     }
 
     /// With nothing before it, a picture can't be the same; a no beside words is still a no; and

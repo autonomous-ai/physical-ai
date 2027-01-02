@@ -53,6 +53,8 @@ pub struct Ask {
     pub what: &'static str,
     /// The most tokens its answer can be, thinking included ([`Self::of`]). None: whoever asks gives it up by the clock.
     pub most: Option<u32>,
+    /// Where its answer ends, though the model would write on: nobody reads what would stand behind. Only our own service is told ([`ChatModel::body`]); another's answer is as long as ever.
+    pub ends_at: Option<&'static str>,
     /// How much of its system message, in bytes from the front, is the same at the next line too. 0: nobody says.
     pub stays: usize,
     /// The system message's parts by name and size in bytes, in order, for the journal ([`parted`]): never a word of
@@ -1036,6 +1038,9 @@ impl ChatModel {
         }
         if let (true, Some(most)) = (self.lamps_own, most) {
             body.entry("max_tokens").or_insert(json!(most));
+        }
+        if let (true, Some(end)) = (self.lamps_own, ask.ends_at) {
+            body.entry("stop").or_insert(json!([end]));
         }
         let (messages, tools) = self.in_its_names(ask);
         body.insert("messages".into(), Value::Array(messages));
