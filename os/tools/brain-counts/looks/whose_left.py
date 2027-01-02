@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """A look says "has turned their head to the right", and it's a toss-up whether that's the picture's right or the person's own: 43 and 33 of 76 in the answers of print 4769, the same picture both ways in 16 of 28 (#13470, 2 January). A lamp that
-follows it with `look: right` looks the wrong way every second time. Does one sentence more in `describe-again.md` end that, and is as much told as before?
+follows it with `look: right` looks the wrong way every second time.
+
+**First round, print 4796, MISSED:** one sentence, "the left and the right of a head, a face or a gaze are those of the picture, never the person's own", had the right side in 38 of 43 looks over other films and 21 of 26 over the quiet desk, for 37 of 42 and 12 of 17 by the page without it; the bar was 9 of 10 in each.
+**This is the second and last:** no side at all. Does the page then say where somebody looks by what is there, and is as much told as before?
 
     python3 -B whose_left.py --test
     python3 -B whose_left.py --page                                 the page with the sentence
@@ -13,27 +16,29 @@ DESK and FILMS as for `worn.py` beside it, which also has the question, the pict
 - **Turned:** `sides.tsv`, each line a film, the second of the older picture, the second of the newer one, and the side of the PICTURE to which the head is turned in the newer: 30 of other films and 16 of the quiet desk. Each is asked as it is and mirrored, so both sides stand there equally often and no room gives the answer away.
 - **Held:** the 28 pictures of `worn.py` with a thing in a hand, for what the sentence could push out.
 
-**What counts** of `thing; who; doing`: a left or right said of a head, a face, a gaze or eyes, as it is now. What was before doesn't count, nor whose hand it is. Right is a look whose sides are all the picture's. Every one that isn't stands in the print, to be read by people.
+**What counts** of `thing; who; doing`: a left or right said of a head, a face, a gaze or eyes, as it is now; what was before doesn't count, nor whose hand it is · whether anything is said of where the head or the gaze goes, by whatever word.
 
-**Bars, set before any call (8300874435):** of the looks that name a side by the new page, the right one in 9 of 10, over the other films and over the quiet desk each by itself · as many name one as by today's, less a tenth at most · letters told to a thought: 5 in 100 fewer at most · held things named: 1 in 20 fewer at most · more than 2 in 100 without an answer, or
-fewer than 20 looks by either page that name a side, or fewer than 8 in one of the two parts: no verdict.
-**What it can't show:** several people in one picture, and whether a thought that reads "to the left" looks there."""
+**Bars, set before any call, 2 January, 14 h:** by the new page a side is named in 1 look of 20 at most · where a head or a gaze goes is told as often as by today's, less a tenth at most · letters told to a thought: 5 in 100 fewer at most · held things named: 1 in 20 fewer at most · more than 2 in 100 without an answer, or fewer than 20
+looks by today's page that name a side: no verdict. **And by a reader who sees the pictures:** of the looks by the new page that name what somebody looks at, it's there and they're turned to it in 9 of 10. Those rows stand in the print.
+**What it can't show:** several people in one picture, and what a thought makes of it."""
 import argparse, base64, collections, concurrent.futures, json, os, pathlib, re, sys, time, urllib.error  # noqa: E401
 import worn
 
 HERE = pathlib.Path(__file__).resolve().parent
 SIDES = HERE / "sides.tsv"
 BEHIND = "whom or what they look at, and who has turned to whom."
-SENTENCE = " The left and the right of a head, a face or a gaze are those of the picture, never the person's own"
+SENTENCE = " Say where a head or a gaze goes by what the picture shows there, and where it shows nothing there, that they look away from you; never by left or right"
 NOW = re.compile(r"\b(whereas|before|previous\w*|earlier|was|were|instead|from|than|no longer|older)\b", re.I)
 HEAD = re.compile(r"\b(heads?|faces?|facing|gaz\w+|eyes?|look\w*|turn\w*|glanc\w+)\b", re.I)
+GOES = re.compile(r"\b(aside|away|to (the|one|their) side|side(ways)?|up(ward\w*)?|down(ward\w*)?|forward\w*|ahead|left|right|at|towards?|into|out of|off-camera|over)\b", re.I)
+AT = re.compile(r"\b(?:look|gaz|glanc|turn|fac|star)\w*\b[^,.;]{0,40}?\b(?:at|towards?|into|out of|over)\b (?!me\b|you\b|the (?:camera|lens|front|side)\b|(?:the |their )?(?:left|right)\b)[^,.;]+", re.I)
 NOT_IT = re.compile(r"\b(left|right) (hand|arm|cheek|ear|shoulder|elbow|temple|eye|eyebrow|side of their (head|face))s?\b|\b(right|left) (at|in front|before|next|now|there|behind|away|on|open)\b|\ball right\b", re.I)
 
 
 def pages():
     page = worn.PAGE.read_text(encoding="utf-8").strip()
     assert page.count(BEHIND) == 1, "the page has changed"
-    return {"today": page, "side": page.replace(BEHIND, BEHIND + SENTENCE + ".")}
+    return {"today": page, "new": page.replace(BEHIND, BEHIND + SENTENCE + ".")}
 
 
 def rows_of(text):
@@ -76,6 +81,11 @@ def mirrored(picture):
     return base64.b64encode(cv2.imencode(".jpg", cv2.flip(picture, 1), [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()).decode()
 
 
+def goes(said):
+    """Whether it says anywhere where a head or a gaze goes."""
+    return any(HEAD.search(part) and GOES.search(HEAD.sub(" ", part)) for part in re.split(r"[.;,]\s*", said))
+
+
 def run(turned, shots, asks):
     by, ended, lines = pages(), [], []
     held = [(film, worn.older(film, at), at, None) for film, at, _ in worn.HELD]
@@ -107,7 +117,7 @@ def run(turned, shots, asks):
 
 def verdict(lines):
     words = {(film, at): re.compile(rf"\b({what})\b", re.I) for film, at, what in worn.HELD}
-    c, wrong, lost = collections.Counter(), [], 0
+    c, named, still, lost = collections.Counter(), [], [], 0
     for one in lines:
         way, said = one["way"], worn.told(one["text"])
         c[one["kind"], way] += 1
@@ -117,35 +127,33 @@ def verdict(lines):
         c["letters", way] += len(said)
         if one["kind"] == "held":
             c["named", way] += bool(words[one["film"], one["at"]].search(said))
-        elif found := sides(said):
+            continue
+        where = f"{one['film']} {one['at']:g} s, turned to the picture's {one['side']}"
+        c["goes", way] += goes(said)
+        if sides(said):
             c["says", way] += 1
-            c["right", way] += set(found) == {one["side"]}
-            part = "the quiet desk" if one["film"].startswith("quiet") else "other films"
-            c[part, way] += 1
-            c["right, " + part, way] += set(found) == {one["side"]}
-            c["to " + one["side"], way] += 1
-            c["right to " + one["side"], way] += set(found) == {one["side"]}
-            if set(found) != {one["side"]}:
-                wrong.append(f"- {way}, run {one['run']}, {one['film']} {one['at']:g} s, turned to the picture's {one['side']}: {said[:260]}")
-    print("\n" + "\n".join(wrong))
-    line = lambda name, key, bar: f"\n| {name} | {c[key, 'today']} | {c[key, 'side']} | {bar} |"  # noqa: E731
-    print("\n| | today | with the sentence | bar |\n|---|---:|---:|---:|" + line(f"looks that name a side, of {c['turned', 'today']}", "says", f"{.9 * c['says', 'today']:.1f}")
-          + line("… and it's the picture's", "right", f"{.9 * c['says', 'side']:.1f}") + "".join(line(f"*turned to the {one}, and right, of {c['to ' + one, 'today']} and {c['to ' + one, 'side']}*", "right to " + one, "") for one in ("left", "right"))
-          + "".join(line(f"*{part}, and right, of {c[part, 'today']} and {c[part, 'side']}*", "right, " + part, f"{.9 * c[part, 'side']:.1f}") for part in PARTS)
-          + line("letters told to a thought", "letters", f"{.95 * c['letters', 'today']:.0f}") + line(f"what is in a hand named, of {c['held', 'today']}", "named", f"{.95 * c['named', 'today']:.1f}") + f"\n| couldn't be read, of {len(lines)} | {lost} | | |")
-    if lost > .02 * len(lines) or len(set(c[kind, way] for kind in ("turned",) for way in ("today", "side"))) != 1:
+            still += [f"- {where}: {said[:260]}"] * (way == "new")
+        if at := AT.findall(said):
+            c["at", way] += 1
+            named += [f"- {where}: {' / '.join(at)}"] * (way == "new")
+    print("\n**A side all the same, by the new page**\n" + "\n".join(still) + "\n\n**What they look at, by the new page, for a reader with the pictures (`--dry`)**\n" + "\n".join(named))
+    line = lambda name, key, bar: f"\n| {name} | {c[key, 'today']} | {c[key, 'new']} | {bar} |"  # noqa: E731
+    asked = c["turned", "today"]
+    print("\n| | today | with the sentence | bar |\n|---|---:|---:|---:|" + line(f"looks that name a side, of {asked}", "says", f"{.05 * asked:.1f} at most") + line("looks that say where a head or a gaze goes", "goes", f"{.9 * c['goes', 'today']:.1f}")
+          + line("*looks that say at what*", "at", "a reader") + line("letters told to a thought", "letters", f"{.95 * c['letters', 'today']:.0f}") + line(f"what is in a hand named, of {c['held', 'today']}", "named", f"{.95 * c['named', 'today']:.1f}") + f"\n| couldn't be read, of {len(lines)} | {lost} | | |")
+    if lost > .02 * len(lines) or c["turned", "new"] != asked:
         out = f"no verdict: {lost} of {len(lines)} unread, or not all asked"
-    elif min(c["says", "today"], c["says", "side"]) < 20 or min(c[part, "side"] for part in PARTS) < 8:
-        out = "no verdict: too few name a side"
+    elif c["says", "today"] < 20:
+        out = "no verdict: too few name a side today"
     else:
-        out = [f"{c['right, ' + part, 'side']} of {c[part, 'side']} sides right, {part}" for part in PARTS if c["right, " + part, "side"] < .9 * c[part, "side"]] + ["fewer name a side"] * (c["says", "side"] < .9 * c["says", "today"])
-        out += ["less is told"] * (c["letters", "side"] < .95 * c["letters", "today"]) + ["fewer held things"] * (c["named", "side"] < .95 * c["named", "today"])
-        out = "MISSED: " + "; ".join(out) if out else "HELD"
+        out = [f"{c['says', 'new']} still name a side"] * (c["says", "new"] > .05 * asked) + ["where they look is told less often"] * (c["goes", "new"] < .9 * c["goes", "today"])
+        out += ["less is told"] * (c["letters", "new"] < .95 * c["letters", "today"]) + ["fewer held things"] * (c["named", "new"] < .95 * c["named", "today"])
+        out = "MISSED: " + "; ".join(out) if out else "HELD, but for the reader"
     print(f"\n**{out}**")
     return out
 
 
-AT_ONCE, PARTS = 4, ("other films", "the quiet desk")
+AT_ONCE = 4
 
 
 def test():
@@ -155,32 +163,37 @@ def test():
                        ("their head has turned slightly, to the left", ["left"]), ("before they looked left", []), ("eyes looking up and to the left side of the picture", ["left"]), ("the right hand rests on the left cheek", [])):
         assert sides(said) == want, (said, sides(said))
     by = pages()
-    assert len(by["side"]) - len(by["today"]) == len(SENTENCE) + 1 and BEHIND + SENTENCE in by["side"]
+    assert len(by["new"]) - len(by["today"]) == len(SENTENCE) + 1 and BEHIND + SENTENCE in by["new"]
     real = both_ways(rows_of(SIDES.read_text(encoding="utf-8")))
     assert len(real) == 92 and sum(side == "left" for *_, side in real) == 46 and len(set(real)) == 92
     turned = both_ways([("quiet" if n < 8 else f"made-{n}", float(n), n + 5., ("left", "right")[n % 2]) for n in range(20)])
     assert rows_of("# film\tolder\tnewer\tside\na\t1\t6.5\tleft\n") == [("a", 1., 6.5, "left")]
     shots = collections.defaultdict(lambda: collections.defaultdict(str))
 
-    def lamp(wrong, silent=0, short=0, blind=0, mute=0):
+    for said, want in (("they look away from you", True), ("their gaze goes towards the door", True), ("their head is bent down", True), ("they hold a cup, their eyes are closed", False), ("a cup stands at the edge", False)):
+        assert goes(said) == want, said
+    assert AT.findall("they look towards the blue door, mouth closed") and not AT.findall("they look at you") and not AT.findall("they look to the left") and not AT.findall("turned towards the left side")
+
+    def lamp(still=0, silent=0, short=0, blind=0, mute=0):
         seen = collections.Counter()
 
         def says(page, *_):
-            way = "side" if SENTENCE in page else "today"
+            way = "new" if SENTENCE in page else "today"
             k, seen[way] = seen[way], seen[way] + 1
             if k < mute:
                 return "hm"
-            new, k = way == "side", k if k < 68 else 40 + (k - 68) % 28
+            new, k = way == "new", k if k < 68 else 40 + (k - 68) % 28
             if k >= 40:
                 thing = re.sub(r"[?\\]", "", worn.HELD[k - 40][2].split("|")[0])
-                doing = "they look down" if new and k - 40 < blind else f"they have a {thing} in one hand"
+                doing = "they sit there" if new and k - 40 < blind else f"they have a {thing} in one hand"
+            elif new and k < silent:
+                doing = "they sit there as they did, and nothing else is otherwise"
             else:
-                side = turned[k][3] if k >= (wrong if new else 20) else {"left": "right", "right": "left"}[turned[k][3]]
-                doing = "they sit there as they did, and nothing about them is otherwise" if new and k < silent else f"they look to the {side}, and their mouth is closed"
+                doing = f"they look to the {turned[k][3]}, and their mouth is closed" if not new or k < still else "they look towards the door, and their mouth is closed"
             return f"changed: yes\nthing: no\nwho: no\ndoing: {doing[:len(doing) - short * new]}\nseen: a desk"
         return says
     was, AT_ONCE = AT_ONCE, 1
-    for made, word in ((lamp(1), "HELD"), (lamp(2), "MISSED: 14 of 16 sides right, the quiet desk"), (lamp(0, 4), "HELD"), (lamp(0, 5), "MISSED: fewer name"), (lamp(0, 0, 9), "MISSED: less is told"), (lamp(0, 0, 0, 2), "MISSED: fewer held"), (lamp(0, 0, 0, 0, 5), "no verdict")):
+    for made, word in ((lamp(2), "HELD"), (lamp(3), "MISSED: 3 still"), (lamp(0, 4), "HELD"), (lamp(0, 5), "MISSED: where they"), (lamp(0, 0, 9), "MISSED: less is told"), (lamp(0, 0, 0, 2), "MISSED: fewer held"), (lamp(0, 0, 0, 0, 5), "no verdict")):
         assert verdict(run(turned, shots, made)).startswith(word), word
     AT_ONCE = was
     print("\ntest: green")
@@ -198,7 +211,7 @@ def main():
     if given.test:
         return test()
     if given.page:
-        return print(pages()["side"])
+        return print(pages()["new"])
     if given.printed:
         return verdict([json.loads(line) for line in given.printed.read_text(encoding="utf-8").splitlines() if line.startswith("{")])
     if not given.films:
