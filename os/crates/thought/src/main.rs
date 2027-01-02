@@ -2108,9 +2108,10 @@ fn run(args: Args) -> Result<(), String> {
                 let between = stream.take_in_between();
                 if between != Default::default() {
                     eprintln!(
-                        "pai-thought: between its thoughts in the last minute: {} looks at it began none, {} times somebody looked on and got none, \
+                        "pai-thought: between its thoughts in the last minute: {} looks at it began none, {} times somebody looked on while others talked, {} times by a look that had been answered, \
                          {} times asked for a small thing of its own, {} done, {} times whether somebody is still at it, {} times no longer",
                         between.glances,
+                        between.listened,
                         between.looked_on,
                         between.asked,
                         between.did,

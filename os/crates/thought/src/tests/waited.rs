@@ -3667,6 +3667,15 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
         people: 0,
         ..desk(json!({"voices_recent": 0, "people": [], "here": {"someone": false}}))
     };
+    let looks = View {
+        faced: true,
+        ..desk(json!({"voices_recent": 0}))
+    };
+    let mut folded = desk(json!({"voices_recent": 0}));
+    folded.now.posture = Some(pai_mind::now::Posture {
+        stand: "folded".into(),
+        ..Default::default()
+    });
     let none = Fresh::default;
     let finds = |at_s: u64| a_look("holds a pen", at_s, false);
     let smiles = |at_s: u64| a_face_of(at_s, "smiles", false, &["v-1"]);
@@ -3794,8 +3803,8 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
         ),
         (
             120,
-            "with nobody there",
-            &gone,
+            "while somebody looks at it",
+            &looks,
             finds(120),
             &still,
             "small_stretch",
@@ -3805,6 +3814,28 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
         ),
         (
             130,
+            "folded, as it would get up for it",
+            &folded,
+            finds(130),
+            &still,
+            "small_stretch",
+            0,
+            0,
+            0,
+        ),
+        (
+            140,
+            "with nobody there",
+            &gone,
+            finds(140),
+            &still,
+            "small_stretch",
+            0,
+            0,
+            0,
+        ),
+        (
+            150,
             "what they ask of it begins a thought",
             &asks_it,
             none(),
@@ -3815,15 +3846,15 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
             0,
         ),
         (
-            140,
+            160,
             "what they asked of it holds",
             &asks_it,
-            finds(140),
+            finds(160),
             &still,
             "small_stretch",
             0,
-            1,
-            1,
+            0,
+            0,
         ),
     ] {
         *model.record.lock().unwrap() = record.clone();
@@ -3864,7 +3895,7 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
         }
     }
     let between = stream.take_in_between();
-    assert_eq!((between.asked, between.did), (3, 2));
+    assert_eq!((between.asked, between.did), (2, 1));
     assert_eq!(stream.take_in_between(), Default::default(), "counted once");
     let asked = model.asked.lock().unwrap();
     assert!(
@@ -3874,12 +3905,6 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
             && asked[0].contains("What you did in the last ten minutes: nothing"),
         "{}",
         asked[0]
-    );
-    assert!(
-        !asked[0].contains("asked of you")
-            && asked[2].contains("What was asked of you, and holds: - keep still while I write"),
-        "{}",
-        asked[2]
     );
 }
 
@@ -3898,6 +3923,10 @@ async fn who_has_left_off_begins_a_thought() {
         .only_for_what_it_waits_for();
     let works = desk(json!({"voices_recent": 0}));
     let talks = desk(json!({"voices_recent": 1}));
+    let speaks = View {
+        conversation_open: true,
+        ..desk(json!({"voices_recent": 0}))
+    };
     let gone = View {
         nobody_here: true,
         people: 0,
@@ -3914,8 +3943,11 @@ async fn who_has_left_off_begins_a_thought() {
         (40, &works, "types", "stopped", 0, 0),
         (50, &works, "shuts the laptop", "stopped", 1, 1),
         (60, &works, "gets up", "what?", 0, 1),
-        (70, &talks, "puts on a coat", "stopped", 0, 0),
-        (80, &gone, "", "stopped", 0, 0),
+        // A thought is under way as they leave off: it is asked about behind it.
+        (66, &speaks, "shuts the lid", "stopped", 0, 0),
+        (72, &works, "", "stopped", 1, 1),
+        (78, &talks, "puts on a coat", "stopped", 0, 0),
+        (84, &gone, "", "stopped", 0, 0),
         (90, &works, "reads", "stopped", 0, 0),
     ] {
         *model.small.lock().unwrap() = says;
@@ -3952,5 +3984,5 @@ async fn who_has_left_off_begins_a_thought() {
         asked[1]
     );
     let between = stream.take_in_between();
-    assert_eq!((between.still_asked, between.stopped), (3, 1));
+    assert_eq!((between.still_asked, between.stopped), (4, 2));
 }

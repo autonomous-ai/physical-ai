@@ -694,6 +694,8 @@ pub struct Fresh {
     pub model_answered: bool,
     /// Who looks at it, and neither smiles nor laughs who didn't before ([`crate::face::New::glance`]).
     pub glances: Vec<Glance>,
+    /// A look has found something otherwise than before.
+    pub looks_found: bool,
     /// What a look wrote that found nobody come or go and no other thing, so what somebody does, and when its picture was taken.
     pub doing: Vec<(u64, String)>,
     /// The model that the steps ask answered a look, or what somebody's face shows. A look that had just seen a fire waited up to a minute for the thought (Radio on #13270, 31 December). It
@@ -732,6 +734,7 @@ impl Fresh {
         self.passes |= who && new.known;
         self.things |= thing;
         self.perhaps |= new.near || new.who && new.anybody;
+        self.looks_found = true;
         if !thing && !who {
             self.doing.push((new.at_us, new.what.clone()));
         }
@@ -2764,6 +2767,8 @@ pub struct Stream {
     /// What the last looks wrote of what somebody does, and the question whether they are still at it ([`crate::still`]).
     doing: Vec<(u64, String)>,
     still_asking: Option<StillAsking>,
+    /// The newest such line that couldn't be asked about yet.
+    still_waits: Option<(u64, String)>,
     still_n: u64,
     /// The last thought began because it got dark or light. Until something else has begun one, the next turn is told with the next: a film in a dark room turns it every few seconds, and
     /// each had begun one, 47 in ten minutes (Quiet on #13392, 1 January).
@@ -2943,7 +2948,8 @@ enum Told {
 pub struct InBetween {
     /// Somebody looked at it, and that began no thought.
     pub glances: u32,
-    /// Somebody still looked as it looked at them once more, and that began none: who waited in vain is among them.
+    /// Somebody still looked as it looked at them once more, and that began none: while others talked, so that they only listened; and as the look they still look by had been answered already.
+    pub listened: u32,
     pub looked_on: u32,
     /// It was asked for a small thing of its own, and did one.
     pub asked: u32,
@@ -2957,6 +2963,8 @@ pub struct InBetween {
 struct StillAsking {
     call: Call,
     began: Instant,
+    /// The look's line it is asked of, and when.
+    of: (u64, String),
     about: Option<About>,
 }
 
@@ -3205,6 +3213,7 @@ impl Stream {
             in_between: InBetween::default(),
             doing: Vec::new(),
             still_asking: None,
+            still_waits: None,
             still_n: 0,
             talk_waits: false,
             deed_waits: None,
@@ -3624,7 +3633,8 @@ impl Stream {
         (self.glance_waits, self.looks_on, self.glances) = (false, false, None);
         // What they were at, and what was asked by it.
         self.doing.clear();
-        (self.still_asking, self.small_asking, self.small_waits) = (None, None, false);
+        (self.still_asking, self.still_waits) = (None, None);
+        (self.small_asking, self.small_waits) = (None, false);
         self.went_on = 0;
         (self.glancing, self.glanced) = (Turned::new(), Turned::new());
         (self.waited_before, self.look_began) = (Vec::new(), Vec::new());
@@ -4114,7 +4124,10 @@ impl Stream {
                 let listens = glance.amid_talk && !self.radio_alone;
                 if who.is_empty() || listens {
                     self.went_on += 1;
-                    self.in_between.looked_on += 1;
+                    match listens && !who.is_empty() {
+                        true => self.in_between.listened += 1,
+                        false => self.in_between.looked_on += 1,
+                    }
                 } else {
                     (self.looks_on, answered) = (true, true);
                     self.look_began
@@ -4156,7 +4169,6 @@ impl Stream {
             } else {
                 let (times, from_us, _) = self.glances.unwrap_or((0, glance.at_us, glance.at_us));
                 self.glances = Some((times + 1, from_us, glance.at_us));
-                self.small_waits = true;
                 self.in_between.glances += 1;
             }
         }
@@ -4222,7 +4234,6 @@ impl Stream {
 
     /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
     fn happens(&mut self, came_us: u64, at_us: u64, what: What) {
-        self.small_waits |= matches!(what, What::Looked(_));
         // What the world told, whom a line was for, and what its second look saw begin their thought by themselves, or none. Nor does an act that no step asked
         // for: a head that turned to a face, in 30 of 40 such thoughts of an hour (Reviewer 1 on #13196, 30 December). All are told with the next.
         let begun = match &what {
@@ -6578,34 +6589,39 @@ impl Stream {
         });
     }
 
-    /// Asks whether somebody is still at what they were at, at each look that wrote only what they do ([`crate::still`]): where nobody talks, as amid a talk whoever looks at it begins a thought.
+    /// Asks whether somebody is still at what they were at, at each look that wrote only what they do ([`crate::still`]): where nobody talks, as amid a talk whoever looks at it begins a thought. What can't be asked about just now waits,
+    /// the newest alone, and is what they were at before only once that has been asked: laid there at once, "shuts the laptop" amid a thought was told with the next look as what they had been at all along (Quiet 2 on #13470).
     fn asks_whether_still(&mut self, now_us: u64, view: &View, doing: Vec<(u64, String)>) {
         // Whoever sits down next goes on with nothing of theirs.
         if view.nobody_here {
             self.doing.clear();
+            self.still_waits = None;
         }
-        let Some((at_us, now)) = doing.last().cloned() else {
+        if let Some(newest) = doing.into_iter().next_back() {
+            self.still_waits =
+                Some(newest).filter(|(_, now)| self.doing.iter().all(|(_, had)| had != now));
+        }
+        // The first line of a visit has nothing before it, and amid a talk it isn't asked.
+        if self.doing.is_empty() || self.a_talk_goes_on(&view.world) {
+            self.doing.extend(self.still_waits.take());
+            keep_newest(&mut self.doing, crate::still::BEFORE);
+            return;
+        }
+        let may = self.still_asking.is_none()
+            && !self.find_waits
+            && self.has_time_for_something_small(view);
+        let Some(of) = self.still_waits.take_if(|_| may) else {
             return;
         };
-        let before = self.doing.clone();
-        for (at_us, what) in doing {
-            self.doing.retain(|(_, had)| *had != what);
-            self.doing.push((at_us, what));
-        }
-        keep_newest(&mut self.doing, crate::still::BEFORE);
-        let known = before.iter().any(|(_, had)| *had == now);
-        let quiet = self.has_time_for_something_small(view);
-        if before.is_empty() || known || !quiet || self.find_waits || self.still_asking.is_some() {
-            return;
-        }
         self.still_n += 1;
         self.in_between.still_asked += 1;
         let id = format!("{}-still", step_id(&self.run, self.still_n));
-        let ask = crate::still::ask(&before, &now, at_us);
+        let ask = crate::still::ask(&self.doing, &of.1, of.0);
         self.still_asking = Some(StillAsking {
             about: self.given(&id, "still", view, now_us, (&ask, &[], &[])),
             call: Call::start(&self.model, ask, STEP_WITHIN),
             began: Instant::now(),
+            of,
         });
     }
 
@@ -6629,7 +6645,14 @@ impl Stream {
             let took = (took_ms, asking.call.came());
             crate::day_rows::came_back(about, now_us, took, how, text, why);
         }
-        let stopped = answer.ok().and_then(|text| crate::still::stopped(&text));
+        let Ok(answer) = answer else {
+            // Nothing is known of it: it is asked again, if no newer one waits.
+            self.still_waits.get_or_insert(asking.of);
+            return;
+        };
+        self.doing.push(asking.of);
+        keep_newest(&mut self.doing, crate::still::BEFORE);
+        let stopped = crate::still::stopped(&answer);
         if stopped == Some(true) && !view.closed && !view.nobody_here {
             self.in_between.stopped += 1;
             self.find_waits = true;
@@ -6650,6 +6673,14 @@ impl Stream {
         idle && !theirs && !shut && !view.nobody_here && view.sees_somebody()
     }
 
+    /// Whether a small act is in nobody's way: nobody looks at it, or it would turn away from them just then, and it stands. Folded it would get up for it first (Reviewer 4 on #13470, 2 January).
+    fn may_do_something_small(&self, view: &View) -> bool {
+        let stands = (view.now.posture.as_ref()).is_none_or(|posture| posture.stand == "standing");
+        // "Keep still while I write": nobody has counted yet whether this short question keeps to what was asked of it, so the thought alone weighs that (Reviewer 4 and Quiet 2 there).
+        let asked = !view.asked.is_empty();
+        stands && !asked && !view.faced && self.has_time_for_something_small(view)
+    }
+
     /// Asks for one small thing of its own where what its eyes found waits for the next thought ([`crate::small`]): one between two thoughts, and none where the thought has done something itself.
     fn asks_for_something_small(&mut self, now_us: u64, view: &View) {
         let waits = std::mem::take(&mut self.small_waits);
@@ -6657,7 +6688,7 @@ impl Stream {
             || self.has_done
             || self.small_asking.is_some()
             || self.small.is_empty()
-            || !self.has_time_for_something_small(view)
+            || !self.may_do_something_small(view)
         {
             return;
         }
@@ -6677,13 +6708,6 @@ impl Stream {
             "What you did in the last ten minutes: {}\n",
             self.did_lately(now_us)
         ));
-        // What somebody asked of it holds for this as well: "keep still while I work".
-        if !view.asked.is_empty() {
-            moment.push_str(&format!(
-                "What was asked of you, and holds: {}\n",
-                view.asked.join("; ")
-            ));
-        }
         self.small_n += 1;
         self.in_between.asked += 1;
         let (n, ask) = (self.small_n, self.small.ask(moment.trim_end()));
@@ -6740,7 +6764,7 @@ impl Stream {
             );
         }
         let (kind, what) = self.small.chosen(&answer.ok()?)?;
-        if self.has_done || !self.has_time_for_something_small(view) {
+        if self.has_done || !self.may_do_something_small(view) {
             return None;
         }
         self.has_done = true;
@@ -7612,6 +7636,7 @@ impl Stream {
         self.sees_who_came(view);
         let mut fresh = fresh;
         let doing = std::mem::take(&mut fresh.doing);
+        self.small_waits |= fresh.looks_found;
         let mut out = self.step(now_us, view, fresh);
         if view.awake && !view.pages_out {
             self.asks_whether_still(now_us, view, doing);
