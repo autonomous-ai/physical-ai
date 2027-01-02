@@ -843,16 +843,24 @@ impl Waits {
             return;
         };
         let open = &mut *open;
+        let people = || {
+            let people = world.and_then(|world| world["people"].as_array());
+            people.into_iter().flatten().map(Sayer::in_view)
+        };
+        // Known only once they had spoken: from then on they can be seen to be back.
+        if let Some(wait) = (open.now.as_mut()).filter(|wait| wait.from.person.is_none())
+            && let Some(known) =
+                people().find(|one| one.person.is_some() && wait.from.is(one, world) == Some(true))
+        {
+            wait.from.person = known.person;
+        }
         if nobody && (open.now.as_ref()).is_some_and(|wait| wait.from.person.is_none()) {
             open.now = None;
         }
         let Some(wait) = &mut open.now else {
             return;
         };
-        let people = world.and_then(|world| world["people"].as_array());
-        let same: Vec<Option<bool>> = (people.into_iter().flatten())
-            .map(|one| wait.from.is(&Sayer::in_view(one), world))
-            .collect();
+        let same: Vec<Option<bool>> = (people()).map(|one| wait.from.is(&one, world)).collect();
         let there = same.contains(&Some(true));
         wait.left = !there && (wait.left || nobody);
         open.without_them = nobody || !there && (wait.left || same.contains(&Some(false)));
@@ -988,6 +996,10 @@ async fn waits_after(
             let said = they.clone();
             let (began, from) = match before.filter(|_| on) {
                 Some(wait) if left => (wait.began, wait.from),
+                // A guess whose face wasn't seen is no sign that it is somebody else's turn by now.
+                Some(wait) if wait.from.person.is_some() && wait.from.is(&from, None).is_none() => {
+                    (wait.began, wait.from)
+                }
                 Some(wait) => (wait.began, from),
                 None => ((they, lamp.clone()), from),
             };
@@ -1302,6 +1314,79 @@ mod tests {
             assert_eq!(model.asked()[1].system, NEW);
             assert!(!model.asked()[1].words.contains("waiting for"));
             assert!(here(true, json!([])));
+        }
+    }
+
+    /// Ana is known only once she has asked for the game, or makes her next guess with her face turned away: it is hers all the
+    /// same, and goes on once she is seen again after an empty room. A guess of somebody else's makes it theirs.
+    #[tokio::test]
+    async fn a_game_is_a_known_ones_also_when_one_guess_had_no_name() {
+        use crate::model::{Scripted, Turn};
+        let (ana, ben) = ("p-1a2b3c4d5e6f7a8b", "p-2a2b3c4d5e6f7a8b");
+        let one = |n: u64, person: Value| json!({"face": {"n": n}, "person": person});
+        let by = |n: u64, person: Value| Sayer::in_view(&one(n, person));
+        for (what, first, seen, next, back, told) in [
+            (
+                "named later",
+                by(1, Value::Null),
+                one(1, ana.into()),
+                None,
+                one(3, ana.into()),
+                true,
+            ),
+            (
+                "a guess unseen",
+                by(1, ana.into()),
+                one(1, ana.into()),
+                Some(Sayer::default()),
+                one(3, ana.into()),
+                true,
+            ),
+            (
+                "a guess of Ben's",
+                by(1, ana.into()),
+                one(1, ana.into()),
+                Some(by(2, ben.into())),
+                one(3, ben.into()),
+                true,
+            ),
+            (
+                "and no longer Ana's",
+                by(1, ana.into()),
+                one(1, ana.into()),
+                Some(by(2, ben.into())),
+                one(3, ana.into()),
+                false,
+            ),
+            (
+                "another than Ana",
+                by(1, ana.into()),
+                one(1, ana.into()),
+                Some(Sayer::default()),
+                one(3, Value::Null),
+                false,
+            ),
+        ] {
+            let says = ["their first guess", "on", "their second guess"];
+            let model = Scripted::new(says.iter().map(|says| Turn::says(&[says])).collect());
+            let waits = Arc::new(Waits::default());
+            let look = |someone: bool, people: Value| {
+                waits.look(Some(
+                    &json!({"here": {"someone": someone}, "people": people}),
+                ));
+                waits.now().is_some()
+            };
+            let said = |from: Sayer, they: &str| {
+                let (they, lamp) = (they.to_owned(), "Go on!".to_owned());
+                (waits.clone()).answered(model.clone(), from, they, lamp)
+            };
+            said(first, "Think of a number.").await;
+            assert!(look(true, json!([seen])), "{what}");
+            if let Some(next) = next {
+                said(next, "Seven?").await;
+            }
+            assert!(!look(false, json!([])), "{what}: nobody is here");
+            assert_eq!(look(true, json!([back])), told, "{what}");
         }
     }
 
