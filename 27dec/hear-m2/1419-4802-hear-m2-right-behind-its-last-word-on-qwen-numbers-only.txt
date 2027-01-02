@@ -1,0 +1,10 @@
+
+real ones
+
+| | lines | taken for its own |
+|---|---:|---:|
+| real, person | 138 | 1 |
+
+a person's taken for its own: 1 of 138 | its own known: 0 of 0 | HELD
+
+**HELD**
