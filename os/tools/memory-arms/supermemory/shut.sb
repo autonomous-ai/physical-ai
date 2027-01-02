@@ -1,8 +1,10 @@
 (version 1)
-; The closed server and nothing else: this machine's own ports alone, nothing written but in its own folder, nothing read of the home folders or other disks but the program and its model.
+; The closed server and nothing else: the broker's port, its own and the three of its inner engine alone, nothing written but in its own folder, nothing read of the home folders or other disks but the program and its model.
 (allow default)
 (deny network-outbound)
-(allow network-outbound (remote ip "localhost:*"))
+(allow network-outbound (remote ip (param "OWN")))
+(allow network-outbound (remote ip (param "BROKER")))
+(allow network-outbound (remote ip (param "ONE")) (remote ip (param "TWO")) (remote ip (param "THREE")))
 (allow network-outbound (remote unix-socket))
 ; macOS looks names up over this socket, and a name that is asked for can carry words out.
 (deny network-outbound (literal "/private/var/run/mDNSResponder"))

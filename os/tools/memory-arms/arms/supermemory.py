@@ -2,18 +2,20 @@
 """Supermemory's own server, v0.0.9, on this machine and shut in; its settings and where its makers give them: supermemory/SETTINGS.md.
 
     supermemory.py FOLDER    SM_AT is the folder `supermemory/run.sh prepare` filled, SM_PORT a free port, BENCH_MODEL_URL the broker.
-                             SM_KEEP: where its store lies, FOLDER/store without one; begun again over the same store it goes on behind the last talk
+                             SM_KEEP: where its store lies, FOLDER/store without one; begun again over the same store it goes on behind the last talk,
+                             and a question that was asked before gets what was found then, as the store knows by now what came later
 
 The program is closed, so it runs under `sandbox-exec` with supermemory/shut.sb, and doesn't start if the outside answers or if it could read what
 stands beside it. One namespace for the whole room; a talk is one document, and the next is given only once the memories of the last are written; with SM_AT_ONCE that many go in together, oldest first.
 What it brings are memories and pieces of talks, and it doesn't say which line they came from: `ids` stays empty."""
-import json, os, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import json, os, re, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 AT, PORT = os.path.realpath(os.environ["SM_AT"]), int(os.environ.get("SM_PORT", "18940"))
 HERE = os.path.dirname(os.path.abspath(__file__))
+INNER = [3 * PORT - 40000 + n for n in range(3)]  # where v0.0.9 puts its own engine, seen at 18940, 18943 and 18945
 WAIT_S, TRIES, AT_ONCE = int(os.environ.get("SM_WAIT_S", "1800")), 3, int(os.environ.get("SM_AT_ONCE", "1"))
 SEARCH = {"searchMode": "hybrid", "limit": 30, "include": {"related": True}}
 ABOUT = ("This namespace holds what was said in one place by the people there, over many days. Each document is one talk. It begins with a 'DATE:' line "
@@ -77,7 +79,11 @@ class Server:
     def __init__(self, folder):
         self.store = os.path.realpath(os.environ.get("SM_KEEP") or os.path.join(folder, "store"))
         os.makedirs(os.path.join(self.store, "data"), exist_ok=True)
-        self.wall = ["sandbox-exec", "-f", os.path.join(HERE, "../supermemory/shut.sb"), "-D", f"FOLDER={self.store}", "-D", f"PROGRAM={AT}"]
+        self.wall = ["sandbox-exec", "-f", os.path.join(HERE, "../supermemory/shut.sb"), "-D", f"FOLDER={self.store}", "-D", f"PROGRAM={AT}", *(word for name, port in zip(("OWN", "ONE", "TWO", "THREE", "BROKER"), (PORT, *INNER, urllib.parse.urlsplit(os.environ["BENCH_MODEL_URL"]).port)) for word in ("-D", f"{name}=localhost:{port}"))]
+        for port in (PORT, *INNER):
+            with socket.socket() as door:
+                if door.connect_ex(("127.0.0.1", port)) == 0:
+                    raise SystemExit(f"supermemory: port {port} is another program's; SM_PORT takes another")
         beside = os.path.join(os.path.realpath(folder), "beside")
         with open(beside, "w") as file:
             file.write("x")
@@ -93,6 +99,11 @@ class Server:
                "OPENAI_MODEL": os.environ.get("BENCH_MODEL", "stand-in")}
         self.log = os.path.join(self.store, f"log-{time.time_ns()}")
         self.program = subprocess.Popen([*self.wall, os.path.join(AT, "supermemory-server")], env=env, cwd=self.store, stdin=subprocess.DEVNULL, stdout=open(self.log, "w"), stderr=subprocess.STDOUT)
+        through = os.path.join(self.store, "through.jsonl")
+        self.held = {row["talk"] for row in map(json.loads, open(through)) if row["in"]} if os.path.exists(through) else set()
+        self.ahead = set(self.held)  # talks it knows from a run before this one and hasn't been given again yet
+        self.asked = os.path.join(self.store, "asked.jsonl")
+        self.before = {(row["behind"], row["text"], row["at_ms"]): row["found"] for row in map(json.loads, open(self.asked))} if os.path.exists(self.asked) else {}
         self.talks, self.empty, self.broken, self.row, self.waiting = 0, 0, 0, 0, []
         key, until = os.path.join(self.store, "data", "api-key"), time.time() + 120
         while time.time() < until and not (os.path.exists(key) and "[ingest]" in self.told()):
@@ -126,13 +137,14 @@ class Server:
 
     def take_in(self):
         kept = os.path.join(self.store, "through.jsonl")
-        before = {row["talk"] for row in map(json.loads, open(kept))} if os.path.exists(kept) else set()
-        due, self.waiting = [body for body in self.waiting if body["id"] not in before], []
+        waiting = self.waiting
+        due, self.waiting = [body for body in self.waiting if body["id"] not in self.held], []
         begun, left = time.time(), due
         for _ in range(TRIES):
             left = self.write(left) if left else []
         with open(kept, "a") as rows:
             rows.writelines(json.dumps({"talk": body["id"], "in": body not in left, "s": round(time.time() - begun, 1)}) + "\n" for body in due)
+        self.ahead -= {body["id"] for body in waiting}
         self.broken += len(left)
         self.row = self.row + len(left) if due and len(left) == len(due) else 0
         if self.row >= 3:
@@ -143,8 +155,9 @@ class Server:
         seen = len(self.told())
         for body in bodies:
             self.call("POST", "document", body)
-        until, open_ones, failed = time.time() + WAIT_S, list(bodies), []
-        while time.time() < until:
+        waited, last, open_ones, failed = 0.0, time.time(), list(bodies), []
+        while waited < WAIT_S:
+            waited, last = waited + min(time.time() - last, 130), time.time()  # held for an hour it hasn't waited an hour
             if self.program.poll() is not None:
                 raise SystemExit(f"supermemory: the server ended with {self.program.returncode}")
             for body in list(open_ones):
@@ -162,8 +175,17 @@ class Server:
         return failed + open_ones
 
     def ask(self, asked):
+        self.take_in()
+        key = (self.talks, asked["text"], asked["at_ms"])
+        if key in self.before:
+            return self.before[key]
+        if self.ahead:
+            raise SystemExit("supermemory: the store knows what came after this question, and it wasn't asked before; begin with a new store")
         found = self.call("POST", "search", {"query": asked["text"], **SEARCH}, **{"x-supermemory-reference-date": iso(asked["at_ms"])})
-        return laid_out(found.get("results") or [])
+        told = laid_out(found.get("results") or [])
+        with open(self.asked, "a") as rows:
+            rows.write(json.dumps({"behind": self.talks, "text": asked["text"], "at_ms": asked["at_ms"], "found": told}, ensure_ascii=False) + "\n")
+        return told
 
     def close(self):
         self.program.terminate()

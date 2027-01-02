@@ -21,7 +21,7 @@
 - The end of a talk's memories is read in the server's log: at home `dreamingStatus` isn't told.
 
 **What to know of it**
-- **Its source isn't public.** So it runs behind `shut.sb`: this machine's ports alone, no name looked up outside, nothing read of home folders, other disks or `/tmp` but its own, nothing written elsewhere. The arm tries a name, a connection and a file beside it before it starts, and each has to be told as refused.
+- **Its source isn't public.** So it runs behind `shut.sb`: the broker's port, its own and the three of its inner engine (`3 * SM_PORT - 40000` and the two behind it) and no other program's, no name looked up outside, nothing read of home folders, other disks or `/tmp` but its own, nothing written elsewhere. The arm tries a name, a connection and a file beside it before it starts, and each has to be told as refused.
 - Free up to 10,000 documents, for a single developer. Each run has its own store; the longest has 2,369.
 - Its store is encrypted, so what is left of a word can't be counted in it; a talk can be taken out whole, a line can't.
 - It says which talk something came from and not which line, so `ids` stays empty.
@@ -30,7 +30,8 @@
       supermemory/run.sh prepare SM
       SM_AT=SM SM_PORT=18940 SM_KEEP=STORE BENCH_MODEL=… BENCH_MODEL_URL=http://127.0.0.1:PORT/supermemory/v1 python3 -B bench.py RECORD OUT -- python3 -B arms/supermemory.py
 
-`STORE/through.jsonl` says how far it is, without a word of the record. Stopped, the same line with a new OUT goes on behind the last talk.
+`STORE/through.jsonl` says how far it is, without a word of the record. Stopped, the same line with a new OUT goes on behind the last talk, and gives a talk that had failed
+once more. A question that was asked before gets what was found then, from `STORE/asked.jsonl`, as the store knows by now what came later; **that file holds people's words.**
 
 *Tried to the end with a stand-in for the model (`stand_in.py`), which makes each line a memory: one after the other, six together, and stopped and gone on. On a Mac with Apple's chip; the program for Intel
 is only checked by its sum.*
