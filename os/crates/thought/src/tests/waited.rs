@@ -3703,7 +3703,8 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
         .only_for_what_it_waits_for();
     let library = json!({"acts": [{"name": "lean", "digest": "0", "line": "Leans."}, {"name": "look_lazily", "digest": "0", "line": "Looks lazily."}, {"name": "small_stretch", "digest": "0", "line": "Stretches."}]});
     stream.has_small_acts(&serde_json::from_value(library).unwrap());
-    let works = desk(json!({"voices_recent": 0}));
+    let mut works = desk(json!({"voices_recent": 0}));
+    works.head = Some((0, vec![]));
     let mut asks_it = desk(json!({"voices_recent": 0}));
     asks_it.asked = vec!["- keep still while I write".into()];
     let talks = desk(json!({"voices_recent": 1}));
@@ -3941,6 +3942,7 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
         );
         for act in early {
             act.check().unwrap();
+            assert!(stream.knows_its_head_is_away(), "{at_s}, {what}");
             assert_eq!(
                 (act.action.kind, act.action.what.as_str()),
                 (pai_msgs::ActionKind::Act, small)

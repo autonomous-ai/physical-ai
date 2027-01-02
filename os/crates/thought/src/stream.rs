@@ -4457,6 +4457,11 @@ impl Stream {
     }
 
     #[cfg(test)]
+    pub(crate) fn knows_its_head_is_away(&self) -> bool {
+        self.turning.is_away()
+    }
+
+    #[cfg(test)]
     pub(crate) fn keeps_to_say(&self) -> bool {
         self.to_say.is_some()
     }
@@ -6776,12 +6781,11 @@ impl Stream {
         self.in_between.did += 1;
         let cause = self.small_id(asking.n);
         let id = format!("{cause}-0");
-        // As of an act that a step asks for: a thought that begins meanwhile waits until its head stands, and what it then sees is its own doing (Stage there).
+        // As of an act that a step asks for: a thought of the clock's waits until its head stands (Stage there). None of them is a look, so there is no picture of its own to tell apart.
         let words = format!("{} {what}", record::name(kind));
         if view.head.is_some() && takes_the_head(kind) {
             self.turning.asks(&id, now_us);
         }
-        self.moves(&id, &words, now_us);
         self.is_asked_for(id.clone(), words);
         Some(Out::Early(vec![pai_msgs::ActRequest {
             id,
