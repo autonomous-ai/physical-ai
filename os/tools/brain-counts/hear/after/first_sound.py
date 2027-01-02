@@ -9,8 +9,10 @@ def read(r):
 def main():
     for r in [x for x in sys.argv[1:] if x[0] != "-"]:
         S, W, N, G, D = [], [], [], [], []
-        for c in read(r):
-            i = next((k for k, s in enumerate(c["said"]) if "Lamp" in s["words"]), None)
+        cases = read(r); named = any("Lamp" in s["words"] for c in cases for s in c["said"])
+        for c in cases:
+            # A list that never says the name: the list itself says which line was meant for the lamp. One without that can't be counted here, and says so.
+            i = next((k for k, s in enumerate(c["said"]) if ("Lamp" in s["words"] if named else s.get("role") == "person")), None)
             if i is None: continue
             q = c["said"][i]; end = q["to"]; ev = [((e["at"] - end) / 1000, e["t"], e["b"]) for e in c["events"]]
             mine = {b["line"] for t, k, b in ev if k == "call/verdict" and (b.get("called") or {}).get("open") and t > -(end - q["from"]) / 1000}
