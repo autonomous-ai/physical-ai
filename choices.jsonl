@@ -1,0 +1,500 @@
+{"id": "1", "category": "EntityLog", "answers": ["Tasha", "Alice", "Shure", "Lucia"], "right": "B", "hours_ago": 0.1}
+{"id": "2", "category": "EntityLog", "answers": ["In my room", "On the living room table", "On the table on the second floor", "In Shure's room"], "right": "C", "hours_ago": 0.2}
+{"id": "3", "category": "EntityLog", "answers": ["In Shure's room", "On the living room table", "In my room", "On the table on the second floor"], "right": "D", "hours_ago": 0.2}
+{"id": "4", "category": "RelationMap", "answers": ["Shure", "Tasha", "Me", "Alice"], "right": "C", "hours_ago": 0.1}
+{"id": "5", "category": "EventRecall", "answers": ["Pressed flowers", "Suggested collecting leaves to make bookmarks", "Made food", "Made paper puppies"], "right": "B", "hours_ago": 0.6}
+{"id": "6", "category": "TaskMaster", "answers": ["Alice", "Tasha", "Me", "Katrina"], "right": "D", "hours_ago": 0.4}
+{"id": "7", "category": "EntityLog", "answers": ["Alice's", "Shure's", "Mine", "Tasha's"], "right": "C", "hours_ago": 0.3}
+{"id": "8", "category": "TaskMaster", "answers": ["Shopping", "Eat watermelon", "Distinguish mineral water", "Do a puzzle"], "right": "D", "hours_ago": 0.4}
+{"id": "9", "category": "RelationMap", "answers": ["Shure, Me, Lucia", "Shure, Lucia, Tasha", "Me, Katrina, Shure", "Katrina, Lucia, Tasha"], "right": "D", "hours_ago": 0.6}
+{"id": "10", "category": "EntityLog", "answers": ["Shure", "Alice", "Katrina", "Me"], "right": "A", "hours_ago": 0.8}
+{"id": "11", "category": "RelationMap", "answers": ["Katrina, Alice", "Shure, Tasha", "Alice, Tasha", "Shure, Katrina"], "right": "A", "hours_ago": 1.2}
+{"id": "12", "category": "RelationMap", "answers": ["Katrina", "Tasha", "Alice", "Shure"], "right": "D", "hours_ago": 0.8}
+{"id": "13", "category": "EventRecall", "answers": ["Bartender", "Puzzle Board", "Cake Making", "Embossing"], "right": "C", "hours_ago": 0.3}
+{"id": "14", "category": "EventRecall", "answers": ["Katrina", "Tasha", "Alice", "Lucia"], "right": "A", "hours_ago": 0.3}
+{"id": "15", "category": "RelationMap", "answers": ["Lucia, Shure", "Katrina, Alice", "Shure, Tasha", "Alice, Shure"], "right": "B", "hours_ago": 0.2}
+{"id": "16", "category": "EntityLog", "answers": ["Shure", "Alice", "Lucia", "Katrina"], "right": "B", "hours_ago": 0.4}
+{"id": "17", "category": "HabitInsight", "answers": ["Shure", "Me", "Lucia", "Katrina"], "right": "A", "hours_ago": 0.8}
+{"id": "18", "category": "RelationMap", "answers": ["Katrina", "Alice", "Lucia", "Tasha"], "right": "A", "hours_ago": 0.3}
+{"id": "19", "category": "HabitInsight", "answers": ["I will rotate the direction of the camera.", "I will glance at the timer on my phone for the camera.", "I will see if the camera can swing.", "I will pick up the power bank charging the camera, take a look, and then put it down."], "right": "D", "hours_ago": 0.5}
+{"id": "20", "category": "EventRecall", "answers": ["About four hours ago", "About three hours ago", "About eight hours ago", "About an hour ago"], "right": "D", "hours_ago": 0.9}
+{"id": "21", "category": "HabitInsight", "answers": ["Me", "Alice", "Lucia", "Shure"], "right": "A", "hours_ago": 1.7}
+{"id": "22", "category": "RelationMap", "answers": ["Katrina", "Alice", "Lucia", "Shure"], "right": "D", "hours_ago": 0.2}
+{"id": "23", "category": "EntityLog", "answers": ["Alice", "Tasha", "Lucia", "Katrina"], "right": "B", "hours_ago": 0.2}
+{"id": "24", "category": "TaskMaster", "answers": ["Beijing-style Braised Pork", "Pizza", "Dumplings", "Noodles"], "right": "A", "hours_ago": 0.1}
+{"id": "25", "category": "EntityLog", "answers": ["Alice", "Tasha", "Katrina", "Shure"], "right": "D", "hours_ago": 1.0}
+{"id": "26", "category": "EventRecall", "answers": ["Alice, Shure", "Alice, Tasha", "Katrina, Shure", "Tasha, Katrina"], "right": "C", "hours_ago": 0.8}
+{"id": "27", "category": "EntityLog", "answers": ["egg", "Whisk", "puzzle", "Bowl"], "right": "B", "hours_ago": 0.1}
+{"id": "28", "category": "HabitInsight", "answers": ["Alice", "Lucia", "Tasha", "Shure"], "right": "C", "hours_ago": 0.1}
+{"id": "29", "category": "HabitInsight", "answers": ["Chicken wrap", "Barbecue", "Hamburger", "Dessert"], "right": "C", "hours_ago": 0.4}
+{"id": "30", "category": "RelationMap", "answers": ["Katrina", "Lucia", "Tasha", "Alice"], "right": "C", "hours_ago": 0.2}
+{"id": "31", "category": "EntityLog", "answers": ["Tasha", "Me", "Katrina", "Shure"], "right": "C", "hours_ago": 0.4}
+{"id": "32", "category": "TaskMaster", "answers": ["Dicos", "McDonald's", "Wallace", "KFC"], "right": "D", "hours_ago": 0.5}
+{"id": "33", "category": "EntityLog", "answers": ["Meituan", "Ele.me", "JD.com", "Taobao"], "right": "A", "hours_ago": 0.7}
+{"id": "34", "category": "TaskMaster", "answers": ["KFC", "Hotpot", "Spicy Soup", "Beef"], "right": "A", "hours_ago": 2.2}
+{"id": "35", "category": "EntityLog", "answers": ["Katrina", "Lucia", "Me", "Shure"], "right": "B", "hours_ago": 3.6}
+{"id": "36", "category": "TaskMaster", "answers": ["Huiyuan Peach Juice, Sprite", "Genki Forest, Fanta", "Vita, Iced Tea", "Yakult, Coconut Milk"], "right": "D", "hours_ago": 3.2}
+{"id": "37", "category": "HabitInsight", "answers": ["Coffee", "Milk", "Cola", "Juice"], "right": "A", "hours_ago": 3.6}
+{"id": "38", "category": "TaskMaster", "answers": ["Decorations", "Fruits", "Ingredients", "Alcohol"], "right": "D", "hours_ago": 0.1}
+{"id": "39", "category": "EntityLog", "answers": ["Tasha", "Shure", "Katrina", "Alice"], "right": "D", "hours_ago": 3.5}
+{"id": "40", "category": "EventRecall", "answers": ["About 4 hours ago", "About 6 hours ago", "About 5 hours ago", "About 7 hours ago"], "right": "C", "hours_ago": 5.3}
+{"id": "41", "category": "EventRecall", "answers": ["About three hours ago", "About four hours ago", "About two hours ago", "About an hour ago"], "right": "B", "hours_ago": 3.7}
+{"id": "42", "category": "TaskMaster", "answers": ["Sprite", "Coke", "Fanta", "Mineral Water"], "right": "B", "hours_ago": 4.3}
+{"id": "43", "category": "TaskMaster", "answers": ["Too many people, it would be a bit troublesome", "No time", "Not really in the mood for it", "Ingredients are too expensive"], "right": "A", "hours_ago": 5.6}
+{"id": "44", "category": "TaskMaster", "answers": ["Hot Pot", "Barbecue", "Pizza", "Fried Chicken"], "right": "C", "hours_ago": 5.6}
+{"id": "45", "category": "EntityLog", "answers": ["About four hours ago", "About eight hours ago", "About an hour ago", "One day ago"], "right": "A", "hours_ago": 4.2}
+{"id": "46", "category": "RelationMap", "answers": ["Tasha, Katrina", "Tasha, Alice", "Alice, Katrina", "Tasha, Lucia"], "right": "B", "hours_ago": 0.1}
+{"id": "47", "category": "HabitInsight", "answers": ["Hot pot", "Steak", "Chicken steak", "Sour and spicy dishes"], "right": "D", "hours_ago": 4.5}
+{"id": "48", "category": "EventRecall", "answers": ["Pizza", "KFC", "Dumplings", "Noodles"], "right": "B", "hours_ago": 4.2}
+{"id": "49", "category": "EventRecall", "answers": ["Burger", "Bracelet", "Photography", "Rum"], "right": "C", "hours_ago": 1.3}
+{"id": "50", "category": "HabitInsight", "answers": ["Share interesting videos with everyone", "Show everyone what they want to eat", "I'm recording a video and want everyone to be in it", "Take a look at the timer interface on my phone"], "right": "D", "hours_ago": 1.9}
+{"id": "51", "category": "RelationMap", "answers": ["Nicous", "Choiszt", "Shure", "Violet"], "right": "C", "hours_ago": 1.8}
+{"id": "52", "category": "EventRecall", "answers": ["Grocery group and alcohol group", "Grocery group and daily necessities group", "Grocery group and snacks group", "Daily necessities group and alcohol group"], "right": "A", "hours_ago": 1.9}
+{"id": "53", "category": "EntityLog", "answers": ["Shure", "Me", "Tasha", "Lucia"], "right": "A", "hours_ago": 1.6}
+{"id": "54", "category": "EntityLog", "answers": ["Me", "Tasha", "Alice", "Lucia"], "right": "C", "hours_ago": 1.6}
+{"id": "55", "category": "RelationMap", "answers": ["me", "Shure", "Lucia", "Tasha"], "right": "D", "hours_ago": 5.6}
+{"id": "56", "category": "RelationMap", "answers": ["Alice", "Tasha", "Shure", "Lucia"], "right": "C", "hours_ago": 5.6}
+{"id": "57", "category": "HabitInsight", "answers": ["Lucia", "Alice", "Tasha", "Shure"], "right": "C", "hours_ago": 5.5}
+{"id": "58", "category": "RelationMap", "answers": ["Tasha, Shure, and Lucia", "Me, Alice, and Lucia", "Alice, Shure, and Lucia", "Me, Alice, and Tasha"], "right": "D", "hours_ago": 2.3}
+{"id": "59", "category": "EventRecall", "answers": ["Apple", "Pear", "Banana", "Green grapes"], "right": "D", "hours_ago": 2.3}
+{"id": "60", "category": "EventRecall", "answers": ["Because freshly cut ones are not free", "Because it's embarrassing", "Because freshly cut fruit is not fresh", "Because when merchants prepare fruit, they cut off the bad parts and leave the good ones for customers to eat"], "right": "D", "hours_ago": 2.2}
+{"id": "61", "category": "RelationMap", "answers": ["Tasha", "Katrina", "Lucia", "Alice"], "right": "B", "hours_ago": 6.8}
+{"id": "62", "category": "RelationMap", "answers": ["Tasha", "Lucia", "Choiszt", "Alice"], "right": "B", "hours_ago": 6.6}
+{"id": "63", "category": "TaskMaster", "answers": ["30min", "50min", "40min", "60min"], "right": "C", "hours_ago": 7.7}
+{"id": "64", "category": "TaskMaster", "answers": ["Meat, fish, and tart crust", "Tomatoes, eggs, and tart crust", "Taro, mint, and tart crust", "Taro, pomegranate, and tart crust"], "right": "C", "hours_ago": 1.7}
+{"id": "65", "category": "TaskMaster", "answers": ["2", "3", "1", "4"], "right": "A", "hours_ago": 2.4}
+{"id": "66", "category": "TaskMaster", "answers": ["Because sterile eggs are delicious", "Because everyone likes to eat sterile eggs", "Because sterile eggs are on promotion", "Because sterile eggs can be used to make tiramisu"], "right": "D", "hours_ago": 2.2}
+{"id": "67", "category": "EventRecall", "answers": ["Because there were pre-cut ones available, so the clerk didn't agree", "Because the clerk didn't know how to cut it", "Because the clerk found it troublesome", "Because the fruit-cutting clerk was off duty at that time"], "right": "D", "hours_ago": 2.4}
+{"id": "68", "category": "EventRecall", "answers": ["Because they are hard to cook", "Because they are too expensive", "Because there is no need to buy them", "Because Tasha doesn't like to eat them"], "right": "A", "hours_ago": 2.1}
+{"id": "69", "category": "HabitInsight", "answers": ["Lucia", "Me", "Alice", "Tasha"], "right": "C", "hours_ago": 7.4}
+{"id": "70", "category": "EventRecall", "answers": ["Because one box can be used for making a cake, and the other can be eaten", "Because Lucia likes to eat them", "Because Katrina likes to eat them", "Because buying two boxes comes with a discount"], "right": "A", "hours_ago": 2.4}
+{"id": "71", "category": "TaskMaster", "answers": ["Daffodil bulbs", "Sunflower", "Power bank", "Sunflower"], "right": "A", "hours_ago": 8.0}
+{"id": "72", "category": "TaskMaster", "answers": ["Jellyfish lamp or cardboard puppy", "Lantern or cardboard puppy", "Greeting card or cardboard puppy", "Video or cardboard puppy"], "right": "A", "hours_ago": 8.1}
+{"id": "73", "category": "TaskMaster", "answers": ["Regular paper and sunflower seeds", "Paper made from discarded coffee grounds and sunflower seeds", "Paper made from discarded coffee grounds and sunflower seeds", "Regular paper and sunflower seeds"], "right": "C", "hours_ago": 8.0}
+{"id": "74", "category": "HabitInsight", "answers": ["Me", "Tasha", "Lucia", "Alice"], "right": "A", "hours_ago": 2.6}
+{"id": "75", "category": "EventRecall", "answers": ["Me", "Katrina", "Tasha", "Shure"], "right": "A", "hours_ago": 5.8}
+{"id": "76", "category": "HabitInsight", "answers": ["Too hungry, waiting too bored, playing on the phone to divert attention to prevent hunger", "Playing on the phone, slacking off, and resting", "Using the computer to handle my various information", "Using the computer to play online games"], "right": "C", "hours_ago": 0.7}
+{"id": "77", "category": "RelationMap", "answers": ["Me", "Katrina", "Shure", "Tasha"], "right": "A", "hours_ago": 1.1}
+{"id": "78", "category": "RelationMap", "answers": ["Me", "Tasha", "Katrina", "Lucia"], "right": "B", "hours_ago": 1.1}
+{"id": "79", "category": "RelationMap", "answers": ["Lucia", "Me", "Katrina", "Tasha"], "right": "B", "hours_ago": 1.0}
+{"id": "80", "category": "EntityLog", "answers": ["Lucia", "Alice", "Tasha", "Katrina"], "right": "B", "hours_ago": 1.2}
+{"id": "81", "category": "RelationMap", "answers": ["Tasha, Alice, Shure", "Katrina, Shure, Alice", "Tasha, Katrina, Lucia", "Katrina, Lucia, Shure"], "right": "D", "hours_ago": 10.5}
+{"id": "82", "category": "HabitInsight", "answers": ["Similar to Hainan Home men's clothing", "Hip-hop trendy men's clothing", "Similar to vacation wear casual clothing", "Similar to Semir's artistic men's clothing"], "right": "A", "hours_ago": 4.4}
+{"id": "83", "category": "RelationMap", "answers": ["We selected the fruit together", "Tasha, me", "Tasha, Alice", "Alice, me"], "right": "C", "hours_ago": 4.4}
+{"id": "84", "category": "RelationMap", "answers": ["Shure, Alice", "Tasha, Alice", "Tasha, Katrina", "Tasha, Shure"], "right": "B", "hours_ago": 4.2}
+{"id": "85", "category": "HabitInsight", "answers": ["Alice", "Tasha", "Me", "Shure"], "right": "B", "hours_ago": 4.1}
+{"id": "86", "category": "HabitInsight", "answers": ["Hum songs", "Watch videos on my phone", "Read novels on my phone", "Play games on my phone"], "right": "B", "hours_ago": 3.7}
+{"id": "87", "category": "HabitInsight", "answers": ["alcohol", "coffee", "juice", "milk"], "right": "B", "hours_ago": 3.9}
+{"id": "88", "category": "RelationMap", "answers": ["Tasha, Alice", "Shure, Alice", "Shure, Tasha", "Katrina, Tasha"], "right": "A", "hours_ago": 3.7}
+{"id": "89", "category": "HabitInsight", "answers": ["Milk", "Juice", "Alcohol and coffee", "Soda water"], "right": "C", "hours_ago": 4.4}
+{"id": "90", "category": "HabitInsight", "answers": ["market", "library", "bar", "gym"], "right": "A", "hours_ago": 4.1}
+{"id": "91", "category": "HabitInsight", "answers": ["Alice", "Me", "Lucia", "Tasha"], "right": "B", "hours_ago": 2.7}
+{"id": "92", "category": "HabitInsight", "answers": ["Mouse", "Touchpad", "Graphics tablet", "Touchscreen"], "right": "B", "hours_ago": 1.8}
+{"id": "93", "category": "RelationMap", "answers": ["Shure, Nicous, Choiszt", "Shure, Katrina, Jack", "Katrina, Shure, Nicous", "Katrina, Shure, Lucia"], "right": "D", "hours_ago": 4.5}
+{"id": "94", "category": "RelationMap", "answers": ["Alice", "Shure", "Katrina", "Tasha"], "right": "D", "hours_ago": 4.2}
+{"id": "95", "category": "TaskMaster", "answers": ["Cake", "Hot pot", "Rice noodles", "Turkey"], "right": "A", "hours_ago": 4.2}
+{"id": "96", "category": "RelationMap", "answers": ["Me", "Katrina", "Lucia", "Tasha"], "right": "A", "hours_ago": 3.6}
+{"id": "97", "category": "HabitInsight", "answers": ["Noodles", "Bread", "Cream", "Pizza"], "right": "C", "hours_ago": 0.1}
+{"id": "98", "category": "HabitInsight", "answers": ["Lucia", "Katrina", "Shure", "Tasha"], "right": "B", "hours_ago": 2.5}
+{"id": "99", "category": "RelationMap", "answers": ["Lucia, Katrina, Alice", "Lucia, Shure, Alice", "Me, Lucia, Shure", "Lucia, Shure, Katrina"], "right": "A", "hours_ago": 0.1}
+{"id": "100", "category": "RelationMap", "answers": ["Tasha", "Alice", "Katrina", "Shure"], "right": "A", "hours_ago": 0.1}
+{"id": "101", "category": "TaskMaster", "answers": ["phone case", "watch", "phone", "clock"], "right": "D", "hours_ago": 0.1}
+{"id": "102", "category": "EntityLog", "answers": ["Chair", "Little Horse Chair", "Little Bench", "No replacement"], "right": "B", "hours_ago": 10.8}
+{"id": "103", "category": "EntityLog", "answers": ["Yesterday morning", "This morning", "Yesterday at noon", "Last night"], "right": "D", "hours_ago": 14.7}
+{"id": "104", "category": "EntityLog", "answers": ["One day ago", "Half a day ago", "Two hours ago", "An hour ago"], "right": "A", "hours_ago": 23.0}
+{"id": "105", "category": "RelationMap", "answers": ["Me", "Shure", "Lucia", "Tasha"], "right": "C", "hours_ago": 15.9}
+{"id": "106", "category": "HabitInsight", "answers": ["Select products", "Plan what to buy", "Taste samples", "Push the shopping cart"], "right": "D", "hours_ago": 17.5}
+{"id": "107", "category": "EntityLog", "answers": ["Yesterday morning", "This morning", "Last night", "Yesterday at noon"], "right": "C", "hours_ago": 15.5}
+{"id": "108", "category": "HabitInsight", "answers": ["Shure", "Me", "Katrina", "Tasha"], "right": "B", "hours_ago": 14.9}
+{"id": "109", "category": "TaskMaster", "answers": ["Poster Ice Cube Mold", "Clock Puncher", "Colored Pens Rum", "Milk Pizza"], "right": "B", "hours_ago": 21.1}
+{"id": "110", "category": "RelationMap", "answers": ["Katrina", "Me", "Lucia", "Alice"], "right": "B", "hours_ago": 15.0}
+{"id": "111", "category": "EntityLog", "answers": ["Delivery", "Takeout", "Supermarket", "Already had it"], "right": "C", "hours_ago": 0.3}
+{"id": "112", "category": "EntityLog", "answers": ["About three hour ago", "About 50 minutes ago", "About 20 minutes ago", "About 10 minutes ago"], "right": "B", "hours_ago": 0.8}
+{"id": "113", "category": "RelationMap", "answers": ["Tasha", "Alice", "Me", "Lucia"], "right": "D", "hours_ago": 15.6}
+{"id": "114", "category": "RelationMap", "answers": ["Lucia", "Shure", "Me", "Katrina"], "right": "C", "hours_ago": 16.4}
+{"id": "115", "category": "RelationMap", "answers": ["Lucia", "Katrina", "Violet", "Alice"], "right": "D", "hours_ago": 0.1}
+{"id": "116", "category": "EventRecall", "answers": ["Eating", "Dancing", "Assembling a shelf", "Singing"], "right": "C", "hours_ago": 23.8}
+{"id": "117", "category": "HabitInsight", "answers": ["The direction of the action camera is incorrect, so I'm adjusting it for them", "Checking if the action camera still has power", "The action camera's memory is full, so I'm changing the memory card for them", "The power bank is out of power, so I'm replacing it with a new one for the action camera"], "right": "C", "hours_ago": 0.1}
+{"id": "118", "category": "RelationMap", "answers": ["Choiszt", "Choiszt", "Nicous", "Choiszt"], "right": "A", "hours_ago": 0.1}
+{"id": "119", "category": "HabitInsight", "answers": ["Take them back to the workshop and put them back in the glasses case", "Take them back to the workshop to charge the glasses", "Take them back to the workshop to transfer data to the computer", "Put them on everyone"], "right": "C", "hours_ago": 16.9}
+{"id": "120", "category": "HabitInsight", "answers": ["Buy tickets at the airport", "Ask a friend to help buy", "Book online", "Have family purchase"], "right": "A", "hours_ago": 2.1}
+{"id": "121", "category": "TaskMaster", "answers": ["Go to the park", "Shopping", "Dance", "Pick up the package"], "right": "C", "hours_ago": 0.3}
+{"id": "122", "category": "EventRecall", "answers": ["Labeling the SD card", "Scratching a lottery ticket", "Tidying up the desk", "Picking up a package"], "right": "A", "hours_ago": 3.0}
+{"id": "123", "category": "EventRecall", "answers": ["Can you play the guitar?", "What to eat for dinner", "Operating the device", "What to buy"], "right": "C", "hours_ago": 3.2}
+{"id": "124", "category": "RelationMap", "answers": ["Shure, Nicous", "Choiszt, Shure", "Nicous, Choiszt", "Choiszt, Lucia"], "right": "C", "hours_ago": 0.2}
+{"id": "125", "category": "TaskMaster", "answers": ["Use the paper boxes for guests to DIY on the last day", "Cut the paper boxes into small paper dogs for the last day's activities", "Use them as garbage bags to hold trash", "Keep the paper boxes to throw away all at once on the last day"], "right": "B", "hours_ago": 29.5}
+{"id": "126", "category": "RelationMap", "answers": ["Alice", "Tasha", "Lucia", "Shure"], "right": "D", "hours_ago": 5.9}
+{"id": "127", "category": "RelationMap", "answers": ["Nicous, Choiszt", "Lucia, Tasha", "Shure, Choiszt", "Lucia, Alice"], "right": "A", "hours_ago": 1.1}
+{"id": "128", "category": "RelationMap", "answers": ["Katrina", "Nicous", "Tasha", "Alice"], "right": "C", "hours_ago": 0.1}
+{"id": "129", "category": "EventRecall", "answers": ["Check the power bank", "Wash dishes", "Put the bowl in the sink", "Take chopsticks"], "right": "C", "hours_ago": 0.4}
+{"id": "130", "category": "EntityLog", "answers": ["In Shure's room", "Under the screen on the first floor", "On the table on the first floor", "In my room"], "right": "B", "hours_ago": 1.8}
+{"id": "131", "category": "EntityLog", "answers": ["Shure", "Alice", "Me", "Lucia"], "right": "B", "hours_ago": 1.1}
+{"id": "132", "category": "EntityLog", "answers": ["This afternoon", "Yesterday afternoon", "This morning", "Yesterday morning"], "right": "B", "hours_ago": 24.2}
+{"id": "133", "category": "EntityLog", "answers": ["Five hours ago", "About a day ago", "Four hours ago", "Two hours ago"], "right": "B", "hours_ago": 24.6}
+{"id": "134", "category": "EntityLog", "answers": ["This morning", "Yesterday afternoon", "This afternoon", "Yesterday morning"], "right": "B", "hours_ago": 24.4}
+{"id": "135", "category": "EntityLog", "answers": ["About 4 hours ago", "About 3 hours ago", "About 6 hours ago", "About an hour and a half ago"], "right": "D", "hours_ago": 1.5}
+{"id": "136", "category": "HabitInsight", "answers": ["Sugar sauce", "Sesame sauce", "Vinegar sauce", "Oil sauce"], "right": "B", "hours_ago": 24.7}
+{"id": "137", "category": "RelationMap", "answers": ["Tasha Lucia", "Alice Shure", "Alice Katrina", "Lucia Shure"], "right": "D", "hours_ago": 0.8}
+{"id": "138", "category": "EntityLog", "answers": ["Alice", "Me", "Lucia", "Tasha"], "right": "D", "hours_ago": 0.1}
+{"id": "139", "category": "RelationMap", "answers": ["Shure", "Alice", "Katrina", "Lucia"], "right": "D", "hours_ago": 24.7}
+{"id": "140", "category": "HabitInsight", "answers": ["Kitchen wet wipes", "Face towel", "Dry paper towels", "Cloth"], "right": "A", "hours_ago": 24.3}
+{"id": "141", "category": "EventRecall", "answers": ["Dog", "Flower", "Pretty girl", "Cat"], "right": "D", "hours_ago": 8.7}
+{"id": "142", "category": "EventRecall", "answers": ["Tasha, Alice", "Lucia, Alice", "Tasha, Katrina", "Tasha, Lucia"], "right": "A", "hours_ago": 8.7}
+{"id": "143", "category": "RelationMap", "answers": ["Tasha, Lucia", "Katrina, Tasha", "Katrina, Lucia", "Tasha, Shure"], "right": "C", "hours_ago": 10.2}
+{"id": "144", "category": "RelationMap", "answers": ["Shure", "Alice", "Tasha", "Nicous"], "right": "D", "hours_ago": 8.4}
+{"id": "145", "category": "RelationMap", "answers": ["Choiszt, Nicous", "Tasha, Katrina", "Tasha, Shure", "Tasha, Alice"], "right": "A", "hours_ago": 8.4}
+{"id": "146", "category": "RelationMap", "answers": ["Nicous, Alice", "Nicous, Choiszt", "Nicous, Katrina", "Alice, Katrina"], "right": "B", "hours_ago": 5.3}
+{"id": "147", "category": "TaskMaster", "answers": ["Scan the room with glasses", "Take a bath", "Dance", "Play games"], "right": "A", "hours_ago": 0.1}
+{"id": "148", "category": "RelationMap", "answers": ["Alice", "Shure", "Nicous", "Katrina"], "right": "D", "hours_ago": 0.1}
+{"id": "149", "category": "TaskMaster", "answers": ["Use a special camera", "Use the iPhone along with the action camera on the wall to scan together", "Use the action camera mounted on the wall along with another action camera", "Use my iPhone"], "right": "D", "hours_ago": 32.8}
+{"id": "150", "category": "TaskMaster", "answers": ["How to mix drinks", "How to arrange the room", "Discuss the content of Earth Day", "How to dance better"], "right": "C", "hours_ago": 0.3}
+{"id": "151", "category": "RelationMap", "answers": ["Katrina, Alice, Tasha", "Katrina, Choiszt, Shure", "Katrina, Shure, Nicous", "Katrina, Tasha, Nicous"], "right": "C", "hours_ago": 0.3}
+{"id": "152", "category": "TaskMaster", "answers": ["Drink", "Go outdoors", "Dance", "Play games together"], "right": "B", "hours_ago": 0.2}
+{"id": "153", "category": "TaskMaster", "answers": ["Supermarket", "Amusement Park", "Park", "Arcade"], "right": "C", "hours_ago": 0.2}
+{"id": "154", "category": "EntityLog", "answers": ["Shure", "Me", "Tasha", "Katrina"], "right": "B", "hours_ago": 25.3}
+{"id": "155", "category": "RelationMap", "answers": ["Katrina", "Choiszt", "Shure", "Lucia"], "right": "B", "hours_ago": 3.7}
+{"id": "156", "category": "HabitInsight", "answers": ["Me", "Lucia", "Alice", "Tasha"], "right": "B", "hours_ago": 28.9}
+{"id": "157", "category": "HabitInsight", "answers": ["High ponytail", "Updo", "Big waves", "Twin ponytails"], "right": "D", "hours_ago": 29.0}
+{"id": "158", "category": "HabitInsight", "answers": ["Fast rhythm", "Slow rhythm", "Lyrical", "With clear drum beats"], "right": "D", "hours_ago": 10.8}
+{"id": "159", "category": "EntityLog", "answers": ["About twelve hours ago", "About one day ago", "About four and a half hours ago", "About eight hours ago."], "right": "C", "hours_ago": 4.5}
+{"id": "160", "category": "RelationMap", "answers": ["Lucia", "Tasha", "Alice", "Choiszt"], "right": "D", "hours_ago": 1.0}
+{"id": "161", "category": "EventRecall", "answers": ["5 and a half hours ago", "7 hours ago", "6 hours ago", "8 hours ago"], "right": "A", "hours_ago": 5.5}
+{"id": "162", "category": "EntityLog", "answers": ["Calculate", "Timing", "Competition", "Align Time"], "right": "D", "hours_ago": 12.8}
+{"id": "163", "category": "EntityLog", "answers": ["Yesterday afternoon", "Yesterday morning", "This morning", "Last night"], "right": "D", "hours_ago": 12.9}
+{"id": "164", "category": "TaskMaster", "answers": ["Photo wall Coasters", "Fishing net Small colorful flags", "Little Pillow", "Shells Miniature landscape"], "right": "C", "hours_ago": 12.8}
+{"id": "165", "category": "RelationMap", "answers": ["Violet", "Lucia", "Katrina", "Alice"], "right": "A", "hours_ago": 0.4}
+{"id": "166", "category": "RelationMap", "answers": ["Lucia Shure", "Nicous Shure", "Violet Nicous", "Nicous Choiszt"], "right": "D", "hours_ago": 19.8}
+{"id": "167", "category": "EntityLog", "answers": ["Lucia and Shure", "Shure and Violet", "I and Lucia", "I and Violet"], "right": "D", "hours_ago": 0.4}
+{"id": "168", "category": "RelationMap", "answers": ["Alice", "Me", "Tasha", "Lucia"], "right": "B", "hours_ago": 39.4}
+{"id": "169", "category": "RelationMap", "answers": ["Shure", "Tasha", "Lucia", "Alice"], "right": "B", "hours_ago": 40.3}
+{"id": "170", "category": "RelationMap", "answers": ["Tasha and Katrina", "Choiszt and Lucia", "Tasha and Choiszt", "Nicous and Choiszt"], "right": "A", "hours_ago": 17.5}
+{"id": "171", "category": "EventRecall", "answers": ["Eating", "Washing dishes", "Sweeping the floor", "Shopping"], "right": "B", "hours_ago": 15.1}
+{"id": "172", "category": "TaskMaster", "answers": ["Pick up a package", "Go outdoors for photography", "Play with puppies", "Swimming"], "right": "B", "hours_ago": 14.8}
+{"id": "173", "category": "EntityLog", "answers": ["Cola", "Mineral Water", "Orange Juice", "Sprite"], "right": "B", "hours_ago": 0.9}
+{"id": "174", "category": "EntityLog", "answers": ["Forest", "Sky", "Earth", "Ocean"], "right": "D", "hours_ago": 13.4}
+{"id": "175", "category": "TaskMaster", "answers": ["Find a restaurant outside to eat", "Dance and take photos", "Prepare to buy some fresh meat and vegetables to cook at home", "Prepare to go to Universal Studios"], "right": "B", "hours_ago": 2.3}
+{"id": "176", "category": "HabitInsight", "answers": ["Yibao", "Kangshifu", "Wahaha", "Nongfu Spring"], "right": "D", "hours_ago": 3.2}
+{"id": "177", "category": "RelationMap", "answers": ["Alice Lucia", "Shure Katrina", "Tasha Lucia", "Shure Tasha"], "right": "C", "hours_ago": 0.1}
+{"id": "178", "category": "EventRecall", "answers": ["About 4 hours ago", "About 2 days ago", "About 8 hours ago", "About 1 day ago"], "right": "D", "hours_ago": 18.0}
+{"id": "179", "category": "TaskMaster", "answers": ["Go swimming", "Go to the arcade", "Go to the convenience store", "Go dancing"], "right": "C", "hours_ago": 0.1}
+{"id": "180", "category": "EventRecall", "answers": ["Shure, Katrina", "Alice, Shure", "Katrina, Tasha", "Alice, Tasha"], "right": "B", "hours_ago": 0.9}
+{"id": "181", "category": "EventRecall", "answers": ["Lucia, Shure", "Lucia, Katrina", "Lucia, Tasha", "Lucia, Alice"], "right": "C", "hours_ago": 1.1}
+{"id": "182", "category": "RelationMap", "answers": ["Alice, Tasha, Lucia", "Alice, Lucia, Tasha", "Alice, Lucia, Katrina", "Alice, Katrina, Violet"], "right": "D", "hours_ago": 0.1}
+{"id": "183", "category": "EventRecall", "answers": ["Grab a doll", "Play the drum set", "Distribute coins", "Play Street Fighter"], "right": "C", "hours_ago": 0.2}
+{"id": "184", "category": "EntityLog", "answers": ["About two hours ago", "About 20 minutes ago", "About eight hours ago", "About four hours ago"], "right": "B", "hours_ago": 0.3}
+{"id": "185", "category": "EventRecall", "answers": ["Home", "Convenience store", "In the car", "Mall"], "right": "B", "hours_ago": 0.6}
+{"id": "186", "category": "RelationMap", "answers": ["Katrina", "Shure", "Tasha", "Lucia"], "right": "C", "hours_ago": 0.2}
+{"id": "187", "category": "EventRecall", "answers": ["The clothes were torn", "The bead bracelet was lost", "The package is lost.", "The bracelet broke"], "right": "D", "hours_ago": 0.2}
+{"id": "188", "category": "RelationMap", "answers": ["Lucia", "Alice", "Tasha", "Shure"], "right": "C", "hours_ago": 0.1}
+{"id": "189", "category": "EventRecall", "answers": ["6 types", "4 types", "3 types", "5 types"], "right": "C", "hours_ago": 0.2}
+{"id": "190", "category": "RelationMap", "answers": ["Alice", "Tasha", "Katrina", "Lucia"], "right": "A", "hours_ago": 0.1}
+{"id": "191", "category": "TaskMaster", "answers": ["Hot Sale", "Arcade", "Hema Fresh", "Jewelry Store"], "right": "C", "hours_ago": 0.7}
+{"id": "192", "category": "HabitInsight", "answers": ["Shure", "Tasha", "Me", "Lucia"], "right": "C", "hours_ago": 0.9}
+{"id": "193", "category": "EntityLog", "answers": ["The night before yesterday", "The day before yesterday at noon", "Yesterday afternoon", "Last night"], "right": "A", "hours_ago": 46.0}
+{"id": "194", "category": "TaskMaster", "answers": ["Vita Taro", "Tripe Onion", "Hole punch Clock", "Mint leaves Watermelon"], "right": "C", "hours_ago": 43.0}
+{"id": "195", "category": "EventRecall", "answers": ["Walmart", "Sam's Club", "Hema Supermarket", "Meitehao"], "right": "C", "hours_ago": 47.3}
+{"id": "196", "category": "TaskMaster", "answers": ["Barbecue Skewers", "Dumplings Cake", "Vita Taro", "Hot Pot Pizza"], "right": "A", "hours_ago": 5.3}
+{"id": "197", "category": "RelationMap", "answers": ["Choiszt Katrina", "Jack Lucia", "Nicous Shure", "Tasha Alice Shure"], "right": "D", "hours_ago": 47.2}
+{"id": "198", "category": "EntityLog", "answers": ["Three hours ago", "One day ago", "Half a day ago", "About two days ago"], "right": "D", "hours_ago": 47.1}
+{"id": "199", "category": "RelationMap", "answers": ["Tasha and Katrina", "Katrina and Lucia", "Tasha and Alice", "Lucia and Alice"], "right": "C", "hours_ago": 47.5}
+{"id": "200", "category": "EntityLog", "answers": ["Yesterday afternoon", "Last night", "The day before yesterday at noon", "The afternoon before yesterday"], "right": "D", "hours_ago": 47.5}
+{"id": "201", "category": "RelationMap", "answers": ["Lucia and Alice", "Katrina and Nicous", "Lucia and Choiszt", "Shure and Violet"], "right": "A", "hours_ago": 47.0}
+{"id": "202", "category": "RelationMap", "answers": ["Shure", "Choiszt", "Nicous", "Tasha"], "right": "D", "hours_ago": 2.1}
+{"id": "203", "category": "EventRecall", "answers": ["Plum Mangostee", "Strawberries Blueberries", "Apple Mango", "Watermelon Pineapp"], "right": "B", "hours_ago": 47.7}
+{"id": "204", "category": "EventRecall", "answers": ["Took a photo", "Something fell", "There was a donation", "Aligned the time"], "right": "C", "hours_ago": 46.9}
+{"id": "205", "category": "EventRecall", "answers": ["Order takeout", "Call a taxi", "Play games", "Shopping"], "right": "C", "hours_ago": 1.3}
+{"id": "206", "category": "HabitInsight", "answers": ["Tasha said she borrowed a membership for discounts", "I didn't have enough balance, so Tasha helped to check out", "Tasha is in charge of accounting", "Because most of the things are used by Tasha"], "right": "A", "hours_ago": 47.0}
+{"id": "207", "category": "EventRecall", "answers": ["Find a shopping cart", "Play for a while first", "Take a taxi first", "What to buy"], "right": "B", "hours_ago": 1.5}
+{"id": "208", "category": "EntityLog", "answers": ["Shure", "Tasha", "Lucia", "Me"], "right": "B", "hours_ago": 0.7}
+{"id": "209", "category": "EntityLog", "answers": ["Liquor section", "Seafood section", "Vegetable section", "Fruit section"], "right": "A", "hours_ago": 1.5}
+{"id": "210", "category": "RelationMap", "answers": ["Tasha", "Shure", "Katrina", "Alice"], "right": "B", "hours_ago": 47.0}
+{"id": "211", "category": "RelationMap", "answers": ["Alice", "Tasha", "Shure", "Lucia"], "right": "D", "hours_ago": 47.0}
+{"id": "212", "category": "TaskMaster", "answers": ["I'm in charge of the barbecue", "I want to make dessert", "I need to transfer data", "I want to rest for a while"], "right": "C", "hours_ago": 1.3}
+{"id": "213", "category": "TaskMaster", "answers": ["She'll be back the next day", "Violet will return for the gathering this Sunday", "She's not coming back", "She'll be back the day after tomorrow"], "right": "B", "hours_ago": 1.2}
+{"id": "214", "category": "RelationMap", "answers": ["Choiszt Shure", "Shure Nicous", "Choiszt Jack", "Choiszt Nicous"], "right": "D", "hours_ago": 24.1}
+{"id": "215", "category": "TaskMaster", "answers": ["Play chess", "Wash dishes", "Grill meat", "Assemble shelves"], "right": "C", "hours_ago": 1.4}
+{"id": "216", "category": "EventRecall", "answers": ["Operate the computer.", "Play on the phone", "Make a call", "Eat pizza"], "right": "A", "hours_ago": 0.1}
+{"id": "217", "category": "TaskMaster", "answers": ["Make dessert", "Install hard drive", "Flower arrangement", "Bake bread"], "right": "A", "hours_ago": 1.8}
+{"id": "218", "category": "EntityLog", "answers": ["Shure", "Tasha", "Alice", "Me"], "right": "C", "hours_ago": 3.5}
+{"id": "219", "category": "RelationMap", "answers": ["Katrina and Shure", "Alice and Shure", "Katrina and Alice", "Violet and Alice"], "right": "C", "hours_ago": 46.7}
+{"id": "220", "category": "EntityLog", "answers": ["Yesterday at noon", "Yesterday afternoon", "Last night", "Yesterday morning"], "right": "A", "hours_ago": 33.1}
+{"id": "221", "category": "HabitInsight", "answers": ["Nongfu Spring", "Yibao", "Baisui Mountain", "Binglu"], "right": "B", "hours_ago": 8.7}
+{"id": "222", "category": "HabitInsight", "answers": ["Fries", "Honey", "Beef", "Bread"], "right": "B", "hours_ago": 0.6}
+{"id": "223", "category": "EntityLog", "answers": ["Me", "Shure", "Tasha", "Violet"], "right": "C", "hours_ago": 0.4}
+{"id": "224", "category": "RelationMap", "answers": ["Lucia", "Me", "Tasha", "Alice"], "right": "B", "hours_ago": 0.6}
+{"id": "225", "category": "TaskMaster", "answers": ["Make dessert", "Make dried mango", "Make mango juice", "Eat directly"], "right": "A", "hours_ago": 49.8}
+{"id": "226", "category": "EntityLog", "answers": ["Alice", "Me", "Shure", "Tasha"], "right": "B", "hours_ago": 0.4}
+{"id": "227", "category": "EntityLog", "answers": ["Tasha", "Alice", "Lucia", "Me"], "right": "C", "hours_ago": 22.4}
+{"id": "228", "category": "HabitInsight", "answers": ["Convert to JPY", "Convert to EUR", "Convert to USD", "Convert to SGD"], "right": "D", "hours_ago": 4.4}
+{"id": "229", "category": "TaskMaster", "answers": ["Tequila and Yakult", "Tequila and Cola", "Orange Juice and Tequila", "Rum and Sprite"], "right": "C", "hours_ago": 22.7}
+{"id": "230", "category": "EventRecall", "answers": ["Alice", "A group photo of six people", "Katrina", "Tasha"], "right": "B", "hours_ago": 4.1}
+{"id": "231", "category": "EventRecall", "answers": ["Mango", "Konjac", "Cabbage", "Potato"], "right": "A", "hours_ago": 0.5}
+{"id": "232", "category": "EventRecall", "answers": ["Wash dishes", "Eat mango", "Beat eggs", "Bake bread"], "right": "B", "hours_ago": 0.5}
+{"id": "233", "category": "EntityLog", "answers": ["The afternoon before yesterday", "The night before yesterday", "Yesterday afternoon", "Last night"], "right": "B", "hours_ago": 48.1}
+{"id": "234", "category": "RelationMap", "answers": ["Katrina, Shure", "Me, Violet", "Me, Alice", "Shure, Alice"], "right": "C", "hours_ago": 5.8}
+{"id": "235", "category": "EventRecall", "answers": ["Alice, Shure, Katrina", "Me, Tasha, Lucia", "Katrina, Tasha, Lucia", "Katrina, Alice, Shure"], "right": "B", "hours_ago": 0.8}
+{"id": "236", "category": "RelationMap", "answers": ["Shure", "Nicous", "Alice", "Me"], "right": "D", "hours_ago": 2.0}
+{"id": "237", "category": "RelationMap", "answers": ["Me", "Nicous", "Alice", "Shure"], "right": "A", "hours_ago": 1.8}
+{"id": "238", "category": "RelationMap", "answers": ["Katrina", "Violet", "Shure", "Tasha"], "right": "B", "hours_ago": 10.0}
+{"id": "239", "category": "EntityLog", "answers": ["Tasha", "Me", "Alice", "Shure"], "right": "B", "hours_ago": 0.2}
+{"id": "240", "category": "EventRecall", "answers": ["Bake egg tarts", "Wash dishes", "Wash hands", "Cut mangoes"], "right": "D", "hours_ago": 0.5}
+{"id": "241", "category": "EntityLog", "answers": ["About an hour ago", "About an hour and a half ago.", "About two hours ago", "About half an hour ago"], "right": "A", "hours_ago": 1.0}
+{"id": "242", "category": "EventRecall", "answers": ["Watched a previously recorded video", "Tasha said she wanted a craft class", "Shure told a joke", "Dancing"], "right": "B", "hours_ago": 0.6}
+{"id": "243", "category": "EntityLog", "answers": ["Mango", "Chopsticks", "Knife", "Strawberry"], "right": "C", "hours_ago": 0.1}
+{"id": "244", "category": "RelationMap", "answers": ["Alice Katrina", "Shure Alice", "Choiszt Katrina", "Alice Violet"], "right": "A", "hours_ago": 49.0}
+{"id": "245", "category": "EntityLog", "answers": ["6 times", "3 times", "5 times", "4 times"], "right": "B", "hours_ago": 2.6}
+{"id": "246", "category": "EventRecall", "answers": ["Violet", "Choiszt", "Shure", "Nicous"], "right": "A", "hours_ago": 10.7}
+{"id": "247", "category": "EventRecall", "answers": ["Go to the park to play.", "Go shopping.", "Pick up takeout", "Pick up a package"], "right": "C", "hours_ago": 14.1}
+{"id": "248", "category": "EntityLog", "answers": ["Last night", "Yesterday at noon", "This morning", "Yesterday afternoon"], "right": "A", "hours_ago": 14.2}
+{"id": "249", "category": "HabitInsight", "answers": ["Taobao", "Ele.me", "JD.com", "Meituan"], "right": "D", "hours_ago": 14.5}
+{"id": "250", "category": "HabitInsight", "answers": ["Meituan", "Taobao", "Ele.me", "JD.com"], "right": "A", "hours_ago": 14.5}
+{"id": "251", "category": "TaskMaster", "answers": ["Roller Painting Small Table", "Flowers Night Light", "Carpet Little Dolls", "Wall Painting Tablecloth"], "right": "C", "hours_ago": 36.2}
+{"id": "252", "category": "TaskMaster", "answers": ["Shopping", "Dance", "Play with the puppy", "Bake a cake"], "right": "B", "hours_ago": 14.7}
+{"id": "253", "category": "TaskMaster", "answers": ["Shopping", "Make breakfast", "Install hard drive", "Play with the puppy"], "right": "B", "hours_ago": 18.2}
+{"id": "254", "category": "TaskMaster", "answers": ["Seaweed Balls, Aromatherapy", "Bed Sheets, Throw Pillows", "Postcards, Fishing Net", "Carpet, Decorative Painting"], "right": "D", "hours_ago": 36.4}
+{"id": "255", "category": "TaskMaster", "answers": ["milk tea", "flowers", "coffee", "masking tape"], "right": "D", "hours_ago": 15.1}
+{"id": "256", "category": "RelationMap", "answers": ["Katrina", "Me", "Lucia", "Alice"], "right": "D", "hours_ago": 62.6}
+{"id": "257", "category": "EntityLog", "answers": ["Shure", "Alice", "Me", "Tasha"], "right": "D", "hours_ago": 0.1}
+{"id": "258", "category": "EventRecall", "answers": ["Last night", "This morning", "Yesterday afternoon", "Yesterday at noon"], "right": "C", "hours_ago": 18.6}
+{"id": "259", "category": "RelationMap", "answers": ["Violet", "Shure", "Lucia", "Choiszt"], "right": "C", "hours_ago": 48.2}
+{"id": "260", "category": "EventRecall", "answers": ["Fruits", "Drinks", "Vegetables", "Ice cream"], "right": "C", "hours_ago": 64.4}
+{"id": "261", "category": "EntityLog", "answers": ["Yesterday at noon", "This morning", "Yesterday afternoon", "Last night"], "right": "C", "hours_ago": 18.9}
+{"id": "262", "category": "EventRecall", "answers": ["Barbecue Party", "Washing dishes", "Baking a Cake", "Playing on their phones"], "right": "A", "hours_ago": 12.8}
+{"id": "263", "category": "RelationMap", "answers": ["Shure", "Tasha", "Katrina", "Lucia"], "right": "C", "hours_ago": 19.9}
+{"id": "264", "category": "EventRecall", "answers": ["Plans for the Next Few Days", "Shopping", "Dance Schedule", "Snatching tickets"], "right": "A", "hours_ago": 15.5}
+{"id": "265", "category": "RelationMap", "answers": ["Katrina", "Alice", "Shure", "Lucia"], "right": "C", "hours_ago": 0.1}
+{"id": "266", "category": "HabitInsight", "answers": ["Chat", "Check the camera", "Read novels", "Play games"], "right": "B", "hours_ago": 24.5}
+{"id": "267", "category": "TaskMaster", "answers": ["Pillow fight", "Cat's cradle", "Play games", "Tea party"], "right": "A", "hours_ago": 37.0}
+{"id": "268", "category": "TaskMaster", "answers": ["Dumplings", "Hot Pot", "Toast", "Pizza"], "right": "A", "hours_ago": 0.2}
+{"id": "269", "category": "RelationMap", "answers": ["Lucia Shure", "Katrina Nicous", "Shure Katrina", "Lucia Choiszt"], "right": "C", "hours_ago": 71.4}
+{"id": "270", "category": "RelationMap", "answers": ["Shure, Katrina", "Tasha, Alice", "Alice, Shure", "Shure, Tasha"], "right": "C", "hours_ago": 0.7}
+{"id": "271", "category": "EventRecall", "answers": ["Shopping", "Assembling a shelf", "Installing a hard drive", "Barbecue"], "right": "B", "hours_ago": 71.6}
+{"id": "272", "category": "EntityLog", "answers": ["On the chair", "On the shelf", "On the table", "In my room"], "right": "B", "hours_ago": 0.2}
+{"id": "273", "category": "TaskMaster", "answers": ["Dance", "Sing", "Eat", "Go to the supermarket"], "right": "A", "hours_ago": 0.8}
+{"id": "274", "category": "EntityLog", "answers": ["Last night", "Yesterday at noon", "Yesterday afternoon", "This morning"], "right": "A", "hours_ago": 16.9}
+{"id": "275", "category": "RelationMap", "answers": ["Alice and Shure", "Lucia and Nicous", "Choiszt and Violet", "Tasha and Lucia"], "right": "D", "hours_ago": 49.2}
+{"id": "276", "category": "HabitInsight", "answers": ["Tasha and Lucia", "Alice and Shure", "Choiszt and Violet", "Lucia and Nicous"], "right": "A", "hours_ago": 49.2}
+{"id": "277", "category": "EventRecall", "answers": ["Ate pizza", "Got lost", "The door wouldn't open", "Broke a cup"], "right": "C", "hours_ago": 1.9}
+{"id": "278", "category": "EventRecall", "answers": ["Carrying shopping bags", "Playing on the phone", "Pick up a package", "Pick up takeout"], "right": "D", "hours_ago": 1.9}
+{"id": "279", "category": "HabitInsight", "answers": ["Based on sales volume", "Ask for others' opinions", "Order by myself", "Based on positive reviews"], "right": "B", "hours_ago": 0.6}
+{"id": "280", "category": "RelationMap", "answers": ["Alice and Lucia", "Tasha and Katrina", "Katrina and Shure", "Katrina and Alice"], "right": "A", "hours_ago": 72.3}
+{"id": "281", "category": "EventRecall", "answers": ["The night before yesterday", "Last night", "The afternoon before yesterday", "Yesterday afternoon"], "right": "C", "hours_ago": 43.5}
+{"id": "282", "category": "RelationMap", "answers": ["Katrina and Lucia", "Tasha and Shure", "Tasha and Lucia", "Shure and Lucia"], "right": "C", "hours_ago": 25.2}
+{"id": "283", "category": "EntityLog", "answers": ["Kitchen", "Shopping bag", "Refrigerator", "On the table"], "right": "C", "hours_ago": 1.8}
+{"id": "284", "category": "EventRecall", "answers": ["Because I secretly ate it", "On the way back from shopping, I accidentally lost something.", "Lucia said she put it in the refrigerator downstairs.", "Turned into a cake as raw material."], "right": "C", "hours_ago": 1.8}
+{"id": "285", "category": "EntityLog", "answers": ["Last night", "The afternoon before yesterday", "Yesterday afternoon", "The night before yesterday"], "right": "D", "hours_ago": 42.9}
+{"id": "286", "category": "RelationMap", "answers": ["Lucia and Shure", "Tasha and Alice", "Tasha and Lucia", "Alice and Katrina"], "right": "C", "hours_ago": 47.8}
+{"id": "287", "category": "HabitInsight", "answers": ["Laba garlic", "Pizza", "Braised pork", "Baked wheat cake"], "right": "A", "hours_ago": 0.1}
+{"id": "288", "category": "HabitInsight", "answers": ["Katrina", "Lucia", "Alice", "Shure"], "right": "C", "hours_ago": 0.3}
+{"id": "289", "category": "TaskMaster", "answers": ["Buy new online", "Rent or second-hand", "Buy new in-store", "Borrow from friends"], "right": "B", "hours_ago": 1.5}
+{"id": "290", "category": "RelationMap", "answers": ["Jack", "Nicous", "Tasha", "Choiszt"], "right": "C", "hours_ago": 27.4}
+{"id": "291", "category": "RelationMap", "answers": ["Lucia", "Shure", "Choiszt", "Me"], "right": "D", "hours_ago": 4.5}
+{"id": "292", "category": "RelationMap", "answers": ["Lucia", "Shure", "Nicous", "Choiszt"], "right": "B", "hours_ago": 46.0}
+{"id": "293", "category": "EntityLog", "answers": ["Egg", "Durian", "Meat", "Strawberry"], "right": "C", "hours_ago": 23.6}
+{"id": "294", "category": "EntityLog", "answers": ["About 2 hours ago", "About 19 hours ago", "Two days ago", "Three days ago"], "right": "C", "hours_ago": 18.7}
+{"id": "295", "category": "EventRecall", "answers": ["Bedroom", "Courtyard", "Living Room", "Kitchen"], "right": "C", "hours_ago": 4.7}
+{"id": "296", "category": "EventRecall", "answers": ["Noon", "Afternoon", "Morning", "Evening"], "right": "D", "hours_ago": 18.3}
+{"id": "297", "category": "HabitInsight", "answers": ["Rock", "Western pop", "K-pop", "Mandarin R&B"], "right": "D", "hours_ago": 77.9}
+{"id": "298", "category": "TaskMaster", "answers": ["Make a puppy", "Shopping", "Clean the room", "Watch a puppy"], "right": "A", "hours_ago": 1.7}
+{"id": "299", "category": "EntityLog", "answers": ["The night before yesterday", "Yesterday at noon", "Yesterday afternoon", "Last night"], "right": "D", "hours_ago": 18.6}
+{"id": "300", "category": "TaskMaster", "answers": ["Watch a movie", "Watch a TV series", "Watch anime", "Watch dogs"], "right": "D", "hours_ago": 1.2}
+{"id": "301", "category": "EntityLog", "answers": ["This afternoon", "Yesterday afternoon", "Yesterday at noon", "Last night"], "right": "D", "hours_ago": 19.3}
+{"id": "302", "category": "EntityLog", "answers": ["Me", "Tasha", "Alice", "Shure"], "right": "B", "hours_ago": 19.4}
+{"id": "303", "category": "EntityLog", "answers": ["Watch movies", "Watch dance videos", "Watch TV series", "Look at the lyrics"], "right": "D", "hours_ago": 19.2}
+{"id": "304", "category": "EventRecall", "answers": ["Eating pizza", "Washing dishes", "Playing on the phone", "Whipping cream"], "right": "D", "hours_ago": 19.6}
+{"id": "305", "category": "EntityLog", "answers": ["Me", "Shure", "Tasha", "Lucia"], "right": "C", "hours_ago": 6.0}
+{"id": "306", "category": "EntityLog", "answers": ["Shure", "Katrina", "Nicous", "Me"], "right": "A", "hours_ago": 1.3}
+{"id": "307", "category": "TaskMaster", "answers": ["Dumplings", "Chicken Pot", "Pizza", "Burger"], "right": "A", "hours_ago": 6.4}
+{"id": "308", "category": "RelationMap", "answers": ["Tasha and Violet", "Me and Alice", "Alice and Choiszt", "Nicous and Katrina"], "right": "D", "hours_ago": 0.4}
+{"id": "309", "category": "RelationMap", "answers": ["Me", "Lucia", "Alice", "Katrina"], "right": "A", "hours_ago": 73.5}
+{"id": "310", "category": "EventRecall", "answers": ["yesterday morning", "yesterday night", "3 hours ago", "yesterday at noon"], "right": "C", "hours_ago": 3.3}
+{"id": "311", "category": "EventRecall", "answers": ["Today morning", "Yesterday at noon", "Last Night", "2 days ago"], "right": "C", "hours_ago": 23.8}
+{"id": "312", "category": "EventRecall", "answers": ["today afternoon", "3 days ago", "yesterday", "2 days 3 hours ago"], "right": "D", "hours_ago": 51.2}
+{"id": "313", "category": "EventRecall", "answers": ["Tasha, Lucia, Katrina", "Tasha, Lucia, Alice", "Nicous, Katrina, Alice", "Katrina, Lucia, Alice"], "right": "B", "hours_ago": 9.5}
+{"id": "314", "category": "RelationMap", "answers": ["Alice, Tasha", "Tasha, Nicous", "Alice, Katrina", "Alice, Lucia"], "right": "A", "hours_ago": 9.0}
+{"id": "315", "category": "RelationMap", "answers": ["Lucia", "Katrina", "Shure", "Alice"], "right": "A", "hours_ago": 5.7}
+{"id": "316", "category": "HabitInsight", "answers": ["Taobao", "JD.com", "Pinduoduo", "Vipshop"], "right": "C", "hours_ago": 9.7}
+{"id": "317", "category": "RelationMap", "answers": ["Lucia, Katrina", "Me, Lucia", "Katrina, Alice", "Lucia, Tasha"], "right": "B", "hours_ago": 10.0}
+{"id": "318", "category": "RelationMap", "answers": ["Shure, Tasha, Lucia", "Katrina, Alice, Shure", "Shure, Katrina, Tasha", "Shure, Katrina, Lucia"], "right": "A", "hours_ago": 9.5}
+{"id": "319", "category": "RelationMap", "answers": ["Katrina, Lucia", "Alice, Lucia", "Alice, Katrina", "Katrina, Tasha"], "right": "B", "hours_ago": 9.4}
+{"id": "320", "category": "RelationMap", "answers": ["Shure,Nicous", "Katrina,Shure", "Katrina,Alice", "Katrina,Nicous"], "right": "A", "hours_ago": 9.0}
+{"id": "321", "category": "RelationMap", "answers": ["Nicous, Tasha", "Me, Nicous", "Nicous, Lucia", "Tasha, Alice"], "right": "B", "hours_ago": 5.5}
+{"id": "322", "category": "RelationMap", "answers": ["Alice", "Katrina", "Shure", "Tasha"], "right": "C", "hours_ago": 5.1}
+{"id": "323", "category": "RelationMap", "answers": ["Nicous, Katrina", "Alice, Katrina", "Alice, Shure", "Katrina, Shure"], "right": "D", "hours_ago": 5.5}
+{"id": "324", "category": "RelationMap", "answers": ["Lucia, Shure, Katrina", "Lucia, Alice, Katrina", "Lucia, Alice, Katrina", "Lucia, Tasha, Nicous"], "right": "A", "hours_ago": 5.8}
+{"id": "325", "category": "EventRecall", "answers": ["Reimbursement?", "Should we get vaccinated?", "Sing together", "What to eat for dinner"], "right": "B", "hours_ago": 5.4}
+{"id": "326", "category": "EventRecall", "answers": ["Because he added butter to the bread", "Because he controlled the heat well", "Because the bread he baked smells good", "Because Lucia likes this flavor"], "right": "A", "hours_ago": 10.3}
+{"id": "327", "category": "RelationMap", "answers": ["Alice", "Me", "Shure", "Tasha"], "right": "B", "hours_ago": 9.3}
+{"id": "328", "category": "EntityLog", "answers": ["One day ago", "One hour ago", "Half a day ago", "Two days ago"], "right": "D", "hours_ago": 53.7}
+{"id": "329", "category": "EventRecall", "answers": ["Computer", "Carbon", "Money", "Pizza"], "right": "C", "hours_ago": 81.9}
+{"id": "330", "category": "RelationMap", "answers": ["Knead the dough", "Whip the cream", "Beat the eggs", "Move the boxes"], "right": "A", "hours_ago": 4.1}
+{"id": "331", "category": "RelationMap", "answers": ["Tasha", "Katrina", "Lucia", "Shure"], "right": "C", "hours_ago": 87.9}
+{"id": "332", "category": "EntityLog", "answers": ["KFC", "Pizza", "Dumplings", "Noodles"], "right": "D", "hours_ago": 17.3}
+{"id": "333", "category": "EventRecall", "answers": ["Heavy rain.", "Light rain", "It's thundering.", "The sky is dark"], "right": "D", "hours_ago": 19.7}
+{"id": "334", "category": "EventRecall", "answers": ["Yesterday afternoon", "This morning", "Last night", "Yesterday at noon"], "right": "A", "hours_ago": 19.8}
+{"id": "335", "category": "EventRecall", "answers": ["Coffee Raw Materials", "Drink directly.", "Cake Ingredients", "Cocktail Ingredients"], "right": "C", "hours_ago": 39.6}
+{"id": "336", "category": "RelationMap", "answers": ["Shure and Jack", "Alice and Lucia", "Katrina and Choiszt", "Tasha and Choiszt"], "right": "B", "hours_ago": 22.8}
+{"id": "337", "category": "EntityLog", "answers": ["Alice", "Lucia", "Me", "Shure"], "right": "C", "hours_ago": 0.1}
+{"id": "338", "category": "HabitInsight", "answers": ["Wipe with paper", "Wash hands with dish soap", "Wash hands with hand sanitizer", "Wipe hands with a wet wipe"], "right": "C", "hours_ago": 14.8}
+{"id": "339", "category": "EntityLog", "answers": ["Refrigerator", "My room", "Shure's room", "On the chair"], "right": "A", "hours_ago": 0.2}
+{"id": "340", "category": "HabitInsight", "answers": ["Pizza", "Rice", "Noodles", "Steamed Bun"], "right": "D", "hours_ago": 0.5}
+{"id": "341", "category": "TaskMaster", "answers": ["Playing games", "Shopping", "Walking the dog", "Listening to music"], "right": "B", "hours_ago": 0.4}
+{"id": "342", "category": "EventRecall", "answers": ["Cat", "Person", "Dog", "Star"], "right": "C", "hours_ago": 65.6}
+{"id": "343", "category": "EntityLog", "answers": ["Yesterday at noon", "Yesterday afternoon", "Last night", "This morning"], "right": "C", "hours_ago": 18.5}
+{"id": "344", "category": "EntityLog", "answers": ["Tasha", "Lucia", "Shure", "Me"], "right": "B", "hours_ago": 20.9}
+{"id": "345", "category": "EventRecall", "answers": ["About a day ago", "About three hours ago", "About an hour ago", "About six hours ago"], "right": "B", "hours_ago": 3.0}
+{"id": "346", "category": "RelationMap", "answers": ["Jack", "Nicous", "Lucia", "Shure"], "right": "D", "hours_ago": 94.0}
+{"id": "347", "category": "EntityLog", "answers": ["Yesterday afternoon", "Last night", "The day before yesterday at noon", "The afternoon before yesterday"], "right": "D", "hours_ago": 46.7}
+{"id": "348", "category": "TaskMaster", "answers": ["Wangzai Milk Yakult", "Wangzai Milk Fruit Beer", "Apple Wine", "Vita Watermelon"], "right": "A", "hours_ago": 0.7}
+{"id": "349", "category": "EventRecall", "answers": ["Vegetables", "Durian", "Yogurt", "Strawberries"], "right": "A", "hours_ago": 46.8}
+{"id": "350", "category": "EntityLog", "answers": ["About three hours ago", "About two hours ago", "About ten minutes ago", "About four hours ago"], "right": "A", "hours_ago": 0.1}
+{"id": "351", "category": "EventRecall", "answers": ["Dancing", "Shopping", "Strolling in the Park", "Eating pizza"], "right": "B", "hours_ago": 94.7}
+{"id": "352", "category": "RelationMap", "answers": ["Choiszt and Nicous", "Katrina and Shure", "Choiszt and Alice", "Violet and Alice"], "right": "A", "hours_ago": 47.4}
+{"id": "353", "category": "RelationMap", "answers": ["Tasha and Alice", "Katrina and Tasha", "Violet and Alice", "Choiszt and Alice"], "right": "C", "hours_ago": 47.4}
+{"id": "354", "category": "RelationMap", "answers": ["Choiszt and Shure", "Nicous and Choiszt", "Alice and Violet", "Tasha and Shure"], "right": "D", "hours_ago": 46.9}
+{"id": "355", "category": "TaskMaster", "answers": ["Blueberries", "Watermelon", "Pineapple", "Mango"], "right": "A", "hours_ago": 1.0}
+{"id": "356", "category": "EntityLog", "answers": ["Yesterday afternoon", "The afternoon before yesterday", "The day before yesterday at noon", "Last night"], "right": "B", "hours_ago": 47.3}
+{"id": "357", "category": "HabitInsight", "answers": ["Alice", "Tasha", "Shure", "Lucia"], "right": "B", "hours_ago": 94.6}
+{"id": "358", "category": "RelationMap", "answers": ["Katrina", "Tasha", "Lucia", "Me"], "right": "B", "hours_ago": 92.5}
+{"id": "359", "category": "EntityLog", "answers": ["Last night", "The day before yesterday at noon", "The afternoon before yesterday", "Yesterday afternoon"], "right": "C", "hours_ago": 47.4}
+{"id": "360", "category": "RelationMap", "answers": ["Alice and Violet", "Lucia and Nicous", "Shure and Choiszt", "Tasha and Alice"], "right": "D", "hours_ago": 47.3}
+{"id": "361", "category": "RelationMap", "answers": ["Shure and Lucia", "Katrina and Choiszt", "Alice and Lucia", "Alice and Tasha"], "right": "D", "hours_ago": 95.0}
+{"id": "362", "category": "EventRecall", "answers": ["Bananas", "Blueberries", "Pineapples", "Strawberries"], "right": "B", "hours_ago": 0.3}
+{"id": "363", "category": "HabitInsight", "answers": ["Fenjiu", "Vodka", "Rum", "Tequila"], "right": "D", "hours_ago": 98.7}
+{"id": "364", "category": "EntityLog", "answers": ["Shure", "Me", "Choiszt", "Lucia"], "right": "C", "hours_ago": 0.5}
+{"id": "365", "category": "HabitInsight", "answers": ["Bread", "Eggs", "Meat", "Fruits"], "right": "D", "hours_ago": 95.2}
+{"id": "366", "category": "EntityLog", "answers": ["Today at noon", "Yesterday afternoon", "Last night", "The afternoon before yesterday"], "right": "D", "hours_ago": 47.2}
+{"id": "367", "category": "EntityLog", "answers": ["About an hour ago", "About four hours ago", "About six hours ago", "About eight hours ago"], "right": "A", "hours_ago": 0.8}
+{"id": "368", "category": "RelationMap", "answers": ["Alice and Shure", "Katrina and Nicous", "Shure and Choiszt", "Alice and Violet"], "right": "A", "hours_ago": 46.6}
+{"id": "369", "category": "HabitInsight", "answers": ["Walk", "Take a taxi", "Ride a bicycle", "Take a bus"], "right": "B", "hours_ago": 93.7}
+{"id": "370", "category": "RelationMap", "answers": ["Katrina", "Lucia", "Shure", "Alice"], "right": "C", "hours_ago": 46.7}
+{"id": "371", "category": "TaskMaster", "answers": ["Pizza", "Burger", "Barbecue", "Fire Burn"], "right": "D", "hours_ago": 6.8}
+{"id": "372", "category": "EntityLog", "answers": ["Lucia", "Me", "Alice", "Shure"], "right": "B", "hours_ago": 6.2}
+{"id": "373", "category": "EntityLog", "answers": ["This morning", "Yesterday afternoon", "This afternoon", "This afternoon"], "right": "C", "hours_ago": 5.9}
+{"id": "374", "category": "EntityLog", "answers": ["The night before yesterday", "Yesterday afternoon", "The day before yesterday at noon", "Last night"], "right": "C", "hours_ago": 53.8}
+{"id": "375", "category": "EntityLog", "answers": ["Alice", "Nicous", "Tasha", "Me"], "right": "C", "hours_ago": 49.4}
+{"id": "376", "category": "EntityLog", "answers": ["Alice", "Me", "Shure", "Lucia"], "right": "B", "hours_ago": 30.3}
+{"id": "377", "category": "EntityLog", "answers": ["Last night", "The day before yesterday at noon", "Yesterday afternoon", "The night before yesterday"], "right": "D", "hours_ago": 45.1}
+{"id": "378", "category": "EntityLog", "answers": ["About two hours ago", "About two days ago", "1 day 6 hours ago", "About four hours ago"], "right": "C", "hours_ago": 30.3}
+{"id": "379", "category": "EntityLog", "answers": ["Sweet Potato", "Bread", "Egg Tart", "Pizza"], "right": "A", "hours_ago": 24.5}
+{"id": "380", "category": "EntityLog", "answers": ["Yesterday afternoon", "Last night", "The night before yesterday", "The day before yesterday at noon"], "right": "D", "hours_ago": 54.3}
+{"id": "381", "category": "EntityLog", "answers": ["Sam's Club", "Meitehao", "Hema Supermarket", "Wumart Supermarket"], "right": "C", "hours_ago": 96.6}
+{"id": "382", "category": "EntityLog", "answers": ["This afternoon", "Yesterday afternoon", "Yesterday morning", "Yesterday at noon"], "right": "B", "hours_ago": 25.1}
+{"id": "383", "category": "EntityLog", "answers": ["Tasha", "Me", "Lucia", "Alice"], "right": "C", "hours_ago": 2.5}
+{"id": "384", "category": "RelationMap", "answers": ["Shure and Me", "Alice and Choiszt", "Lucia and Me", "Alice and Katrina"], "right": "C", "hours_ago": 93.0}
+{"id": "385", "category": "EntityLog", "answers": ["Me", "Tasha", "Shure", "Alice"], "right": "C", "hours_ago": 0.3}
+{"id": "386", "category": "TaskMaster", "answers": ["6", "4", "3", "5"], "right": "B", "hours_ago": 2.6}
+{"id": "387", "category": "EventRecall", "answers": ["Outdoor", "In the supermarket", "In the courtyard", "In Shure's room"], "right": "A", "hours_ago": 0.6}
+{"id": "388", "category": "EntityLog", "answers": ["Half a day ago", "Four days ago", "One day ago", "Two days ago"], "right": "B", "hours_ago": 101.5}
+{"id": "389", "category": "EntityLog", "answers": ["Shure", "Katrina", "Alice", "Me"], "right": "D", "hours_ago": 2.1}
+{"id": "390", "category": "EventRecall", "answers": ["About 12 hours ago", "About 3 hours ago", "About 1 hour ago", "About 6 hours ago"], "right": "B", "hours_ago": 3.2}
+{"id": "391", "category": "RelationMap", "answers": ["Nicous and Alice", "Shure and Violet", "Tasha and Choiszt", "Alice and Violet"], "right": "A", "hours_ago": 8.0}
+{"id": "392", "category": "EntityLog", "answers": ["Choiszt and Tasha", "Me and Alice", "Me and Tasha", "Tasha and Katrina"], "right": "A", "hours_ago": 1.8}
+{"id": "393", "category": "EventRecall", "answers": ["Eat pizza", "Order takeout", "Cleaning", "Shopping"], "right": "B", "hours_ago": 2.0}
+{"id": "394", "category": "EventRecall", "answers": ["Shure's room", "My room", "Living room", "Kitchen"], "right": "C", "hours_ago": 46.4}
+{"id": "395", "category": "EntityLog", "answers": ["This afternoon", "This afternoon", "This morning", "Yesterday afternoon"], "right": "B", "hours_ago": 8.5}
+{"id": "396", "category": "EventRecall", "answers": ["Eating hot pot", "Shopping", "Playing piano", "Picking up a package"], "right": "A", "hours_ago": 74.1}
+{"id": "397", "category": "EventRecall", "answers": ["Listening to that song", "Dancing", "Eating burgers", "Playing on the phone"], "right": "A", "hours_ago": 23.0}
+{"id": "398", "category": "EventRecall", "answers": ["Baking a cake", "Making a puppy", "Repairing glasses", "Unpacking a delivery"], "right": "C", "hours_ago": 3.0}
+{"id": "399", "category": "EventRecall", "answers": ["Baking a cake", "Eating hot pot", "Using the computer", "Dancing"], "right": "C", "hours_ago": 74.6}
+{"id": "400", "category": "EventRecall", "answers": ["Because it's effortless", "Because it's stable to push backwards", "Because it looks good to push backwards", "Because it's convenient"], "right": "B", "hours_ago": 5.0}
+{"id": "401", "category": "EventRecall", "answers": ["Because it's too troublesome", "Because we don't like to eat it", "Because it was too smelly.", "Because the cost-performance ratio is average"], "right": "D", "hours_ago": 4.9}
+{"id": "402", "category": "EventRecall", "answers": ["Cola", "Sprite", "Mineral Water", "Wahaha"], "right": "D", "hours_ago": 8.9}
+{"id": "403", "category": "HabitInsight", "answers": ["Because she doesn't like eating stewed dishes", "Because she thinks stewed dishes look too ugly", "Because she tasted the blood flavor", "Because she thinks stewed dishes taste too bad"], "right": "B", "hours_ago": 8.8}
+{"id": "404", "category": "RelationMap", "answers": ["Katrina", "Tasha", "Alice", "Me"], "right": "D", "hours_ago": 8.5}
+{"id": "405", "category": "TaskMaster", "answers": ["Xiaohei", "Dudu", "Xiaobao", "Lele"], "right": "D", "hours_ago": 9.5}
+{"id": "406", "category": "EntityLog", "answers": ["Two days ago", "Four days ago", "Three days ago", "About 12 hours ago"], "right": "D", "hours_ago": 11.6}
+{"id": "407", "category": "EntityLog", "answers": ["Last night", "Yesterday at noon", "Yesterday morning", "Yesterday afternoon"], "right": "B", "hours_ago": 22.0}
+{"id": "408", "category": "TaskMaster", "answers": ["Night light, Tablecloth", "Coaster, Throw pillow", "Seaweed ball, Fishing net", "Miniature landscape, Aromatherapy"], "right": "D", "hours_ago": 83.2}
+{"id": "409", "category": "EntityLog", "answers": ["Last night", "Yesterday morning", "Yesterday afternoon", "Yesterday at noon"], "right": "D", "hours_ago": 22.1}
+{"id": "410", "category": "EntityLog", "answers": ["About eleven hours ago", "About two hours ago", "About four hours ago", "About two days ago"], "right": "A", "hours_ago": 10.9}
+{"id": "411", "category": "EntityLog", "answers": ["Yesterday afternoon", "This morning", "Yesterday at noon", "Last night"], "right": "D", "hours_ago": 13.8}
+{"id": "412", "category": "EntityLog", "answers": ["Yesterday afternoon", "Yesterday morning", "Last night", "Yesterday at noon"], "right": "A", "hours_ago": 15.3}
+{"id": "413", "category": "EventRecall", "answers": ["Check the power bank's battery level", "Eat something", "Wash hands", "Open the refrigerator to take something"], "right": "D", "hours_ago": 14.1}
+{"id": "414", "category": "EventRecall", "answers": ["Cut my hand", "Discussing drinking", "Allergy", "Lucia was bitten by a dog"], "right": "B", "hours_ago": 18.1}
+{"id": "415", "category": "EntityLog", "answers": ["Yesterday afternoon", "Yesterday at noon", "Last night", "Yesterday morning"], "right": "C", "hours_ago": 13.8}
+{"id": "416", "category": "EntityLog", "answers": ["Pizza", "Sweet Potato", "Egg Tart", "Cake"], "right": "C", "hours_ago": 14.1}
+{"id": "417", "category": "EntityLog", "answers": ["Alice", "Tasha", "Shure", "Me"], "right": "D", "hours_ago": 22.7}
+{"id": "418", "category": "EntityLog", "answers": ["About two hours ago", "About four hours ago", "About an hour ago", "Didn't go out."], "right": "C", "hours_ago": 0.9}
+{"id": "419", "category": "EventRecall", "answers": ["Playing video games", "Eating pizza", "Eating burgers", "Shopping"], "right": "D", "hours_ago": 18.9}
+{"id": "420", "category": "RelationMap", "answers": ["Katrina, Nicous", "Nicous, Shure", "Tasha, Lucia", "Nicous, Tasha"], "right": "C", "hours_ago": 22.9}
+{"id": "421", "category": "EventRecall", "answers": ["About half an hour ago", "About an hour ago", "About 20 minutes ago", "About 40 minutes ago"], "right": "A", "hours_ago": 0.6}
+{"id": "422", "category": "EntityLog", "answers": ["About three hours ago", "About 15 minutes ago", "About two hour ago", "About four hours ago"], "right": "B", "hours_ago": 0.2}
+{"id": "423", "category": "EventRecall", "answers": ["Dance", "Place some items on the table.", "Eat braised food", "Meeting"], "right": "B", "hours_ago": 0.1}
+{"id": "424", "category": "EntityLog", "answers": ["Upstairs", "Downstairs", "On the table", "In the room"], "right": "A", "hours_ago": 0.1}
+{"id": "425", "category": "EntityLog", "answers": ["Alice", "Choiszt", "Katrina", "Me"], "right": "B", "hours_ago": 0.1}
+{"id": "426", "category": "EventRecall", "answers": ["Ate strawberries", "Got cut by a knife", "Broke a cup", "Cooked"], "right": "B", "hours_ago": 17.8}
+{"id": "427", "category": "RelationMap", "answers": ["Alice", "Tasha", "Shure", "Jack"], "right": "B", "hours_ago": 16.3}
+{"id": "428", "category": "EntityLog", "answers": ["About a day ago", "About four hours ago", "About 40 minutes ago", "About two hours ago"], "right": "C", "hours_ago": 0.6}
+{"id": "429", "category": "EventRecall", "answers": ["Burger", "Yogurt", "Pizza", "Ice cream"], "right": "D", "hours_ago": 17.0}
+{"id": "430", "category": "EventRecall", "answers": ["Watching videos", "Using the browser", "Listening to music", "Exporting data"], "right": "B", "hours_ago": 0.7}
+{"id": "431", "category": "EventRecall", "answers": ["This afternoon", "Last night", "Yesterday afternoon", "This morning"], "right": "D", "hours_ago": 4.6}
+{"id": "432", "category": "EventRecall", "answers": ["White", "Black", "Green", "Yellow"], "right": "B", "hours_ago": 0.4}
+{"id": "433", "category": "EventRecall", "answers": ["Alice", "Katrina", "Choiszt", "Shure"], "right": "C", "hours_ago": 21.2}
+{"id": "434", "category": "EventRecall", "answers": ["Baked Egg Tart", "Whipping cream", "Cutting fruit", "Parchment paper"], "right": "D", "hours_ago": 19.4}
+{"id": "435", "category": "TaskMaster", "answers": ["Guess who I am", "Quiz", "Cutting the cake", "Distributing souvenirs"], "right": "B", "hours_ago": 124.1}
+{"id": "436", "category": "EntityLog", "answers": ["Export data", "Edit ppt", "Play games", "Watch videos"], "right": "B", "hours_ago": 0.8}
+{"id": "437", "category": "EntityLog", "answers": ["Shure", "Nicous", "Alice", "Lucia"], "right": "B", "hours_ago": 3.7}
+{"id": "438", "category": "EntityLog", "answers": ["The night before yesterday", "The afternoon before yesterday", "Three days ago at night", "Three days ago at noon"], "right": "D", "hours_ago": 76.3}
+{"id": "439", "category": "TaskMaster", "answers": ["Cardboard puppy", "Pizza", "Dessert", "Postcard"], "right": "A", "hours_ago": 125.0}
+{"id": "440", "category": "EntityLog", "answers": ["Me", "Tasha", "Shure", "Lucia"], "right": "D", "hours_ago": 46.5}
+{"id": "441", "category": "EventRecall", "answers": ["Playing piano", "Decorating the room", "Eating pizza", "Discussion"], "right": "D", "hours_ago": 1.3}
+{"id": "442", "category": "EventRecall", "answers": ["Pizza", "Cardboard Box Puppy", "Milk", "Power Bank"], "right": "B", "hours_ago": 0.4}
+{"id": "443", "category": "EntityLog", "answers": ["Tasha", "Katrina", "Alice", "I"], "right": "D", "hours_ago": 1.6}
+{"id": "444", "category": "EntityLog", "answers": ["About four hours ago", "About eight hours ago", "About six hours ago", "About one hour ago"], "right": "A", "hours_ago": 4.2}
+{"id": "445", "category": "EventRecall", "answers": ["The day before yesterday", "Today", "Two days ago", "Yesterday"], "right": "A", "hours_ago": 47.5}
+{"id": "446", "category": "EntityLog", "answers": ["Video", "Movie", "Dance Video", "PPT"], "right": "A", "hours_ago": 0.2}
+{"id": "447", "category": "EntityLog", "answers": ["Nicous", "Choiszt", "Alice", "Me"], "right": "B", "hours_ago": 7.4}
+{"id": "448", "category": "RelationMap", "answers": ["Lucia and Alice", "Me and Tasha", "Nicous and Choiszt", "Alice and Nicous"], "right": "C", "hours_ago": 7.7}
+{"id": "449", "category": "EventRecall", "answers": ["Three days ago", "Yesterday", "The day before yesterday", "Today"], "right": "C", "hours_ago": 46.8}
+{"id": "450", "category": "EventRecall", "answers": ["Because she was quite busy", "Because she was lazy", "Because she had something to do", "Because she couldn't press it down"], "right": "D", "hours_ago": 4.6}
+{"id": "451", "category": "EventRecall", "answers": ["Because it's inconvenient", "Because it's not allowed", "Because it doesn't look good", "Because Tasha doesn't like it"], "right": "B", "hours_ago": 7.8}
+{"id": "452", "category": "EventRecall", "answers": ["Fold the quilt", "Pick up the package", "Collect the clothes", "Wash the dishes"], "right": "A", "hours_ago": 7.8}
+{"id": "453", "category": "EventRecall", "answers": ["Because I had something I wanted Tasha to help with", "Because I wanted Tasha to plug in the cord and then clean up", "Because I wanted Tasha to help me look for something", "Because I felt lonely being alone"], "right": "B", "hours_ago": 7.8}
+{"id": "454", "category": "EventRecall", "answers": ["Because he wanted to save it for later", "Because there were no bulbs and the legs weren't stable", "Because it couldn't be found", "Because he wanted to auction the cardboard puppy"], "right": "B", "hours_ago": 3.3}
+{"id": "455", "category": "EventRecall", "answers": ["Tasha", "Jack", "Lucia", "Alice"], "right": "A", "hours_ago": 0.6}
+{"id": "456", "category": "EventRecall", "answers": ["To plug in the speakers in the courtyard", "To charge the computer", "To charge the phone", "To save power"], "right": "A", "hours_ago": 0.6}
+{"id": "457", "category": "EventRecall", "answers": ["Yesterday", "Two days ago", "Three days ago", "Half a day ago"], "right": "C", "hours_ago": 77.2}
+{"id": "458", "category": "RelationMap", "answers": ["Me and Nicous", "Me and Katrina", "Me and Shure", "Me and Alice"], "right": "A", "hours_ago": 9.9}
+{"id": "459", "category": "RelationMap", "answers": ["Nicous and Violet and Shure", "Nicous and Shure and Tasha", "Me and Shure and Alice", "Nicous and Shure and Alice"], "right": "A", "hours_ago": 9.0}
+{"id": "460", "category": "RelationMap", "answers": ["Nicous and Violet and Shure", "Nicous and Shure and Alice", "Me and Shure and Alice", "Nicous and Shure and Tasha"], "right": "A", "hours_ago": 9.0}
+{"id": "461", "category": "RelationMap", "answers": ["Shure", "Katrina", "Tasha", "Alice"], "right": "C", "hours_ago": 8.9}
+{"id": "462", "category": "RelationMap", "answers": ["Nicous and Tasha", "Nicous and Katrina", "Nicous and Alice", "Nicous and Choiszt"], "right": "D", "hours_ago": 7.8}
+{"id": "463", "category": "RelationMap", "answers": ["Alice", "Shure", "Me", "Lucia"], "right": "D", "hours_ago": 5.1}
+{"id": "464", "category": "RelationMap", "answers": ["Alice", "Lucia", "Shure", "Tasha"], "right": "D", "hours_ago": 5.1}
+{"id": "465", "category": "EventRecall", "answers": ["Me", "Shure", "Katrina", "Lucia"], "right": "D", "hours_ago": 4.4}
+{"id": "466", "category": "RelationMap", "answers": ["Tasha", "Lucia", "Jack", "Shure"], "right": "C", "hours_ago": 1.7}
+{"id": "467", "category": "RelationMap", "answers": ["Alice", "Shure", "Lucia", "Tasha"], "right": "D", "hours_ago": 1.7}
+{"id": "468", "category": "HabitInsight", "answers": ["Noodles", "Burger", "Steamed Bun", "Dumpling"], "right": "C", "hours_ago": 33.6}
+{"id": "469", "category": "HabitInsight", "answers": ["Steamed buns", "Hamburger", "Dumplings", "Noodles"], "right": "A", "hours_ago": 33.6}
+{"id": "470", "category": "HabitInsight", "answers": ["Steak", "Pizza", "Tremella soup", "Hamburger"], "right": "C", "hours_ago": 11.7}
+{"id": "471", "category": "HabitInsight", "answers": ["Salty", "Thinner", "Thicker", "Sweet"], "right": "A", "hours_ago": 11.8}
+{"id": "472", "category": "EventRecall", "answers": ["Clamp with pliers", "Cut with scissors", "Poke with a pen", "Nail with a nail"], "right": "B", "hours_ago": 6.7}
+{"id": "473", "category": "EventRecall", "answers": ["Because Lucia is not ready", "Because this is according to the plan", "Because everyone wants to conduct the QA activity first", "Because I want to conduct the QA activity first"], "right": "A", "hours_ago": 6.0}
+{"id": "474", "category": "EventRecall", "answers": ["We can have a discussion first", "We can watch a movie again", "We can eat something first", "We can play a game first"], "right": "B", "hours_ago": 6.0}
+{"id": "475", "category": "EntityLog", "answers": ["2", "4", "3", "1"], "right": "A", "hours_ago": 5.4}
+{"id": "476", "category": "EntityLog", "answers": ["Exchange for cash", "Auction", "Collection", "Commemoration"], "right": "B", "hours_ago": 6.1}
+{"id": "477", "category": "EntityLog", "answers": ["3 yuan", "4 yuan", "5 yuan", "6 yuan"], "right": "A", "hours_ago": 6.0}
+{"id": "478", "category": "EventRecall", "answers": ["Reward an ego coin", "Gift a power bank", "Reward Beverage", "Reward points"], "right": "A", "hours_ago": 6.0}
+{"id": "479", "category": "EntityLog", "answers": ["Allows us to see clearly", "Stylish and fashionable", "Provide AI assistance", "Collect first-person perspective data"], "right": "D", "hours_ago": 6.2}
+{"id": "480", "category": "TaskMaster", "answers": ["He plays the piano and Shure sings", "He and Shure play the piano together", "He and Shure sing together", "He sings and Shure plays the piano"], "right": "A", "hours_ago": 9.9}
+{"id": "481", "category": "TaskMaster", "answers": ["Hate Dream of the Red Chamber", "Love Me or Him", "Su San Says", "Ordinary Friends"], "right": "D", "hours_ago": 6.8}
+{"id": "482", "category": "EventRecall", "answers": ["4 times", "2 times", "1 time", "3 times"], "right": "D", "hours_ago": 16.2}
+{"id": "483", "category": "EventRecall", "answers": ["Hotpot", "Burger", "Braised Pork", "Pizza"], "right": "A", "hours_ago": 113.5}
+{"id": "484", "category": "HabitInsight", "answers": ["Ate in the yard 5 times", "Ate on the second floor 5 times", "Ate in the yard 7 times", "Ate on the second floor 7 times"], "right": "D", "hours_ago": 135.4}
+{"id": "485", "category": "HabitInsight", "answers": ["Me", "Lucia", "Tasha", "Alice"], "right": "A", "hours_ago": 19.1}
+{"id": "486", "category": "HabitInsight", "answers": ["Lucia", "Me", "Tasha", "Alice"], "right": "B", "hours_ago": 19.1}
+{"id": "487", "category": "EventRecall", "answers": ["Alice", "Katrina", "Tasha", "Shure"], "right": "A", "hours_ago": 0.2}
+{"id": "488", "category": "EventRecall", "answers": ["Alice", "Katrina", "Lucia", "Tasha"], "right": "C", "hours_ago": 0.5}
+{"id": "489", "category": "EntityLog", "answers": ["Yesterday afternoon", "Yesterday morning", "This morning", "The day before yesterday"], "right": "D", "hours_ago": 45.7}
+{"id": "490", "category": "RelationMap", "answers": ["Lucia", "Katrina", "Tasha", "Alice"], "right": "D", "hours_ago": 138.5}
+{"id": "491", "category": "EventRecall", "answers": ["Too troublesome", "Too expensive", "Too risky", "Too difficult to operate"], "right": "B", "hours_ago": 1.4}
+{"id": "492", "category": "EventRecall", "answers": ["Last night", "The night before yesterday", "The afternoon before yesterday", "Yesterday at noon"], "right": "D", "hours_ago": 26.7}
+{"id": "493", "category": "EventRecall", "answers": ["Six days ago", "Four days ago", "Five days ago", "Two days ago"], "right": "C", "hours_ago": 113.4}
+{"id": "494", "category": "EventRecall", "answers": ["This afternoon", "Last night", "Yesterday afternoon", "The night before yesterday"], "right": "D", "hours_ago": 46.3}
+{"id": "495", "category": "EventRecall", "answers": ["Only for sorting by date", "Sort memory cards used by different action cameras", "Label the size of different memory cards", "Classify different memory cards by date and different machines"], "right": "D", "hours_ago": 124.5}
+{"id": "496", "category": "EventRecall", "answers": ["Boundless Oceans, Vast Skies", "Unforgettable Tonight", "Seven Mile Fragrance", "Sunny Day"], "right": "B", "hours_ago": 22.1}
+{"id": "497", "category": "EventRecall", "answers": ["This afternoon", "Yesterday afternoon", "Last night", "The night before yesterday"], "right": "D", "hours_ago": 46.8}
+{"id": "498", "category": "EventRecall", "answers": ["Lucia, Shure, and Tasha", "Lucia, Alice, and Tasha", "Me, Lucia, and Tasha", "Me, Shure, and Tasha"], "right": "B", "hours_ago": 8.0}
+{"id": "499", "category": "EventRecall", "answers": ["Me", "Alice", "Shure", "Lucia"], "right": "B", "hours_ago": 7.1}
+{"id": "500", "category": "EventRecall", "answers": ["Alice", "Tasha", "Lucia", "Me"], "right": "A", "hours_ago": 7.1}
