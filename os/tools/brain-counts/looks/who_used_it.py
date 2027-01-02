@@ -9,7 +9,7 @@ RECORD: the folder with `day.*.jsonl`. **Only numbers are printed.** `--sheet` w
 **Why it was asked** is in the record (`Describer::what_differs`): never seen from there, somebody turned, or how many of 100 cells of the picture were other ones. **What it found:** nothing, a thing, somebody, or only what somebody does.
 **Used,** from the weakest to the strongest:
 - told: the find's own words stand in a later thought's newest message
-- taken up: that thought's answer has two words of the find at least (of five letters and more), and more of them than the answer before it had. *By words alone; the sheet says whether it's so*
+- taken up: that thought's answer has two words of the find at least (of five letters and more), and more of them than the answer before it had; none that stands in one of the three looks before, as *headset* and *looking* always do. *Without that, of 83 so counted 9 in 24 were so, and 4 in 12 of the others, read by tests-9674 (8306412224). By words alone it stays a guess; the sheet says whether it's so*
 - and that thought did something
 *It can't show* what a look is worth that found nothing: that the room is still the same is told to nobody, and the next find is held against it."""
 import argparse
@@ -103,13 +103,13 @@ def its_words(text):
     return set(re.findall(r"[a-z]{5,}", text.lower()))
 
 
-def used(look, thoughts):
-    """(the thought that was told it, taken up, did something): None, False, False where none was."""
+def used(look, thoughts, known=frozenset()):
+    """(the thought that was told it, taken up, did something): None, False, False where none was. `known`: words that the three looks before had as well."""
     said = next((field(look["answer"], label) for label in ("thing", "who", "doing") if field(look["answer"], label)), "").replace('"', "'")
     for n, one in enumerate(thoughts):
         if one["at"] > look["at"] and said and TOLD in one["newest"] and said[:60] in one["newest"]:
             before = its_words(thoughts[n - 1]["answer"] or "") if n else set()
-            now, of = its_words(one["answer"] or ""), its_words(said)
+            now, of = its_words(one["answer"] or ""), its_words(said) - known
             acts = (one["answer"] or "").split("\nactions:")[-1]
             return one, len(now & of) >= 2 and len(now & of) > len(before & of), bool(re.search(r"^- \w", acts, re.M))
     return None, False, False
@@ -117,11 +117,12 @@ def used(look, thoughts):
 
 def tell(looks, thoughts, folder=None):
     table, finds, sheet = collections.Counter(), collections.defaultdict(lambda: [0, 0, 0, 0]), []
-    for look in looks:
+    for n, look in enumerate(looks):
         what = found(look)
         table[why(look), what] += 1
         if what in ("a thing", "somebody", "what somebody does"):
-            told, taken, did = used(look, thoughts)
+            known = frozenset().union(*(its_words(one["answer"] or "") for one in looks[max(0, n - 3):n]))
+            told, taken, did = used(look, thoughts, known)
             for at, hit in enumerate((True, told is not None, taken, taken and did)):
                 finds[what][at] += hit
             sheet.append((look["answer"], told["answer"] if told else "told to none", "yes" if taken else "no"))
@@ -154,6 +155,8 @@ def test():
     thoughts = [thought(0, "", "seeing: a desk\nactions: none"), thought(2.5, tells("new, a yellow basket by the window"), "seeing: a yellow basket\nactions:\n- look: right"), thought(3.5, tells("changed, the curtain hangs lower"), "seeing: nothing\nactions: none")]
     table, finds = tell(looks, thoughts)
     assert finds == {"a thing": [3, 2, 1, 1]} and table["1 to 3 cells of 100", "nothing"] == 1 and table["never seen", "a place seen first"] == 1 and table["1 to 3 cells of 100", "no answer"] == 1 and table["more than 10 cells", "a thing"] == 1
+    again = look(5.5, cup.replace("a desk", "a desk again"))
+    assert used(again, [*thoughts, thought(6, tells("new, a yellow basket by the window"), "seeing: a yellow basket\nactions: none")], frozenset(its_words(cup)))[1] is False
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         at = 1_000_000
