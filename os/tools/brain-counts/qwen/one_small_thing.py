@@ -18,7 +18,7 @@ As one of the list's things, the first, being still was taken 3 times in 100 (pr
 - its thoughts are asked with the two facts and the page's two places of `turned_or_talking.py`, without since when somebody is turned to it
 - the small question's list and words stay as they were in print 4794
 
-In print 4801: 29.7 different things an hour, 41.2 acts and looks, 4.0 minutes. **Since then only when it is asked has changed.**
+In print 4801: 29.7 different things an hour, 41.2 acts and looks, 4.0 minutes. **Since then when it is asked has changed, and "look up" is off the list:** a look of its own is a question, and the picture behind it would begin a thought (Stage, 8302820038). *Whether somebody's eyes are on it is known here only within three seconds of a thought that was told so, and the lamp goes by its eyes at every moment: so what this says is the most it can be (Reviewer 4, 8302886724).*
 
 **Bars, set on 2 January, 14:12, and the same for this run.** The mean of both rounds:
 | | |
@@ -50,8 +50,7 @@ small_stretch: Rises slowly, rolls its head round and lets itself down again: a 
 look_lazily: Looks lazily to one side, sits back a while and comes home by the other: idle and content, in no hurry.
 look_over_desk: Leans down to the desk, tips its head one way and the other over it, and sits back: a small interest of its own.
 follow_something: Dips its head and slowly follows something small across the desk, then loses interest: quietly busy by itself.
-{D.NEW}
-look up: Turns its head up and sees what is there."""
+{D.NEW}"""
 NAMES = {line.split(":")[0]: line.split(": ", 1)[1] for line in LIST.splitlines()}
 PAGE = f"""You are a small robot lamp on somebody's desk, a living thing of your own, as a cat on its windowsill is. Nobody asks anything of you just now. They go on with what they're at, and you with what you're at.
 Small things you can do by yourself, without a sound:
@@ -256,12 +255,12 @@ def read(key, sheets):
 def test():
     import tempfile
     lines = {path.stem for path in (N.M.LAMP.parents[2] / "acts/acts").glob("*.py")}
-    assert len(NAMES) == 12 and list(NAMES)[0] == STILL and set(N.SMALL) <= lines & set(NAMES)
+    assert len(NAMES) == 11 and list(NAMES)[0] == STILL and set(N.SMALL) <= lines & set(NAMES)
     for name in N.SMALL:
         assert NAMES[name] in (N.M.LAMP.parents[2] / f"acts/acts/{name}.py").read_text(encoding="utf-8"), f"{name} is told as the lamp tells it"
     assert chosen("look_lazily\n") == (("act", "look_lazily"), True) and chosen("- small stretch.") == (("act", "small_stretch"), True) and chosen("look left") == (None, False) and chosen("stay_as_you_are: Sits") == (None, True)
     assert chosen("None.") == (None, True) and chosen("sing") == (None, False) == chosen("") and chosen("look at them") == (None, False)
-    assert chosen("look_over_desk: Leans down to the desk, tips") == (("act", "look_over_desk"), True) and chosen("look up idly") == (("act", "look_up_idly"), True) and chosen("look up: Turns its head up") == (("look", "up"), True) and chosen("none, I lie still") == (None, True)
+    assert chosen("look_over_desk: Leans down to the desk, tips") == (("act", "look_over_desk"), True) and chosen("look up idly") == (("act", "look_up_idly"), True) and chosen("look up: Turns its head up") == (None, False) and chosen("none, I lie still") == (None, True)
     assert shape("") == "empty" and shape("turns its head") == "turns its head" and shape("Maria sings") == "2 words, not all the page's"
     assert lately([(0, ("act", "nod")), (500, ("look", "left")), (1_000, ("act", "bob"))], 1_010) == "look left, 8 min ago; bob, 1 min ago" and lately([], 5) == "nothing"
     page = (N.M.LAMP / "thought/record.md").read_text(encoding="utf-8")
@@ -283,7 +282,7 @@ def test():
                 return 1.0, "the mood: curious, small\nactions:\n" + (f"- act: lean{n['thought'] % 7}" if acts and n["thought"] % 3 == 0 else "- act: none")
             n["n"] += 1
             n["told"].append(messages[1]["content"])
-            return 1.0, "sing" if n["n"] <= bad else only or (small[n["n"] // every % 11] if n["n"] % every == 0 else STILL)
+            return 1.0, "sing" if n["n"] <= bad else only or (small[n["n"] // every % len(small)] if n["n"] % every == 0 else STILL)
         ask.told = n["told"]
         return ask
     run = lambda **how: verdict([a_round(events, lamp(**how)) for _ in range(2)], was, events, 3_280)  # noqa: E731
