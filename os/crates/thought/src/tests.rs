@@ -9289,7 +9289,10 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     let unseen = "You have the time to yourself: nobody here is talking with you, and you can't see whether anybody is turned to you";
     const S: u64 = 1_000_000;
     let among = "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you";
-    let with = "Somebody is turned to you or talking with you now.";
+    let faces =
+        "Somebody's face is turned your way. Nobody has said anything to you for at least 1 min.";
+    let talks =
+        "Somebody is talking with you now. Nobody has said anything to you for at least 1 min.";
     let own = |who: &str, long: &str, moved: &str| {
         Some(format!("{who}, for {long} now. In that time {moved}."))
     };
@@ -9318,14 +9321,14 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
                 "you have moved 2 times, last 2 s ago",
             ),
         ),
-        (80, &faced, moved(79 * S), Some(with.into())),
+        (80, &faced, moved(79 * S), Some(faces.into())),
         (
             85,
             &busy,
             Fresh::default(),
             own(among, "0 s", "you haven't moved"),
         ),
-        (90, &talk, Fresh::default(), Some(with.into())),
+        (90, &talk, Fresh::default(), Some(talks.into())),
         (
             100,
             &alone,
@@ -9373,11 +9376,51 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
         match told {
             Some(told) => assert!(words.contains(&format!("{told}\n")), "{at_s}: {words}"),
             None => assert!(
-                !words.contains(with) && !words.contains("time to yourself"),
+                !words.contains("anything to you for") && !words.contains("time to yourself"),
                 "{at_s}: {words}"
             ),
         }
     }
+}
+
+/// A face that is turned to it and somebody who speaks to it are two facts, each with its time by the world's word. Of two faces both times are told.
+#[test]
+fn who_is_turned_to_it_and_who_speaks_to_it_are_told_apart() {
+    const S: u64 = 1_000_000;
+    let now = 10_000 * S;
+    let told = |toward_s: &[u64], said_s: Option<u64>, talks: bool| {
+        let person = |s: &u64| json!({"facing": true, "toward_us": now - s * S});
+        let mut people: Vec<serde_json::Value> = toward_s.iter().map(person).collect();
+        // Turned away: no time, and no face that is told.
+        people.push(json!({"facing": false}));
+        let mut world = json!({"at_ms": now / 1_000 - 500, "people": people});
+        if let Some(s) = said_s {
+            world["heard"] = json!({"said_to_it_ms_ago": s * 1_000 - 500});
+        }
+        let view = View {
+            faced: !toward_s.is_empty(),
+            conversation_open: talks,
+            world,
+            ..awake()
+        };
+        view.with_it_told(now - 2_280 * S, now)
+    };
+    assert_eq!(
+        told(&[720], None, false),
+        "Somebody's face is turned your way, for 12 min now. Nobody has said anything to you for at least 38 min.\n"
+    );
+    assert_eq!(
+        told(&[7], Some(1), true),
+        "Somebody is talking with you now. Somebody's face is turned your way, for 7 s now. Somebody last said something to you 1 s ago.\n"
+    );
+    assert_eq!(
+        told(&[], Some(3), true),
+        "Somebody is talking with you now. Somebody last said something to you 3 s ago.\n"
+    );
+    assert_eq!(
+        told(&[3, 720], Some(300), false),
+        "2 faces are turned your way, one for 12 min now, the newest for 3 s. Somebody last said something to you 5 min ago.\n"
+    );
 }
 
 /// The arm's moves as `pai-world` has them from the body's joints (`pai_world`'s `now_said.rs`): it moves while one of them stands elsewhere than within the last second.
@@ -12300,7 +12343,7 @@ async fn whoever_sits_at_its_desk_asks_nothing_by_that() {
     for (n, (told, ((_, view), asked))) in told.iter().zip(&moments).enumerate() {
         assert_eq!(!told.contains(crate::weigh::WEIGHED), *asked, "{n}: {told}");
         assert_eq!(told.contains(crate::weigh::NEW), *asked, "{n}");
-        let with = told.contains("Somebody is turned to you or talking with you now.");
+        let with = told.contains("Somebody's face is turned your way");
         assert_eq!(with, view.faced, "{n}");
     }
 }

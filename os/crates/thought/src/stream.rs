@@ -345,6 +345,47 @@ impl View {
         self.faced || self.waits_for_it()
     }
 
+    /// Who is turned to it and who talks with it, each by itself and with its time. Both stood in one sentence, and at a desk where nobody said
+    /// a word to it ten of its thirteen acts in ten minutes were a listener's: a face that looks past it at a screen got the words of
+    /// somebody who speaks to it (the PM on #13470, 2 January). `first_us`: since when it would know of words.
+    pub(crate) fn with_it_told(&self, first_us: u64, now_us: u64) -> String {
+        let long = |at_us: u64| for_how_long(now_us.saturating_sub(at_us));
+        let mut told = String::new();
+        if self.conversation_open || self.talk.is_some() {
+            told.push_str("Somebody is talking with you now. ");
+        }
+        let people = self.world["people"].as_array().into_iter().flatten();
+        let mut toward: Vec<u64> = (people.filter(|one| one["facing"] == true))
+            .filter_map(|one| one["toward_us"].as_u64())
+            .collect();
+        toward.sort_unstable();
+        match toward[..] {
+            [] if self.faced => told.push_str("Somebody's face is turned your way. "),
+            [] => {}
+            [since] => told.push_str(&format!(
+                "Somebody's face is turned your way, for {} now. ",
+                long(since)
+            )),
+            [since, .., newest] => told.push_str(&format!(
+                "{} faces are turned your way, one for {} now, the newest for {}. ",
+                toward.len(),
+                long(since),
+                long(newest)
+            )),
+        }
+        let said_us = (self.world["heard"]["said_to_it_ms_ago"].as_u64())
+            .zip(self.world["at_ms"].as_u64())
+            .map(|(ago_ms, at_ms)| at_ms.saturating_sub(ago_ms) * 1_000);
+        told.push_str(&match said_us {
+            Some(at_us) => format!("Somebody last said something to you {} ago.\n", long(at_us)),
+            None => format!(
+                "Nobody has said anything to you for at least {}.\n",
+                long(first_us)
+            ),
+        });
+        told
+    }
+
     /// Whether anybody waits for what it does next: a talk with it, an answer that it owes, a hand on it, or somebody in need. A face that
     /// is turned to it isn't that by itself: whoever works at its desk has theirs its way all day (29 Dec, #13122).
     pub fn waits_for_it(&self) -> bool {
@@ -2385,6 +2426,8 @@ pub struct Stream {
     pending: bool,
     /// While nobody is with it.
     own_time: Option<OwnTime>,
+    /// When it first took a moment in: what was said before, it may not know.
+    first_us: Option<u64>,
     /// Whether it is asked what it wants to do ([`Stream::is_asked`]).
     weigh: crate::weigh::Weigh,
     /// Its eyes were shut, and it hasn't seen the room since from where it stands.
@@ -2987,6 +3030,7 @@ impl Stream {
             model_answered_us: None,
             pending: false,
             own_time: None,
+            first_us: None,
             weigh: {
                 let mut weigh = crate::weigh::Weigh::default();
                 weigh.comes();
@@ -7554,6 +7598,7 @@ impl Stream {
             self.due_us = None;
         }
         let from_start = !std::mem::replace(&mut self.looked, true);
+        self.first_us.get_or_insert(now_us);
         self.opens_again(view.closed, now_us, &mut fresh);
         self.own_time = (!view.with_it()).then(|| {
             let mut own = self.own_time.unwrap_or(OwnTime {
@@ -9195,7 +9240,7 @@ impl Stream {
     /// hand and their need each have a line of their own, and whoever is owed something may have gone out.
     fn whose_time(&self, view: &View, now_us: u64) -> String {
         if view.faced || view.conversation_open || view.talk.is_some() {
-            return "Somebody is turned to you or talking with you now.\n".to_owned();
+            return view.with_it_told(self.first_us.unwrap_or(now_us), now_us);
         }
         self.own_time.map_or_else(String::new, |own| {
             own.told(!view.nobody_here, view.turn_seen(), now_us)

@@ -23,7 +23,7 @@
 | `room` | what it knows of its place | 3 |
 | `happened` | what came to pass, each thing once and with its number | 9 |
 | `apps` | what developers' programs tell | not yet |
-| `now` | what is so at this moment | 153 |
+| `now` | what is so at this moment | 154 |
 
 ## `me`: who the lamp is
 
@@ -178,6 +178,7 @@
 | `self.sign` | The sign the ring shows over that light now, by the word of the program that draws it | `light/sign` | 72 | no | no |
 | `self.sign_in` | How far signing in a person's computer has come | `tasks/sign_in` | – | no | no |
 | `heard.spoke_ms_ago` | How long ago somebody last spoke, to the lamp or not | `hearing/line` `ears/classes` | each message | no | yes |
+| `heard.said_to_it_ms_ago` | How long ago somebody last said something to the lamp | `hearing/line` `ears/classes` | – | no | yes |
 | `signals.now.silent` | Which topics nobody says any more. What comes from one of them is unknown, and no "no" | pai-world, by the bus's own word | – | no | no |
 | `signals.now.online` | Whether the lamp reaches the internet | `robot/online` | – | no | no |
 | `signals.now.eyes_run` | Which start of the eyes the faces' passing numbers belong to | `humans/faces/tracked` | – | no | no |

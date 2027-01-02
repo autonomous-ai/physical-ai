@@ -213,6 +213,7 @@ Given by then, and not in the branch yet:
 | 0.614 | `self.condition`, `self.failed_since_us` and `self.light_for` in `world/state`: whether all of it works, and whom its light burns for | Quiet 2 |
 | 0.622 | `sleeps` in `mind/decision`: this line has put the lamp to sleep, and why | Builder 4 |
 | 0.623 | `read_from_us` in `hearing/line`: from when on its sound was read, where that is before it began | Builder 4 |
+| 0.624 | `toward_us` in `people[]` and `said_to_it_ms_ago` in `heard`, `world/state`: since when a face is turned to the lamp, by the head, and when somebody last said something to it | Stage |
 
 ## The action list
 

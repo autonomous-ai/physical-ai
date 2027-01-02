@@ -13975,6 +13975,8 @@ mod tests {
             "people.photo",
             "people.visit",
             "people.again_us",
+            "people.toward_us",
+            "heard.said_to_it_ms_ago",
         ] {
             assert!(reads("world/state", path), "{path}");
         }
