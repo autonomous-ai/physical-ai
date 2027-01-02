@@ -2,7 +2,7 @@
 """The exam's fourth sitting: what the nights wrote down in place of the entries. A test alone: nothing of it is in the lamp.
 
     python3 -B by_night.py write TABLE PIECES NIGHTS --dry                      # how many calls and how long they are, asks nobody
-    URL=... KEY=... [MODEL=...] python3 -B by_night.py write TABLE PIECES NIGHTS    # two calls a piece, four at a time; again after a failure, it asks only for what is missing
+    URL=... KEY=... [MODEL=...] [AT_ONCE=2] python3 -B by_night.py write TABLE PIECES NIGHTS    # two calls a piece, four at a time or as many as AT_ONCE says; again after a failure, it asks only for what is missing
     python3 -B by_night.py --test
     then, as for the third sitting and with nothing else changed:
     python3 -B all_that_was.py vectors NIGHTS FOUND VECTORS4 PROGRAM
@@ -162,7 +162,7 @@ def write(table, kept, nights, dry=False, ask=call):
     have = {row["piece"]: row for row in time_of.rows_of(kept)} if pathlib.Path(kept).exists() else {}
     missing = [piece for piece in every if name_of(piece) not in have]
     failed = 0
-    with concurrent.futures.ThreadPoolExecutor(answer.AT_ONCE) as pool, open(kept, "a", encoding="utf-8") as to:
+    with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", answer.AT_ONCE))) as pool, open(kept, "a", encoding="utf-8") as to:
         asked = [pool.submit(write_one, piece, ask) for piece in missing]
         for one in concurrent.futures.as_completed(asked):
             try:
