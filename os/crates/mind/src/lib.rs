@@ -1831,6 +1831,23 @@ pub fn awareness(
     Some(told)
 }
 
+/// The thinking's own page of what was, as the talk is told it before what was said lately; empty without one, or with one from before the
+/// last forget. Nobody knows who of those there then is here now, so it is told only where whoever speaks may hear all (`private_room`), as
+/// the words of others are ([`lately`]).
+pub fn page_note(world: Option<&Value>, forgot_us: u64, private_room: bool) -> String {
+    let page = (world.filter(|_| private_room).and_then(mind_in)).and_then(|mind| mind.page);
+    let Some(page) = page.filter(|page| page.forgot_us.unwrap_or(0) >= forgot_us) else {
+        return String::new();
+    };
+    format!(
+        "\n\nYour own page of what was, from {} to {}, short and in your words: who was here, what was said and done. \
+Asked about that time, or what somebody talked about, go by it and by what is below; what neither has, you don't know.\n{}",
+        page.from,
+        page.until,
+        page.text.trim()
+    )
+}
+
 /// What the thinking last said of itself, in the world view; none before `pai-world` has it.
 fn mind_in(world: &Value) -> Option<pai_msgs::MindState> {
     serde_json::from_value(world["signals"]["mind"].clone()).ok()
@@ -2088,6 +2105,9 @@ impl Mind {
                 let chose = mind.chose.iter().map(|why| &why.notice);
                 for notice in mind.aware.iter().chain(&mind.saw).chain(chose) {
                     telling.knows(notice.forgot_us.unwrap_or(0));
+                }
+                if let Some(page) = &mind.page {
+                    telling.knows(page.forgot_us.unwrap_or(0));
                 }
             }
         }

@@ -7630,6 +7630,7 @@ Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 | `aware` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | What it is aware of (0.162): the newest step's `awareness` that said anything, and when that step began. |
 | `saw` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken. |
 | `people` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and when that was taken. |
+| `page` | object, see [`MindPage`](#type-mindpage) (may be absent) | — | Its page of what was (contract 0.NNN). |
 | `chose` | list of object, see [`MindReason`](#type-mindreason) (may be absent) | — | Why its newest steps that asked for an act did, the newest last, as many as the world keeps last acts (`crate::WorldSelf::LAST_MOST`). |
 | `withheld` | object, see [`MindWithheld`](#type-mindwithheld) (may be absent) | — | The newest step told of words the record may not have (0.162): what the thinking says since then may say them again. |
 | `told` | integer (may be absent) | — | The number of the last entry of `world/state`'s `happened` that a whole thought was told (`crate::Happened::n`, 0.592): what is above it is new to the thinking, also to one that begins anew. |
@@ -7669,6 +7670,12 @@ Example values (made up from the type, not from a lamp):
   "people": {
     "at_us": 1,
     "what": "example",
+    "forgot_us": 1
+  },
+  "page": {
+    "from": "example",
+    "until": "example",
+    "text": "example",
     "forgot_us": 1
   },
   "chose": [
@@ -8987,6 +8994,19 @@ Something the thinking wrote in a step, and when it was so.
 | `at_us` | integer | µs | On the host's monotonic clock. |
 | `what` | string | — | — |
 | `forgot_us` | integer (may be absent) | µs | `ThoughtStep::forgot_us` of the step that wrote it (contract 0.238). |
+
+<a id="type-mindpage"></a>
+
+### `MindPage`
+
+The thinking's own page of what was before its newest moments, as it wrote it: who was here, what was said and done.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `from` | string | — | The time its first and its last moment were told, in words: "09:32 on Tuesday". |
+| `until` | string | — | — |
+| `text` | string | — | — |
+| `forgot_us` | integer (may be absent) | µs | The newest forget it knows of, as `MindNotice::forgot_us`. |
 
 <a id="type-mindreason"></a>
 

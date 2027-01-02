@@ -1255,6 +1255,11 @@ impl Mind {
         let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
         let (lately, deeds) =
             self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
+        if !line.is_note() && !line.care {
+            let private = self.senses.private_room();
+            system.push_str(&crate::page_note(world, read.forgot_us, private));
+        }
+        parts.to("page", system.len());
         system.push_str(&lately);
         parts.to("lately", system.len());
         // The kept things that what it thought back to for the last line told.
