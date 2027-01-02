@@ -10,18 +10,21 @@ waits for the next thought: would you do one small thing now, and which, or none
 The files are those of `desk_alone.py`, and so are the times at which it thinks. **Asked is at each find that begins a thought on S+B and would wait now,** and nowhere else: no clock, and no find more than today. It gets the look's line, what it did in the last ten minutes *of this very round*, the feeling its last thought named, and a list of
 small acts (PAGE below); no record, no picture, and it can say nothing aloud. What each thought does at once comes from today's page, asked anew.
 
-The first run (print 4789): 53.6 different things an hour, 3.1 minutes at the longest, no busier than S+B, and 15 of 100 answers not to be read. **The second, and this is all that is another:** the page's last sentence says that the name alone is wanted, and a name with its own line of the list behind it is read as that name.
+The first run (print 4789): 53.6 different things an hour and 3.1 minutes at the longest, but 114.7 things in all, "none" once in a hundred, and two readers said yes to 52 of 84; to S+B's own 10 of 20. Their reasons: the same a minute ago · never still · somebody has just turned to it, and it turns away (the PM, 8300731713).
+With the form mended (print 4793) 100 of 100 could be read, 48.7 different things an hour, and "none" not once.
+**So in this one** being still is a thing of the list as all others are, the first; whether somebody is turned to it stands in the question, in the words each thought is told it today; the name alone is asked for, and a name with its own line behind it is read; **and it has no look to the left or the right:** the looks write "to the
+right" and nobody says whose, so it might look away from what somebody looks at (Moves, 8300709892).
 
-**Bars, set on 2 January, 13:05, before any run.** The mean of both rounds; the first two are those of the first try, to the letter:
+**Bars, set on 2 January, 13:22 (the PM), before this run.** The mean of both rounds:
 | | |
 |---|---|
-| **different things an hour, no repeat of the last ten minutes** | **30** |
-| **the longest stretch with nothing of its own, from its first thought on** | **2.9 minutes** |
-| all it does an hour, repeats too | no more than S+B did at that desk |
-| answers that are a name of the list, or none | 19 of 20 |
-| **both readers: would a living thing at that desk do this here, now?** | **9 of 10 of what the small question chose** |
-Some 20 acts that S+B's own thoughts chose at that desk stand among them on the sheet, and the key tells which; they have no bar and say how strict the readers are.
-*It can't show* what the acts look like (six of the ten are drawn, and no lamp has played them), whether an act every minute bothers somebody at work, or what comes of it over a day."""
+| different things an hour, no repeat of the last ten minutes | 30 |
+| the longest stretch with nothing of its own, from its first thought on | 2.9 minutes |
+| **all it does an hour, its thoughts' acts and repeats too** | **at most 80**, *S+B 125* |
+| answers that are a name of the list | 19 of 20 |
+| **both readers: would a living thing at that desk do this here, now?** | **4 of 5 of what it did by the small question** |
+Two more kinds stand on the sheet, and the key tells which: where it stayed as it is, and some 20 acts that S+B's own thoughts chose. They have no bar.
+*It can't show* what the acts look like (six of them are drawn, and no lamp has played them), whether an act every minute bothers somebody at work, or what comes of it over a day."""
 import argparse
 import concurrent.futures
 import csv
@@ -34,24 +37,27 @@ import desk_alone as D
 import later_acts as N
 import waits_for as W
 
-LIST = f"""small_stretch: Rises slowly, rolls its head round and lets itself down again: a small stretch, at ease with nothing to do.
+STILL = "stay_as_you_are"
+LIST = f"""{STILL}: Sits as it sits, awake. Most moments are like that.
+small_stretch: Rises slowly, rolls its head round and lets itself down again: a small stretch, at ease with nothing to do.
 look_lazily: Looks lazily to one side, sits back a while and comes home by the other: idle and content, in no hurry.
 look_over_desk: Leans down to the desk, tips its head one way and the other over it, and sits back: a small interest of its own.
 follow_something: Dips its head and slowly follows something small across the desk, then loses interest: quietly busy by itself.
 {D.NEW}
-look left: Turns its head to the left and sees what is there.
-look right: Turns its head to the right and sees what is there.
 look up: Turns its head up and sees what is there."""
 NAMES = {line.split(":")[0]: line.split(": ", 1)[1] for line in LIST.splitlines()}
 PAGE = f"""You are a small robot lamp on somebody's desk, a living thing of your own, as a cat on its windowsill is. Nobody asks anything of you just now. They go on with what they're at, and you with what you're at.
 Small things you can do by yourself, without a sound:
 {LIST}
 
-You are told how you feel, what you have just seen, and what you did lately. Would you do one of these now, just for yourself? A living thing shifts and looks about and stretches as it comes to it, and seldom the same twice; and at times it lies still.
-Answer with one line and nothing else: only the name, as it stands before the colon in the list, or none."""
+You are told how you feel, whether somebody is turned to you, what you have just seen, and what you did lately. Which of these is you now, just for yourself? A living thing shifts and looks about and stretches as it comes to it, and seldom the same twice.
+Answer with one line and nothing else: only the name, as it stands before the colon in the list."""
+# What each moment says of it today, to the letter (`whose_time` in `stream.rs`).
+TURNED = re.compile(r"Somebody is turned to you or talking with you now\.|You have the time to yourself: [^\n]*")
 FOUND = re.compile(r'this is different there now: "(.*?)"')
 HEAD = ("row", "what the lamp has just seen", "what it did in the ten minutes before", "what it does now", "would a living thing at that desk do this here, now? yes or no")
-OWN, SMALL = "its thought", "the small question"
+OWN, SMALL, STAYS = "its thought", "the small question", "the small question, and it stays as it is"
+MOST_IN_ALL = 80
 
 
 def lately(did, at_s):
@@ -60,14 +66,14 @@ def lately(did, at_s):
     return "; ".join(f"{name}, {max(1, round((at_s - at) / 60))} min ago" for at, name in some) or "nothing"
 
 
-def asks(mood, line, did, at_s):
-    return [{"role": "system", "content": PAGE}, {"role": "user", "content": f"You feel: {mood}\nYou have just seen: {line}\nWhat you did in the last ten minutes: {lately(did, at_s)}"}]
+def asks(mood, turned, line, did, at_s):
+    return [{"role": "system", "content": PAGE}, {"role": "user", "content": f"You feel: {mood}\n{turned}\nYou have just seen: {line}\nWhat you did in the last ten minutes: {lately(did, at_s)}"}]
 
 
 def chosen(text):
     """(what it chose as (kind, name), or None for none; whether that can be read)."""
     said = re.sub(r"[_ ]+", " ", re.sub(r"[^a-z_ ]", " ", (text or "").strip().split("\n")[0].lower())).strip().removeprefix("act ").strip()
-    if re.match(r"(none|nothing)\b", said):
+    if re.match(r"(none|nothing|stay as you are)\b", said):
         return None, True
     # The name alone, or with what stands behind it in the list; of two that fit the longer one.
     name = max((name for name in NAMES if re.match(name.replace("_", " ") + r"\b", said)), key=len, default=None)
@@ -96,8 +102,14 @@ def seen(messages):
     return f'"{found[-1]}"' if found else "nothing new"
 
 
+def turned(messages):
+    """Whether somebody is turned to it, in the moment's own words."""
+    its = TURNED.search(messages[-1]["content"])
+    return its[0].strip() if its else "You can't tell whether anybody is turned to you."
+
+
 def a_round(events, ask):
-    """What it did, and each answer of the small question: (when, what it saw, what it did before, what it chose, readable)."""
+    """What it did, and each answer of the small question: (when, what it saw and who is turned to it, what it did before, what it chose, readable)."""
     did, answers, mood, lost = [], [], "calm", 0
     for at_s, thinks, (_, messages, _) in events:
         try:
@@ -108,7 +120,7 @@ def a_round(events, ask):
                 mood = felt if felt and not felt.startswith("still") else mood
                 continue
             line = seen(messages)
-            text = ask(asks(mood, line, did, at_s), 1.0, 20)[1]
+            text = ask(asks(mood, turned(messages), line, did, at_s), 1.0, 20)[1]
             what, can = chosen(text)
             if not can:
                 print(f"not to be read: {shape(text)}", flush=True)
@@ -116,19 +128,19 @@ def a_round(events, ask):
             lost += 1
             print(f"a moment left out: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
             continue
-        answers.append((at_s, line, lately(did, at_s), what, can))
+        answers.append((at_s, f"{turned(messages)} {line}", lately(did, at_s), what, can))
         did += [(at_s, what)] if what else []
     return did, answers, lost
 
 
 def sheet(rounds, was, events, folder):
     """`was`: what S+B did, as (when, what). Of it some 20 that the page names, or an act by its name alone."""
-    rows = {(line, before, " ".join(what) if what[0] == "look" else what[1]): SMALL for _, answers, _ in rounds for _, line, before, what, _ in answers if what}
+    rows = {(line, before, " ".join(what) if what and what[0] == "look" else what[1] if what else STILL): SMALL if what else STAYS for _, answers, _ in rounds for _, line, before, what, can in answers if can}
     rows = [(*row, which) for row, which in rows.items()]
     own = [(at, what) for at, what in was if what[0] != "light"]
     for at, what in random.Random(1).sample(own, min(20, len(own))):
         near = min(events, key=lambda one: abs(one[0] - at))
-        rows.append((seen(near[2][1]), lately([one for one in was if one[0] < at], at), " ".join(what) if what[0] == "look" else what[1], OWN))
+        rows.append((f"{turned(near[2][1])} {seen(near[2][1])}", lately([one for one in was if one[0] < at], at), " ".join(what) if what[0] == "look" else what[1], OWN))
     random.Random(13470).shuffle(rows)
     lines = {path.stem: re.search(r'"""(.*?)(?:\n|""")', path.read_text(encoding="utf-8")) for path in (N.M.LAMP.parents[2] / "acts/acts").glob("*.py")}
     shows = lambda name: f"{name}: {NAMES.get(name) or (lines[name][1] if lines.get(name) else 'turns its head there')}"  # noqa: E731
@@ -153,10 +165,10 @@ def verdict(rounds, was, events, until):
     print(f"| different things an hour | {N.no_repeats(was, hours):.1f} | **{different:.1f}** |\n| longest with nothing of its own, minutes | {D.longest(was, since, until):.1f} | **{longest:.1f}** |\n| all it does an hour | {then:.1f} | {in_all:.1f} |")
     each = {}
     for *_, what, can in answers:
-        name = "not to be read" if not can else " ".join(what) if what else "none"
+        name = "not to be read" if not can else " ".join(what) if what else STILL
         each[name] = each.get(name, 0) + 1
     print("\nThe rounds: " + " · ".join(f"{N.no_repeats(did, hours):.1f} an hour, {D.longest(did, since, until):.1f} min" for did, *_ in rounds) + f".\nChosen, of {len(answers)}: " + ", ".join(f"{name} {n}" for name, n in sorted(each.items(), key=lambda one: -one[1])) + ".")
-    held = {"different things": different >= D.AN_HOUR, "no long stretch": longest <= D.LONGEST, "no busier than S+B": in_all <= then, "can be read": 20 * sum(can for *_, can in answers) >= 19 * len(answers)}
+    held = {"different things": different >= D.AN_HOUR, "no long stretch": longest <= D.LONGEST, "at most 80 in all": in_all <= MOST_IN_ALL, "can be read": 20 * sum(can for *_, can in answers) >= 19 * len(answers)}
     whole = bool(answers) and thinks >= D.FEW and all(20 * lost <= len(events) for *_, lost in rounds)
     print("\n" + " · ".join(f"{what}: {'HELD' if ok else 'MISSED'}" for what, ok in held.items()) + f"\n\n**{'no verdict, too few' if not whole else 'HELD, and now the readers' if all(held.values()) else 'MISSED'}**")
     return whole and all(held.values())
@@ -169,12 +181,12 @@ def read(key, sheets):
         print("A sheet has rows missing, or an answer that is neither yes nor no.")
         return None
     good = {}
-    for name in (SMALL, OWN):
+    for name in (SMALL, STAYS, OWN):
         its = [[one[row] for one in answers] for row, by in which.items() if by == name]
         good[name] = sum(pair == ["yes", "yes"] for pair in its), len(its)
         print(f"{name}: both yes {good[name][0]} of {len(its)}, both no {sum(pair == ['no', 'no'] for pair in its)}")
     right, of = good[SMALL]
-    held = of > 0 and 10 * right >= 9 * of
+    held = of > 0 and 5 * right >= 4 * of
     print(f"\n**{'HELD' if held else 'MISSED'}**")
     return held
 
@@ -182,10 +194,10 @@ def read(key, sheets):
 def test():
     import tempfile
     lines = {path.stem for path in (N.M.LAMP.parents[2] / "acts/acts").glob("*.py")}
-    assert len(NAMES) == 13 and set(N.SMALL) <= lines & set(NAMES)
+    assert len(NAMES) == 12 and list(NAMES)[0] == STILL and set(N.SMALL) <= lines & set(NAMES)
     for name in N.SMALL:
         assert NAMES[name] in (N.M.LAMP.parents[2] / f"acts/acts/{name}.py").read_text(encoding="utf-8"), f"{name} is told as the lamp tells it"
-    assert chosen("look_lazily\n") == (("act", "look_lazily"), True) and chosen("- small stretch.") == (("act", "small_stretch"), True) and chosen("look left") == (("look", "left"), True)
+    assert chosen("look_lazily\n") == (("act", "look_lazily"), True) and chosen("- small stretch.") == (("act", "small_stretch"), True) and chosen("look left") == (None, False) and chosen("stay_as_you_are: Sits") == (None, True)
     assert chosen("None.") == (None, True) and chosen("sing") == (None, False) == chosen("") and chosen("look at them") == (None, False)
     assert chosen("look_over_desk: Leans down to the desk, tips") == (("act", "look_over_desk"), True) and chosen("look up idly") == (("act", "look_up_idly"), True) and chosen("look up: Turns its head up") == (("look", "up"), True) and chosen("none, I lie still") == (None, True)
     assert shape("") == "empty" and shape("turns its head") == "turns its head" and shape("Maria sings") == "2 words, not all the page's"
@@ -194,36 +206,37 @@ def test():
     system = [{"role": "system", "content": page}]
     recorded = [{"at": 28.0 * n, "long": 1.3, "again_min": 10} for n in range(80)]
     film = {"seconds": 2_280, "thoughts": recorded, "finds": [{"at": 10.0 * n, "kind": "doing", "began": n % 3 == 0} for n in range(228)]}
-    some = [(1_000 + one["at"], system + [{"role": "user", "content": f'you looked where you had looked 9 s before, and this is different there now: "they type {n}"'}], f"actions:\n- act: nod{n % 11}") for n, one in enumerate(recorded)]
+    some = [(1_000 + one["at"], system + [{"role": "user", "content": f'You have the time to yourself: they are busy.\nyou looked where you had looked 9 s before, and this is different there now: "they type {n}"'}], f"actions:\n- act: nod{n % 11}") for n, one in enumerate(recorded)]
     events = plan(film, some, 1_000)
     assert 18 <= sum(one[1] for one in events) <= 32 and 44 <= sum(not one[1] for one in events) <= 70 and events == sorted(events, key=lambda one: one[0]), (sum(one[1] for one in events), len(events))
     was = [(at, what) for at, _, text in some for what in N.at_once(text)]
-    small = list(NAMES)
+    small = list(NAMES)[1:]
 
-    def lamp(every=2, only=None, bad=0, acts=True):
-        n = {"n": 0, "told": []}
+    def lamp(every=3, only=None, bad=0, acts=True):
+        n = {"n": 0, "thought": 0, "told": []}
 
         def ask(messages, heat, most):
             if messages[0]["content"] != PAGE:
-                return 1.0, "the mood: curious, small\nactions:\n" + ("- act: nod" if acts else "- act: none")
+                n["thought"] += 1
+                return 1.0, "the mood: curious, small\nactions:\n" + ("- act: nod" if acts and n["thought"] % 2 else "- act: none")
             n["n"] += 1
             n["told"].append(messages[1]["content"])
-            return 1.0, "sing" if n["n"] <= bad else only or (small[n["n"] // every % 13] if n["n"] % every == 0 else "none")
+            return 1.0, "sing" if n["n"] <= bad else only or (small[n["n"] // every % 11] if n["n"] % every == 0 else STILL)
         ask.told = n["told"]
         return ask
     run = lambda **how: verdict([a_round(events, lamp(**how)) for _ in range(2)], was, events, 3_280)  # noqa: E731
     one = lamp()
     did, answers, _ = a_round(events, one)
-    assert one.told[0].startswith("You feel: curious, small\nYou have just seen: \"they type ") and "min ago" in one.told[2] and len(answers) == len(one.told)
+    assert one.told[0].startswith("You feel: curious, small\nYou have the time to yourself: they are busy.\nYou have just seen: \"they type ") and "min ago" in one.told[3] and len(answers) == len(one.told)
     assert run() and not run(every=1) and not run(every=9) and not run(only="look_lazily") and not run(bad=5)
-    assert not verdict([a_round(events, lamp()) for _ in range(2)], was[::4], events, 3_280), "busier than S+B"
     assert not verdict([a_round(events[:20], lamp()) for _ in range(2)], was, events[:20], 3_280), "too few"
     with tempfile.TemporaryDirectory() as folder:
         sheet([(did, answers, 0)], was, events, folder)
         key, blank = (list(csv.reader(open(pathlib.Path(folder) / name, encoding="utf-8", newline=""))) for name in ("key.csv", "sheet.csv"))
-    assert sum(row[1] == OWN for row in key) == 20 and not any(OWN in cell or SMALL in cell for row in blank for cell in row)
+    assert sum(row[1] == OWN for row in key) == 20 and sum(row[1] == STAYS for row in key) > 20 and not any(OWN in cell or SMALL in cell for row in blank for cell in row)
     fill = lambda noes: [blank[0]] + [[*row[:4], "no" if sum(k[1] == SMALL for k in key[1:at + 2]) <= noes and key[at + 1][1] == SMALL else "yes"] for at, row in enumerate(blank[1:])]  # noqa: E731
-    assert read(key, [fill(0), fill(3)]) and not read(key, [fill(0), fill(9)]) and read(key, [blank, fill(0)]) is None
+    some = sum(row[1] == SMALL for row in key)
+    assert read(key, [fill(0), fill(some // 5)]) and not read(key, [fill(0), fill(some // 5 + 1)]) and read(key, [blank, fill(0)]) is None
     print("test: green")
 
 
