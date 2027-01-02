@@ -1359,6 +1359,8 @@ mod tests {
                 while pai_ipc::monotonic_us() < at_us + 100_000 {
                     lamp.turn();
                 }
+                // A machine held up past that moment hasn't read its end yet.
+                lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
                 assert_eq!((lamp.moves(), lamp.lit.len()), (0, 0));
                 assert_eq!(lamp.end_of("a1"), [(Went::Cut, Some("stopped".into()))]);
                 continue;
