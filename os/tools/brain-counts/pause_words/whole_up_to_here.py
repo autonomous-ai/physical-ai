@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Somebody was called finished, and words went on coming. Told so, does the model see whether another person speaks on?
 
-    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B whole_up_to_here.py        120 calls, no thinking, one word each, one at a time
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B whole_up_to_here.py        140 calls, no thinking, one word each, one at a time
     python3 -B whole_up_to_here.py --test                                                     no call: the lines, and what is asked of the first
 
 Among others the mind says "done" of a caller some 1.5 s behind their last word, and the next person has begun by then. With their first word that
@@ -14,12 +14,14 @@ done, and how long after that the words went on. The question itself stays as it
 `another`, 30: a whole request, and somebody else's words behind it. Right is "another". "done" ends the line as well, with the other's words in it.
 `goes on, over`, 15, and `goes on, not over`, 15: the same person adds something to a whole sentence. Right is "done" and "middle". "another" is the harm: what
 they added would be taken for somebody else's.
-The pauses in between are the same list in both, so that no length gives it away. Behind half of each stand two people's words, behind the others an exchange with
+`called, then asks`, 10: "Hey Lamp." or a word more, and what they want behind the breath. Right is "done".
+The pauses in between are the same list in the first two halves, so that no length gives it away. Behind half of each stand two people's words, behind the others an exchange with
 the lamp. All lines are invented.
 
 Bars, set before any run, for `told`:
 - `another`: 20 of 30, and 8 more than `today`;
 - "another" said of somebody who goes on themselves: at most 1 of 30;
+- … and never of those who had only called;
 - of those who go on, as many right as `today`, less 2.
 Fewer than 27 answers in a half: no verdict. Two in a row without an answer end the count, a refusal at once."""
 import json
@@ -71,7 +73,14 @@ NOT_OVER = (
     ("Hey Lamp, wake me at seven tomorrow.", "Or no, wait, make it."), ("Hey Lamp, is it going to rain today?", "I wanted to go to the."), ("Hey Lamp, what's a good name for a goldfish?", "I was thinking of."),
     ("Hey Lamp, how far away is the moon?", "And if I could drive there, how."), ("Hey Lamp, I finished the report.", "And now I have to."), ("Hey Lamp, how do I get wax off a table?", "It's the old wooden one that my."),
 )
-KINDS = (("another", "another", ANOTHER), ("goes on, over", "done", OVER), ("goes on, not over", "middle", NOT_OVER))
+# Builder 4's: what was cut off most on the lamp by the change that used a late "done" and asked nobody (Hear 2, 2 January).
+CALLED = (
+    ("Hey Lamp.", "What's the capital of Norway?"), ("Hey Lamp.", "Can you set a timer for ten minutes?"), ("Hey Lamp.", "How tall is a giraffe?"), ("Hey Lamp.", "I've had such a long day."),
+    ("Hey Lamp.", "Did you see where I put my keys?"), ("Hey Lamp.", "Turn the light down, please."), ("Hey Lamp, good morning.", "What's the weather like today?"), ("Hey Lamp, listen.", "I need to be at the station by six."),
+    ("Hey Lamp, can you help me?", "I'm looking for a word that means very tired."), ("Hey Lamp, one question.", "Do fish sleep?"),
+)
+KINDS = (("another", "another", ANOTHER), ("goes on, over", "done", OVER), ("goes on, not over", "middle", NOT_OVER),
+         ("called, then asks", "done", CALLED))
 
 
 def told(first, then, gap, before, way):
@@ -106,10 +115,14 @@ def verdict(said):
     answered += [sum(len(said.get((kind, way), [])) for kind in going) for way in ("today", "told")]
     if min(answered) < 27:
         return "NO VERDICT: too few answers"
+    if min(len(said.get(("called, then asks", way), [])) for way in ("today", "told")) < 9:
+        return "NO VERDICT: too few answers"
     harm = sum(said[(kind, "told")].count("another") for kind in going)
+    called = said[("called, then asks", "told")].count("another")
     as_many = sum(right[(kind, "told")] for kind in going) >= sum(right[(kind, "today")] for kind in going) - 2
     seen = right[("another", "told")]
-    bars = {"another is seen": seen >= 20 and seen >= right[("another", "today")] + 8, "nobody who goes on is taken for another": harm <= 1, "who goes on is known as today": as_many}
+    bars = {"another is seen": seen >= 20 and seen >= right[("another", "today")] + 8, "nobody who goes on is taken for another": harm <= 1, "nor anybody who had only called": called == 0,
+            "who goes on is known as today": as_many}
     return ("HELD" if all(bars.values()) else "MISSED") + ": " + " · ".join(f"{bar}: {'yes' if held else 'no'}" for bar, held in bars.items())
 
 
@@ -143,15 +156,15 @@ def main():
 
 def test():
     all_of = list(cases())
-    assert [len(lines) for _, _, lines in KINDS] == [30, 15, 15] and len({(first, then) for _, _, first, then, _, _ in all_of}) == 60
-    gaps = [[gap for kind, *_, gap, _ in all_of if (kind == "another") == other] for other in (True, False)]
+    assert [len(lines) for _, _, lines in KINDS] == [30, 15, 15, 10] and len({(first, then) for _, _, first, then, _, _ in all_of}) == 70
+    gaps = [[gap for kind, *_, gap, _ in all_of if kind in of] for of in (("another",), ("goes on, over", "goes on, not over"))]
     assert sorted(gaps[0]) == sorted(gaps[1]), "the same pauses in both halves"
     assert QUESTION.endswith("done, middle or another.")
     good = {(kind, way): [wants] * len(lines) for kind, wants, lines in KINDS for way in ("today", "told")}
     good[("another", "today")] = ["middle"] * 30
     assert verdict(good).startswith("HELD")
     for kind, way, words in (("another", "told", ["another"] * 19 + ["done"] * 11), ("another", "today", ["another"] * 23 + ["middle"] * 7), ("goes on, over", "told", ["another"] * 2 + ["done"] * 13),
-                             ("goes on, not over", "told", ["done"] * 3 + ["middle"] * 12)):
+                             ("goes on, not over", "told", ["done"] * 3 + ["middle"] * 12), ("called, then asks", "told", ["another"] + ["done"] * 9)):
         assert verdict({**good, (kind, way): words}).startswith("MISSED"), (kind, way)
     assert verdict({**good, ("another", "told"): ["another"] * 26}).startswith("NO VERDICT")
     print(told(*all_of[1][2:], "told"))
