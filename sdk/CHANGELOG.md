@@ -54,7 +54,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
   - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
 
-## 0.1.113rc18 · not released
+## 0.1.113rc18 · release candidate 18
 
 - It has everything listed under 0.1.113rc17 and 0.1.113rc16 too, which were never published. Above all: FILAMENT's official run is one night, a new one each time, and your own tracks have no points of their own any more. The `PROBLEM.md` that 0.1.113rc15 writes still says they have. If you have a `dj-club` folder already, run `pai env open dj-club` once more after the update: it keeps your files and brings the new `PROBLEM.md`.
 - `pai robot use lamp-1a2b` finds a real robot by its network name, adds it and selects it.
