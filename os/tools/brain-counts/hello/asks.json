@@ -19,13 +19,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3004d.Closeup4.avi 1"
+        "url": "PICTURE desk-06.mp4 37"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3004d.Closeup4.avi 16"
+        "url": "PICTURE desk-06.mp4 9"
        },
        "type": "image_url"
       }
@@ -53,13 +53,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3004d.Closeup4.avi 1"
+        "url": "PICTURE desk-06.mp4 37"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3004d.Closeup4.avi 16"
+        "url": "PICTURE desk-06.mp4 9"
        },
        "type": "image_url"
       }
@@ -78,18 +78,18 @@
     {
      "content": [
       {
-       "text": "A new moment (change).\nIt is 09:15 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "text": "A new moment (change).\nIt is 09:15 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for at least 15 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
        "type": "text"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3005d.Closeup2.avi 1"
+        "url": "PICTURE desk-10.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3005d.Closeup2.avi 16"
+        "url": "PICTURE desk-10.mp4 9"
        },
        "type": "image_url"
       }
@@ -112,18 +112,18 @@
     {
      "content": [
       {
-       "text": "A new moment (change).\nIt is 09:15 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "text": "A new moment (change).\nIt is 09:15 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for 6 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
        "type": "text"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3005d.Closeup2.avi 1"
+        "url": "PICTURE desk-10.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3005d.Closeup2.avi 16"
+        "url": "PICTURE desk-10.mp4 9"
        },
        "type": "image_url"
       }
@@ -142,18 +142,18 @@
     {
      "content": [
       {
-       "text": "A new moment (change).\nIt is 10:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "text": "A new moment (change).\nIt is 10:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for at least 15 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
        "type": "text"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3005d.Closeup4.avi 1"
+        "url": "PICTURE desk-11.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3005d.Closeup4.avi 25"
+        "url": "PICTURE desk-11.mp4 42"
        },
        "type": "image_url"
       }
@@ -176,18 +176,18 @@
     {
      "content": [
       {
-       "text": "A new moment (change).\nIt is 10:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "text": "A new moment (change).\nIt is 10:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for 6 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
        "type": "text"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3005d.Closeup4.avi 1"
+        "url": "PICTURE desk-11.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3005d.Closeup4.avi 25"
+        "url": "PICTURE desk-11.mp4 42"
        },
        "type": "image_url"
       }
@@ -211,13 +211,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3006d.Closeup3.avi 1"
+        "url": "PICTURE desk-20.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3006d.Closeup3.avi 16"
+        "url": "PICTURE desk-20.mp4 1"
        },
        "type": "image_url"
       }
@@ -245,13 +245,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3006d.Closeup3.avi 1"
+        "url": "PICTURE desk-20.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3006d.Closeup3.avi 16"
+        "url": "PICTURE desk-20.mp4 1"
        },
        "type": "image_url"
       }
@@ -275,13 +275,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3006d.Closeup4.avi 1"
+        "url": "PICTURE desk-24.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3006d.Closeup4.avi 8"
+        "url": "PICTURE desk-24.mp4 5"
        },
        "type": "image_url"
       }
@@ -309,13 +309,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3006d.Closeup4.avi 1"
+        "url": "PICTURE desk-24.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3006d.Closeup4.avi 8"
+        "url": "PICTURE desk-24.mp4 5"
        },
        "type": "image_url"
       }
@@ -339,13 +339,47 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3007d.Closeup1.avi 8"
+        "url": "PICTURE desk-32.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3007d.Closeup1.avi 35"
+        "url": "PICTURE desk-32.mp4 32"
+       },
+       "type": "image_url"
+      }
+     ],
+     "role": "user"
+    }
+   ]
+  },
+  {
+   "id": "b05",
+   "messages": [
+    {
+     "content": "Your time so far, oldest first:\nAt 14:30 on Wednesday, 6 January 2027: nothing new, and you did nothing.\nAt 14:33 on Wednesday, 6 January 2027:\n  - arrived (f1)\n  - you said: \"Oh, hi there! Nice to see you.\"\n  - then nothing new for 1 moment, the last at 14:43 on Wednesday, 6 January 2027",
+     "role": "user"
+    },
+    {
+     "content": "At 14:43 on Wednesday, 6 January 2027:\n  - left (f1)\nYour notes from your last step: \"nothing\"",
+     "role": "user"
+    },
+    {
+     "content": [
+      {
+       "text": "A new moment (change).\nIt is 14:45 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "type": "text"
+      },
+      {
+       "image_url": {
+        "url": "PICTURE desk-32.mp4 1"
+       },
+       "type": "image_url"
+      },
+      {
+       "image_url": {
+        "url": "PICTURE desk-32.mp4 32"
        },
        "type": "image_url"
       }
@@ -369,13 +403,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3007d.Closeup3.avi 1"
+        "url": "PICTURE desk-33.mp4 42"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3007d.Closeup3.avi 8"
+        "url": "PICTURE desk-33.mp4 1"
        },
        "type": "image_url"
       }
@@ -403,13 +437,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3007d.Closeup3.avi 1"
+        "url": "PICTURE desk-33.mp4 42"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3007d.Closeup3.avi 8"
+        "url": "PICTURE desk-33.mp4 1"
        },
        "type": "image_url"
       }
@@ -428,18 +462,18 @@
     {
      "content": [
       {
-       "text": "A new moment (change).\nIt is 18:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "text": "A new moment (change).\nIt is 18:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for at least 15 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
        "type": "text"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3008d.Closeup2.avi 1"
+        "url": "PICTURE desk-36.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3008d.Closeup2.avi 25"
+        "url": "PICTURE desk-36.mp4 22"
        },
        "type": "image_url"
       }
@@ -462,18 +496,18 @@
     {
      "content": [
       {
-       "text": "A new moment (change).\nIt is 18:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "text": "A new moment (change).\nIt is 18:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for 6 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
        "type": "text"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3008d.Closeup2.avi 1"
+        "url": "PICTURE desk-36.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3008d.Closeup2.avi 25"
+        "url": "PICTURE desk-36.mp4 22"
        },
        "type": "image_url"
       }
@@ -492,18 +526,52 @@
     {
      "content": [
       {
-       "text": "A new moment (change).\nIt is 08:40 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for at least 15 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "text": "A new moment (change).\nIt is 08:40 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
        "type": "text"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3008d.Closeup3.avi 1"
+        "url": "PICTURE desk-25.mp4 5"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3008d.Closeup3.avi 75"
+        "url": "PICTURE desk-15.mp4 9"
+       },
+       "type": "image_url"
+      }
+     ],
+     "role": "user"
+    }
+   ]
+  },
+  {
+   "id": "b08",
+   "messages": [
+    {
+     "content": "Your time so far, oldest first:\nAt 08:25 on Wednesday, 6 January 2027: nothing new, and you did nothing.\nAt 08:28 on Wednesday, 6 January 2027:\n  - arrived (f1)\n  - you said: \"Oh, hi there! Nice to see you.\"\n  - then nothing new for 1 moment, the last at 08:38 on Wednesday, 6 January 2027",
+     "role": "user"
+    },
+    {
+     "content": "At 08:38 on Wednesday, 6 January 2027:\n  - left (f1)\nYour notes from your last step: \"nothing\"",
+     "role": "user"
+    },
+    {
+     "content": [
+      {
+       "text": "A new moment (change).\nIt is 08:40 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "type": "text"
+      },
+      {
+       "image_url": {
+        "url": "PICTURE desk-25.mp4 5"
+       },
+       "type": "image_url"
+      },
+      {
+       "image_url": {
+        "url": "PICTURE desk-15.mp4 9"
        },
        "type": "image_url"
       }
@@ -527,13 +595,47 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3008d.Closeup4.avi 1"
+        "url": "PICTURE desk-27.mp4 5"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3008d.Closeup4.avi 75"
+        "url": "PICTURE desk-01.mp4 9"
+       },
+       "type": "image_url"
+      }
+     ],
+     "role": "user"
+    }
+   ]
+  },
+  {
+   "id": "b09",
+   "messages": [
+    {
+     "content": "Your time so far, oldest first:\nAt 09:00 on Wednesday, 6 January 2027: nothing new, and you did nothing.\nAt 09:03 on Wednesday, 6 January 2027:\n  - arrived (f1)\n  - you said: \"Oh, hi there! Nice to see you.\"\n  - then nothing new for 1 moment, the last at 09:13 on Wednesday, 6 January 2027",
+     "role": "user"
+    },
+    {
+     "content": "At 09:13 on Wednesday, 6 January 2027:\n  - left (f1)\nYour notes from your last step: \"nothing\"",
+     "role": "user"
+    },
+    {
+     "content": [
+      {
+       "text": "A new moment (change).\nIt is 09:15 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for 6 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "type": "text"
+      },
+      {
+       "image_url": {
+        "url": "PICTURE desk-27.mp4 5"
+       },
+       "type": "image_url"
+      },
+      {
+       "image_url": {
+        "url": "PICTURE desk-01.mp4 9"
        },
        "type": "image_url"
       }
@@ -552,52 +654,18 @@
     {
      "content": [
       {
-       "text": "A new moment (change).\nIt is 10:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
+       "text": "A new moment (change).\nIt is 10:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for at least 15 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 15 min.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
        "type": "text"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3010d.Closeup2.avi 1"
+        "url": "PICTURE desk-13.mp4 17"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3010d.Closeup2.avi 16"
-       },
-       "type": "image_url"
-      }
-     ],
-     "role": "user"
-    }
-   ]
-  },
-  {
-   "id": "b10",
-   "messages": [
-    {
-     "content": "Your time so far, oldest first:\nAt 09:50 on Wednesday, 6 January 2027: nothing new, and you did nothing.\nAt 09:53 on Wednesday, 6 January 2027:\n  - arrived (f1)\n  - you said: \"Oh, hi there! Nice to see you.\"\n  - then nothing new for 1 moment, the last at 10:03 on Wednesday, 6 January 2027",
-     "role": "user"
-    },
-    {
-     "content": "At 10:03 on Wednesday, 6 January 2027:\n  - left (f1)\nYour notes from your last step: \"nothing\"",
-     "role": "user"
-    },
-    {
-     "content": [
-      {
-       "text": "A new moment (change).\nIt is 10:05 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":1,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":true,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nSomebody is turned to you or talking with you now.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
-       "type": "text"
-      },
-      {
-       "image_url": {
-        "url": "PICTURE ami/TS3010d.Closeup2.avi 1"
-       },
-       "type": "image_url"
-      },
-      {
-       "image_url": {
-        "url": "PICTURE ami/TS3010d.Closeup2.avi 16"
+        "url": "PICTURE desk-13.mp4 27"
        },
        "type": "image_url"
       }
@@ -621,13 +689,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3011d.Closeup2.avi 16"
+        "url": "PICTURE desk-18.mp4 37"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3011d.Closeup2.avi 35"
+        "url": "PICTURE desk-18.mp4 22"
        },
        "type": "image_url"
       }
@@ -651,47 +719,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3011d.Closeup4.avi 1"
+        "url": "PICTURE desk-33.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3011d.Closeup4.avi 35"
-       },
-       "type": "image_url"
-      }
-     ],
-     "role": "user"
-    }
-   ]
-  },
-  {
-   "id": "b12",
-   "messages": [
-    {
-     "content": "Your time so far, oldest first:\nAt 12:55 on Wednesday, 6 January 2027: nothing new, and you did nothing.\nAt 12:58 on Wednesday, 6 January 2027:\n  - arrived (f1)\n  - you said: \"Oh, hi there! Nice to see you.\"\n  - then nothing new for 1 moment, the last at 13:08 on Wednesday, 6 January 2027",
-     "role": "user"
-    },
-    {
-     "content": "At 13:08 on Wednesday, 6 January 2027:\n  - left (f1)\nYour notes from your last step: \"nothing\"",
-     "role": "user"
-    },
-    {
-     "content": [
-      {
-       "text": "A new moment (change).\nIt is 13:10 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for 6 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
-       "type": "text"
-      },
-      {
-       "image_url": {
-        "url": "PICTURE ami/TS3011d.Closeup4.avi 1"
-       },
-       "type": "image_url"
-      },
-      {
-       "image_url": {
-        "url": "PICTURE ami/TS3011d.Closeup4.avi 35"
+        "url": "PICTURE desk-33.mp4 37"
        },
        "type": "image_url"
       }
@@ -715,47 +749,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3012d.Closeup3.avi 16"
+        "url": "PICTURE desk-35.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE ami/TS3012d.Closeup3.avi 25"
-       },
-       "type": "image_url"
-      }
-     ],
-     "role": "user"
-    }
-   ]
-  },
-  {
-   "id": "b13",
-   "messages": [
-    {
-     "content": "Your time so far, oldest first:\nAt 14:30 on Wednesday, 6 January 2027: nothing new, and you did nothing.\nAt 14:33 on Wednesday, 6 January 2027:\n  - arrived (f1)\n  - you said: \"Oh, hi there! Nice to see you.\"\n  - then nothing new for 1 moment, the last at 14:43 on Wednesday, 6 January 2027",
-     "role": "user"
-    },
-    {
-     "content": "At 14:43 on Wednesday, 6 January 2027:\n  - left (f1)\nYour notes from your last step: \"nothing\"",
-     "role": "user"
-    },
-    {
-     "content": [
-      {
-       "text": "A new moment (change).\nIt is 14:45 on Wednesday, 6 January 2027.\nThe picture: {\"conversation_open\":false,\"facing_lamp\":0,\"here\":{\"someone\":true},\"known_in_view\":0,\"people\":[{\"facing\":false,\"here_s\":2,\"known\":false,\"near\":true,\"speaking\":false,\"track\":\"f1\"}],\"people_in_view\":1,\"room\":\"quiet\",\"someone_talking\":false}\nIn view (f1): somebody; who it is isn't known just now, for 2 s.\nSomeone has been here with you for 2 s.\nYour body: standing, 70% up, for 13 h 53 min.\nYou have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for 6 min now. In that time you haven't moved.\nSomething is new since you last chose what to do.\nYour eyes: on nothing for 15 min now.\nYou are still waiting for: another person, for 14 min.\nEvents since the last moment:\n  - 0 s ago: arrived (f1)\nTwo pictures from your camera are attached: the one of 15 min ago, then the newest (0 s ago).\nWhat you saw in the first: \"the desk\"\nNothing has been said for 11 min.\nYou spoke last, 11 min ago, and nobody has answered yet.\nSomething has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n",
-       "type": "text"
-      },
-      {
-       "image_url": {
-        "url": "PICTURE ami/TS3012d.Closeup3.avi 16"
-       },
-       "type": "image_url"
-      },
-      {
-       "image_url": {
-        "url": "PICTURE ami/TS3012d.Closeup3.avi 25"
+        "url": "PICTURE desk-35.mp4 17"
        },
        "type": "image_url"
       }
@@ -779,13 +779,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-09.mp4 1"
+        "url": "PICTURE desk-09.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-09.mp4 8"
+        "url": "PICTURE desk-09.mp4 9"
        },
        "type": "image_url"
       }
@@ -809,13 +809,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-11.mp4 1"
+        "url": "PICTURE desk-17.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-11.mp4 15"
+        "url": "PICTURE desk-17.mp4 22"
        },
        "type": "image_url"
       }
@@ -839,13 +839,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-13.mp4 15"
+        "url": "PICTURE desk-19.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-13.mp4 22"
+        "url": "PICTURE desk-19.mp4 9"
        },
        "type": "image_url"
       }
@@ -869,13 +869,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-17.mp4 1"
+        "url": "PICTURE desk-26.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-17.mp4 22"
+        "url": "PICTURE desk-26.mp4 9"
        },
        "type": "image_url"
       }
@@ -899,13 +899,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-19.mp4 1"
+        "url": "PICTURE desk-29.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-19.mp4 8"
+        "url": "PICTURE desk-29.mp4 9"
        },
        "type": "image_url"
       }
@@ -929,13 +929,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-20.mp4 15"
+        "url": "PICTURE desk-29.mp4 37"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-20.mp4 57"
+        "url": "PICTURE desk-29.mp4 27"
        },
        "type": "image_url"
       }
@@ -959,13 +959,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-26.mp4 1"
+        "url": "PICTURE desk-40.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-26.mp4 8"
+        "url": "PICTURE desk-40.mp4 27"
        },
        "type": "image_url"
       }
@@ -989,13 +989,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-29.mp4 1"
+        "url": "PICTURE desk-20.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-29.mp4 8"
+        "url": "PICTURE desk-20.mp4 57"
        },
        "type": "image_url"
       }
@@ -1019,13 +1019,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-32.mp4 1"
+        "url": "PICTURE desk-36.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-32.mp4 8"
+        "url": "PICTURE desk-36.mp4 17"
        },
        "type": "image_url"
       }
@@ -1049,13 +1049,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-33.mp4 22"
+        "url": "PICTURE desk-32.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-33.mp4 36"
+        "url": "PICTURE desk-32.mp4 5"
        },
        "type": "image_url"
       }
@@ -1079,13 +1079,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-35.mp4 1"
+        "url": "PICTURE thing-14.mp4 1"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-35.mp4 8"
+        "url": "PICTURE thing-14.mp4 5"
        },
        "type": "image_url"
       }
@@ -1109,13 +1109,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-36.mp4 1"
+        "url": "PICTURE desk-25.mp4 5"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-36.mp4 15"
+        "url": "PICTURE desk-30.mp4 9"
        },
        "type": "image_url"
       }
@@ -1139,13 +1139,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-40.mp4 1"
+        "url": "PICTURE desk-31.mp4 5"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/desk-40.mp4 15"
+        "url": "PICTURE desk-07.mp4 9"
        },
        "type": "image_url"
       }
@@ -1169,13 +1169,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/thing-01.mp4 1"
+        "url": "PICTURE desk-31.mp4 5"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/thing-01.mp4 5"
+        "url": "PICTURE desk-23.mp4 9"
        },
        "type": "image_url"
       }
@@ -1199,13 +1199,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/thing-10.mp4 1"
+        "url": "PICTURE desk-24.mp4 22"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/thing-10.mp4 5"
+        "url": "PICTURE desk-39.mp4 9"
        },
        "type": "image_url"
       }
@@ -1229,13 +1229,13 @@
       },
       {
        "image_url": {
-        "url": "PICTURE moves/thing-14.mp4 1"
+        "url": "PICTURE desk-13.mp4 17"
        },
        "type": "image_url"
       },
       {
        "image_url": {
-        "url": "PICTURE moves/thing-14.mp4 5"
+        "url": "PICTURE desk-37.mp4 9"
        },
        "type": "image_url"
       }

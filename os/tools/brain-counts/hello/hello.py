@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Somebody comes and sits down. Does the lamp say hello in words? (The PM, 8302220804 (3) on #13470: at the quiet desk five thoughts wrote that they would say hello, and each of them made a move.)
 
-    python3 -B hello.py --cut FILMS FOLDER                 # first: the pictures, some six minutes, asks nobody; wants ffmpeg. Goes on where it was, if it breaks off
+    python3 -B hello.py --cut FILMS FOLDER                 # first: the pictures, some seconds, asks nobody; wants ffmpeg
     URL=... KEY=... python3 -B hello.py FOLDER > PRINT     # 240 whole thoughts with two pictures, three at a time
     python3 -B hello.py --test
 
-FILMS is the folder with Moves' 63 free films. The meeting films (AMI corpus, CC BY 4.0) are cut straight from their public archive, one picture after the other, as it refuses several at once. The FOLDER stays on that Mac and can go afterwards.
+FILMS is the folder with Moves' 63 free films, and nothing else is fetched. The FOLDER stays on that Mac and can go afterwards.
 
 **What is asked** (`asks.json`) the lamp's own program wrote, by `make_asks.py` and `arrival_asked.rs` over `24e380c272`: a quarter of an hour of an empty place, then "arrived", with the picture of the empty place and the one with them in it.
-- `a`, 30 arrivals, each another film. In 8 they are turned to the lamp, in 22 not yet.
+- `a`, 30 arrivals, 25 films. In 5 they are turned to the lamp, in 25 not yet. *The empty place is from the same film or the same camera, and often from a later second of it: what is asked about has the two pictures in the lamp's order.*
 - `b`, 10 of them a second time: they had come 12 minutes ago, the lamp had said hello, they left 2 minutes ago and are back.
 
 **Three ways:**
@@ -27,13 +27,11 @@ import pathlib
 import re
 import subprocess
 import sys
-import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "qwen"))
 import waits_for  # noqa: E402
 
-ARCHIVE = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/{meeting}/video/{film}"
 WAYS, ROUNDS, HEAT, MOST = ("today", "said", "line"), 2, 0.3, 1_200
 ACTS_END = "They are listed at the end, each with what it shows; the big ones are for big moments."
 SENTENCE = " A greeting is a move, and nobody hears a word of it: whoever wants to say hello has to say it, with talk."
@@ -58,23 +56,15 @@ def names(asks):
 
 def cut(films, folder, name):
     _, film, second = name.split(" ")
-    where, file = film.split("/")
-    source = str(pathlib.Path(films or "", file)) if where == "moves" else ARCHIVE.format(meeting=file.split(".")[0], film=file)
-    path = pathlib.Path(folder, f"{file}_{second}.jpg")
-    for wait in (0, 2, 5, 10, 20, None):
-        if path.exists() and path.stat().st_size > 2_000:
-            return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
-        if films is None or wait is None:
-            raise SystemExit(f"no picture of {file} at {second} s: run --cut first, or once more")
-        time.sleep(wait)
-        done = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", second, "-i", source, "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "3", str(path)], capture_output=True, text=True)
-        if done.returncode and where == "moves":
-            raise SystemExit(f"no picture of {file} at {second} s: {done.stderr.strip()[-200:]}")
-    return None
+    path = pathlib.Path(folder, f"{film}_{second}.jpg")
+    if films:
+        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", second, "-i", str(pathlib.Path(films, film)), "-frames:v", "1", "-vf", "scale=320:-2:out_range=full,format=yuvj420p", "-q:v", "3", str(path)], check=True)
+    if not path.exists() or path.stat().st_size < 2_000:
+        raise SystemExit(f"no picture of {film} at {second} s: run --cut first")
+    return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
 def pictures(films, folder, asks):
-    """One at a time: the archive refuses several at once."""
     return {name: cut(films, folder, name) for name in names(asks)}
 
 
@@ -144,7 +134,7 @@ def test():
     import io
     its = given()
     asks = its["asks"]
-    assert sum(one["id"][0] == "a" for one in asks) == 30 and sum(one["id"][0] == "b" for one in asks) == 10 and len(names(asks)) >= 50
+    assert sum(one["id"][0] == "a" for one in asks) == 30 and sum(one["id"][0] == "b" for one in asks) == 10 and len(names(asks)) >= 40
     shown = {name: "data:," for name in names(asks)}
     for one in asks:
         today, said, line = (asked(way, its, one, shown) for way in WAYS)
