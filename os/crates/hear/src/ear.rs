@@ -735,12 +735,13 @@ impl Ear {
             Step::Began {
                 at_us,
                 spoke_us,
+                further,
                 sound,
             } => {
                 (self.began_us, self.whose_asked, self.asked_samples) = (at_us, false, 0);
                 let from = self.before.len().saturating_sub(sound.len() / BLOCK);
                 let read = self.before.range(from..).flatten().copied().collect();
-                self.began(spoke_us, read);
+                self.began(spoke_us, further.then_some(at_us), read);
             }
             Step::Pauses { since_us } => self.paused(since_us),
             Step::Resumed => {
@@ -936,7 +937,9 @@ impl Ear {
         }
     }
 
-    fn began(&mut self, spoke_us: u64, sound: Vec<i16>) {
+    /// A line begins at `spoke_us`, with this `sound`. `read_from_us`: where that begins, if it is further back than any other line's. One cut
+    /// out of a longer line is dated from its own sound on.
+    fn began(&mut self, spoke_us: u64, read_from_us: Option<u64>, sound: Vec<i16>) {
         self.counts.lines += 1;
         let opened = if self.services.door.opens(&self.lines.next()) {
             OpenedBy::Computer
@@ -950,7 +953,9 @@ impl Ear {
         // Of a line that was cut, what others said since may hold a call too.
         self.calls.retain(|call| call.began_us > spoke_us);
         let (by, service) = self.reader();
-        let (line, turn) = self.lines.began(spoke_us, by, opened, self.turn.faint());
+        let (line, turn) = self
+            .lines
+            .began(spoke_us, read_from_us, by, opened, self.turn.faint());
         self.say_turn(&turn);
         self.say_line(&line);
         let (to, sounds) = mpsc::unbounded_channel();

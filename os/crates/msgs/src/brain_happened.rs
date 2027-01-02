@@ -703,6 +703,8 @@ impl HappenedLine {
             language,
             other_reading,
             first_words,
+            // Of the sound its words were read from, for who compares it with what the lamp said just then.
+            read_from_us: _,
         } = line.clone();
         Self {
             words,
@@ -800,6 +802,7 @@ impl Happened {
             language: heard.language,
             other_reading: heard.other_reading,
             first_words: heard.first_words,
+            read_from_us: None,
         })
     }
 

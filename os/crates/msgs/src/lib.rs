@@ -158,8 +158,8 @@ pub use memory_told::{
 /// (#7685), what the lamp did and why (#7757), how the near face seems
 /// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
 /// and what the person at the desk is doing as the lamp's eyes read it
-/// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
-/// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
+/// (`humans/doing_now`, #10529), and as Brain v3's world passes it on
+/// (`world/doing`, contract 0.5), and the faces' marks, mouths and
 /// gazes as the vision programs pass them to each other (contract 0.13:
 /// landmarks and where a face looks are for the lamp's own parts), and how
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
@@ -240,6 +240,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (Faces::TOPIC, FacesAged::UNLIKE),
     (MindDecision::TOPIC, MindDecision::ABOUT),
     (MindDecision::TOPIC, MindDecision::TAKEN_UP),
+    (MindDecision::TOPIC, MindDecision::SLEEPS),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
@@ -4296,6 +4297,7 @@ mod tests {
                 ("humans/faces/tracked", "unlike"),
                 ("mind/decision", "about"),
                 ("mind/decision", "taken_up"),
+                ("mind/decision", "sleeps"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),

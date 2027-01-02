@@ -58,7 +58,7 @@ See the other environments with `pai env ls`. [The full guide](guide/environment
 
 Put the robot and your computer on the same network. Use one you trust: anyone on it can control the robot.
 
-Find your robot with `pai robot ls`, then pick it with `pai robot use NAME`. It nods. Now see what it can tell you:
+Choose your robot by its network name, such as `pai robot use lamp-1a2b`. That adds it, and it nods. Now see what it can tell you:
 
 <!-- checked: read-only -->
 ```sh

@@ -62,8 +62,8 @@
 //!   for someone talking, its `someone_talking`).
 //! - `speak UNTIL TEXT`: they say `TEXT` over that span: their face speaks from now on, and the line has begun
 //!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
-//!   come at the scene time `UNTIL`, as a `say` does, but the lamp's name at its beginning is heard as soon as it is
-//!   said. A `say` is a line whose beginning and words are one moment.
+//!   come at the scene time `UNTIL`, as a `say` does, but that there is a word in it is told 0.7 s after it began, as on a
+//!   lamp (`hearing/turn`'s `words`), and the lamp's name at its beginning is heard as soon as it is said. A `say` is a line whose beginning and words are one moment.
 //! - `pause WORDS`: in the middle of a `speak` they are quiet, with `WORDS` of it said so far (`hearing/line`, not `final` yet,
 //!   as the ears say it at a pause): an answer can be begun there, before the line is over.
 //! - `sound UNTIL`: a voice from now until then of which no word can be made out: their face speaks, and a line
@@ -410,6 +410,8 @@ pub enum Act {
     Pause(String),
     /// The lamp's name is heard in a line that is still being said ([`spoken_out`]): the line's words.
     Name(String),
+    /// The first running word is heard in a line that is still being said ([`spoken_out`]).
+    Word,
     /// A voice until this scene time of which no word can be made out.
     Sound(Duration),
     /// That voice is over ([`spoken_out`]).
@@ -502,6 +504,13 @@ pub struct Event {
 /// How long after the name is said its sound is told, as `name/heard` says it (`ago_ms`).
 const NAME_TOLD_AFTER_MS: u32 = 400;
 
+/// How far into a line its first running word is told on a lamp (`hearing/turn`'s `words`): 0.69 s in the middle of 22 lines
+/// begun into the lamp's voice, nine in ten within 1.02 s (#13392, 2 Jan).
+const FIRST_WORD_AFTER: Duration = Duration::from_millis(700);
+
+/// What `voice/heard` has of a line in which a word is heard and none is settled: no text, and not the empty one it begins with.
+pub(crate) const A_WORD_SO_FAR: &str = " ";
+
 /// When the name is told in a line said from `at` until `until`: as soon as it is said, which is as far into the line as it stands in
 /// its letters, and not with the words at the line's end.
 fn name_told(at: Duration, until: Duration, text: &str) -> Duration {
@@ -511,7 +520,7 @@ fn name_told(at: Duration, until: Duration, text: &str) -> Duration {
     (name_over + Duration::from_millis(NAME_TOLD_AFTER_MS.into())).min(until)
 }
 
-/// Each `speak`'s words, as the `say` they are at its end, the lamp's name in it as it is said, and each `sound`'s end, put among the
+/// Each `speak`'s words, as the `say` they are at its end, its first running word and the lamp's name in it as they are heard, and each `sound`'s end, put among the
 /// events there.
 fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
     let mut spoken = Vec::new();
@@ -522,6 +531,12 @@ fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
                     spoken.push(Event {
                         at: name_told(event.at, *until, text),
                         act: Act::Name(text.clone()),
+                    });
+                }
+                if event.at + FIRST_WORD_AFTER < *until {
+                    spoken.push(Event {
+                        at: event.at + FIRST_WORD_AFTER,
+                        act: Act::Word,
                     });
                 }
                 spoken.push(Event {
@@ -1905,6 +1920,7 @@ fn play_paced(
                 // A muted lamp hears no line.
                 Act::Say(_)
                 | Act::Name(_)
+                | Act::Word
                 | Act::StopSound(_)
                 | Act::Speak(..)
                 | Act::Pause(_)
@@ -1921,6 +1937,15 @@ fn play_paced(
                         request: None,
                     };
                     out.heard.publish_json(now_us, &begun)?;
+                }
+                Act::Word => {
+                    let word = Speech {
+                        text: A_WORD_SO_FAR.to_owned(),
+                        finished: false,
+                        locale: None,
+                        request: None,
+                    };
+                    out.heard.publish_json(now_us, &word)?;
                 }
                 Act::Pause(words) => {
                     let so_far = Speech {
@@ -3218,9 +3243,15 @@ mod tests {
             events[1].act,
             Act::Speak(Duration::from_secs(8), words.clone())
         );
-        assert_eq!(events[2].act, Act::LookAway(true));
+        // That there is a word in it is told long before its words are, and never of a line that is over by then.
+        let word = Event {
+            at: Duration::from_millis(5_700),
+            act: Act::Word,
+        };
+        assert_eq!(events[2], word);
+        assert_eq!(events[3].act, Act::LookAway(true));
         assert_eq!(
-            events[3],
+            events[4],
             Event {
                 at: Duration::from_secs(8),
                 act: Act::Say(words)
@@ -3229,15 +3260,16 @@ mod tests {
         // Its name is heard while the line is still being said, and once; in a line hardly longer than the name, with its words.
         let events = parse("5 speak 9 Hey Lamp, what do bees make?\n10 end\n").unwrap();
         let line = "Hey Lamp, what do bees make?".to_owned();
-        assert_eq!(events[1].act, Act::Name(line.clone()));
-        assert!(events[1].at > Duration::from_secs(6) && events[1].at < Duration::from_secs(7));
-        assert_eq!(events[2].act, Act::Say(line));
+        assert_eq!(events[1].act, Act::Word);
+        assert_eq!(events[2].act, Act::Name(line.clone()));
+        assert!(events[2].at > Duration::from_secs(6) && events[2].at < Duration::from_secs(7));
+        assert_eq!(events[3].act, Act::Say(line));
         let events = parse("5 speak 5.2 Hey Lamp\n10 end\n").unwrap();
         assert_eq!(events[1].at, events[2].at);
         assert_eq!(events[1].act, Act::Name("Hey Lamp".to_owned()));
         assert!(parse("5 speak 4 too early").unwrap_err().contains("line 1"));
         let events = parse("5 speak 8 the kettle is on\n7 pause the kettle\n10 end\n").unwrap();
-        assert_eq!(events[1].act, Act::Pause("the kettle".to_owned()));
+        assert_eq!(events[2].act, Act::Pause("the kettle".to_owned()));
         for wrong in ["9 pause the kettle", "7 pause a pot"] {
             let scene = format!("5 speak 8 the kettle is on\n{wrong}\n10 end\n");
             assert!(parse(&scene).unwrap_err().contains("pause"), "{wrong}");

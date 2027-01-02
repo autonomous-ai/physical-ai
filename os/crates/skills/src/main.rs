@@ -1501,6 +1501,7 @@ fn serve(
             ),
             Err(error) => eprintln!("pai-skills: the skills turned off not read: {error}"),
         }
+        carry_what_was_off(&asks, state);
     }
     // A long held trigger kept across a short restart (an update's), on the
     // bus's `skills/holds` (#10709): tmpfs, so never across a reboot, and
@@ -7825,6 +7826,8 @@ const MEMORY: &[pai_bus::service::Writer] = &[pai_bus::service::Writer::new(
 )];
 /// The longest the owner's name is waited for, the first time a room asks.
 const OWNER_WITHIN: Duration = Duration::from_secs(2);
+/// How long until memory is asked again, when it wasn't there.
+const MEMORY_AGAIN: Duration = Duration::from_secs(10);
 /// The longest a service's read is waited for: `pai-services`' own 20 s,
 /// and room for the line.
 const SERVICES_TIMEOUT: Duration = Duration::from_secs(30);
@@ -8013,6 +8016,47 @@ fn owner_asked(bus: &Bus) -> Option<String> {
             );
             None
         }
+    }
+}
+
+/// What was turned off and is no skill any more is asked of the lamp from then on ([`pai_skills::was_off`]), beside the
+/// loop: memory may start after this program, and until it is there this waits.
+fn carry_what_was_off(asks: &Bus, state: &Path) {
+    let (bus, state) = (asks.clone(), state.to_owned());
+    let keeps = move |ask: &pai_msgs::memory_asked::Keep| {
+        let body = serde_json::to_value(ask)?;
+        let call = pai_ipc::call_id::call_id("skills-was-off");
+        let (service, kind) = ("memory/remember", "pai_msgs/Remember");
+        pai_bus::service::Client::new_private_from(&bus, service, kind, "skills", MEMORY)?
+            .call(&call, &body, OWNER_WITHIN)
+            .map(drop)
+    };
+    let carry = move || {
+        let mut told = None;
+        loop {
+            match pai_skills::was_off::carry(&state, unix_ms(), &keeps) {
+                Ok(asked) if asked.is_empty() => return,
+                Ok(asked) => {
+                    eprintln!(
+                        "pai-skills: off before and no skill now, asked of the lamp from now on: {asked:?}"
+                    );
+                    return;
+                }
+                Err(error) if told != Some(error.kind()) => {
+                    told = Some(error.kind());
+                    eprintln!(
+                        "pai-skills: what was off isn't with memory yet, asked again until it is: {}",
+                        error.kind()
+                    );
+                }
+                Err(_) => {}
+            }
+            std::thread::sleep(MEMORY_AGAIN);
+        }
+    };
+    let thread = std::thread::Builder::new().name("was-off".into());
+    if let Err(error) = thread.spawn(carry) {
+        eprintln!("pai-skills: what was off isn't carried over: {error}");
     }
 }
 

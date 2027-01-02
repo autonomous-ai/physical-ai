@@ -8159,7 +8159,13 @@ used only to say it.
   in a row in this boot (`BACKGROUND_HOLD_MS`); its news is told then,
   once. Past that it is read as `idle` and kept and told as any, so a dev
   server or a `tail -f` left running doesn't hide the answer; the close
-  still waits for the commands to end (below), never with `--now`.
+  still waits for the commands to end (below), never with `--now`. A turn
+  that ends asking the person, its last line this turn's private
+  `[waiting:…]` mark, is read as `idle` at once, whatever still runs: it
+  waits for them, with `waits_for` and its question on `tasks/progress`, and
+  their spoken answer goes to the agent (#13460: on 1 Jan an agent on a
+  computer asked on the Harness dial and left that wait running in the
+  background; the lamp held its question and said nothing).
   `null` (Codex, OpenClaw, Windows: Harness can't tell) or no field at all
   (Harness before 0.6.52) is read as before. The same
   answer is only seen again; a different one, confirmed the same way, is
@@ -9254,7 +9260,10 @@ Tests: `agent_tasks::tests::tasks_now_is_declared_and_run_only_with_its_switch`,
 ### Stop that task (`stop_agent_task`)
 
 The person can ask the lamp to stop work an agent is doing ("stop that task",
-"cancel the poem one"). The talk's model has `stop_agent_task` for it
+"stop that", "cancel the poem one"). "Stop that" ends the lamp's own acts at once. Said over a move or to a
+still lamp, while work somebody asked for is there, it reaches the talk too, which can stop that work; over the
+lamp's own words, and like a bare "stop" or "stop it", it ends only the lamp's own acts ([call.md](call.md), "By the
+words"). The talk's model has `stop_agent_task` for it
 (`mind/src/tasks.rs`), offered with the tasks part. The call goes to `pai-act`
 as a `task` with `args.stop` ([act.md](act.md), "Work for the agent"), which
 asks `tasks/tasks_now` what is going, `tasks/get_task` what each is, and then

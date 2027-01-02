@@ -477,7 +477,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 30] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 31] = [
     (
         include_str!("../../mind/src/goes_on.md"),
         "Read in one go, is it one sentence that one person would say",
@@ -535,7 +535,12 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 30] = [
     ),
     (
         include_str!("../../mind/src/unheard.md"),
-        "Do they tell or ask the lamp itself not to hear them",
+        "they want some time, or it to wait, or something done for a while; they speak of somebody else",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/unheard_sure.md"),
+        "and not to the lamp about its own ears",
         "no",
     ),
     (
@@ -1041,6 +1046,16 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             turns.publish_json(since_us, &turn)?;
             begun = Some(turn);
         }
+        // The first running word of it (a scene's `speak`, a while after it began): the turn says so, as the real ears do, and
+        // goes on saying so.
+        if !line.finished
+            && line.text == crate::scene::A_WORD_SO_FAR
+            && let Some(turn) = &mut begun
+        {
+            turn.words = Some(true);
+            turns.publish_json(now_us, turn)?;
+            continue;
+        }
         // Quiet in the middle of the line, with this of it said (a scene's `pause`).
         if !line.finished
             && !line.text.trim().is_empty()
@@ -1308,6 +1323,7 @@ pub fn heard_line(
         language: None,
         other_reading: None,
         first_words: None,
+        read_from_us: None,
     }
 }
 

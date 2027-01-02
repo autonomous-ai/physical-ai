@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
+import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import socket
 import sys
 from typing import NamedTuple
 
 from . import client, robots, sim_background
+from .errors import NotConnected
+
+# The name a lamp has on the network, and any name that says by itself that it's one on the network.
+_ON_THE_NETWORK = re.compile(r"lamp-[0-9a-z]{4}|[a-z0-9-]+\.local", re.I | re.ASCII)
 
 
 class Robot(NamedTuple):
@@ -38,8 +45,50 @@ def _lookup(db, name):
     if name is None:
         name = db["current"]
     if name not in db["robots"]:
+        if _on_the_network(name):
+            raise ValueError(f"{name} isn't one of your robots yet. To add and select it, run pai robot use {name}.")
         raise ValueError(f"No robot named {name}. Run pai robot ls to see your robots.")
     return name, db["robots"][name]
+
+
+def _on_the_network(name):
+    """Whether this is a robot's own name or address, never a mistyped local name."""
+    host, _, port = name.partition(":")
+    if port and not port.isdecimal():
+        return False
+    try:
+        return bool(ipaddress.ip_address(host))
+    except ValueError:
+        return bool(_ON_THE_NETWORK.fullmatch(host))
+
+
+def _add_from_network(name):
+    """The local name of the robot with this network name or address, added if it isn't here yet.
+    The person named it, so only that one robot is asked; nothing looks around for others."""
+    target = robots.local(name)
+    with robots.registry() as db:
+        for known, item in db["robots"].items():
+            if item.get("host", "").lower() == target.lower():
+                return known, False
+    host = target.partition(":")[0]
+    # A name that isn't there takes some systems 5 s to look up: say at once what the wait is for.
+    print(f"Looking for {host.removesuffix('.local')} on your network...", file=sys.stderr, flush=True)
+    try:
+        target, model = robots.probe(name)
+    except NotConnected as error:
+        if isinstance(error.__cause__, socket.gaierror):
+            from . import cli
+            raise NotConnected(
+                f"{host} wasn't found on this network. Check that the robot is on and on the same network as this "
+                f"computer, or use its IP address: pai robot use ADDRESS{cli._linux_mdns(host)}. "
+                "For the names of your own robots, run pai robot ls.") from error
+        raise NotConnected(
+            f"{host} doesn't answer as a robot. Check that it's on, and that Connect SDK is on in its app (</>)."
+        ) from error
+    label = host.removesuffix(".local")
+    with robots.registry() as db:
+        free = robots._LABEL.fullmatch(label) and label not in db["robots"]
+        return robots.add(db, model, label if free else None, target), True
 
 
 def is_virtual(name=None):
@@ -144,7 +193,7 @@ def register(parser, common):
         ("new", "create and start a virtual robot"),
         ("add", "connect to a real robot and save its address"),
         ("rename", "change a robot's local name"),
-        ("use", "select a robot and have it nod"),
+        ("use", "select a robot and have it nod; a real one is added by its network name"),
         ("info", "show a robot's model and address"),
         ("start", "start a virtual robot"),
         ("stop", "stop a virtual robot"),
@@ -161,7 +210,7 @@ def register(parser, common):
                 "new": "name for the virtual robot (defaults to the model with a number if needed)",
                 "add": "local name for this real robot",
                 "rename": "current robot name",
-                "use": "robot to select (or pass --robot NAME)",
+                "use": "robot to select, or a real robot's network name, as lamp-1a2b (or pass --robot NAME)",
                 "rm": "robot to remove (or pass --robot NAME)",
             }.get(action, "robot name (defaults to the selected robot)")
             sub.add_argument("name", nargs=None if action == "add" else "?", help=hint)
@@ -189,6 +238,12 @@ def _line(row):
 def _use(name, as_json):
     from .errors import LampError
 
+    with robots.registry() as db:
+        known = name in db["robots"]
+    if not known and _on_the_network(name):
+        name, added = _add_from_network(name)
+        if added:
+            print(f"Added to your robots: {name}", file=sys.stderr)
     with ExitStack() as stack:
         with robots.registry() as db:
             name, item = _lookup(db, name)

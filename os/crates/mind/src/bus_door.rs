@@ -327,7 +327,7 @@ impl SaidLately {
         let mut said = Vec::new();
         for one in news.into_iter().flatten() {
             match one {
-                Told::Heard(at_us, line) => self.heard(at_us, line),
+                Told::Heard(at_us, line) => self.heard(at_us, *line),
                 // The voice's own line of care has its words at the voice alone.
                 Told::Said(_, line) if line.text.is_empty() => {}
                 // The list goes further back than this program does: that was another's to answer.
@@ -1675,16 +1675,6 @@ impl Senses for BusSenses {
         })
     }
 
-    fn doing(&self) -> Option<(String, f32)> {
-        let message = self.bus.latest(pai_msgs::WorldDoing::TOPIC).ok()??;
-        if message.expired {
-            return None;
-        }
-        let doing = message.parse::<pai_msgs::WorldDoing>().ok()?;
-        (doing.check().is_ok() && doing.kind != pai_msgs::WorldDoing::NONE)
-            .then_some((doing.kind, doing.sure))
-    }
-
     fn web_search(&self, query: &str) -> Result<Value, &'static str> {
         use crate::search;
         // The client is taken out for the call and put back after, so a second search (another
@@ -2087,6 +2077,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         about: decision.about.as_ref().map(|about| about.ask.clone()),
         taken_up: decision.about.as_ref().and_then(|about| about.taken_up),
         tells: decision.tells.clone(),
+        sleeps: decision.sleeps,
     })
 }
 

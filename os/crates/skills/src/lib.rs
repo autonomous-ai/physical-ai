@@ -75,6 +75,7 @@ pub mod task_sure;
 pub mod unplug;
 pub mod usage;
 pub mod visits;
+pub mod was_off;
 pub mod watch;
 pub mod wav;
 

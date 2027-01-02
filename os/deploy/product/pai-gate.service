@@ -31,6 +31,9 @@ SetCredential=voice-mute:\n
 LoadCredential=voice-mute.restart-guard:/var/lib/pai/voice/mute/record.json.restart-guard
 SetCredential=voice-mute.restart-guard:\n
 ExecStart=/opt/pai/gate/current/pai-gate --bus-root /run/pai-bus --state-dir /var/lib/pai-gate
+# Ended, it leaves the mute in the voice's own record too, whose voice reads no other: a lamp that goes back to an older
+# build stays muted. As root, whose record that is; it writes there alone.
+ExecStopPost=-+/opt/pai/gate/current/pai-gate --hand-back /var/lib/pai/voice/mute/record.json --state-dir /var/lib/pai-gate
 Restart=on-failure
 RestartSec=2s
 StandardInput=null

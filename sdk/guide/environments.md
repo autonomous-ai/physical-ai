@@ -31,6 +31,10 @@ pai env test --speed 4
 pai env replay
 ```
 
+With a connection, `pai env ls` ends with the rooms that count for your total,
+each with its command. The first time you open one from the site, `pai` says who
+made it and that it runs their code on your computer, and how to go on.
+
 Enable sound in the viewer. Read `PROBLEM.md` for the challenge, `TOPICS.md`
 for messages and `AGENTS.md` for the programming loop. Edit `main.py` to change
 the opening track. Check the first `music/play` in `runs/last.json`, then rerun

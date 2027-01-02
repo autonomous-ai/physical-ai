@@ -360,7 +360,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("3bfe75b2ff9964d972442d3127982b0a57ec2a21363139f76f5e16c367b673e9")
+            Some("941fd0cbb0e2a4396674076ba9579c41dab2e3c3a1a71a02c4f4e67926f09e9f")
         }
         "product/pai-attention.service" => {
             Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
@@ -543,9 +543,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13392: not-feeling-well has a name for its one step, and the fact of the world that says when (contract 0.614).
         // #13392: posture is asked about leaning in only while the eyes say that they do.
         // #13294: point-light is for aiming and lighting up as well, where they know where the thing is.
+        // #13452: mail says how to count, and the pose and posture pages each say they are not the other.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "5afa81e7fbfce66778ac28fc7efcddd8cb92ae54edea3a772d01b103f5dc7d98",
+            "bdbaebfdb5254c454e5f1767b08ea6764d50dec120f7c72ea869b3a4a15b8469",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

@@ -53,6 +53,8 @@ impl Ending {
 struct Told {
     line: String,
     start_us: u64,
+    /// Where its sound begins, when that is further back than any other line's.
+    read_from_us: Option<u64>,
     spoke_us: u64,
     state: TurnState,
     since_us: u64,
@@ -144,6 +146,7 @@ impl Told {
             other_reading: None,
             first_words: None,
             again: None,
+            read_from_us: self.read_from_us,
         }
     }
 
@@ -302,10 +305,12 @@ impl Lines {
         format!("{}-line-{}", self.run, self.count + 1)
     }
 
-    /// Somebody began to speak at `spoke_us`; `by` hears it. `opened`: who opened the line for them.
+    /// Somebody began to speak at `spoke_us`; `by` hears it, from `read_from_us` on where that is further back than for any other line.
+    /// `opened`: who opened the line for them.
     pub fn began(
         &mut self,
         spoke_us: u64,
+        read_from_us: Option<u64>,
         by: HeardBy,
         opened: OpenedBy,
         faint: bool,
@@ -313,6 +318,8 @@ impl Lines {
         let mut told = Told {
             line: self.next(),
             start_us: spoke_us,
+            // A line that says otherwise is no line, and its words would be lost.
+            read_from_us: read_from_us.filter(|from_us| (1..=spoke_us).contains(from_us)),
             spoke_us,
             state: TurnState::Speaking,
             began_after: false,
@@ -718,7 +725,7 @@ mod tests {
     #[test]
     fn each_line_that_is_over_is_in_the_journal_once() {
         let journal = |lines: &mut Lines, way: &dyn Fn(&mut Lines, &str)| {
-            lines.began(1_000, HeardBy::Parakeet, OpenedBy::Person, false);
+            lines.began(1_000, None, HeardBy::Parakeet, OpenedBy::Person, false);
             let line = lines.open().unwrap().to_owned();
             way(lines, &line);
             let written = WRITTEN.lock().unwrap();
@@ -819,7 +826,7 @@ mod tests {
         for (end_us, over_db) in [(900, 60), (1_000, 50), (1_100, 21)] {
             lines.level(end_us * MS, over_db);
         }
-        lines.began(1_000 * MS, HeardBy::Parakeet, OpenedBy::Person, false);
+        lines.began(1_000 * MS, None, HeardBy::Parakeet, OpenedBy::Person, false);
         lines.pauses(true, 1_250 * MS);
         // Told late, of its last speech, then of a door in the pause.
         lines.level(1_300 * MS, 27);
@@ -832,7 +839,7 @@ mod tests {
         assert_eq!(line.sound.unwrap().over_room_db, Some(27));
 
         // Over the lamp's own voice nobody says a level: it isn't known. And nothing outlives a mute.
-        lines.began(5_000 * MS, HeardBy::Parakeet, OpenedBy::Person, false);
+        lines.began(5_000 * MS, None, HeardBy::Parakeet, OpenedBy::Person, false);
         let (line, _) = lines.shut(5_500 * MS).remove(0);
         assert_eq!(line.sound.unwrap().over_room_db, None);
         assert!(lines.levels.is_empty());
@@ -846,11 +853,33 @@ mod tests {
         (line, turn)
     }
 
+    /// The sound's stamps can cross where it comes in faster than it was said. The line goes without rather than not at all.
+    #[test]
+    fn a_line_never_says_that_it_is_read_from_after_its_start() {
+        for (from_us, told) in [
+            (None, None),
+            (Some(0), None),
+            (Some(1), Some(1)),
+            (Some(9), Some(9)),
+            (Some(10), None),
+        ] {
+            let mut lines = Lines::new("run".into());
+            let begun = lines.began(9, from_us, HeardBy::Nova, OpenedBy::Person, false);
+            assert_eq!(checked(begun).0.read_from_us, told, "{from_us:?}");
+        }
+    }
+
     #[test]
     fn a_line_is_told_as_it_begins_grows_pauses_and_is_over() {
         let mut lines = Lines::new("run".into());
-        let (line, turn) =
-            checked(lines.began(1_000_000, HeardBy::Parakeet, OpenedBy::Person, false));
+        let (line, turn) = checked(lines.began(
+            1_000_000,
+            Some(400_000),
+            HeardBy::Parakeet,
+            OpenedBy::Person,
+            false,
+        ));
+        assert_eq!(line.read_from_us, Some(400_000));
         assert_eq!(
             (line.line.as_str(), line.r#final, line.start_us),
             ("run-line-1", false, 1_000_000)
@@ -861,6 +890,7 @@ mod tests {
         let grown = lines.grew("Hey Lamp,").unwrap();
         grown.check().unwrap();
         assert_eq!(grown.words.as_deref(), Some("Hey Lamp,"));
+        assert_eq!(grown.read_from_us, Some(400_000), "with each message");
         // Said once for each growth, never for none.
         assert_eq!(lines.grew("Hey Lamp,"), None);
         assert_eq!(lines.grew("  "), None);
@@ -897,7 +927,7 @@ mod tests {
     #[test]
     fn a_line_with_no_word_by_its_pause_says_so() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         assert_eq!(lines.wordless(1_000_000), None);
         assert_eq!(lines.pauses(true, 1_900_000).unwrap().words, None);
         assert_eq!(lines.wordless(1_800_000), None, "an earlier pause");
@@ -924,7 +954,7 @@ mod tests {
     #[test]
     fn words_that_only_the_pieces_have_are_none() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         lines.grew("Sure.").unwrap();
         assert_eq!(lines.no_word_after_all(1_000_000), None, "no pause");
         assert_eq!(lines.pauses(true, 1_900_000).unwrap().words, Some(true));
@@ -959,7 +989,7 @@ mod tests {
     fn words_settled_after_it_is_known_that_there_are_none() {
         for settled in ["paused", "grew"] {
             let mut lines = Lines::new("run".into());
-            lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+            lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
             lines.worded().unwrap();
             lines.pauses(true, 1_900_000).unwrap();
             lines.no_word_after_all(1_900_000).unwrap();
@@ -990,7 +1020,7 @@ mod tests {
             );
         }
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         lines.worded().unwrap();
         lines.pauses(true, 1_900_000).unwrap();
         lines.no_word_after_all(1_900_000).unwrap();
@@ -1004,9 +1034,9 @@ mod tests {
     #[test]
     fn a_later_line_waits_for_no_earlier_one() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         lines.ended(2_000_000, 2_400_000);
-        lines.began(3_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(3_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         lines.ended(4_000_000, 4_400_000);
         let second = lines.read("run-line-2", Read::Words("Stop.".into()));
         assert_eq!(checked(second.unwrap()).0.words.as_deref(), Some("Stop."));
@@ -1023,7 +1053,7 @@ mod tests {
             (Read::Early(" ".into()), false),
         ] {
             let mut lines = Lines::new("run".into());
-            lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+            lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
             lines.grew("Hey");
             lines.ended(2_000_000, 2_400_000);
             let (line, turn) = checked(lines.read("run-line-1", read).unwrap());
@@ -1035,9 +1065,9 @@ mod tests {
     #[test]
     fn a_shut_microphone_ends_every_line_and_tells_none_of_its_words() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         lines.ended(2_000_000, 2_400_000);
-        lines.began(3_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(3_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         lines.grew("My secret");
         let told = lines.shut(3_500_000);
         assert_eq!(told.len(), 2);
@@ -1055,7 +1085,7 @@ mod tests {
     #[test]
     fn more_words_than_a_message_holds_are_cut_between_two_letters() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         lines.ended(2_000_000, 2_400_000);
         let long = "đèn ".repeat(1_000);
         let (line, _) = checked(lines.read("run-line-1", Read::Words(long)).unwrap());
@@ -1066,7 +1096,7 @@ mod tests {
     #[test]
     fn how_sure_they_are_is_said_of_the_pause_it_was_asked_at_alone() {
         let mut lines = Lines::new("run".into());
-        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person, false);
+        lines.began(1_000_000, None, HeardBy::Nova, OpenedBy::Person, false);
         lines.pauses(true, 1_900_000);
         lines.sure("run-line-1", 1_900_000, 5);
         let paused = lines.paused(1_900_000, "Okay.").unwrap();

@@ -73,10 +73,12 @@ fn speaks_over_the_lamp(
 pub enum Step {
     /// Nobody speaks.
     Quiet,
-    /// Somebody began to speak at `spoke_us`. The sound from `at_us` on, a little before that, this block's too.
+    /// Somebody began to speak at `spoke_us`. The sound from `at_us` on, a little before that, this block's too. `further`: from further
+    /// back than any other line's, as they had spoken beside the lamp's voice ([`Turn::speaks_since`]).
     Began {
         at_us: u64,
         spoke_us: u64,
+        further: bool,
         sound: Vec<i16>,
     },
     /// The line goes on, in speech or in a quiet too short to ask about.
@@ -490,6 +492,7 @@ impl Turn {
         Step::Began {
             at_us: began_us,
             spoke_us: first_us,
+            further: from < lead,
             sound,
         }
     }
@@ -750,6 +753,7 @@ mod tests {
                 Step::Began {
                     at_us,
                     spoke_us,
+                    further: false,
                     sound,
                 },
             ),
@@ -809,6 +813,7 @@ mod tests {
                 Step::Began {
                     at_us,
                     spoke_us,
+                    further,
                     sound,
                 },
             )) = steps.pop()
@@ -818,12 +823,12 @@ mod tests {
             assert_eq!(spoke_us, 200 * BLOCK_US, "dated as ever");
             assert_eq!(sound.len() / BLOCK, (206 - at_us / BLOCK_US) as usize);
             assert_eq!(heard.turn.spoken(usize::MAX).len(), 6 * BLOCK);
-            at_us / BLOCK_US
+            (at_us / BLOCK_US, further)
         };
-        assert_eq!(begun(None), 176);
-        assert_eq!(begun(Some(199)), 175);
-        assert_eq!(begun(Some(100)), 76);
-        assert_eq!(begun(Some(0)), 0);
+        assert_eq!(begun(None), (176, false));
+        assert_eq!(begun(Some(199)), (175, true));
+        assert_eq!(begun(Some(100)), (76, true));
+        assert_eq!(begun(Some(0)), (0, true));
         // Nothing of the line before is in it.
         let mut heard = Heard::new(None);
         heard.hears(100, 0.9);

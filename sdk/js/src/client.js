@@ -126,10 +126,32 @@ export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus
   const where = host ?? (env?.ROBOT?.trim() || ((env?.PAI_APP || env?.LAMP_APP) && env.LAMP?.trim()) || await localRobot());
   if (!where) throw new RobotError("Pass a host to pai.connect(), set ROBOT or select a running robot with pai robot use NAME");
   const url = robotUrl(where, port);
-  const robot = new Robot(url, onStatus);
-  await robot._opened(timeout);
+  const began = performance.now();
+  const robot = new Robot(url, onStatus, await byIPv4(url, timeout));
+  await robot._opened(timeout, Math.max(0.001, timeout - (performance.now() - began) / 1000));
   current = robot;
   return robot;
+}
+
+/**
+ * `url` by its IPv4 address when it names a robot as .local, asked for alone, as the Python library does: on a Mac the
+ * IPv6 address takes 5 s to come, all the time connect() has, and Node asks for both. `url` itself for any other name,
+ * in a browser, and when no IPv4 address is found within `timeout`: then the usual way, IPv6 too.
+ */
+async function byIPv4(url, timeout) {
+  const at = new URL(url);
+  if (at.protocol !== "ws:" || !at.hostname.endsWith(".local") || !globalThis.process?.versions?.node) return url;
+  let timer;
+  try {
+    const { promises } = await import("node:dns");
+    const late = new Promise((_, reject) => { timer = setTimeout(reject, timeout * 1000); });
+    at.hostname = (await Promise.race([promises.lookup(at.hostname, { family: 4 }), late])).address;
+    return at.href;
+  } catch {
+    return url;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** A timeout is a number of seconds above 0 (null, where allowed, waits for ever): a RangeError otherwise. */
@@ -198,7 +220,7 @@ export function topicProblem(name) {
 }
 
 export class Robot {
-  constructor(url, onStatus) {
+  constructor(url, onStatus, at = url) {
     this.url = url;
     this.serverInfo = null;
     this._onStatus = onStatus ?? defaultStatus;
@@ -212,9 +234,10 @@ export class Robot {
     this._publishing = new Map(); // topic -> {channel, latest}
     this._waiters = new Set(); // functions run at each advertise, to wait for a topic
     this._ids = 0;
+    this._stamp = null; // the robot's clock as last read here, and when it came (Glow's _clock)
     this._closed = null; // the error that ended the connection, once it ended
     this._gotServices = false;
-    this._ws = new WebSocket(url, wire.SUBPROTOCOL);
+    this._ws = new WebSocket(at, wire.SUBPROTOCOL);
     this._ws.binaryType = "arraybuffer";
     this._ws.addEventListener("message", (event) => this._message(event.data));
     this._ws.addEventListener("close", (event) => this._end(new NotConnected(`the connection to ${url} closed${event.reason ? `: ${event.reason}` : ""}`)));
@@ -255,18 +278,25 @@ export class Robot {
     const kind = this._kind(topic);
     if (kind === "event") return null;
     const listened = this._topics.get(topic);
-    if (kind === "latest" && listened?.last !== undefined) return listened.last;
+    if (kind === "latest" && listened?.last !== undefined) return this._clockIn(topic, listened.last, listened.lastAt);
     await this._appear(topic, deadline);
     if (this._kind(topic) === "event") return null;
     const inbox = this._attach(topic, 1);
     try {
-      return await inbox.take(deadline);
+      return this._clockIn(topic, await inbox.take(deadline), performance.now());
     } catch (error) {
       if (error instanceof Timeout) return null;
       throw error;
     } finally {
       this._detach(inbox);
     }
+  }
+
+  /** `value`, a kept value that came at `came`: the robot's clock in it is kept for a light asked for while the robot is silent. */
+  _clockIn(topic, value, came) {
+    const stamp = topic === "expression/state" ? value?.stamp : null;
+    if (stamp?.clock_id && Number.isInteger(stamp.at_us)) this._stamp = { clock_id: stamp.clock_id, at_us: stamp.at_us, came };
+    return value;
   }
 
   /**
@@ -446,14 +476,14 @@ export class Robot {
 
   // --- the connection ------------------------------------------------------------------------
 
-  _opened(timeout) {
+  _opened(timeout, left = timeout) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         // Say why first: closing would otherwise reject with NotConnected.
         this._ready = undefined;
         reject(new Timeout(`${this.url} did not answer as a robot's bridge within ${timeout} s`));
         this.close();
-      }, timeout * 1000);
+      }, left * 1000);
       this._ready = (error) => {
         clearTimeout(timer);
         this._ready = undefined;
@@ -706,13 +736,20 @@ export class Glow {
     this._timer = null;
   }
 
-  async _clock() {
+  async _clock(tell = false) {
+    // Read anew each time: this computer's own clock may have stood still in between, asleep. Only
+    // while the robot is silent is the last one read on this connection counted on instead.
     const state = await this._robot.latest("expression/state", { timeout: 2 });
     const stamp = state?.stamp;
-    if (!stamp?.clock_id || !Number.isInteger(stamp.at_us)) {
-      throw new ServiceError("light/request needs the robot's clock from expression/state, which it does not say");
+    const kept = this._robot._stamp;
+    const fresh = Boolean(stamp?.clock_id) && Number.isInteger(stamp.at_us);
+    if (!kept) {
+      if (fresh) return stamp;
+      throw new ServiceError("light/request needs the robot's clock from expression/state, and none came");
     }
-    return stamp;
+    // Said at a light's first asking: the robot's light may be gone for good, and nothing would show.
+    if (!fresh && tell) console.warn("robot: it has been silent for a moment (nothing came on expression/state); the light is asked for all the same, but it may not come");
+    return { clock_id: kept.clock_id, at_us: kept.at_us + Math.round((performance.now() - kept.came) * 1000) };
   }
 
   async _ask() {
@@ -720,7 +757,7 @@ export class Glow {
     const left = this._ends === null ? null : (this._ends - Date.now()) / 1000;
     if (left !== null && left <= 0) return this._over();
     const hold = left === null ? LIGHT_HOLD : Math.min(left, LIGHT_HOLD);
-    const stamp = await this._clock();
+    const stamp = await this._clock(this._timer === null);
     if (this._done) return; // release() may have run while the clock was pending.
     const claim = { ...this._claim, clock_id: stamp.clock_id, until_us: stamp.at_us + Math.round(hold * 1e6) };
     this._robot.publish("light/request", { claim, light: this._light });

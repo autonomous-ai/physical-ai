@@ -645,6 +645,13 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check().is_ok(), right, "{until_us:?} {sure}");
     }
+    // From where it was read, when that is before it began (contract 0.623).
+    for (from_us, right) in [(0, false), (1, true), (2, true), (3, false)] {
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": true,
+            "called": {"open": false}, "start_us": 2, "words": "good", "read_from_us": from_us}))
+        .unwrap();
+        assert_eq!(line.check().is_ok(), right, "{from_us}");
+    }
     // Its words so far, while it is still being said (contract 0.158).
     let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
         "called": {"open": false}, "start_us": 1, "words": "good"}))
@@ -1311,7 +1318,21 @@ fn a_mind_decision_names_acts_and_never_words() {
         ..read.clone()
     };
     assert_eq!(story.check(), Ok(()));
+    // Why it put the lamp to sleep (0.622), also where it said nothing.
+    let slept = MindDecision {
+        sleeps: Some(pai_msgs::Sleeps::Unheard),
+        ..line(false, &[], Some("no_words"))
+    };
+    assert_eq!(slept.check(), Ok(()));
+    assert_eq!(
+        serde_json::to_value(&slept).unwrap()["sleeps"],
+        json!("unheard")
+    );
     for bad in [
+        MindDecision {
+            cause: pai_msgs::MindCause::Moment,
+            ..slept
+        },
         MindDecision {
             quiet: Some("busy".into()),
             ..read.clone()

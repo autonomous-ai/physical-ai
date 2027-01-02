@@ -4763,7 +4763,10 @@ trợ lý nào thực hiện và xác nhận việc giao như bình thường.
 
 ## Dừng việc đó (`stop_agent_task`)
 
-Người dùng có thể bảo đèn dừng việc đang giao ("dừng việc đó đi"). Mô hình nói chuyện
+Người dùng có thể bảo đèn dừng việc đang giao ("dừng việc đó đi", "stop that"). "Stop that" dừng ngay việc của chính đèn.
+Nói khi đèn đang cử động hoặc đứng yên, lúc có việc ai đó đã giao, câu cũng đến mô hình nói chuyện, nên việc đó có thể
+được dừng; nói đè lên lời của đèn thì, như "stop" hay "stop it" trơn, chỉ dừng việc của chính đèn
+([call.md](../call.md), "By the words"). Mô hình nói chuyện
 (`pai-mind`) gọi `stop_agent_task`; `pai-act` hỏi việc nào đang chạy rồi gọi `tasks/stop`.
 Không cần hỏi lại, và ai nói với đèn cũng dừng được. Nếu nhiều việc đang chạy mà chưa rõ
 việc nào thì chưa dừng gì cả: đèn hỏi lại. Đèn chỉ nói đúng điều phần tasks trả lời, không bao
@@ -6430,7 +6433,13 @@ lại hơn 7 phút trong `epoll_wait`.
   này (`BACKGROUND_HOLD_MS`); khi đó tin được kể một lần. Quá thời gian đó
   thì được đọc là `idle`, được giữ và kể như mọi câu trả lời khác, để một
   dev server hay `tail -f` còn chạy không giấu câu trả lời; việc đóng vẫn
-  chờ các lệnh đó xong (bên dưới), không bao giờ dùng `--now`. `null` (Codex, OpenClaw, Windows) hay
+  chờ các lệnh đó xong (bên dưới), không bao giờ dùng `--now`. Một lượt kết
+  thúc bằng câu hỏi cho người đó, dòng cuối là dấu riêng `[waiting:…]` của
+  lượt này, được đọc là `idle` ngay, dù lệnh nào còn chạy: nó chờ người đó,
+  với `waits_for` và câu hỏi trên `tasks/progress`, và câu trả lời nói ra
+  được gửi tới agent (#13460: ngày 1/1 một agent trên máy tính hỏi trên dial
+  của Harness và để lệnh chờ đó chạy nền; đèn giữ câu hỏi và không nói gì).
+  `null` (Codex, OpenClaw, Windows) hay
   không có trường này (Harness trước 0.6.52) thì như trước. Sự kiện
   `background` của `watch --json` là còn đang làm: không đọc, chờ `done`
   sau nó. Nếu lần đọc trước khi đóng thấy lệnh nền

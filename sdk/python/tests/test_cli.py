@@ -102,7 +102,7 @@ def test_doctor_checks_address_and_network_for_a_closed_port(capsys):
     code, out, _ = run_cli(capsys, "robot", "doctor", "--robot", registered(f"127.0.0.1:{closed}"))
     assert code == 3
     assert f"  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "  Check the address and Wi-Fi.\n  If you use a virtual lamp, make sure it is running." in out
+    assert "  On a real robot, turn on Connect SDK in its app (</>), and check the address.\n  If you use a virtual lamp, make sure it is running." in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
@@ -465,11 +465,7 @@ def test_move_says_when_the_body_dropped_it_and_why(capsys, bridge, at):
     assert (code, err) == (1, "pai: the body dropped move: busy, skill\n")
     body.why = body.reason = None  # a new name past the body's 64 is dropped so, on a body before #8999
     code, _, err = run_cli(capsys, "move", LOOK, "--robot", registered(at))
-    assert (code, err) == (1, (
-        "pai: the body dropped move: the body gave no reason; maybe this name is new to it and it keeps 64 move names "
-        "already, dropping each new one: if so, reuse a move's name, or restart the body (a restarted body starts "
-        "folded, and stands for its first gesture)\n"
-    ))
+    assert (code, err) == (1, "pai: the body dropped move, and didn't say why\n")
     body.why = 'dropped: move "move": 64 moves of other names were sent already, none of a new name until the body restarts'
     code, _, err = run_cli(capsys, "move", LOOK, "--robot", registered(at))
     assert (code, err) == (1, (
