@@ -1670,7 +1670,10 @@ impl Mind {
         let Err(why) = slept else {
             self.held.done(&sleep.line, &sleep.call);
             // The gate's file and the journal alone had it: a lamp that slept on "give me fifteen seconds" was found in no list.
-            if let Some(decision) = sleep.decision {
+            // Of words that were said, it is told only with how they ended: without, a reader takes them for begun anew.
+            if let Some(decision) =
+                (sleep.decision).filter(|told| told.over.is_some() || !told.said)
+            {
                 let why = match sleep.own {
                     true => pai_msgs::Sleeps::Unheard,
                     false => pai_msgs::Sleeps::Asked,

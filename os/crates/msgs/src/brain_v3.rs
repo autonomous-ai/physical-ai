@@ -2616,6 +2616,8 @@ impl MindDecision {
     /// What somebody answers to stays on the lamp, and what they leave open too.
     pub const ABOUT: &str = "about";
     pub const TAKEN_UP: &str = "taken_up";
+    /// That they don't want to be heard stays on the lamp: it may be a model's guess.
+    pub const SLEEPS: &str = "sleeps";
     pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
 
     pub fn declaration() -> Declaration {

@@ -23283,7 +23283,14 @@ async fn the_good_night_is_told_of_an_alarm_only_where_one_is_set() {
 async fn why_it_slept(mind: &Mind, kept: &Kept) -> Vec<pai_msgs::Sleeps> {
     mind.published(None).await;
     let told = kept.0.lock().unwrap();
-    told.iter().filter_map(|decision| decision.sleeps).collect()
+    let slept = told.iter().filter(|decision| decision.sleeps.is_some());
+    // The voice takes an answer that was said for one begun anew where nothing says that it is over.
+    assert!(
+        slept
+            .clone()
+            .all(|decision| decision.over.is_some() || !decision.said)
+    );
+    slept.filter_map(|decision| decision.sleeps).collect()
 }
 
 /// "Stop listening for a while": the mind puts the lamp to sleep by itself, and only then is it said. The answer begun
