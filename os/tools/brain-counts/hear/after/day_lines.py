@@ -8,14 +8,15 @@ FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with payload_b64), or
   db      loudest over the room's own quiet (`sound.over_room_db`)
   faced   somebody was turned to the lamp as it was said, not surely the speaker
   seen    the eyes saw who said it (a face is named on the line)
-  voice   which voice of that folder
+  voice   which voice of that folder, as last told
+  put_right  the voice first told for the line was put right later
   open    the line was for the lamp, by the judge's settled verdict; why: what opened it
   said_to whom it was said to, where it wasn't for the lamp
 "-" is a gap. The reader's mark, right or wrong, is laid beside by line id; it isn't made here."""
 import base64, gzip, json, os, re, sys
 TOPICS = ("hearing/line", "call/verdict")
 HEARD = re.compile(r"[0-9a-f]{16}-line-[0-9]{1,12}")
-HEAD = ("line", "db", "faced", "seen", "voice", "open", "why", "said_to")
+HEAD = ("line", "db", "faced", "seen", "voice", "put_right", "open", "why", "said_to")
 def lines_of(p):
     with (gzip.open if p.endswith(".gz") else open)(p, "rt") as f:
         yield from f
@@ -39,11 +40,11 @@ def read(d):
             except (ValueError, KeyError, TypeError): bad += 1
     return out, bad
 def table(M):
-    L, V, now = {}, {}, {}
+    L, V, now, first = {}, {}, {}, {}
     for t, b, line in M:
         if t == "hearing/line":
             for x in b.get("voices") or []: now[x.get("of")] = x.get("voice")   # known better later (contract 0.512); no number: like nobody's
-            if b.get("final"): L[line] = b   # said again once it is read better: the last one counts
+            if b.get("final"): L[line] = b; first.setdefault(line, (b.get("sound") or {}).get("voice"))   # said again once it is read better: the last one counts
         elif b.get("settled"): V[line] = b
     yes = lambda x: "yes" if x else "no"
     gap = lambda x: "-" if x is None else str(x)
@@ -56,6 +57,7 @@ def table(M):
         s, v = b.get("sound") or {}, V.get(line)
         called = (v or {}).get("called") or {}
         rows.append((line, number(s.get("over_room_db")), yes(b.get("faced")), yes(b.get("face")), nth(now[line] if line in now else s.get("voice")),
+                     yes((now[line] if line in now else s.get("voice")) != first[line]),
                      gap(None if v is None else yes(called.get("open"))), code(called.get("why")), code((v or {}).get("said_to"))))
     return rows
 def test():
@@ -69,13 +71,14 @@ def test():
          line(n(2), sound=dict(voice=clock + 9000000)), verdict(n(2), called=dict(open=False), said_to="person"), line(n(3), sound=dict(voice=clock)), line(n(4)),
          ("hearing/line", dict(line=n(5), final=True), n(5)), ("hearing/line", dict(line=n(6), final=False, words=said), n(6))]
     R = table(M)
-    assert R == [(n(1), "21", "yes", "yes", "1", "yes", "name", "-"), (n(2), "-", "no", "no", "2", "no", "-", "person"),
-                 (n(3), "-", "no", "no", "1", "-", "-", "-"), (n(4), "-", "no", "no", "-", "-", "-", "-")], R
+    assert R == [(n(1), "21", "yes", "yes", "1", "no", "yes", "name", "-"), (n(2), "-", "no", "no", "2", "no", "no", "-", "person"),
+                 (n(3), "-", "no", "no", "1", "no", "-", "-", "-"), (n(4), "-", "no", "no", "-", "no", "-", "-", "-")], R
     text = "\n".join("\t".join(r) for r in R)
     assert all(x not in text for x in (said, "1767", str(clock)[:6], "f7", "typed", "6a1f"))
     later = line(n(2), sound=dict(voice=clock + 5), voices=[dict(of=n(1), voice=clock + 5), dict(of=n(3))])
     assert [r[4] for r in table([line(n(1), sound=dict(voice=clock)), line(n(3), sound=dict(voice=clock)), later])] == ["1", "-", "1"]
-    assert table([line(n(7)), verdict(n(7), called=dict(open=False, why=said), said_to=said)])[0][5:] == ("no", "-", "-")
+    assert [r[5] for r in table([line(n(1), sound=dict(voice=clock)), line(n(3), sound=dict(voice=clock)), later])] == ["yes", "yes", "no"]
+    assert table([line(n(7)), verdict(n(7), called=dict(open=False, why=said), said_to=said)])[0][6:] == ("no", "-", "-")
     print("test: all as it should be")
 def main():
     if "--test" in sys.argv: return test()
