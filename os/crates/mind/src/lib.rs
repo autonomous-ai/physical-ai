@@ -1845,8 +1845,9 @@ pub fn page_note(world: Option<&Value>, forgot_us: u64, private_room: bool) -> S
         return String::new();
     };
     format!(
-        "\n\nYour own page of what was, from {} to {}, short and in your words: who was here, what was said and done. \
-Asked about that time, or what somebody talked about, go by it and by what is below; what neither has, you don't know.\n{}",
+        "\n\nWhat you remember of the time from {} to {}, short and in your own words, nobody's very sentence: who was here, \
+what was said and done. It stops there; what came after is only in what is below. Asked about that time, or what somebody talked \
+about, go by both; what neither has, you don't know.\n{}",
         page.from,
         page.until,
         page.text.trim()
