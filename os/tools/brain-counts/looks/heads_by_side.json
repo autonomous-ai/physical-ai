@@ -1,0 +1,326 @@
+{
+ "what": "Heads plainly turned to one side OF THE PICTURE, 20 to its left and 19 to its right, and a picture of the same person 4 to 10 s before in which the head stood otherwise. Seconds of the whole film. Chosen by Moves on 2 January 2027 for the count of whose left a look means (8300874435 on #13470), without having seen the sentence that is tried. Found by a face mesh, each then seen by eye; both say the same side. None is from the quiet desk's film as Moves has it (sha256 88d967dffb52...), nor from the seconds of ../films/moves/films.jsonl; 9 of the 21 films are in that list with other seconds.",
+ "license": "AMI Meeting Corpus, CC BY 4.0, https://groups.inf.ed.ac.uk/ami/corpus/license.shtml",
+ "films": {
+  "IS1003c.Closeup2": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IS1003c/video/IS1003c.Closeup2.avi",
+   "sha256": "617625246b11c229c0ae3ec64f9c23c97ed5675d6e11d69954fe39630b142e23"
+  },
+  "IS1000a.Closeup1": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IS1000a/video/IS1000a.Closeup1.avi",
+   "sha256": "14b89dec11c83504757476b0de5b2a53b5988bd784c087b17b95fdd315052728"
+  },
+  "TS3003a.Closeup4": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup4.avi",
+   "sha256": "e06c6a70c662af21ad7590b1ac5becb47efc9bcc9da3ab26da33600a2a8feb7a"
+  },
+  "IS1005a.Closeup4": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IS1005a/video/IS1005a.Closeup4.avi",
+   "sha256": "d4275f7d0fca87c1282ea4793a172ac8451940383968c0635fb07470c802d7b9"
+  },
+  "ES2008a.Closeup3": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup3.avi",
+   "sha256": "0e3a55ebb194805eb326af9a866cda5a3d038243ae55d94b8e1a1f9a91880db7"
+  },
+  "ES2002a.Closeup1": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2002a/video/ES2002a.Closeup1.avi",
+   "sha256": "6c06fb51f16fffb266d08ba50220812dca898932c540da06014b8e94fade383b"
+  },
+  "IS1007c.Closeup4": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IS1007c/video/IS1007c.Closeup4.avi",
+   "sha256": "088a040024c4be617e3c1facf1e183144cd3a8f55cc4b79cac3b28b4bba81288"
+  },
+  "IS1000b.Closeup1": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IS1000b/video/IS1000b.Closeup1.avi",
+   "sha256": "5fe560f56dcb91e15918c0abfbc7b03a258c980a016bb173276424c4f435c9b3"
+  },
+  "IS1004b.Closeup2": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IS1004b/video/IS1004b.Closeup2.avi",
+   "sha256": "0fd57cb38442f27a93f5b033f5eea8fb77a6de35e23d767cb483d08fe74c2b54"
+  },
+  "IS1000a.Closeup3": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IS1000a/video/IS1000a.Closeup3.avi",
+   "sha256": "7bc3f544eab01ef75a638172ccbade205a971d810b279e35d7c8b626310824ef"
+  },
+  "TS3004b.Closeup4": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3004b/video/TS3004b.Closeup4.avi",
+   "sha256": "671afcb5a93c597e0c25bd47479449c2c03f521d785c2a49d6a51d4099dc0efb"
+  },
+  "ES2008a.Closeup1": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup1.avi",
+   "sha256": "125f5e26933216c546749f12251ab955ea78e70804574439d2437ea484bc7b2a"
+  },
+  "TS3005d.Closeup1": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3005d/video/TS3005d.Closeup1.avi",
+   "sha256": "f381fe926d9c37196b94845212c1e58702a033b16adc7359243dc7a923b16f07"
+  },
+  "TS3011a.Closeup1": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3011a/video/TS3011a.Closeup1.avi",
+   "sha256": "37771d82a488f000c427d76613499d8127a3d00d1d0bbfc2c6a628fdf2ba13c3"
+  },
+  "TS3003a.Closeup2": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup2.avi",
+   "sha256": "4ecc8597cdb01a193dfcbc0ef03da4ee2085eafc5eab1f198c6d64d2cecb1d45"
+  },
+  "TS3007a.Closeup2": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup2.avi",
+   "sha256": "df41b300d1fdf7e76e4c4beb6e5f4194b70f42b225569f4d95ee409edcbf1343"
+  },
+  "TS3012d.Closeup4": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3012d/video/TS3012d.Closeup4.avi",
+   "sha256": "e5d7db958719a9e6dcd26994cee92f621967881af4a8f43911ce90f2e2894c89"
+  },
+  "TS3007a.Closeup4": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup4.avi",
+   "sha256": "c648e5fe904e6b8f1b66018bf2d0467ed479baee7faf521a9f5bfcaab2c308c4"
+  },
+  "TS3006a.Closeup4": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3006a/video/TS3006a.Closeup4.avi",
+   "sha256": "e25379147ab4a4393f13eb5c7a004306aa90dd6bcd67e093f477a797434b4812"
+  },
+  "TS3010a.Closeup3": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3010a/video/TS3010a.Closeup3.avi",
+   "sha256": "6a39607eb9d05b89c6ae46ec2e06e138e7905b5e46a52d4c832cbc16478daefe"
+  },
+  "IB4002.Closeup4": {
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IB4002/video/IB4002.Closeup4.avi",
+   "sha256": "5c7eb727aaa75efdf71dbaa09d556c39ac5f93be4ad94d79b84053024bff665e"
+  }
+ },
+ "pictures": [
+  {
+   "film": "ES2002a.Closeup1",
+   "older_s": 860.0,
+   "second": 868.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "ES2008a.Closeup1",
+   "older_s": 242.0,
+   "second": 246.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "ES2008a.Closeup1",
+   "older_s": 460.0,
+   "second": 468.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "ES2008a.Closeup1",
+   "older_s": 826.0,
+   "second": 832.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "ES2008a.Closeup3",
+   "older_s": 24.0,
+   "second": 32.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "ES2008a.Closeup3",
+   "older_s": 60.0,
+   "second": 64.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "ES2008a.Closeup3",
+   "older_s": 574.0,
+   "second": 578.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IB4002.Closeup4",
+   "older_s": 120.0,
+   "second": 128.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "IB4002.Closeup4",
+   "older_s": 920.0,
+   "second": 930.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "IS1000a.Closeup1",
+   "older_s": 1306.0,
+   "second": 1310.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "IS1000a.Closeup1",
+   "older_s": 1464.0,
+   "second": 1472.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1000a.Closeup3",
+   "older_s": 658.0,
+   "second": 668.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "IS1000a.Closeup3",
+   "older_s": 1148.0,
+   "second": 1156.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1000a.Closeup3",
+   "older_s": 1474.0,
+   "second": 1480.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1000b.Closeup1",
+   "older_s": 1646.0,
+   "second": 1652.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1000b.Closeup1",
+   "older_s": 1838.0,
+   "second": 1842.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1000b.Closeup1",
+   "older_s": 2206.0,
+   "second": 2216.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "IS1000b.Closeup1",
+   "older_s": 2276.0,
+   "second": 2282.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "IS1003c.Closeup2",
+   "older_s": 666.0,
+   "second": 672.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1003c.Closeup2",
+   "older_s": 976.0,
+   "second": 984.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "IS1004b.Closeup2",
+   "older_s": 488.0,
+   "second": 496.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1004b.Closeup2",
+   "older_s": 2024.0,
+   "second": 2032.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1005a.Closeup4",
+   "older_s": 104.0,
+   "second": 114.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1005a.Closeup4",
+   "older_s": 252.0,
+   "second": 256.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "IS1005a.Closeup4",
+   "older_s": 782.0,
+   "second": 792.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1007c.Closeup4",
+   "older_s": 1554.0,
+   "second": 1564.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "IS1007c.Closeup4",
+   "older_s": 1626.0,
+   "second": 1634.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "TS3003a.Closeup2",
+   "older_s": 936.0,
+   "second": 946.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "TS3003a.Closeup4",
+   "older_s": 58.0,
+   "second": 62.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "TS3003a.Closeup4",
+   "older_s": 1454.0,
+   "second": 1462.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "TS3004b.Closeup4",
+   "older_s": 2060.0,
+   "second": 2070.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "TS3005d.Closeup1",
+   "older_s": 2590.0,
+   "second": 2598.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "TS3006a.Closeup4",
+   "older_s": 676.0,
+   "second": 682.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "TS3007a.Closeup2",
+   "older_s": 1172.0,
+   "second": 1176.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "TS3007a.Closeup4",
+   "older_s": 790.0,
+   "second": 794.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "TS3010a.Closeup3",
+   "older_s": 646.0,
+   "second": 654.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "TS3011a.Closeup1",
+   "older_s": 106.0,
+   "second": 112.0,
+   "picture_side": "right"
+  },
+  {
+   "film": "TS3011a.Closeup1",
+   "older_s": 1214.0,
+   "second": 1218.0,
+   "picture_side": "left"
+  },
+  {
+   "film": "TS3012d.Closeup4",
+   "older_s": 996.0,
+   "second": 1002.0,
+   "picture_side": "right"
+  }
+ ]
+}
