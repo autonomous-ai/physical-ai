@@ -3903,8 +3903,9 @@ Encoder Core T16, MobileNetV4 and other ImageNet backbones, Apache-2.0) read
 Until 2 January 2027 a rule stood over the head: one face talking for 10 of
 the last 20 s, the lamp silent, was `on_a_call`. It had been scored on films of
 meetings, where whoever talks isn't on a call, and in a meeting played to the
-lamp all 111 of its calls were wrong (#13392). A call with no telephone to be
-seen, by headset or the computer's loudspeaker, is found by nothing now.
+lamp all 111 of its calls were wrong (#13392). Of a call with no telephone to
+be seen, by headset or the computer's loudspeaker, nothing the eyes see says so
+now; what is heard still may (`pai-mind`, whom a line was said to).
 On lamp-9e5f (16 Dec; lamp-vision-evals `data/activity-npu-20261216/kit`,
 `timing`) the model's run takes 435 ms at p50 and 447 ms at p95 (npu.md,
 "`activity`"): 8.3% of the NPU at one run each 5.25 s, 4.4% at one each
