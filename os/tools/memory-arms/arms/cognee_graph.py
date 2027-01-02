@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Arm: Cognee 1.6.21 as shipped, its own embedded stores, one piece of the record (a talk) one document.
+"""Arm: Cognee 1.6.21 as shipped, its own embedded stores, six lines of a talk one document.
 
     ../cognee/fetch.sh V                         once, with the network: its packages by checksum and its embedding model
     V/venv/bin/python -I cognee_graph.py FOLDER       with BENCH_MODEL_URL (the broker's), SANDBOX and BENCH_CACHE=V/models
@@ -7,17 +7,20 @@
 It runs itself again under `sandbox-exec` with SANDBOX, a profile that lets it reach this machine alone (../cognee/shut.sb),
 and won't start if the outside answers or a name there can be looked up; its reports to its
 maker are off. What is set, and where its makers advise it, is in ../cognee/SETTINGS.md.
-Each talk is stored by `remember`, which waits until the graph is built; `settle` runs its `improve` over what came since.
-A talk it fails on counts as one that left no memory; Cognee takes it up again by itself with the next one.
+`load` only lays the lines by. `settle` gives all that came since the last question in one `remember`, which builds the graph and
+then runs its `improve`; so nothing can be found before a `settle`, and bench.py always asks for one before a question. Where a
+document failed, `cognify` is asked again for those left, twice at most; what still has no place in the graph is told at the end.
 Found by `recall` with `only_context`: the prompt it would give a model, with the question in it. It can't say which line
-something came from, so `ids` is empty. A forget removes the talk's document and adds the talk again without the lines."""
-import asyncio, json, os, socket, sys, tempfile
+something came from, so `ids` is empty. A forget removes the documents that hold such a line and gives their other lines again."""
+import asyncio, json, os, socket, sys, tempfile, uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 CACHE = os.environ.get("BENCH_CACHE", os.path.expanduser("~/.cache/memory-arms"))
 EMBED, RECORD = "perplexity-ai/pplx-embed-v1-0.6b", "record"
-SEARCH = {"chunks_top_k": 20, "entities_top_k": 20}
+SEARCH = {"chunks_top_k": 20, "entities_top_k": 20, "facts_top_k": 20, "max_edges_per_entity": 10}
+WINDOW = 6  # lines to a document; a last one of a single line joins the one before
+CAMERA = " A line from 'camera' was said by nobody: it tells what was seen at that time."
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 
 
@@ -33,8 +36,23 @@ def settings(folder):
         "EMBEDDING_PROVIDER": "fastembed", "EMBEDDING_MODEL": EMBED, "EMBEDDING_DIMENSIONS": "1024", "EMBEDDING_MAX_COMPLETION_TOKENS": "512"}
 
 
-def said(line):
-    return f"[{datetime.fromtimestamp(line['at_ms'] / 1000, ZONE):%Y-%m-%d %H:%M}] {line['who']}: {line['text']}"
+def clock(line, form="%Y-%m-%d %H:%M"):
+    return f"{datetime.fromtimestamp(line['at_ms'] / 1000, ZONE):{form}}"
+
+
+def windows(lines):
+    """The lines of one talk, six by six."""
+    cut = [lines[at:at + WINDOW] for at in range(0, len(lines), WINDOW)]
+    if len(cut) > 1 and len(cut[-1]) < 2:
+        cut[-2:] = [cut[-2] + cut[-1]]
+    return cut
+
+
+def document(lines):
+    who = list(dict.fromkeys(line["who"].split(" / ")[0] for line in lines))
+    speak = ", ".join(name for name in who if name != "camera")
+    head = f"Part of a talk on {clock(lines[0])}" + (f", with {speak}." if speak else ".") + (CAMERA if "camera" in who else "")
+    return "\n".join([head, *(f"[{clock(line)}] {line['who']}: {line['text']}" for line in lines)])
 
 
 class Cognee:
@@ -42,23 +60,53 @@ class Cognee:
         import cognee
         from cognee.tasks.ingestion.data_item import DataItem
         self.cognee, self.item, self.folder = cognee, DataItem, folder
-        self.talks, self.failed, self.new = {}, [], False  # each talk: its lines and the documents they became
+        self.waiting, self.kept, self.talks = [], {}, set()  # lines laid by, in windows; each document's lines; the talks given
 
-    async def keep(self, name, lines):
-        document = self.item(data="\n".join(map(said, lines)), label=name, literal_text=True)
-        self.talks[name], self.new = (lines, []), True
-        try:
-            kept = await self.cognee.remember(document, dataset_name=RECORD, self_improvement=False)
-            self.talks[name] = (lines, [item["id"] for item in kept.items])
-        except Exception as fault:  # its own tries are used up: told, and the record goes on
-            self.failed.append(name)
-            print(f"{name} failed: {type(fault).__name__}", file=sys.stderr, flush=True)
+    def load(self, lines):
+        self.talks.add(lines[0]["talk"])
+        self.waiting += windows(lines)
 
     async def settle(self):
-        if self.new:
-            made = await self.cognee.improve(RECORD)
-            self.new = False
-            print("improve:", [(stage.stage, stage.status) for stage in made.stages if stage.status != "skipped"], file=sys.stderr, flush=True)
+        if not self.waiting:
+            return
+        given = []
+        for lines in self.waiting:
+            name = uuid.uuid5(uuid.NAMESPACE_OID, " ".join(line["id"] for line in lines))
+            self.kept[name] = lines
+            given.append(self.item(data=document(lines), data_id=name, label=lines[0]["id"], literal_text=True))
+        self.waiting = []
+        kept = await self.cognee.remember(given, dataset_name=RECORD, chunk_size=4096, raise_on_error=False)
+        for _ in range(2):
+            if not await self.missing():
+                break
+            print(f"given again: {len(await self.missing())}", file=sys.stderr, flush=True)
+            try:
+                await self.cognee.cognify(datasets=[RECORD])
+                kept.improve = await self.cognee.improve(RECORD)
+            except Exception as fault:  # told by what is missing at the end
+                print(f"failed: {type(fault).__name__}", file=sys.stderr, flush=True)
+        stages = [(stage.stage, stage.status) for stage in kept.improve.stages if stage.status != "skipped"] if kept.improve else None
+        print(f"documents {len(given)}, remember {kept.status}, improve {stages}", file=sys.stderr, flush=True)
+
+    async def pieces(self):
+        """How many pieces each document became in its graph."""
+        from cognee.context_global_variables import set_database_global_context_variables
+        from cognee.infrastructure.databases.graph import get_graph_engine
+        from cognee.modules.data.methods import get_datasets_by_name
+        from cognee.modules.users.methods import get_default_user
+        user = await get_default_user()
+        found = {}
+        for dataset in await get_datasets_by_name([RECORD], user.id):
+            async with set_database_global_context_variables(dataset.id, dataset.owner_id):
+                nodes, _ = await (await get_graph_engine()).get_graph_data()
+            for _, node in nodes:
+                if node.get("type") == "DocumentChunk":
+                    found[str(node.get("document_id"))] = found.get(str(node.get("document_id")), 0) + 1
+        return found
+
+    async def missing(self):
+        found = await self.pieces()
+        return [name for name in self.kept if str(name) not in found]
 
     async def ask(self, text):
         found = await self.cognee.recall(text, query_type=self.cognee.SearchType.HYBRID_COMPLETION, datasets=[RECORD], only_context=True,
@@ -66,24 +114,26 @@ class Cognee:
         return "\n".join(row.text for row in found)
 
     async def forget(self, ids):
-        for name, (lines, documents) in list(self.talks.items()):
+        for name, lines in list(self.kept.items()):
             left = [line for line in lines if line["id"] not in ids]
             if len(left) < len(lines):
-                for document in documents:
-                    await self.cognee.forget(data_id=document, dataset=RECORD)
-                self.talks[name] = ([], [])
-                if left:
-                    await self.keep(name, left)
+                await self.cognee.forget(data_id=name, dataset=RECORD)
+                del self.kept[name]
+                self.waiting += [left] if left else []
+        await self.settle()
 
-    def look(self, words):
-        files = [os.path.join(at, name) for at, _, names in os.walk(self.folder) for name in names]
-        holds = sum(words.lower().encode() in open(file, "rb").read().lower() for file in files) if words else 0
-        return {"files": holds, "talks": sum(bool(lines) for lines, _ in self.talks.values()), "empty": len(self.failed)}
+    async def look(self, words):
+        files = [os.path.join(at, name) for at, _, names in os.walk(self.folder) for name in names] if words else []
+        pieces, missing = await self.pieces(), await self.missing()
+        print(f"documents {len(self.kept)}, without a place in the graph {len(missing)}, cut by its embedding's limit {sum(n > 1 for n in pieces.values())}",
+              file=sys.stderr, flush=True)
+        empty = {line["talk"] for lines in self.kept.values() for line in lines} - {line["talk"] for name, lines in self.kept.items() if name not in missing for line in lines}
+        return {"files": sum(words.lower().encode() in open(file, "rb").read().lower() for file in files), "talks": len(self.talks), "empty": len(empty)}
 
     async def do(self, asked):
         op = asked["op"]
         if op == "load":
-            await self.keep("talk-" + asked["lines"][0]["id"], asked["lines"])
+            self.load(asked["lines"])
         elif op == "settle":
             await self.settle()
         elif op == "ask":
@@ -91,10 +141,10 @@ class Cognee:
         elif op == "forget":
             await self.forget(set(asked["ids"]))
         elif op == "look":
-            return self.look(asked["words"])
+            return await self.look(asked["words"])
         elif op == "about":
             return {"name": "cognee", "version": self.cognee.__version__, "settings": {"embedding": EMBED, "dim": 1024, "search": "HYBRID_COMPLETION", **SEARCH,
-                    "stores": "its own embedded ones", "improve": "once, before a question", "model": os.environ["LLM_MODEL"]}}
+                    "stores": "its own embedded ones", "lines to a document": WINDOW, "given": "all since the last question at once", "model": os.environ["LLM_MODEL"]}}
         else:
             return {"cannot": f"no op {op}"}
         return {"ok": True}
