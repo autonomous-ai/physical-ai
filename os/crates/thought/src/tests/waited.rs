@@ -727,7 +727,7 @@ async fn a_look_begins_one_while_something_said_is_untold() {
     ] {
         let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &busy, false, fresh).await;
         assert_eq!(thoughts, began, "{at_s}, {what}: {:?}", stream.take_news());
-        assert_eq!(stream.has_talk_to_tell(), talk, "{at_s}, {what}");
+        assert_eq!(stream.a_talk_goes_on(&busy.world), talk, "{at_s}, {what}");
     }
     assert!(
         model
@@ -736,6 +736,40 @@ async fn a_look_begins_one_while_something_said_is_untold() {
             .any(|ask| ask.words.contains("see you at the meeting")
                 && ask.words.contains("looked at you once more"))
     );
+}
+
+/// While a talk goes on in the room each look at the lamp begins a thought, also in the seconds in which every line has been told; not once nobody has said a word for a minute. Where the ears can't tell
+/// there may be one.
+#[tokio::test]
+async fn each_look_begins_one_while_a_talk_goes_on() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    assert!(
+        stream.a_talk_goes_on(&json!(null)),
+        "with no world nobody can tell"
+    );
+    let room = |voices: u8, unknown: &[&str]| {
+        desk(
+            json!({"room": "busy", "voices_recent": voices, "unknown": unknown, "people": [{"track": "v-1", "visit": {"id": "v-1"}}]}),
+        )
+    };
+    for (at_s, voices, unknown, began) in [
+        (20, 1, vec![], 1),
+        (30, 1, vec![], 1),
+        (40, 1, vec![], 1),
+        (50, 0, vec![], 0),
+        (60, 0, vec!["voices_recent"], 1),
+        (70, 0, vec!["heard"], 0),
+        // The first sentence behind a quiet minute, while it is being said.
+        (80, 0, vec!["their first words"], 1),
+        (90, 0, vec![], 0),
+    ] {
+        let mut view = room(voices, &unknown);
+        view.world["someone_talking"] = json!(at_s == 80);
+        assert_eq!(stream.a_talk_goes_on(&view.world), began == 1, "{at_s}");
+        let look = a_face_of(at_s, "looks at you", true, &["v-1"]);
+        let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &view, false, look).await;
+        assert_eq!(thoughts, began, "{at_s}: {:?}", stream.take_news());
+    }
 }
 
 /// Who waits once more is told of with what it chose then; of somebody else who waits it is no word.
@@ -3561,4 +3595,287 @@ async fn a_find_that_the_world_takes_back_is_told_no_more() {
     let all = json!(asked.last().unwrap().messages).to_string();
     assert!(all.contains("gone, the cup"), "{told}");
     assert!(!all.contains("they drink"), "{told}");
+}
+
+/// Thoughts answered by `record`, and the question for one small thing by `small`; it keeps what each was asked.
+struct Lives {
+    record: std::sync::Mutex<String>,
+    small: std::sync::Mutex<&'static str>,
+    thoughts: std::sync::Mutex<usize>,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+impl Model for Lives {
+    fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+        let page = ask.messages[0]["content"].as_str().unwrap_or_default();
+        let answer = if page.contains("Small things you can do by yourself") {
+            let moment = ask.messages[1]["content"].as_str().unwrap_or_default();
+            self.asked.lock().unwrap().push(moment.to_owned());
+            (*self.small.lock().unwrap()).to_owned()
+        } else {
+            *self.thoughts.lock().unwrap() += 1;
+            self.record.lock().unwrap().clone()
+        };
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            let _ = tx.send(Piece::Text(answer)).await;
+            let _ = tx.send(Piece::Done).await;
+        });
+        rx
+    }
+}
+
+/// Where what its eyes found waits for the next thought it does one small thing of its own, and no second one until a thought has ended since: our Qwen, asked, always does something, so it rests by when it is asked. A
+/// thought that did something itself has had its one. None while somebody talks, waits for it or has gone, nor where it is shut.
+#[tokio::test]
+async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
+    let still = RECORD.replace("actions:", "waits for: the air; again in 600\nactions:");
+    let still = still
+        .split("- body:")
+        .next()
+        .unwrap()
+        .replace("actions:\n", "actions: none\n");
+    let moves = still.replace("actions: none\n", "actions:\n- act: lean\n");
+    let model = std::sync::Arc::new(Lives {
+        record: std::sync::Mutex::new(still.clone()),
+        small: std::sync::Mutex::new("look_lazily"),
+        thoughts: std::sync::Mutex::new(0),
+        asked: std::sync::Mutex::new(Vec::new()),
+    });
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let library = json!({"acts": [{"name": "lean", "digest": "0", "line": "Leans."}, {"name": "look_lazily", "digest": "0", "line": "Looks lazily."}, {"name": "small_stretch", "digest": "0", "line": "Stretches."}]});
+    stream.has_small_acts(&serde_json::from_value(library).unwrap());
+    let works = desk(json!({"voices_recent": 0}));
+    let mut asks_it = desk(json!({"voices_recent": 0}));
+    asks_it.asked = vec!["- keep still while I write".into()];
+    let talks = desk(json!({"voices_recent": 1}));
+    let shut = View {
+        closed: true,
+        ..desk(json!({"voices_recent": 0}))
+    };
+    let waits = View {
+        conversation_open: true,
+        ..desk(json!({"voices_recent": 0}))
+    };
+    let gone = View {
+        nobody_here: true,
+        people: 0,
+        ..desk(json!({"voices_recent": 0, "people": [], "here": {"someone": false}}))
+    };
+    let none = Fresh::default;
+    let finds = |at_s: u64| a_look("holds a pen", at_s, false);
+    let smiles = |at_s: u64| a_face_of(at_s, "smiles", false, &["v-1"]);
+    for (at_s, what, view, fresh, record, small, thoughts, asked, acts) in [
+        (
+            10,
+            "its first thought does nothing",
+            &works,
+            none(),
+            &still,
+            "look_lazily",
+            1,
+            0,
+            0,
+        ),
+        (
+            20,
+            "nothing was found",
+            &works,
+            none(),
+            &still,
+            "look_lazily",
+            0,
+            0,
+            0,
+        ),
+        (
+            30,
+            "a find that waits",
+            &works,
+            finds(30),
+            &still,
+            "stay_as_you_are",
+            0,
+            1,
+            0,
+        ),
+        (
+            40,
+            "the next, as it had stayed as it was",
+            &works,
+            finds(40),
+            &still,
+            "look_lazily",
+            0,
+            1,
+            1,
+        ),
+        (
+            50,
+            "it has done its one",
+            &works,
+            finds(50),
+            &still,
+            "small_stretch",
+            0,
+            0,
+            0,
+        ),
+        (
+            60,
+            "a thought that does something",
+            &works,
+            smiles(60),
+            &moves,
+            "small_stretch",
+            1,
+            0,
+            0,
+        ),
+        (
+            70,
+            "the thought's was its one",
+            &works,
+            finds(70),
+            &still,
+            "small_stretch",
+            0,
+            0,
+            0,
+        ),
+        (
+            80,
+            "a thought that does nothing",
+            &works,
+            smiles(80),
+            &still,
+            "small_stretch",
+            1,
+            0,
+            0,
+        ),
+        (
+            90,
+            "while somebody talks",
+            &talks,
+            finds(90),
+            &still,
+            "small_stretch",
+            0,
+            0,
+            0,
+        ),
+        (
+            100,
+            "while its eyes are shut",
+            &shut,
+            finds(100),
+            &still,
+            "small_stretch",
+            0,
+            0,
+            0,
+        ),
+        (
+            110,
+            "while somebody waits for it",
+            &waits,
+            finds(110),
+            &still,
+            "small_stretch",
+            0,
+            0,
+            0,
+        ),
+        (
+            120,
+            "with nobody there",
+            &gone,
+            finds(120),
+            &still,
+            "small_stretch",
+            0,
+            0,
+            0,
+        ),
+        (
+            130,
+            "what they ask of it begins a thought",
+            &asks_it,
+            none(),
+            &still,
+            "small_stretch",
+            1,
+            0,
+            0,
+        ),
+        (
+            140,
+            "what they asked of it holds",
+            &asks_it,
+            finds(140),
+            &still,
+            "small_stretch",
+            0,
+            1,
+            1,
+        ),
+    ] {
+        *model.record.lock().unwrap() = record.clone();
+        *model.small.lock().unwrap() = small;
+        let before = (
+            *model.thoughts.lock().unwrap(),
+            model.asked.lock().unwrap().len(),
+        );
+        let (mut fresh, mut early) = (fresh, Vec::new());
+        for s in at_s..at_s + 5 {
+            let at_us = s * 1_000_000;
+            fresh.frames = vec![a_desk(at_us, s as usize % 4, false)];
+            for later in 0..4 {
+                for out in stream.poll(at_us + later, view, std::mem::take(&mut fresh)) {
+                    if let Out::Early(acts) = out {
+                        early.extend(acts);
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(3)).await;
+            }
+        }
+        let now = (
+            *model.thoughts.lock().unwrap(),
+            model.asked.lock().unwrap().len(),
+        );
+        assert_eq!(
+            (now.0 - before.0, now.1 - before.1, early.len()),
+            (thoughts, asked, acts),
+            "{at_s}, {what}: {:?}",
+            stream.take_news()
+        );
+        for act in early {
+            act.check().unwrap();
+            assert_eq!(
+                (act.action.kind, act.action.what.as_str()),
+                (pai_msgs::ActionKind::Act, small)
+            );
+        }
+    }
+    let between = stream.take_in_between();
+    assert_eq!((between.asked, between.did), (3, 2));
+    assert_eq!(stream.take_in_between(), Default::default(), "counted once");
+    let asked = model.asked.lock().unwrap();
+    assert!(
+        asked[0].starts_with("You feel: calm\n")
+            && asked[0].contains("You have just seen: ")
+            && asked[0].contains("holds a pen")
+            && asked[0].contains("What you did in the last ten minutes: nothing"),
+        "{}",
+        asked[0]
+    );
+    assert!(
+        !asked[0].contains("asked of you")
+            && asked[2].contains("What was asked of you, and holds: - keep still while I write"),
+        "{}",
+        asked[2]
+    );
 }

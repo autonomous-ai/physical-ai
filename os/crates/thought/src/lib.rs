@@ -32,6 +32,7 @@ pub mod record;
 pub mod room_memory;
 mod round;
 pub mod seen;
+pub mod small;
 pub mod stops;
 pub mod stream;
 mod taken;

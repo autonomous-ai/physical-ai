@@ -2703,6 +2703,15 @@ pub struct Stream {
     glances: Option<(u32, u64, u64)>,
     /// How often somebody still looked as it looked at them once more, and that began none.
     went_on: u32,
+    /// Its small acts, and the question for one of them ([`crate::small`]).
+    small: crate::small::Small,
+    small_asking: Option<SmallAsking>,
+    /// Its eyes found something since it was last asked that, and that began no thought.
+    small_waits: bool,
+    /// It has done something of its own since the last thought ended: that thought, or one small thing. Nobody asks for more until the next has ended.
+    has_done: bool,
+    small_n: u64,
+    in_between: InBetween,
     /// The last thought began because it got dark or light. Until something else has begun one, the next turn is told with the next: a film in a dark room turns it every few seconds, and
     /// each had begun one, 47 in ten minutes (Quiet on #13392, 1 January).
     by_the_light: bool,
@@ -2874,6 +2883,28 @@ enum Told {
     Unheard,
     /// They were, and nobody was here. It was taken off memory's list all the same, and whoever had asked for it never heard of it (Reviewer 5 on #13270, 31 December).
     ToNobody,
+}
+
+/// What went on between its thoughts since last asked: for the journal, counts alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InBetween {
+    /// Somebody looked at it, and that began no thought.
+    pub glances: u32,
+    /// Somebody still looked as it looked at them once more, and that began none: who waited in vain is among them.
+    pub looked_on: u32,
+    /// It was asked for a small thing of its own, and did one.
+    pub asked: u32,
+    pub did: u32,
+}
+
+/// The question for one small thing of its own, under way.
+struct SmallAsking {
+    call: Call,
+    n: u64,
+    began: Instant,
+    withheld: Option<Withheld>,
+    forgot_us: u64,
+    about: Option<About>,
 }
 
 /// A question whether something has happened that it waits for, under way.
@@ -3102,6 +3133,12 @@ impl Stream {
             look_began: Vec::new(),
             glances: None,
             went_on: 0,
+            small: crate::small::Small::default(),
+            small_asking: None,
+            small_waits: false,
+            has_done: true,
+            small_n: 0,
+            in_between: InBetween::default(),
             talk_waits: false,
             deed_waits: None,
             by_the_light: false,
@@ -3911,6 +3948,11 @@ impl Stream {
         std::mem::take(&mut self.news)
     }
 
+    /// What went on between its thoughts, since this was last asked.
+    pub fn take_in_between(&mut self) -> InBetween {
+        std::mem::take(&mut self.in_between)
+    }
+
     /// Steps begun, and how many of them carried a picture, since this was last asked.
     pub fn take_seen_counts(&mut self) -> (u64, u64) {
         std::mem::take(&mut self.seen_counts)
@@ -4002,6 +4044,7 @@ impl Stream {
                 let listens = glance.amid_talk && !self.radio_alone;
                 if who.is_empty() || listens {
                     self.went_on += 1;
+                    self.in_between.looked_on += 1;
                 } else {
                     (self.looks_on, answered) = (true, true);
                     self.look_began
@@ -4022,7 +4065,7 @@ impl Stream {
             // Of whom the eyes had no visit nobody can say whose it is: that counts as one and the same.
             let nobody = self.glanced.is_empty() && self.glancing.is_empty() && !self.glance_waits;
             let told = [self.glanced.as_slice(), &self.glancing].concat();
-            let first = nobody || are_anew(&glance.who, world, &told) || self.has_talk_to_tell();
+            let first = nobody || are_anew(&glance.who, world, &told) || self.a_talk_goes_on(world);
             (self.glance_waits, answered) = (self.glance_waits || first, answered || first);
             for (visit, _) in &glance.who {
                 self.look_began.retain(|had| had != visit);
@@ -4043,15 +4086,29 @@ impl Stream {
             } else {
                 let (times, from_us, _) = self.glances.unwrap_or((0, glance.at_us, glance.at_us));
                 self.glances = Some((times + 1, from_us, glance.at_us));
+                self.small_waits = true;
+                self.in_between.glances += 1;
             }
         }
         answered
     }
 
+    /// Whether a talk goes on in the room: from its first words (`someone_talking`, as a line counts only once it's over) until nobody has said a word for a minute, as the world has it (`voices_recent`), whoever it was for and whoever's, also on the phone or from a
+    /// loudspeaker. Then each look at the lamp begins a thought. By the untold lines alone it was over for seconds at a time as a thought took them, and just there somebody
+    /// lifts a thing or laughs: of 35 such moments 11 were clearly had for 18 (tests-9674 and the PM on #13392, 2 January). Where nobody can tell whether there is one, there may be, also without a world.
+    pub fn a_talk_goes_on(&self, world: &Value) -> bool {
+        let mut unknown = world["unknown"].as_array().into_iter().flatten();
+        world.is_null()
+            || world["someone_talking"] == true
+            || world["voices_recent"].as_u64().is_some_and(|n| n > 0)
+            || unknown.any(|name| name == "voices_recent")
+            || self.has_talk_to_tell()
+    }
+
     /// Whether something was said that no thought has been told yet, nor the one that runs: the lines heard, but for a beep taken for words and the lamp's own voice. Then each look at the lamp
-    /// begins a thought, and its eyes gather nothing: of a lively half hour's talk nothing was clearly had by thoughts any more once glances began none (0 of 20 moments for 9), and at a quiet desk
+    /// begins a thought: of a lively half hour's talk nothing was clearly had by thoughts any more once glances began none (0 of 20 moments for 9), and at a quiet desk
     /// nothing was lost by it (the PM and tests-9674 on #13392, 2 January).
-    pub fn has_talk_to_tell(&self) -> bool {
+    fn has_talk_to_tell(&self) -> bool {
         self.untold_talk().next().is_some()
     }
 
@@ -4095,6 +4152,7 @@ impl Stream {
 
     /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
     fn happens(&mut self, came_us: u64, at_us: u64, what: What) {
+        self.small_waits |= matches!(what, What::Looked(_));
         // What the world told, whom a line was for, and what its second look saw begin their thought by themselves, or none. Nor does an act that no step asked
         // for: a head that turned to a face, in 30 of 40 such thoughts of an hour (Reviewer 1 on #13196, 30 December). All are told with the next.
         let begun = match &what {
@@ -6450,6 +6508,141 @@ impl Stream {
         });
     }
 
+    /// The small acts the lamp has, as its library says.
+    pub fn has_small_acts(&mut self, library: &pai_msgs::ActLibrary) {
+        self.small = crate::small::Small::of(library);
+    }
+
+    /// Whether it may be asked for a small thing of its own now: somebody is there and works, nobody talks or waits for it, and no thought is under way or about to begin.
+    fn has_time_for_something_small(&self, view: &View) -> bool {
+        let idle = self.running.is_none() && !self.pending;
+        let theirs =
+            view.waits_for_it() || self.a_talk_goes_on(&view.world) || its_voice_speaks(&view.now);
+        let shut = view.closed || view.sent_to_sleep || self.withheld.is_some();
+        idle && !theirs && !shut && !view.nobody_here && view.sees_somebody()
+    }
+
+    /// Asks for one small thing of its own where what its eyes found waits for the next thought ([`crate::small`]): one between two thoughts, and none where the thought has done something itself.
+    fn asks_for_something_small(&mut self, now_us: u64, view: &View) {
+        let waits = std::mem::take(&mut self.small_waits);
+        if !waits
+            || self.has_done
+            || self.small_asking.is_some()
+            || self.small.is_empty()
+            || !self.has_time_for_something_small(view)
+        {
+            return;
+        }
+        let newest = self.past.iter().rev().find_map(|past| match &past.what {
+            What::Looked(told) => Some(told.as_str()),
+            _ => None,
+        });
+        let feels = self.felt.map(|felt| json!(felt.kind));
+        let feels = feels.as_ref().and_then(Value::as_str).unwrap_or("calm");
+        let mut moment = format!("You feel: {feels}\n");
+        moment.push_str(&self.whose_time(view, now_us));
+        moment.push_str(&format!(
+            "You have just seen: {}\n",
+            newest.unwrap_or("nothing new")
+        ));
+        moment.push_str(&format!(
+            "What you did in the last ten minutes: {}\n",
+            self.did_lately(now_us)
+        ));
+        // What somebody asked of it holds for this as well: "keep still while I work".
+        if !view.asked.is_empty() {
+            moment.push_str(&format!(
+                "What was asked of you, and holds: {}\n",
+                view.asked.join("; ")
+            ));
+        }
+        self.small_n += 1;
+        self.in_between.asked += 1;
+        let (n, ask) = (self.small_n, self.small.ask(moment.trim_end()));
+        self.small_asking = Some(SmallAsking {
+            about: self.given(&self.small_id(n), "small", view, now_us, (&ask, &[], &[])),
+            call: Call::start(&self.thinks, ask, STEP_WITHIN),
+            n,
+            began: Instant::now(),
+            withheld: self.withheld,
+            forgot_us: view.forgot_us(),
+        });
+    }
+
+    fn small_id(&self, n: u64) -> String {
+        format!("{}-small", step_id(&self.run, n))
+    }
+
+    /// What it did by itself in the last ten minutes, the newest last, each with how long ago.
+    fn did_lately(&self, now_us: u64) -> String {
+        const LATELY_US: u64 = 600_000_000;
+        let did = self.past.iter().filter_map(|past| match &past.what {
+            What::Act(act) if now_us.saturating_sub(past.at_us) <= LATELY_US => Some(format!(
+                "{}, {}",
+                act.words(),
+                ago(now_us.saturating_sub(past.at_us))
+            )),
+            _ => None,
+        });
+        let did: Vec<_> = did.collect();
+        if did.is_empty() {
+            "nothing".to_owned()
+        } else {
+            did.join("; ")
+        }
+    }
+
+    /// The answer of [`Self::asks_for_something_small`], once it has come. What came meanwhile is the next thought's: then it does nothing.
+    fn small_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
+        let answer = self.small_asking.as_mut()?.call.taken()?;
+        let asking = self.small_asking.take()?;
+        if let Some(about) = &asking.about {
+            let took_ms = asking.began.elapsed().as_millis() as u64;
+            let (how, text, why) = match &answer {
+                Ok(text) => ("whole", Some(text.as_str()), None),
+                Err(why) => ("failed", None, Some(why.as_str())),
+            };
+            crate::day_rows::came_back(
+                about,
+                now_us,
+                (took_ms, asking.call.came()),
+                how,
+                text,
+                why,
+            );
+        }
+        let (kind, what) = self.small.chosen(&answer.ok()?)?;
+        if self.has_done || !self.has_time_for_something_small(view) {
+            return None;
+        }
+        self.has_done = true;
+        self.in_between.did += 1;
+        let cause = self.small_id(asking.n);
+        let id = format!("{cause}-0");
+        self.is_asked_for(id.clone(), format!("{} {what}", record::name(kind)));
+        Some(Out::Early(vec![pai_msgs::ActRequest {
+            id,
+            task: None,
+            at_us: now_us,
+            cause: Some(cause),
+            from: pai_msgs::ActFrom::Thought,
+            action: record::Action {
+                kind,
+                what,
+                answers: None,
+                args: Default::default(),
+            },
+            when: None,
+            asked_by: None,
+            withheld: asking.withheld,
+            forgot_us: Some(asking.forgot_us),
+            drawn: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+        }]))
+    }
+
     /// What was asked for once and somebody has heard, while it is on the list still: it is to be taken back. Each in
     /// its turn, so that one memory won't give up holds up no other.
     pub fn heard_once(&mut self, view: &View) -> Option<pai_msgs::memory_asked::TakeBack> {
@@ -7177,7 +7370,9 @@ impl Stream {
         // That it looks up by itself is nothing that happened to a film: with "again in 2" it had begun ten thoughts in ten minutes (Quiet 2 there). Nor is a look at the lamp, or whoever
         // glances over while it runs would have each turn of it answered.
         self.by_the_light = new == crate::weigh::THE_LIGHT
-            || self.by_the_light && ["looks up", A_GLANCE, LOOKS_ON].contains(&new);
+            || self.by_the_light
+                && (new == "looks up"
+                    || [A_GLANCE, LOOKS_ON].contains(&new) && !self.a_talk_goes_on(&view.world));
         self.was_ready |= is_ready(&view.world);
         // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
         // 30 December). Any other has had its turn, also in the dark: there would be no end to it.
@@ -7299,6 +7494,8 @@ impl Stream {
             self.fits(now_us, view);
             out.extend(self.once_found(now_us, view));
             self.once(now_us, view);
+            out.extend(self.small_found(now_us, view));
+            self.asks_for_something_small(now_us, view);
         }
         out
     }
@@ -8400,6 +8597,10 @@ impl Stream {
                                 let asked = crate::lookup::asked(&step).into_iter();
                                 self.looking.extend(asked.map(|ask| (now_us, ask)));
                             }
+                            self.has_done = step.actions.iter().any(|action| {
+                                [ActionKind::Act, ActionKind::Body].contains(&action.kind)
+                                    && skill_of(action).is_none()
+                            });
                             match step.check() {
                                 Ok(()) => out
                                     .push(Out::Step(Box::new(step), Finished { took, gone, jobs })),

@@ -1257,6 +1257,7 @@ fn run(args: Args) -> Result<(), String> {
             .goes_on_from(told_before)
             .has_said(before.as_ref().map(|before| before.said.clone()).unwrap_or_default())
             .goes_on_wishing(before.map(|before| before.waits).unwrap_or_default());
+        stream.has_small_acts(&acts_told);
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
@@ -1590,6 +1591,7 @@ fn run(args: Args) -> Result<(), String> {
                 );
                 acts_told = now;
                 acts_words = pai_mind::library::told(&acts_told);
+                stream.has_small_acts(&acts_told);
             }
             let me_now = me.now();
             let wish = wished(me_now.as_ref());
@@ -2103,6 +2105,14 @@ fn run(args: Args) -> Result<(), String> {
                         news.join(", ")
                     }
                 );
+                let between = stream.take_in_between();
+                if between != Default::default() {
+                    eprintln!(
+                        "pai-thought: between its thoughts in the last minute: {} looks at it began none, {} times somebody looked on and got none, \
+                         {} times asked for a small thing of its own, {} done",
+                        between.glances, between.looked_on, between.asked, between.did
+                    );
+                }
                 let cost = faces.take_cost();
                 if cost.asked + cost.new + cost.failed > 0 {
                     eprintln!(
