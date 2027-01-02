@@ -10,13 +10,14 @@ follows it with `look: right` looks the wrong way every second time. Does one se
 
 DESK and FILMS as for `worn.py` beside it, which also has the question, the pictures and what a thought is told.
 
-- **Turned:** `sides.tsv`, each line a film, the second of the older picture, the second of the newer one, and the side of the PICTURE to which the head is turned in the newer. Chosen by somebody who hasn't seen the sentence; no row of the desk's film, where the head turns to one side alone.
+- **Turned:** `sides.tsv`, each line a film, the second of the older picture, the second of the newer one, and the side of the PICTURE to which the head is turned in the newer: 30 of other films and 16 of the quiet desk. Each is asked as it is and mirrored, so both sides stand there equally often and no room gives the answer away.
 - **Held:** the 28 pictures of `worn.py` with a thing in a hand, for what the sentence could push out.
 
 **What counts** of `thing; who; doing`: a left or right said of a head, a face, a gaze or eyes, as it is now. What was before doesn't count, nor whose hand it is. Right is a look whose sides are all the picture's. Every one that isn't stands in the print, to be read by people.
 
-**Bars, set before any call (8300874435):** of the looks that name a side by the new page, the right one in 9 of 10 · as many name one as by today's, less a tenth at most · letters told to a thought: 5 in 100 fewer at most · held things named: 1 in 20 fewer at most · more than 2 in 100 without an answer, or
-fewer than 20 looks by either page that name a side: no verdict."""
+**Bars, set before any call (8300874435):** of the looks that name a side by the new page, the right one in 9 of 10, over the other films and over the quiet desk each by itself · as many name one as by today's, less a tenth at most · letters told to a thought: 5 in 100 fewer at most · held things named: 1 in 20 fewer at most · more than 2 in 100 without an answer, or
+fewer than 20 looks by either page that name a side, or fewer than 8 in one of the two parts: no verdict.
+**What it can't show:** several people in one picture, and whether a thought that reads "to the left" looks there."""
 import argparse, base64, collections, concurrent.futures, json, os, pathlib, re, sys, time, urllib.error  # noqa: E401
 import worn
 
@@ -60,10 +61,25 @@ def sides(said):
     return out
 
 
+MIRRORED = {"left": "right", "right": "left"}
+
+
+def both_ways(rows):
+    """Each row as it is and mirrored: a film's name with a ~ is its mirrored pictures."""
+    return [one for film, was, at, side in rows for one in ((film, was, at, side), (film + "~", was, at, MIRRORED[side]))]
+
+
+def mirrored(picture):
+    import cv2
+    import numpy
+    picture = cv2.imdecode(numpy.frombuffer(base64.b64decode(picture), numpy.uint8), cv2.IMREAD_COLOR)
+    return base64.b64encode(cv2.imencode(".jpg", cv2.flip(picture, 1), [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()).decode()
+
+
 def run(turned, shots, asks):
     by, ended, lines = pages(), [], []
     held = [(film, worn.older(film, at), at, None) for film, at, _ in worn.HELD]
-    jobs = [(row, way, n) for n in (1, 2) for row in turned + held for way in by]
+    jobs = [(row, way, n) for n in (1, 2) for row in (turned if n == 1 else []) + held for way in by]
 
     def one(job):
         (film, was, at, _), way, _ = job
@@ -104,6 +120,9 @@ def verdict(lines):
         elif found := sides(said):
             c["says", way] += 1
             c["right", way] += set(found) == {one["side"]}
+            part = "the quiet desk" if one["film"].startswith("quiet") else "other films"
+            c[part, way] += 1
+            c["right, " + part, way] += set(found) == {one["side"]}
             c["to " + one["side"], way] += 1
             c["right to " + one["side"], way] += set(found) == {one["side"]}
             if set(found) != {one["side"]}:
@@ -112,20 +131,21 @@ def verdict(lines):
     line = lambda name, key, bar: f"\n| {name} | {c[key, 'today']} | {c[key, 'side']} | {bar} |"  # noqa: E731
     print("\n| | today | with the sentence | bar |\n|---|---:|---:|---:|" + line(f"looks that name a side, of {c['turned', 'today']}", "says", f"{.9 * c['says', 'today']:.1f}")
           + line("… and it's the picture's", "right", f"{.9 * c['says', 'side']:.1f}") + "".join(line(f"*turned to the {one}, and right, of {c['to ' + one, 'today']} and {c['to ' + one, 'side']}*", "right to " + one, "") for one in ("left", "right"))
+          + "".join(line(f"*{part}, and right, of {c[part, 'today']} and {c[part, 'side']}*", "right, " + part, f"{.9 * c[part, 'side']:.1f}") for part in PARTS)
           + line("letters told to a thought", "letters", f"{.95 * c['letters', 'today']:.0f}") + line(f"what is in a hand named, of {c['held', 'today']}", "named", f"{.95 * c['named', 'today']:.1f}") + f"\n| couldn't be read, of {len(lines)} | {lost} | | |")
     if lost > .02 * len(lines) or len(set(c[kind, way] for kind in ("turned",) for way in ("today", "side"))) != 1:
         out = f"no verdict: {lost} of {len(lines)} unread, or not all asked"
-    elif min(c["says", "today"], c["says", "side"]) < 20:
+    elif min(c["says", "today"], c["says", "side"]) < 20 or min(c[part, "side"] for part in PARTS) < 8:
         out = "no verdict: too few name a side"
     else:
-        out = [f"{c['right', 'side']} of {c['says', 'side']} sides right"] * (c["right", "side"] < .9 * c["says", "side"]) + ["fewer name a side"] * (c["says", "side"] < .9 * c["says", "today"])
+        out = [f"{c['right, ' + part, 'side']} of {c[part, 'side']} sides right, {part}" for part in PARTS if c["right, " + part, "side"] < .9 * c[part, "side"]] + ["fewer name a side"] * (c["says", "side"] < .9 * c["says", "today"])
         out += ["less is told"] * (c["letters", "side"] < .95 * c["letters", "today"]) + ["fewer held things"] * (c["named", "side"] < .95 * c["named", "today"])
         out = "MISSED: " + "; ".join(out) if out else "HELD"
     print(f"\n**{out}**")
     return out
 
 
-AT_ONCE = 4
+AT_ONCE, PARTS = 4, ("other films", "the quiet desk")
 
 
 def test():
@@ -136,7 +156,9 @@ def test():
         assert sides(said) == want, (said, sides(said))
     by = pages()
     assert len(by["side"]) - len(by["today"]) == len(SENTENCE) + 1 and BEHIND + SENTENCE in by["side"]
-    turned = [(f"made-{n}", 0., 5., ("left", "right")[n % 2]) for n in range(40)]
+    real = both_ways(rows_of(SIDES.read_text(encoding="utf-8")))
+    assert len(real) == 92 and sum(side == "left" for *_, side in real) == 46 and len(set(real)) == 92
+    turned = both_ways([("quiet" if n < 8 else f"made-{n}", float(n), n + 5., ("left", "right")[n % 2]) for n in range(20)])
     assert rows_of("# film\tolder\tnewer\tside\na\t1\t6.5\tleft\n") == [("a", 1., 6.5, "left")]
     shots = collections.defaultdict(lambda: collections.defaultdict(str))
 
@@ -148,7 +170,7 @@ def test():
             k, seen[way] = seen[way], seen[way] + 1
             if k < mute:
                 return "hm"
-            new, k = way == "side", k % 68
+            new, k = way == "side", k if k < 68 else 40 + (k - 68) % 28
             if k >= 40:
                 thing = re.sub(r"[?\\]", "", worn.HELD[k - 40][2].split("|")[0])
                 doing = "they look down" if new and k - 40 < blind else f"they have a {thing} in one hand"
@@ -158,7 +180,7 @@ def test():
             return f"changed: yes\nthing: no\nwho: no\ndoing: {doing[:len(doing) - short * new]}\nseen: a desk"
         return says
     was, AT_ONCE = AT_ONCE, 1
-    for made, word in ((lamp(2), "HELD"), (lamp(4), "HELD"), (lamp(5), "MISSED: 70 of 80"), (lamp(0, 4), "HELD"), (lamp(0, 5), "MISSED: fewer name"), (lamp(0, 0, 9), "MISSED: less is told"), (lamp(0, 0, 0, 2), "MISSED: fewer held"), (lamp(0, 0, 0, 0, 5), "no verdict")):
+    for made, word in ((lamp(1), "HELD"), (lamp(2), "MISSED: 14 of 16 sides right, the quiet desk"), (lamp(0, 4), "HELD"), (lamp(0, 5), "MISSED: fewer name"), (lamp(0, 0, 9), "MISSED: less is told"), (lamp(0, 0, 0, 2), "MISSED: fewer held"), (lamp(0, 0, 0, 0, 5), "no verdict")):
         assert verdict(run(turned, shots, made)).startswith(word), word
     AT_ONCE = was
     print("\ntest: green")
@@ -183,16 +205,19 @@ def main():
         sys.exit("wanted: the quiet desk's film and the folder with the others")
     if not given.dry and not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
-    turned, wanted = rows_of(SIDES.read_text(encoding="utf-8")), collections.defaultdict(set)
-    for film, was, at in [row[:3] for row in turned] + [(film, worn.older(film, at), at) for film, at, _ in worn.HELD]:
+    marked, wanted = rows_of(SIDES.read_text(encoding="utf-8")), collections.defaultdict(set)
+    for film, was, at in [row[:3] for row in marked] + [(film, worn.older(film, at), at) for film, at, _ in worn.HELD]:
         wanted[film] |= {was, at}
     shots = {film: worn.seconds_of(given.desk if film == "quiet" else given.films / f"{film}.mp4", ats) for film, ats in wanted.items()}
+    for film in {row[0] for row in marked}:
+        shots[film + "~"] = {at: mirrored(picture) for at, picture in shots[film].items()}
+    turned = both_ways(marked)
     if given.dry:
         given.dry.mkdir(parents=True, exist_ok=True)
         for film, was, at, side in turned:
             for name, second in (("older", was), ("now", at)):
                 (given.dry / f"{film}-{at:05.1f}-{side}-{name}.jpg").write_bytes(base64.b64decode(shots[film][second]))
-        return print(f"{len(turned)} turned, {len(worn.HELD)} held, {4 * (len(turned) + len(worn.HELD))} calls")
+        return print(f"{len(turned)} turned, {len(worn.HELD)} held, {2 * len(turned) + 4 * len(worn.HELD)} calls")
     verdict(run(turned, shots, worn.ask))
 
 
