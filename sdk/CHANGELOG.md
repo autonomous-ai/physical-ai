@@ -28,6 +28,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc18.dev0 · not released
 
+- On the lamp's next software, Brain v3, a skill with a trigger may not start every time: the trigger tells the lamp when the skill could fit, and the lamp decides whether it's a good moment. Your skill isn't broken, and you needn't change it. A skill with nothing but one set time of day still starts at that time; one with a window of hours doesn't always.
+- The virtual robot from `pai robot new` can't run skills, and now says so: `pai skill deploy` prints `(off: this virtual robot can't run skills)` and where your skill does run. It used to print `(on)`.
 - When a relay or proxy in your network answers for the site (502, 503 or 504), or the line breaks, pai asks again for about half a minute before it says it could not reach the site. It says that it is trying again. It never repeats an upload.
 
 ## 0.1.113rc17 · not released
