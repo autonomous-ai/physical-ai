@@ -1655,6 +1655,8 @@ struct Page {
     text: String,
     from: String,
     until: String,
+    /// Whether words that no record may have were among what it was written from, or the page before it: then it is told to nobody else.
+    withheld: bool,
 }
 
 impl Page {
@@ -1915,6 +1917,11 @@ impl Conversation {
         self.summary.as_ref().map(|page| page.text.as_str())
     }
 
+    #[cfg(test)]
+    pub fn page_withheld(&self) -> bool {
+        self.summary.as_ref().is_some_and(|page| page.withheld)
+    }
+
     /// The request that writes the day so far from the entries `older`, the first of the history.
     pub fn summary_ask(&self, older: &[(String, String)]) -> Ask {
         let mut text = String::new();
@@ -1939,13 +1946,15 @@ impl Conversation {
     }
 
     /// The day so far, in place of the first `older` exchanges.
-    pub fn swap(&mut self, summary: String, older: usize) {
+    /// `withheld`: words that no record may have were among them.
+    pub fn swap(&mut self, summary: String, older: usize, withheld: bool) {
         let older = older.min(self.history.len());
         let gone: Vec<Entry> = self.history.drain(..older).collect();
         let (first, last) = (gone.first(), gone.last());
         let had = self.summary.take();
         let from = had.as_ref().map(|page| page.from.clone());
         self.summary = Some(Page {
+            withheld: withheld || had.as_ref().is_some_and(|page| page.withheld),
             text: summary,
             from: from
                 .unwrap_or_else(|| first.map_or_else(String::new, |entry| entry.when.0.clone())),
@@ -2262,6 +2271,8 @@ fn by_both_ends(words: &str) -> Option<String> {
 
 struct Summarising {
     older: usize,
+    /// Whether words that no record may have were told as it was asked.
+    withheld: bool,
     call: Call,
 }
 
@@ -2308,8 +2319,9 @@ pub struct Stream {
     conversation: Conversation,
     running: Option<Running>,
     summarising: Option<Summarising>,
-    /// A summary come back, waiting for a quiet moment: its text and how many exchanges it holds.
-    ready: Option<(String, usize)>,
+    /// A summary come back, waiting for a quiet moment: its text, how many exchanges it holds, and whether words that no
+    /// record may have were among them.
+    ready: Option<(String, usize, bool)>,
     next_id: u64,
     /// This run's mark in every step's id.
     run: String,
@@ -3605,6 +3617,7 @@ impl Stream {
             aware: self.last_aware.clone(),
             saw: self.last_seeing.clone(),
             people: self.last_people.clone(),
+            page: self.page(),
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
             told: self.list.told(),
@@ -3612,6 +3625,20 @@ impl Stream {
             waits: self.wishes(),
             said: self.said_of.clone(),
         }
+    }
+
+    /// Its page of what was, for the talk (contract 0.NNN): a line of others is gone from the world's list after some four minutes, and
+    /// asked "what did they talk about?" the talk had nothing else of it (2 January, #13470).
+    fn page(&self) -> Option<pai_msgs::MindPage> {
+        let page = (self.conversation.summary.as_ref()).filter(|page| !page.withheld)?;
+        let most = page.text.floor_char_boundary(pai_msgs::MindPage::TEXT_MOST);
+        let told = pai_msgs::MindPage {
+            from: page.from.clone(),
+            until: page.until.clone(),
+            text: page.text[..most].to_owned(),
+            forgot_us: Some(self.forgot_us),
+        };
+        told.check().is_ok().then_some(told)
     }
 
     /// What has happened that no whole thought was told.
@@ -8803,20 +8830,20 @@ impl Stream {
         if let Some(summarising) = self.summarising.as_mut()
             && let Some(said) = summarising.call.taken()
         {
-            let older = summarising.older;
+            let (older, withheld) = (summarising.older, summarising.withheld);
             self.summarising = None;
             match said.map(|text| text.trim().to_owned()) {
-                Ok(text) if !text.is_empty() => self.ready = Some((text, older)),
+                Ok(text) if !text.is_empty() => self.ready = Some((text, older, withheld)),
                 // Failed or empty: tried again only once the history has grown, never each poll.
                 _ => self.summary_failed_at = Some(self.conversation.exchanges()),
             }
         }
         if self.ready.is_some() && self.running.is_none() && !changed {
-            let (summary, older) = self.ready.take().expect("a summary is ready");
+            let (summary, older, withheld) = self.ready.take().expect("a summary is ready");
             let until_us = (older.checked_sub(1))
                 .and_then(|last| self.conversation.history.get(last))
                 .map(|entry| entry.until_us);
-            self.conversation.swap(summary, older);
+            self.conversation.swap(summary, older, withheld);
             if let Some(until_us) = until_us {
                 self.paged(until_us);
             }
@@ -8835,6 +8862,7 @@ impl Stream {
             self.summary_failed_at = None;
             self.summarising = Some(Summarising {
                 older,
+                withheld: self.withheld.is_some(),
                 call: Call::start(&self.model, ask, SUMMARY_WITHIN),
             });
         }
