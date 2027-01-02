@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """day_lines.py FOLDER…     day_lines.py --test
 From a record of a day: one row for each heard line, numbers, codes and the line's id. No word of anybody's, no clock time, no id of a face or a person.
-A voice's number on the lamp is the host's clock at the moment the voice was first told apart, so it isn't printed: voices are numbered 1, 2, 3 in each FOLDER, in the order they come, and a number means nothing outside it.
+A voice's number on the lamp is the host's clock at the moment the voice was first told apart, so it isn't printed: voices are numbered 1, 2, 3 in each FOLDER, in the order they come, and a number means nothing outside it. Where a later line puts an earlier one's voice right, that one is printed.
 Only heard lines are printed (an id of 16 random hex, "-line-" and a count, which holds no time). Typed lines are left out, as their id holds the clock; so is any id of another shape.
 FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with payload_b64), or a bus.jsonl; each may be .gz. Rows go to stdout, tab-separated:
   line    the line's id
@@ -39,9 +39,10 @@ def read(d):
             except (ValueError, KeyError, TypeError): bad += 1
     return out, bad
 def table(M):
-    L, V = {}, {}
+    L, V, now = {}, {}, {}
     for t, b, line in M:
         if t == "hearing/line":
+            for x in b.get("voices") or []: now[x.get("of")] = x.get("voice")   # known better later (contract 0.512); no number: like nobody's
             if b.get("final"): L[line] = b   # said again once it is read better: the last one counts
         elif b.get("settled"): V[line] = b
     yes = lambda x: "yes" if x else "no"
@@ -54,7 +55,7 @@ def table(M):
         if not HEARD.fullmatch(line) or not (b.get("words") or b.get("words_unknown")): continue
         s, v = b.get("sound") or {}, V.get(line)
         called = (v or {}).get("called") or {}
-        rows.append((line, number(s.get("over_room_db")), yes(b.get("faced")), yes(b.get("face")), nth(s.get("voice")),
+        rows.append((line, number(s.get("over_room_db")), yes(b.get("faced")), yes(b.get("face")), nth(now[line] if line in now else s.get("voice")),
                      gap(None if v is None else yes(called.get("open"))), code(called.get("why")), code((v or {}).get("said_to"))))
     return rows
 def test():
@@ -72,6 +73,8 @@ def test():
                  (n(3), "-", "no", "no", "1", "-", "-", "-"), (n(4), "-", "no", "no", "-", "-", "-", "-")], R
     text = "\n".join("\t".join(r) for r in R)
     assert all(x not in text for x in (said, "1767", str(clock)[:6], "f7", "typed", "6a1f"))
+    later = line(n(2), sound=dict(voice=clock + 5), voices=[dict(of=n(1), voice=clock + 5), dict(of=n(3))])
+    assert [r[4] for r in table([line(n(1), sound=dict(voice=clock)), line(n(3), sound=dict(voice=clock)), later])] == ["1", "-", "1"]
     assert table([line(n(7)), verdict(n(7), called=dict(open=False, why=said), said_to=said)])[0][5:] == ("no", "-", "-")
     print("test: all as it should be")
 def main():
