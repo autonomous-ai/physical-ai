@@ -121,7 +121,8 @@ pub struct Pages {
 /// saying it), when it was said, and its
 /// distinctive words ([`crate::search::content_words`]: a heard line's past the lamp's call,
 /// [`crate::search::past_call`], and the record's own text, a kept thing's or an observation's), which reach
-/// every later day; the words only the lamp's reply has (`near`) and the numbers of one or two digits the person said past the call ("42",
+/// every later day, a number of three digits or more in the lamp's reply among them; the other words only the
+/// lamp's reply has (`near`) and the numbers of one or two digits the person said past the call ("42",
 /// [`crate::search::digit_runs`]), matched only at the time of it; none of them for a record without ("OK.").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gone {

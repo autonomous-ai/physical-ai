@@ -6107,11 +6107,20 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
                 .filter(|word| !openers.contains(word))
                 .collect()
         };
-        let words = distinct(&format!("{past} {text}"));
-        let near: Vec<String> = distinct(&said)
-            .into_iter()
-            .filter(|word| !words.contains(word))
-            .collect();
+        // A number of three digits or more in the reply ("the gate code is 4417") is content, not
+        // filler: it reaches every later day too. A name only the reply has does not (a known limit).
+        let mut words = distinct(&format!("{past} {text}"));
+        let mut near: Vec<String> = Vec::new();
+        for word in distinct(&said) {
+            if words.contains(&word) {
+                continue;
+            }
+            if word.chars().all(char::is_numeric) {
+                words.push(word);
+            } else {
+                near.push(word);
+            }
+        }
         let numbers: Vec<String> = search::digit_runs(past)
             .into_iter()
             .filter(|run| run.chars().count() <= 2)

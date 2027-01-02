@@ -2624,7 +2624,9 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
   chính người đó nói sau lời gọi, và lời của chính một điều đã giữ hay một quan sát
   (nội dung của người đó), với tới ngày đó và mọi ngày sau, kể cả một số có từ ba
   chữ số trở lên: quên "the camping stove is in the blue trunk" thì xóa một dòng
-  về cái rương xanh ba ngày sau. Từ chỉ có trong câu trả lời của đèn chỉ với tới
+  về cái rương xanh ba ngày sau. Một số có từ ba chữ số trở lên trong câu trả lời
+  của đèn cũng vậy ("Orla said the gate code is 4417." xóa "Gate code is 4417 now"
+  ba ngày sau). Những từ khác chỉ có trong câu trả lời của đèn chỉ với tới
   thời điểm đó: một dòng trên
   trang của ngày có giờ chạm khoảng thời gian dưới đây, và một ghi chú trên trang
   của người đó có ngày của mười phút trước, của chính ngày đó hoặc ngày hôm sau.
@@ -2655,7 +2657,12 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
   đo. Giới hạn đã biết: với `--zone system`, múi giờ đổi sau khi ghi chú được viết
   thì được đọc theo múi mới; và một chương trình viết ban đêm ghi ngày hôm sau cho
   ghi chú về một ngày thì từ của câu trả lời và số ngắn của ngày đó chỉ được xóa
-  trên trang của người (ngày hôm sau), không trên trang của ngày hôm sau. Chỉ một
+  trên trang của người (ngày hôm sau), không trên trang của ngày hôm sau; một cái
+  tên chỉ có trong câu trả lời của đèn ("Orla said ...") chỉ với tới thời điểm
+  đó, vì chữ hoa trong câu trả lời không phân biệt được tên với chữ đầu câu hay
+  "Lamp"; và một điều đã xóa không có từ hay con số nào chỉ với tới ghi chú của
+  người đó vào những ngày mà khoảng thời gian chạm tới, không tới ghi chú ngày hôm
+  sau như từ của câu trả lời hay số ngắn. Chỉ một
   lượt nói không có gì ngoài lời gọi, câu trả lời không có từ hay con số nào ("Hey
   Lamp." / "Hi!"), không mang gì một trang có thể giữ: nó không xóa dòng nào ("Hey
   Lamp." / "OK, 42." thì có). Múi giờ được đọc một lần cho mỗi lần quên, và thời

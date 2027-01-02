@@ -266,8 +266,10 @@ They start with `--bus-root`.
   kept thing's or an observation's own text (the person's content), reach
   that day and every later one, a number of three digits or more among
   them: forgetting "the camping stove is in the blue trunk" takes a line
-  about the blue trunk three days on. Those only the lamp's reply has reach
-  only the time of it: a day's page line whose time
+  about the blue trunk three days on. So does a number of three digits or
+  more in the lamp's reply ("Orla said the gate code is 4417." takes "Gate
+  code is 4417 now" three days on). Other words only the lamp's reply has
+  reach only the time of it: a day's page line whose time
   touches the window below, and a note on the person's page dated ten
   minutes before it, its own day or the next. A reply's filler ("rồi",
   "set", "off", "bạn") once took every later line of everyone's. So for
@@ -296,7 +298,12 @@ They start with `--bus-root`.
   Known limits: under `--zone system`, a zone changed since a note was
   written is read in the new one; and a night's writer that dates its note
   of a day the day after keeps that day's reply words and short numbers
-  only on a person's page (dated the next day), not on the next day's page.
+  only on a person's page (dated the next day), not on the next day's page;
+  a name only the lamp's reply has ("Orla said ...") reaches only the time of
+  it, since a reply's capitals can't tell a name from a sentence's first
+  word or "Lamp"; and a record with no word or number reaches its person's
+  notes of the days its window touches only, not the next day's as a reply
+  word or a short number does.
   Only an exchange that was nothing but the call, with no word or number in
   the reply ("Hey Lamp." / "Hi!"), carries nothing a page could hold: it
   takes no line ("Hey Lamp." / "OK, 42." does). The zone is read once for

@@ -819,3 +819,56 @@ fn a_forgotten_exchange_with_only_reply_words_takes_the_lines_of_its_time() {
         );
     }
 }
+
+/// A number of three digits or more in the lamp's reply is content: "Orla said the gate code is 4417."
+/// takes every later line with 4417, that afternoon and three days on. "gate" and "code" are only the
+/// reply's, so a line with them and no 4417 would stay.
+#[test]
+fn a_forgotten_replys_long_number_takes_every_later_line_with_it() {
+    const DAY: u64 = 86_400_000;
+    let left = forgets_one_exchange(
+        "gc",
+        TEN,
+        &[
+            (TEN + 4 * 60 * MINUTE, "Gate code 4417"),
+            (TEN + 3 * DAY, "Gate code is 4417 now"),
+            (TEN + 3 * DAY + MINUTE, "Bram fixed his bike"),
+        ],
+        &[],
+        "Hey Lamp, what did Orla tell you?",
+        "Orla said the gate code is 4417.",
+    );
+    assert_eq!(
+        left,
+        [(
+            "days/2026-10-16.md".to_owned(),
+            "# 2026-10-16\n\n- 10:01 Bram fixed his bike\n".to_owned()
+        )],
+        "{left:?}"
+    );
+}
+
+/// Only the call is heard and the reply holds a long number ("Hey Lamp." / "OK, 4417."): the number is a
+/// word, so the afternoon's "code 4417" goes, not only the lines of its time.
+#[test]
+fn a_forgotten_call_with_a_long_number_in_the_reply_takes_its_later_line() {
+    let left = forgets_one_exchange(
+        "gw",
+        TEN,
+        &[
+            (TEN + 4 * 60 * MINUTE, "code 4417"),
+            (TEN + 4 * 60 * MINUTE + MINUTE, "Bram fixed his bike"),
+        ],
+        &[],
+        "Hey Lamp.",
+        "OK, 4417.",
+    );
+    assert_eq!(
+        left,
+        [(
+            "days/2026-10-13.md".to_owned(),
+            "# 2026-10-13\n\n- 14:01 Bram fixed his bike\n".to_owned()
+        )],
+        "{left:?}"
+    );
+}
