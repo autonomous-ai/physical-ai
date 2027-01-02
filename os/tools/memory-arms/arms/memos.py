@@ -26,6 +26,7 @@ ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 TOLD, AT_ONCE, WORKERS = 20, 2, 10  # TOPK, batch_size and WORKERS of evaluation/scripts/run_locomo_eval.sh and its ingestion
 ROOM, WORD = "room", "only-on-this-machine"
 OUTSIDE = "import socket; socket.create_connection(('1.1.1.1', 443), 4)"
+NAME = "import socket; socket.getaddrinfo('example.com', 443)"
 
 
 def call(path, body, timeout=1800):
@@ -59,8 +60,9 @@ class MemOS:
                 if door.connect_ex(("127.0.0.1", port)) == 0:
                     raise SystemExit(f"memos: port {port} is another program's; MEMOS_PORT takes the first of five others")
         self.shut = ["sandbox-exec", "-f", os.path.abspath(os.environ["SANDBOX"])]
-        if subprocess.run([*self.shut, sys.executable, "-c", OUTSIDE], stderr=subprocess.DEVNULL).returncode == 0:
-            raise SystemExit("memos: the sandbox lets it reach the outside")
+        for way, what in ((OUTSIDE, "reach the outside"), (NAME, "look up a name outside")):
+            if subprocess.run([*self.shut, sys.executable, "-c", way], stderr=subprocess.DEVNULL).returncode == 0:
+                raise SystemExit(f"memos: the sandbox lets it {what}; ../memos/shut.sb doesn't")
         self.embedding_answers()
         api, bolt, web, rest, grpc = range(PORT, PORT + 5)
         home = os.path.abspath(HOME)

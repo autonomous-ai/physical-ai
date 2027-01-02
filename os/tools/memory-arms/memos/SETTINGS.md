@@ -1,7 +1,7 @@
 # MemOS 2.0.33, written before its first run with a model in the comparison of 2 January 2027
 
 Newest on PyPI on that day, Apache 2.0. Run as its makers say for one's own machine: README, "Self-Host the MemOS Service", option B, without Docker. Their server, with
-Neo4j and Qdrant beside it in the versions of their `docker/docker-compose.yml`, all three behind the lock. One run, no second setting.
+Neo4j and Qdrant beside it in the versions of their `docker/docker-compose.yml`, all three behind the lock (`shut.sb`: this machine alone, and no name looked up outside). One run, no second setting.
 
 | what | as it runs here | its makers |
 |---|---|---|
@@ -30,7 +30,11 @@ Neo4j and Qdrant beside it in the versions of their `docker/docker-compose.yml`,
 - Price: one call of our Qwen for each two lines, some 1,600 tokens in. Disk: 1.0 GB for the programs, 1.2 GB for the embedding, and the record's own beside it. Its log holds people's words: it stays in OUT.
 
       memos/fetch.sh FOLDER;  ollama pull bge-m3
-      MEMOS=FOLDER SANDBOX=groupmem/shut.sb EMBED_URL=http://127.0.0.1:11434/v1 EMBED_MODEL=bge-m3 BENCH_MODEL_URL=http://127.0.0.1:PORT/memos/v1 \
+      MEMOS=FOLDER SANDBOX=memos/shut.sb EMBED_URL=http://127.0.0.1:11434/v1 EMBED_MODEL=bge-m3 BENCH_MODEL_URL=http://127.0.0.1:PORT/memos/v1 \
         python3 -B bench.py RECORD OUT -- python3 -B arms/memos.py
 
 It takes five ports from 18960 on, or from `MEMOS_PORT`.
+
+*Tried before its first run with a model: the made-up month, 3,000 lines and 206 questions, on a newer Mac with a stand-in for the model that gives each line back, and the real `bge-m3`. 1,500 adds, none left
+nothing; no question of the 206 found nothing; 60 of 65 made-up answers stood in what was found, 694 letters in the middle, 0.17 s a question. The words of both forgets were in none of its memories,
+and still in five of its files.*
