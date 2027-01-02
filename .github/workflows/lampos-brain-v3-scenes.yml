@@ -236,37 +236,37 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: "five skills it picks by itself, each said once (number 1)"
-        if: matrix.part == 4 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 1 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "five skills it picks by itself, each said once (number 2)"
+      - name: "five skills it picks by itself, each said once (number 2, part 1)"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 2 --root "$HOME/.p" --no-build
         continue-on-error: true
-      - name: "five skills it picks by itself, each said once (number 3)"
-        if: matrix.part == 5 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 3 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "five skills it picks by itself, each said once (number 4)"
-        if: matrix.part == 6 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 4 --root "$HOME/.p" --no-build
-        continue-on-error: true
-      - name: "five skills it picks by itself, each said once (number 4, again in part 2)"
+      - name: "five skills it picks by itself, each said once (number 1, part 2)"
         if: matrix.part == 2 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 4 --root "$HOME/.p" --no-build
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 1 --root "$HOME/.p" --no-build
         continue-on-error: true
-      - name: "five skills it picks by itself, each said once (number 4, again in part 3)"
+      - name: "five skills it picks by itself, each said once (number 2, part 3)"
         if: matrix.part == 3 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 4 --root "$HOME/.p" --no-build
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 2 --root "$HOME/.p" --no-build
         continue-on-error: true
-      - name: "five skills it picks by itself, each said once (number 4, again in part 7)"
+      - name: "five skills it picks by itself, each said once (number 1, part 4)"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 1 --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "five skills it picks by itself, each said once (number 2, part 5)"
+        if: matrix.part == 5 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 2 --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "five skills it picks by itself, each said once (number 1, part 6)"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 1 --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "five skills it picks by itself, each said once (number 2, part 7)"
         if: matrix.part == 7 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 4 --root "$HOME/.p" --no-build
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 2 --root "$HOME/.p" --no-build
         continue-on-error: true
-      - name: "five skills it picks by itself, each said once (number 4, again in part 8)"
+      - name: "five skills it picks by itself, each said once (number 1, part 8)"
         if: matrix.part == 8 && (success() || failure())
-        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 4 --root "$HOME/.p" --no-build
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-skills --seed 1 --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: keep the scenes' results
         if: always()
