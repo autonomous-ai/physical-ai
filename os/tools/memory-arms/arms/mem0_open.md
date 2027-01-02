@@ -19,6 +19,7 @@ other settings and by somebody else; what came of that wasn't looked at for this
   and time, and its own `custom_instructions` say that this is the day to go by. `created_at` is the time of the first of the two lines; what is found is told with it, oldest first.
 - **One memory for the whole room** (`user_id` = "room"), who spoke stands in front of each line.
 
+- **Who is who:** it knows two roles. `lamp`, and `log`, in which the lamp tells what it did itself, are the assistant; everybody else is the user, a `camera` too.
 - **What a camera saw** (test C): only for lines of `camera` its instructions have one sentence more, "was said by nobody: it tells what was seen at that time", the same as for the other systems.
   Without such lines each call is the same to the letter as before.
 

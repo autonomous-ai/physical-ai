@@ -39,7 +39,7 @@ def told(memory):
 
 def said(line):
     at = datetime.fromtimestamp(line["at_ms"] / 1000, ZONE)
-    return {"role": "assistant" if line["who"] == "lamp" else "user", "content": f"[{at:%Y-%m-%d %H:%M}] {line['who']}: {line['text']}"}
+    return {"role": "assistant" if line["who"] in ("lamp", "log") else "user", "content": f"[{at:%Y-%m-%d %H:%M}] {line['who']}: {line['text']}"}
 
 
 class Mem0:
