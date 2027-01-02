@@ -1456,8 +1456,6 @@ fn summarised(said: &[Out]) -> bool {
     said.iter().any(|out| matches!(out, Out::Summarised(_)))
 }
 
-/// Past its size the history is summarised, and the summary is swapped in between two steps:
-/// nonstop has no other quiet moment.
 /// Memory forgets between two looks of this program: what it knows of is the forget and not its last look, or the talk would hold every page from then on for one from before.
 #[tokio::test]
 async fn a_page_written_after_a_forget_is_told() {
@@ -1494,6 +1492,8 @@ async fn a_page_written_after_a_forget_is_told() {
     assert!(told >= Some(forgot_us), "{told:?}");
 }
 
+/// Past its size the history is summarised, and the summary is swapped in between two steps:
+/// nonstop has no other quiet moment.
 #[tokio::test]
 async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     // Words before the record are passed over, and kept in the history whole.

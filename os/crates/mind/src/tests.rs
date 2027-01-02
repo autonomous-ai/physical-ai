@@ -6176,7 +6176,8 @@ async fn the_page_is_told_to_a_line_and_not_behind_hard_words() {
         }
         fn world(&self) -> Option<Value> {
             Some(
-                json!({"signals": {"mind": {"at_us": 9, "thinking": true, "since_us": 1, "page": {
+                json!({"people": [{"track": "f1", "ids": ["f1"], "face": {"n": 1, "ids": ["f1"]}}],
+                "signals": {"mind": {"at_us": 9, "thinking": true, "since_us": 1, "page": {
                     "from": "09:02 on Tuesday", "until": "09:31 on Tuesday",
                     "text": "Two people planned a trip to the lake.",
                 }}}}),
