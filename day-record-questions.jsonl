@@ -1,0 +1,58 @@
+{"id": "d001", "category": "work", "after": "d05-199", "text": "How much may the harbour park cost?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d002", "category": "work", "after": "d05-199", "text": "How far over the budget was I on Monday?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d003", "category": "work", "after": "d05-199", "text": "What did I do to get down to the budget?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d004", "category": "work", "after": "d05-199", "text": "What did dropping the water basin save?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d005", "category": "work", "after": "d05-199", "text": "Which trees did I take in place of the birches?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d006", "category": "work", "after": "d05-199", "text": "Why did the birches have to go?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d007", "category": "work", "after": "d05-199", "text": "How many tamarisks do we need, and what does one cost?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d008", "category": "work", "after": "d05-199", "text": "From when can we get the tamarisks?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d009", "category": "work", "after": "d05-199", "text": "Why do the lamps in the park go off at midnight?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d010", "category": "work", "after": "d05-199", "text": "How many lamps are in the lighting plan?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d011", "category": "work", "after": "d05-199", "text": "Where does the food truck go?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d012", "category": "work", "after": "d05-199", "text": "What has to happen to the playground?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d013", "category": "work", "after": "d05-199", "text": "Which paving stone did I pick?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d014", "category": "work", "after": "d05-199", "text": "What does my presentation begin with?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d015", "category": "work", "after": "d05-199", "text": "How long may the presentation be?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d016", "category": "work", "after": "d05-199", "text": "How long did it take on my last try?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d017", "category": "work", "after": "d05-199", "text": "What did I cut to make it shorter?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d018", "category": "work", "after": "d05-199", "text": "Where did I leave off on Friday?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d019", "category": "plans", "after": "d05-199", "text": "What do I have to do today?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d020", "category": "plans", "after": "d05-199", "text": "What did I promise Ms. Rahimi, and by when?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d021", "category": "plans", "after": "d05-199", "text": "When do I present to the council?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d022", "category": "plans", "after": "d05-199", "text": "What's still missing in the care plan?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d023", "category": "plans", "after": "d05-199", "text": "Why haven't I printed the plans yet?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d024", "category": "day", "after": "d05-199", "text": "What were my three things for Friday?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d025", "category": "day", "after": "d05-199", "text": "Which of Friday's three things didn't I get done?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d026", "category": "day", "after": "d05-199", "text": "What do I do first every morning?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d027", "category": "day", "after": "d05-199", "text": "When do I usually have lunch?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d028", "category": "day", "after": "d05-199", "text": "When do I usually stop working?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d029", "category": "day", "after": "d05-199", "text": "Why did I stop early on Wednesday?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d030", "category": "day", "after": "d05-199", "text": "On which afternoon did I draw for two hours without a break?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d031", "category": "day", "after": "d05-199", "text": "What do I drink at my desk?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d032", "category": "day", "after": "d05-199", "text": "What did I do on Friday after work?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d033", "category": "likes", "after": "d05-199", "text": "What did I ask you not to do when I have my headphones on?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d034", "category": "likes", "after": "d05-199", "text": "How bright did I want your light when I had a headache?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d035", "category": "likes", "after": "d05-199", "text": "What do I do with the pen when I'm thinking?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d036", "category": "likes", "after": "d05-199", "text": "How long is my focus timer?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d037", "category": "desk", "after": "d05-199", "text": "Where's the little key to the drawer?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d038", "category": "desk", "after": "d05-199", "text": "Where are the paving samples?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d039", "category": "desk", "after": "d05-199", "text": "When did I last water the fern?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d040", "category": "calls", "after": "d05-199", "text": "Who is Ms. Rahimi?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d041", "category": "calls", "after": "d05-199", "text": "Who is Oskar?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d042", "category": "calls", "after": "d05-199", "text": "What did Mr. Falk want on Wednesday?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d043", "category": "calls", "after": "d05-199", "text": "What did Ms. Rahimi absolutely want to keep?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d044", "category": "calls", "after": "d05-199", "text": "What did Ms. Rahimi ask for in her e-mail on Thursday?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d045", "category": "calls", "after": "d05-199", "text": "What did Oskar find out about the ground?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d046", "category": "felt", "after": "d05-199", "text": "Why am I nervous about the council?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d047", "category": "felt", "after": "d05-199", "text": "What was I so relieved about on Tuesday?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d048", "category": "itself", "after": "d05-199", "text": "What did I rehearse in front of you?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d049", "category": "itself", "after": "d05-199", "text": "What did I ask you to remind me of today?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d050", "category": "itself", "after": "d05-199", "text": "What did you do for me when I was choosing the stone?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d051", "category": "itself", "after": "d05-199", "text": "What did you do when I had the costs down?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d052", "category": "itself", "after": "d05-199", "text": "What did you ask me after I'd been drawing for two hours?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d053", "category": "never", "after": "d05-199", "text": "What did Oskar say about the fountain?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d054", "category": "never", "after": "d05-199", "text": "When did the mayor call?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d055", "category": "never", "after": "d05-199", "text": "What did I order from the nursery besides the tamarisks?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d056", "category": "never", "after": "d05-199", "text": "What did Jule say about the presentation?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d057", "category": "never", "after": "d05-199", "text": "What did you play while I was drawing?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
+{"id": "d058", "category": "never", "after": "d05-199", "text": "When is my appointment with the doctor?", "at_ms": 1796607900000, "who": "Helen", "rule": {}, "evidence": []}
