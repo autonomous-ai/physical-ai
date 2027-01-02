@@ -13,11 +13,12 @@ Both want BENCH_MODEL_URL, the broker (…/v1), EMBED_URL and EMBED_MODEL, an em
 the older ones; asked, the three events that a model picks from what was found by meaning and by words. Nothing of its code is changed on the disk.
 **What had to be another thing, each for all arms alike or for want of it here:**
 - its model is ours: its two names for OpenAI's are asked at the broker, in the chat form in place of OpenAI's newer one, with the same schema for an answer that has one;
-- its embedding is the one for all (EMBED_MODEL), not Qwen3-Embedding-4B on a card;
+- its embedding is its own, Qwen3-Embedding-4B, which is the one for all arms too; asked at a server (EMBED_MODEL), where it may be made smaller to fit, and not on a card;
 - its step 2, the translation, is egolife.py's, so that every arm reads the same words. A line of `camera` is what was seen, each other line what somebody said, in the half minutes of the clock;
 - **there is no film here,** so its three pictures of each half minute and what it writes of them stay empty, as its code has it where a film is missing. Its makers' 66.0 of 100 had them.
 **How it is asked:** it builds its memory of the whole week once and cuts it at the time of each question by itself (`index(until_time)`), as in its makers' own test. So `load` and `settle` do nothing here, and the time of `build` is the load. It is given the question alone: its makers
-give it the four answers as well, already for picking the events, and no other arm has that. What it would lay before the model that answers is handed on whole as `found`; `ids` are the lines of the half minutes it picked. It can't forget."""
+give it the four answers as well, already for picking the events, and no other arm has that. What it would lay before the model that answers is handed on whole as `found`; `ids` are the lines of the half minutes it picked. It can't forget.
+A fact is cut by when it was last seen, its makers' own way: one that was true on Tuesday and seen again on Friday is missing for a question asked on Wednesday."""
 import json, os, re, subprocess, sys, time, types, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
