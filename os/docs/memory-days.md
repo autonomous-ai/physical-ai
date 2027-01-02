@@ -2139,7 +2139,9 @@ desk lamp flickers." still names it, and a line that is only the call
 ("Hey Lamp.") names nothing: found by its reply alone ("Your desk lamp is
 on."), the reply goes and the line is written back as heard, call and all
 (`kept_lines`). "ổi" (guava) right after the name is the line's own word,
-not the call's "ơi" ("Hey Lamp, ổi để ở đâu?" goes with a forget of [ổi]).
+not the call's "ơi" ("Hey Lamp ổi để ở đâu?" goes with a forget of [ổi]),
+and the call's "ơi", the same letters folded, takes no line ("Lamp ơi, my
+coat is blue." stays).
 The room's `forget_about` reads its heard lines so too
 (`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`,
 `a_call_only_line_found_by_its_reply_keeps_the_line_as_heard`,

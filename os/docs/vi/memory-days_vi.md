@@ -1854,8 +1854,9 @@ theo [lamp] đã xóa mọi lượt nói người đó từng có. "Hey Lamp, my
 flickers." vẫn nêu tên nó, còn câu chỉ có lời gọi ("Hey Lamp.") không nêu
 gì: nếu chỉ khớp nhờ lời đáp ("Your desk lamp is on.") thì lời đáp bị xóa và
 câu được ghi lại đúng như đã nghe, cả lời gọi (`kept_lines`). "ổi" ngay sau
-tên là từ của chính câu, không phải "ơi" của lời gọi ("Hey Lamp, ổi để ở
-đâu?" bị xóa khi quên theo [ổi]). `forget_about` của căn phòng cũng đọc lời
+tên là từ của chính câu, không phải "ơi" của lời gọi ("Hey Lamp ổi để ở
+đâu?" bị xóa khi quên theo [ổi]), còn "ơi" của lời gọi, cùng chữ khi bỏ dấu,
+không xóa câu nào ("Lamp ơi, my coat is blue." được giữ). `forget_about` của căn phòng cũng đọc lời
 nghe của nó như vậy
 (`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`,
 `a_call_only_line_found_by_its_reply_keeps_the_line_as_heard`,

@@ -2806,16 +2806,20 @@ mod tests {
         }
     }
 
-    /// A word past the call that folds like the call's "ơi" is a word of the line: "ổi" (guava) right
-    /// after the lamp's name goes with a forget of [ổi] (Vietnamese fixture: "Hey Lamp, where is the
-    /// guava?" answered "The guava is in the fridge.").
+    /// A word right after the lamp's name that folds like the call's "ơi" is a word of the line:
+    /// "ổi" (guava) in "Hey Lamp ổi ..." goes with a forget of [ổi], and the call's own "ơi", which
+    /// folds to the same letters, takes no line (Vietnamese fixture: "Hey Lamp, where is the guava?"
+    /// answered "The guava is in the fridge.", and "Lamp ơi" is the lamp's call).
     #[test]
     fn a_word_after_the_name_that_folds_like_oi_is_the_lines_own() {
-        let lines = [("Hey Lamp, ổi để ở đâu?", "Ổi ở trong tủ lạnh.")];
+        let lines = [
+            ("Hey Lamp ổi để ở đâu?", "Ổi ở trong tủ lạnh."),
+            ("Lamp ơi, my coat is blue.", "A blue coat, nice!"),
+        ];
         for person in SCOPES {
             let (forgot, left) = forget_by_words_in("forget-oi", person, &lines, &["ổi"]);
             assert_eq!(forgot, (1, 0, Vec::new()), "{person:?}");
-            assert!(left.is_empty(), "{person:?}: {left:?}");
+            assert_eq!(left, owned(&lines[1..]), "{person:?}");
         }
     }
 
