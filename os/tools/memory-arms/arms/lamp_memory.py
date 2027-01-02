@@ -5,8 +5,8 @@
 
 - Each line is one entry, as the lamp keeps a line somebody said to it: `who: words`. The program has no field for a name it can't tie to a face, so it stands in
   the words. A line of the lamp's own goes with the line before it, as its answer.
-- The program's clock stands at each line's own time, and at the question's time when it is asked. It keeps 30 days (`--keep-days 30`), as on the lamp:
-  **what is older by then is gone, and that is part of what is measured.**
+- The program's clock stands at each line's own time, and at the question's time when it is asked. `--keep-days 30`, as on the lamp:
+  that is for what a guest said and nobody else (`days.rs`, `maintain`). These records have no guest, so no line goes by its age.
 - `found` is what the talk would be told: the last days as they stand before every line, then what it looks back for by the question's words, with the whole
   ask, words and meaning. Worded by `pai-mind`'s own functions (`exam_caller`).
 - It makes each line's meaning by itself, behind the lines: `settle` waits until every line has one, seen in its own file, which is only read.
@@ -69,7 +69,7 @@ def settle():
         if time.time() - since > STUCK_S:
             LOST["lines left without a meaning"] = left
             break
-        time.sleep(min(2, STUCK_S / 4))
+        time.sleep(min(0.05, STUCK_S / 4))
     print(f"lamp_memory: settled in {time.time() - begun:.0f} s", file=sys.stderr, flush=True)
 
 

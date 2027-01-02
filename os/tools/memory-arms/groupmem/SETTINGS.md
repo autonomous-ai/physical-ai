@@ -11,7 +11,7 @@
 | word search | `arms/search.py` | `SEARCH_TOLD=20`, no embedding; else as it comes. On the outside test run on 25 December and 1 January |
 | everything, as far as it fits | `arms/whole.py` | `WHOLE_MOST` = 3 characters for each token the model takes in all. The oldest lines fall out. A ceiling only where nothing falls out |
 | our search of 25 December, with a second look | `arms/ask_again.py` over `arms/search.py` | `SEARCH_TOLD=200 ASK_AGAIN=2`, the embedding above. **Not the lamp's program** |
-| ours today | `arms/lamp_memory.py`: S+B's own `pai-memory`, unchanged, started by `os/tools/memory-exam/mem.py` | the switches `mem.py` sets, as in the exam's sitting A; it keeps 30 days; asked by the question's words alone |
+| ours today | `arms/lamp_memory.py`: S+B's own `pai-memory`, unchanged, started by `os/tools/memory-exam/mem.py` | the switches `mem.py` sets, as in the exam's sitting A; only what a guest said goes after 30 days, and here nobody is a guest; asked by the question's words alone |
 | ours, the draft | Mood 2's and core-loop-m2's | theirs |
 
 One run each. For the exam's page: core-loop-m2's `week.py found`, then `os/tools/memory-exam/answer.py`.
