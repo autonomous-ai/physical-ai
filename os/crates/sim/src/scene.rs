@@ -74,8 +74,8 @@
 //!   for a laugh in the room (`world/events` `laughed`, `world/state`
 //!   `heard`; the Dec 22 build, piece 16).
 //! - `music UNTIL`: music plays until then.
-//! - With no word at all the ears score the room with each look, a quiet one as quiet (`ears/classes`), as a lamp's do; muted
-//!   or with the slide closed they say that they have no sound. So `pai-world` knows that nobody talks.
+//! - With no word at all the ears score the room with each look, a quiet one as quiet (`ears/classes`), as a lamp's do; while the
+//!   gate has them shut, by a mute, the slide or a sleep, they say that they have no sound. So `pai-world` knows that nobody talks.
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
 //! - `air KEY=VALUE…`: what the air sensor reads from now on, said every 5 s as `pai-air` says it (`air/state`): `pm2_5`,
@@ -142,11 +142,11 @@ use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, AirState, BodyLimits, CallKind,
     DeskWork, Diagnostic, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged,
-    GateMuteBy, GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits,
-    JointState, Level, LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
-    RoomPresence, SoundClasses, SoundScores, SoundUnavailable, SoundWindow, Speaking, SpeakingFrom,
-    SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound,
-    UpdateStatus, Voice, VoiceState,
+    GateMuteBy, GateMuteRequest, GateSenses, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow,
+    JointLimits, JointState, Level, LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence,
+    RoomActivity, RoomPresence, SoundClasses, SoundScores, SoundUnavailable, SoundWindow, Speaking,
+    SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState,
+    UpdateRound, UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -1337,6 +1337,16 @@ impl Out {
     }
 }
 
+/// Whether the gate has the ears shut (`gate/senses`), by a mute, the slide or a sleep, whoever asked for it: also once its word is
+/// over, as a lamp's ears take nothing in then. None where no gate has said anything: only the scene knows then.
+fn ears_shut(bus: &Bus) -> io::Result<Option<bool>> {
+    let said = bus.latest(GateSenses::TOPIC)?;
+    Ok(said.map(|said| {
+        let open = said.parse::<GateSenses>().is_ok_and(|senses| senses.open);
+        said.expired || !open
+    }))
+}
+
 /// The body's two publishers: `body/joint_states`, `body/limits`, in a scene played at `speed` ([`play_paced`]).
 fn body_publishers(bus: &Bus, speed: Option<f64>) -> io::Result<(Publisher, Publisher)> {
     let mut joints =
@@ -2397,9 +2407,9 @@ fn play_paced(
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
         let music = now_us < music_until_us;
         // The ears score the room all the time, a quiet one too, as on a lamp: without fresh scores it can't know that
-        // nobody talks. Muted or with the slide closed they have no sound, and say so.
+        // nobody talks. With their gate shut they have no sound, and say so.
         let speech = talking || another_talks;
-        if muted == Some(true) || clock.slide() == Slide::Closed {
+        if ears_shut(bus)?.unwrap_or(muted == Some(true) || clock.slide() == Slide::Closed) {
             let heard = SoundClasses::Unavailable {
                 reason: SoundUnavailable::Privacy,
             };
@@ -3810,6 +3820,50 @@ mod tests {
                 (7, true),
                 (9, false),
                 (11, true)
+            ]
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Put to sleep, which no line of the scene says: the ears go by the gate's word, and by none that is over.
+    #[test]
+    fn the_ears_have_no_sound_while_the_gate_has_them_shut() {
+        let dir = folder("gate-shut");
+        let events = parse("0 arrive\n0:12 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut gate = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+            .unwrap();
+        let mut said = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if at.subsec_millis() == 0 && at.as_secs() % 2 == 1 {
+                let heard = bus.latest(SoundClasses::TOPIC).unwrap().unwrap();
+                let scored = matches!(heard.parse().unwrap(), SoundClasses::Scored { .. });
+                said.push((at.as_secs(), scored));
+            }
+            // Open, asleep from 0:04, awake from 0:06, and gone from 0:08.
+            let asleep = (4..6).contains(&at.as_secs());
+            let senses = GateSenses {
+                open: !asleep,
+                why: asleep.then(|| GateSenses::PUT_TO_SLEEP.to_owned()),
+                name: asleep,
+            };
+            if at.as_secs() < 8 {
+                gate.publish_json(bus.now().monotonic_us, &senses).unwrap();
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            said,
+            [
+                (1, true),
+                (3, true),
+                (5, false),
+                (7, true),
+                (9, true),
+                (11, false)
             ]
         );
         let _ = fs::remove_dir_all(&dir);
