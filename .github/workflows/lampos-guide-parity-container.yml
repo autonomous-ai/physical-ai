@@ -77,8 +77,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: the kit, as a developer installs it
-        run: python -m pip install -e sdk/python
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # A trial, not to be merged: the released kit, and main's programs, on this tree's lamp.
+      - name: the released kit, and main's programs
+        run: |
+          python -m pip install physical-ai-sdk==0.1.113rc15
+          git fetch --depth 1 origin 3750faa30be4f3a11922e63e7b2620f0ff6553e2
+          rm -rf sdk/examples sdk/guide sdk/python os/tools/guide-parity
+          git checkout 3750faa30be4f3a11922e63e7b2620f0ff6553e2 -- sdk/examples sdk/guide os/tools/guide-parity
       - name: start the virtual lamp
         run: |
           # Silent: nobody listens here, and this run compares timings with a real lamp's recordings (a fresh Phonon would still be downloading).
@@ -95,8 +103,15 @@ jobs:
               time.sleep(1)
           sys.exit("the virtual lamp did not come up in two minutes")
           EOF
-      - name: every program on the container, against the real lamp's recordings
-        run: python os/tools/guide-parity/run.py --strict --virtual 127.0.0.1:8765 --out "$RUNNER_TEMP/parity-runs"
+      - name: the ones that came out differently, five times each
+        env:
+          ROBOT: 127.0.0.1:8765
+        run: |
+          for n in 1 2 3 4 5; do
+            echo "== round $n"
+            python os/tools/guide-parity/run.py --virtual 127.0.0.1:8765 --out "$RUNNER_TEMP/parity-runs/$n" p4-hello-nod p4-little-dance || true
+          done
+          python -u os/tools/guide-parity-again.py 5 | tee "$RUNNER_TEMP/parity-runs/again.jsonl"
       - name: keep the recordings (what each program asked of the lamp, with its times)
         if: always()
         uses: actions/upload-artifact@v4
