@@ -338,3 +338,21 @@ fn both_orders_say_the_same_letters_as_the_text_written_by_hand() {
         );
     }
 }
+
+/// A `mind/state` that is refused is refused whole, and the world would have the thinking as gone: a page that came out too long is cut, and one
+/// with nothing on it isn't said (Stage on #13470).
+#[test]
+fn a_page_however_long_never_keeps_the_rest_of_the_state_back() {
+    for (text, told) in [("é".repeat(5_000), true), (" \n".to_owned(), false)] {
+        let mut stream = thinking();
+        let first = Entry::new(1, "09:32 on Tuesday", "answer".into());
+        stream.conversation.keep(first, true);
+        stream.conversation.swap(text, 1, false);
+        let noticed = stream.noticed();
+        let page = noticed.page.clone();
+        assert_eq!(page.is_some(), told);
+        assert!(page.is_none_or(|page| page.text.len() == pai_msgs::MindPage::TEXT_MOST));
+        let state = crate::back::Back::default().say(None, None, noticed, NOW_US);
+        assert_eq!(state.unwrap().check(), Ok(()));
+    }
+}
