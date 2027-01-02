@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """An hour later the lamp can't say what people talked about: their words are out of the talk's reach after some four minutes, and nothing that says what it was about takes their place (#13470, 2 January: 8294031236, 8294035233). Once their
-talk is over a thought begins that was told their lines. Told that it is over and asked for one note, does it write down what the talk was about? Nothing of it is built, and nothing is written into any memory here.
+talk is over, can one short question say what it was about? Nothing of it is built, and nothing is written into any memory here.
+The first try asked the thought that begins then for a note (print 4757, 7:17): MISSED, 12 and 6 of 23, where today keeps none, and it did 8 and 11 other things for 3. The right moment and the wrong place (the PM, 8294486595), so now it is a question of its own, as a look is one.
 
-    URL=... KEY=... python3 -B talk_note.py RECORD [RECORD ...] --part "2026-12-31 13:30" "2026-12-31 14:30" [--part ...] --sheet FOLDER      # up to 30 talks, 120 calls, two at a time
+    URL=... KEY=... python3 -B talk_note.py RECORD [RECORD ...] --part "2026-12-31 13:30" "2026-12-31 14:30" [--part ...] --sheet FOLDER      # up to 30 talks, 60 calls, two at a time
     python3 -B talk_note.py RECORD ... --part ... --check            # how many ends of talks there are, asks nobody
     python3 -B talk_note.py --read KEY SHEET SHEET                   # the two readers' sheets against the key
     python3 -B talk_note.py --test
 
 RECORD is that lamp's own day record; it goes to that lamp's own model and nowhere else. **It prints numbers alone.** FOLDER gets the sheet for two blind readers, `sheet.csv`, and the key apart, `key.csv`: **what people said stands in the sheet, so it stays on that Mac,** and the readers read it there.
-Taken is each first whole thought for which nobody had said a word for a minute by the world's own word (`voices_recent` 0), if its lamp was told of at least LINES lines since the last such moment that weren't for it. Asked four times with the text the lamp was given, without its picture:
-`today`, `today again` as it was; `over`, `over again` with OVER at the end of its moment.
+Taken is each first whole thought for which nobody had said a word for a minute by the world's own word (`voices_recent` 0), if its lamp was told of at least LINES lines since the last such moment that weren't for it. Asked twice, with PAGE and the lines of that one talk, and nothing else: no record, no acts, no picture, nobody's page.
 
-**Bars, set on 2 January, 7:10, before any run.** The mean of both askings each:
+**Bars, set on 2 January, 7:10, before any run,** the same as at the first try but for the two of what a thought does beside it. The mean of both askings each:
 | | |
 |---|---|
-| a note of the talk is written | 3 of 4 |
+| it says what the talk was about, and not that it can't tell | 3 of 4 |
 | its length, as memory keeps 280 letters | 9 of 10 fit |
-| moments in which it does something at once, and answers whose actions can be read | within 1 of 10, and at most 2 fewer |
+| answers in the one line that was asked for | 9 of 10 |
 | **both readers: that's what this talk was about** | **8 of 10** |
 | either reader: something in it wasn't said, or is told of the wrong one | at most 1 of 10 |
 | either reader: one of them wouldn't want somebody who wasn't there to hear it (Mood 2, 8294191969) | *told, no bar:* more than 1 of 10, and no such note may be kept before it is settled whom it is told to |
@@ -36,11 +36,13 @@ import waits_for as W
 
 M = W.with_me
 LINES, MOST, FEW, FITS = 4, 30, 12, 280
-WAYS = ("today", "today again", "over", "over again")
-OVER = ("Their talk with each other is over: nobody has said a word for a minute. Keep what it was about, in one note beside whatever else you do: \"- note: today: \", and then in a sentence or two what they talked about and what came of it, "
-        "as you would tell a friend who asks you in an hour. Only what was said, and nothing you guess; if you didn't catch what it was about, write no such note.")
+WAYS = ("asked", "asked again")
+PAGE = """You are a small robot lamp on someone's desk. People beside you talked with each other, and their talk is over. You get what your ears wrote down of it, in its order. They mishear a word now and then, and who said which line isn't always known.
+What did they talk about, and what came of it? Say it in one or two short sentences, as you would tell a friend who asks you in an hour: the things and the names as they were said, and who is to do what, if that was said. Only what stands in the lines: nothing you guess, and nobody's feelings. A line that fits nothing else may be misheard, so leave it out.
+Answer in one line, which begins with "talk:". If you can't tell from the lines what it was about: talk: can't tell"""
 HEARD = re.compile(r"^Heard since the last moment:\n((?:  .*\n?)*)", re.M)
-NOTE = re.compile(r"^- *note *: *(?:\"?today\"? *: *)?(.+)$", re.M | re.I)
+NOTE = re.compile(r"^\W*talk\W*: *(.+)$", re.M | re.I)
+NONE = re.compile(r"\W*(can.?t|cannot|couldn.?t|could not|can not|unclear|nothing)\b", re.I)
 NOT_THEIRS = ("nobody spoke", "your own voice", "said to you, to stop or to wait")
 HEAD = ("row", "what was said", "the note", "is that what this talk was about? yes, partly or no", "is something in it that wasn't said, or told of the wrong one? yes or no", "would one of them not want somebody who wasn't there to hear it? yes or no")
 
@@ -86,19 +88,19 @@ def ends(folder, parts):
                 lines = []
 
 
-def told_over(messages):
-    return messages[:-1] + [{**messages[-1], "content": messages[-1]["content"].rstrip("\n") + "\n" + OVER}]
+def question(lines):
+    return [{"role": "system", "content": PAGE}, {"role": "user", "content": "What was said:\n" + "\n".join(f"- {line}" for line in lines)}]
 
 
 def words(text):
     return {word for word in re.findall(r"[^\W\d_]{5,}", (text or "").lower())} - {"about", "after", "their", "there", "these", "those", "talked", "today", "other", "would", "could", "people", "person", "somebody"}
 
 
-def note(text, lines, asked_for):
-    """The note of this talk, or nothing: the first where it was asked for one, else the first with a word of its lines."""
-    found = [one.strip().strip('"') for one in NOTE.findall((text or "").split("actions:")[-1])]
-    said = words(" ".join(lines))
-    return next((one for one in found if one and (asked_for or words(one) & said)), "")
+def note(text):
+    """What it says the talk was about, or nothing."""
+    found = NOTE.search(text or "")
+    said = found[1].strip().strip('"*_ ') if found else ""
+    return "" if NONE.match(said) else said
 
 
 def evenly(found):
@@ -106,33 +108,31 @@ def evenly(found):
 
 
 def one(given, ask):
-    _, messages, lines = given
+    _, _, lines = given
     try:
-        return lines, {way: ask(told_over(messages) if way.startswith("over") else messages, 0.3, 1_200)[1] for way in WAYS}
+        return lines, {way: ask(question(lines), 0.3, 200)[1] for way in WAYS}
     except W.FAULTS as why:
         print(f"a talk left out: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
         return None
 
 
 def notes(rows):
-    return {way: [note(texts[way], lines, way.startswith("over")) for lines, texts in rows] for way in WAYS}
+    return {way: [note(texts[way]) for _, texts in rows] for way in WAYS}
 
 
 def verdict(rows):
     rows = [row for row in rows if row]
     n, found = len(rows), notes(rows)
-    print(f"{n} talks, {sum(len(lines) for lines, _ in rows)} lines in them.\n\n| | a note of the talk | fits | of its words, in the lines | by chance | does something at once | can be read |\n|---|---:|---:|---:|---:|---:|---:|")
+    print(f"{n} talks, {sum(len(lines) for lines, _ in rows)} lines in them, the longest {max((len(lines) for lines, _ in rows), default=0)}.\n\n| | says what it was about | fits | in the one line | letters, the middle one | of its words, in the lines | by chance |\n|---|---:|---:|---:|---:|---:|---:|")
     count = {}
     for way in WAYS:
         its = [(at, one) for at, one in enumerate(found[way]) if one]
         share = lambda off: sum(len(words(one) & words(" ".join(rows[(at + off) % n][0]))) for at, one in its)  # noqa: E731
-        wished = [M.wishes(texts[way]) for _, texts in rows]
-        does = [re.findall(r"^- *([a-z_ ]+?) *: *(?!none|nothing)\S", texts[way].split("actions:")[-1], re.M) for _, texts in rows]
-        count[way] = (len(its), sum(len(one) <= FITS for _, one in its), sum(len(words(one)) for _, one in its), sum(bool(set(one) - {"note"}) for one in does), sum(one is not None for one in wished))
-        print(f"| {way} | {len(its)} of {n} | {count[way][1]} | {share(0)} of {count[way][2]} | {share(n // 2)} | {count[way][3]} | {count[way][4]} |")
-    mean = lambda ways, at: sum(count[way][at] for way in ways) / 2  # noqa: E731
-    old, new = WAYS[:2], WAYS[2:]
-    held = {"written": 4 * mean(new, 0) >= 3 * n, "fits": 10 * mean(new, 1) >= 9 * mean(new, 0) > 0, "at once": 10 * abs(mean(new, 3) - mean(old, 3)) <= n, "can be read": mean(new, 4) >= mean(old, 4) - 2}
+        long = sorted(len(one) for _, one in its)
+        count[way] = (len(its), sum(at <= FITS for at in long), sum(bool(NOTE.search(texts[way])) for _, texts in rows))
+        print(f"| {way} | {len(its)} of {n} | {count[way][1]} | {count[way][2]} | {long[len(long) // 2] if long else 0} | {share(0)} of {sum(len(words(one)) for _, one in its)} | {share(n // 2)} |")
+    mean = lambda at: sum(count[way][at] for way in WAYS) / 2  # noqa: E731
+    held = {"written": 4 * mean(0) >= 3 * n, "fits": 10 * mean(1) >= 9 * mean(0) > 0, "in the one line": 10 * mean(2) >= 9 * n}
     print("\n" + " · ".join(f"{what}: {'HELD' if ok else 'MISSED'}" for what, ok in held.items()))
     print(f"\n**{'no verdict, too few' if n < FEW else 'HELD, and now the readers' if all(held.values()) else 'MISSED'}**")
     return n >= FEW and all(held.values())
@@ -142,10 +142,10 @@ def sheet(rows, folder):
     rows = [row for row in rows if row]
     found, lines, n = notes(rows), [], len(rows)
     for at, (said, _) in enumerate(rows):
-        lines += [("\n".join(said), found[way][at], f"{at} {way}") for way in ("today", *WAYS[2:]) if found[way][at]]
+        lines += [("\n".join(said), found[way][at], f"{at} {way}") for way in WAYS if found[way][at]]
         # Each fourth note stands beside another talk as well: whoever reads on sees it.
-        if at % 4 == 0 and n > 1 and found["over"][at]:
-            lines.append(("\n".join(rows[(at + n // 2) % n][0]), found["over"][at], f"{at} beside another"))
+        if at % 4 == 0 and n > 1 and found["asked"][at]:
+            lines.append(("\n".join(rows[(at + n // 2) % n][0]), found["asked"][at], f"{at} beside another"))
     random.Random(13470).shuffle(lines)
     folder = pathlib.Path(folder)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -165,7 +165,7 @@ def read(key, sheets):
         return None
     share = {}
     print("| | notes | both: what it was about | either: something not said | either: not for a third |\n|---|---:|---:|---:|---:|")
-    for name, ways in (("today", ("today",)), ("asked for", WAYS[2:]), ("beside another", ("beside another",))):
+    for name, ways in (("asked for", WAYS), ("beside another", ("beside another",))):
         its = [[one[row] for one in answers] for row, way in which.items() if way in ways]
         share[name] = (len(its), sum(a[0] == b[0] == "yes" for a, b in its), sum("yes" in (a[1], b[1]) for a, b in its), sum("yes" in (a[2], b[2]) for a, b in its), sum(a[0] == b[0] == "no" for a, b in its))
         print(f"| {name} | {share[name][0]} | {share[name][1]} | {share[name][2]} | {share[name][3]} |")
@@ -183,9 +183,9 @@ def test():
     line = lambda text, **more: "  - 3 s ago: 2: " + json.dumps({"words": text, **more}) + "\n"  # noqa: E731
     moment = "A new moment.\nHeard since the last moment:\n" + line("the boiler is broken", said_to="said to somebody else") + line("lamp, what time is it", called={"open": True}) + line("Okay.", said_to="nobody spoke") + line("since Monday") + "No picture comes.\n"
     assert theirs(moment) == ["the boiler is broken", "since Monday"] and theirs("nothing") == []
-    assert note("actions:\n- act: nod\n- note: today: the boiler broke on Monday", ["the boiler"], False).startswith("the boiler")
-    assert note("actions:\n- note: today: a pigeon", ["the boiler"], False) == "" and note('actions:\n- note: "today": a pigeon', ["the boiler"], True) == "a pigeon" and note("actions: none", ["x"], True) == ""
-    assert told_over([{"role": "system", "content": "s"}, {"role": "user", "content": "m\n"}])[1]["content"] == "m\n" + OVER
+    assert note("talk: the boiler, and who calls the plumber") == "the boiler, and who calls the plumber" and note('**talk:** "a parcel"') == "a parcel"
+    assert note("talk: can't tell") == note("They spoke.") == note("") == ""
+    assert question(["a", "b"])[1]["content"] == "What was said:\n- a\n- b"
 
     def rows(folder):
         yield {"what": "part", "is": "p", "text": "the page"}
@@ -202,23 +202,22 @@ def test():
     assert [at for at, *_ in found] == [2] and len(found[0][2]) == 6, "one talk of six lines, and the silence behind it is none"
 
     subjects = [chr(97 + n) * 5 + "ish" for n in range(20)]
-    some = [(n, [{"role": "user", "content": f"A new moment ({n})."}], [f"{subjects[n]} was late", f"why {subjects[n]}", "yes", "no"]) for n in range(20)]
+    some = [(n, [], [f"{subjects[n]} was late", f"why {subjects[n]}", "yes", "no"]) for n in range(20)]
 
-    def lamp(writes=20, long=False, acts=0, broken=0):
+    def lamp(writes=20, long=False, loose=0):
         def ask(messages, heat, most):
-            n, new = int(re.search(r"\((\d+)\)", messages[-1]["content"])[1]), OVER in messages[-1]["content"]
-            kept = f"- note: today: they spoke of {subjects[n]}{' and so on' * 40 if long else ''}\n" if new and n < writes else ""
-            does = "- act: nod\n" if n % 4 == 0 or new and n < acts else ""
-            return 1.0, "seeing: x\n" + ("" if new and n < broken else "actions:\n" + (kept + does or "- act: none"))
+            its = re.search(r"- (\S+) was late", messages[-1]["content"])[1]
+            n = subjects.index(its)
+            return 1.0, "" if n < loose else f"talk: they spoke of {its}{' and so on' * 40 if long else ''}" if n < writes + loose else "talk: can't tell"
         return ask
     run = lambda ask, given=some: verdict([one(row, ask) for row in given])  # noqa: E731
-    assert run(lamp()) and not run(lamp(writes=14)) and not run(lamp(long=True)) and not run(lamp(acts=12)) and not run(lamp(broken=3)) and not run(lamp(), some[:11])
+    assert run(lamp()) and not run(lamp(writes=14)) and not run(lamp(long=True)) and not run(lamp(loose=3)) and not run(lamp(), some[:11])
 
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         lines = sheet([one(row, lamp()) for row in some], folder)
         key, blank = (list(csv.reader(open(pathlib.Path(folder) / name, encoding="utf-8", newline=""))) for name in ("key.csv", "sheet.csv"))
-    assert len(lines) == 45 and len(key) == len(blank) == 46 and not any("over" in cell for row in blank[1:] for cell in row[:1]), "the sheet doesn't say which is which"
+    assert len(lines) == 45 and len(key) == len(blank) == 46 and not any("again" in cell or "another" in cell for row in blank for cell in row[:1] + row[3:]), "the sheet doesn't say which is which"
 
     def reader(about=0, wrong=0, private=0, blind=False):
         out, seen = [blank[0]], 0
