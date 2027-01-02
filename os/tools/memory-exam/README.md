@@ -22,3 +22,5 @@ Sitting 3, the same memory and beside the talk all that stood in the lamp's list
 `exam_embed.rs` (the memory's own meaning model by itself); `at_that_time.py` is Sounds' and reads the time a question asks about.
 
 Sitting 4, what the nights wrote in place of the entries: `by_night.py` writes it from the third sitting's own table, piece by piece and read a second time; search, limits, times, page and model stay the third's.
+
+Sitting 5, sitting 4's way with what the lamp told itself it saw among the day's lines: `seeing.py` (hear-m2's, out of the log), `join.py` (into the third sitting's table); `by_night.py` and the search stay as they are.
