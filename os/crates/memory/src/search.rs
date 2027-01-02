@@ -99,8 +99,9 @@ pub(crate) fn digit_runs(value: &str) -> Vec<String> {
 /// lamp", "Lamp ổi" is the lamp and a guava), and a line with no such opening is given whole. One
 /// difference: a line that is only calls ("Hey Lamp.", "Hey Lamp. Lamp ơi.") is nothing here, where
 /// `past_address` gives its last call whole. For a forget's erased words ([`crate::days::erase`]):
-/// every heard line begins so, and "hey" and "lamp" took every page line with either word. It will also be
-/// used by the forget by words (#13466).
+/// every heard line begins so, and "hey" and "lamp" took every page line with either word. And for
+/// the forget by words' match of a heard line (`Days::exchanges_about`, `days::line_of` and
+/// `Days::room_forget_about`, #13466): "lamp" took every exchange.
 pub(crate) fn past_call(heard: &str) -> &str {
     let mut rest = heard;
     while let Some(past) = past_one_call(rest) {
