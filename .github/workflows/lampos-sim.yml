@@ -240,6 +240,15 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: os
         run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked --no-fail-fast -p pai-sound -p pai-hear -p pai-speak
+      - name: the mended test ten times more
+        if: ${{ !cancelled() }}
+        working-directory: os
+        run: |
+          mkdir -p -m 700 /tmp/t; red=0
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            TMPDIR=/tmp/t cargo test --locked -p pai-sound --lib it_plays_what_it_is_given_and_hears_meanwhile || red=$((red + 1))
+          done
+          echo "TEN MORE: $red red of 10"; test "$red" = 0
       - name: lamp-sim's tests
         if: ${{ !cancelled() }}
         working-directory: os
