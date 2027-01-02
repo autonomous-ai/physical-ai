@@ -10,6 +10,8 @@ waits for the next thought: would you do one small thing now, and which, or none
 The files are those of `desk_alone.py`, and so are the times at which it thinks. **Asked is at each find that begins a thought on S+B and would wait now,** and nowhere else: no clock, and no find more than today. It gets the look's line, what it did in the last ten minutes *of this very round*, the feeling its last thought named, and a list of
 small acts (PAGE below); no record, no picture, and it can say nothing aloud. What each thought does at once comes from today's page, asked anew.
 
+The first run (print 4789): 53.6 different things an hour, 3.1 minutes at the longest, no busier than S+B, and 15 of 100 answers not to be read. **The second, and this is all that is another:** the page's last sentence says that the name alone is wanted, and a name with its own line of the list behind it is read as that name.
+
 **Bars, set on 2 January, 13:05, before any run.** The mean of both rounds; the first two are those of the first try, to the letter:
 | | |
 |---|---|
@@ -46,7 +48,7 @@ Small things you can do by yourself, without a sound:
 {LIST}
 
 You are told how you feel, what you have just seen, and what you did lately. Would you do one of these now, just for yourself? A living thing shifts and looks about and stretches as it comes to it, and seldom the same twice; and at times it lies still.
-Answer with one line and nothing else: the name from the list, as it stands there, or none."""
+Answer with one line and nothing else: only the name, as it stands before the colon in the list, or none."""
 FOUND = re.compile(r'this is different there now: "(.*?)"')
 HEAD = ("row", "what the lamp has just seen", "what it did in the ten minutes before", "what it does now", "would a living thing at that desk do this here, now? yes or no")
 OWN, SMALL = "its thought", "the small question"
@@ -64,11 +66,19 @@ def asks(mood, line, did, at_s):
 
 def chosen(text):
     """(what it chose as (kind, name), or None for none; whether that can be read)."""
-    said = re.sub(r"[^a-z_ ]", "", (text or "").strip().split("\n")[0].lower()).strip().removeprefix("act ").strip()
-    if said in ("none", "nothing"):
+    said = re.sub(r"[_ ]+", " ", re.sub(r"[^a-z_ ]", " ", (text or "").strip().split("\n")[0].lower())).strip().removeprefix("act ").strip()
+    if re.match(r"(none|nothing)\b", said):
         return None, True
-    name = said if said in NAMES else said.replace(" ", "_") if said.replace(" ", "_") in NAMES else None
+    # The name alone, or with what stands behind it in the list; of two that fit the longer one.
+    name = max((name for name in NAMES if re.match(name.replace("_", " ") + r"\b", said)), key=len, default=None)
     return (("look", name[5:]) if name and name.startswith("look ") else ("act", name) if name else None), name is not None
+
+
+def shape(text):
+    """Of an answer that can't be read, what may be printed: never a word that isn't the page's own."""
+    words = re.findall(r"[a-z]+", (text or "").lower().replace("_", " "))
+    its = set(re.findall(r"[a-z]+", PAGE.lower().replace("_", " ")))
+    return "empty" if not words else " ".join(words[:5]) if set(words[:5]) <= its else f"{len(words)} words, not all the page's"
 
 
 def plan(film, thoughts, began_s):
@@ -98,7 +108,10 @@ def a_round(events, ask):
                 mood = felt if felt and not felt.startswith("still") else mood
                 continue
             line = seen(messages)
-            what, can = chosen(ask(asks(mood, line, did, at_s), 1.0, 20)[1])
+            text = ask(asks(mood, line, did, at_s), 1.0, 20)[1]
+            what, can = chosen(text)
+            if not can:
+                print(f"not to be read: {shape(text)}", flush=True)
         except W.FAULTS as why:
             lost += 1
             print(f"a moment left out: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
@@ -173,7 +186,9 @@ def test():
     for name in N.SMALL:
         assert NAMES[name] in (N.M.LAMP.parents[2] / f"acts/acts/{name}.py").read_text(encoding="utf-8"), f"{name} is told as the lamp tells it"
     assert chosen("look_lazily\n") == (("act", "look_lazily"), True) and chosen("- small stretch.") == (("act", "small_stretch"), True) and chosen("look left") == (("look", "left"), True)
-    assert chosen("None.") == (None, True) and chosen("sing") == (None, False) == chosen("")
+    assert chosen("None.") == (None, True) and chosen("sing") == (None, False) == chosen("") and chosen("look at them") == (None, False)
+    assert chosen("look_over_desk: Leans down to the desk, tips") == (("act", "look_over_desk"), True) and chosen("look up idly") == (("act", "look_up_idly"), True) and chosen("look up: Turns its head up") == (("look", "up"), True) and chosen("none, I lie still") == (None, True)
+    assert shape("") == "empty" and shape("turns its head") == "turns its head" and shape("Maria sings") == "2 words, not all the page's"
     assert lately([(0, ("act", "nod")), (500, ("look", "left")), (1_000, ("act", "bob"))], 1_010) == "look left, 8 min ago; bob, 1 min ago" and lately([], 5) == "nothing"
     page = (N.M.LAMP / "thought/record.md").read_text(encoding="utf-8")
     system = [{"role": "system", "content": page}]
