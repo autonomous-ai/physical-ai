@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Which way of searching brings the line a question was made from, for the same number of letters? Asks no model that writes, and is no arm: ways of ours, held against each other.
 
-    python3 -B found_again.py RECORD SEMANTIC odd|even|all [WAY...]     # needs numpy, onnxruntime and tokenizers
+    python3 -B found_again.py RECORD SEMANTIC odd|even|all[-last] [WAY...]     # needs numpy, onnxruntime and tokenizers
     python3 -B found_again.py --test                                    # needs numpy
 
 RECORD is `egolife.py make`'s, SEMANTIC the folder of memory's small model (`model.onnx`, `tokenizer.json`). The vectors are kept beside the record. "As today" is a copy of what `pai-memory` does,
 words and meaning joined by 1 / (60 + place), and not the program itself: with its 200 lines at most it finds the place for 287 of 499, where the program itself had 280.
-A way is chosen on the odd questions and run once on the even ones."""
+"-last" takes those alone that ask for the last time or for when. A way is chosen on the odd questions and run once on the even ones."""
 import collections
 import concurrent.futures
 import json
@@ -101,6 +101,9 @@ def joined(*lists):
     return np.argsort(-worth, kind="stable")
 
 
+LAST = re.compile(r"\b(last|previous|recent|recently|when)\b", re.I)
+
+
 def ways(lines, question, vector, n, whole, small, owner):
     said, meant = lines.by_words(question, n), whole[:n] @ vector + 2  # every line has a meaning, so each has its place
     best, upto = meant.copy(), np.searchsorted(owner, n)
@@ -113,12 +116,17 @@ def ways(lines, question, vector, n, whole, small, owner):
     for near in (1, 2, 4, 8):
         yield f"as today, fewer, each with {near} before and after", lines.taken(today, n, near=near)
     yield "words, meaning, its best piece", lines.taken(joined(said, meant, best), n)
+    yield "as today, the newest as a third list", lines.taken(joined(said, meant, np.arange(1.0, n + 1)), n)
+    for most in (500, 1000):
+        yield f"the newest first, of the {most} that fit best", lines.taken(sorted(today[:most], reverse=True), n)
+    half = lines.taken(today, n, room=ROOM / 2)
+    yield "half as today, half the newest of the best 500", half | lines.taken([at for at in sorted(today[:500], reverse=True) if at not in half], n, room=ROOM - sum(lines.size[at] for at in half))
     for times in (0.25, 0.5, 2, 4, 8):
         yield f"as today, {times} times the room", lines.taken(today, n, room=ROOM * times)
 
 
 def main(record, semantic, which, *only):
-    record = pathlib.Path(record)
+    record, which, last = pathlib.Path(record), which.removesuffix("-last"), which.endswith("-last")
     kept, asked = ([json.loads(row) for row in open(record / name, encoding="utf-8")] for name in ("lines.jsonl", "questions.jsonl"))
     texts = [f"{row['who']}: {row['text']}" for row in kept]
     own, parts = zip(*[(at, one) for at, row in enumerate(kept) for one in pieces(row["text"])])
@@ -132,10 +140,12 @@ def main(record, semantic, which, *only):
         proof = {at[name] for name in row["evidence"] if name in at}
         if not proof or which != "all" and (int(row["id"]) % 2 == 1) != (which == "odd"):
             continue
+        if last and not LAST.search(row["text"]):
+            continue
         total += 1
         for name, got in ways(lines, row["text"], have["questions"][n], at[row["after"]] + 1, have["lines"], have["parts"], np.array(own)):
             hits[name] += bool(proof & got)
-    print(which, "questions", total)
+    print(which, "questions", total, "that ask for the last time or for when" if last else "")
     for name, n in hits.items():
         if not only or name in only:
             print(f"{name:45} {n:4} {100 * n / total:5.1f} of 100")
@@ -155,7 +165,7 @@ if __name__ == "__main__":
     given = sys.argv[1:]
     if given == ["--test"]:
         test()
-    elif len(given) >= 3 and given[2] in ("odd", "even", "all"):
+    elif len(given) >= 3 and given[2].removesuffix("-last") in ("odd", "even", "all"):
         main(*given)
     else:
         sys.exit(__doc__)
