@@ -32,23 +32,24 @@ const from = createRequire(join(resolve(process.env.MASTRA_AT), 'package.json'))
 const take = (name) => import(pathToFileURL(from.resolve(name)).href)
 const { LibSQLStore } = await take('@mastra/libsql')
 const { Memory } = await take('@mastra/memory')
-const { ObservationalMemory } = await take('@mastra/memory/processors')
+const { MessageList } = await take('@mastra/core/agent')
 const { createOpenAICompatible } = await take('@ai-sdk/openai-compatible')
 
 const folder = resolve(process.argv[2])
 const ids = { threadId: 'lamp', resourceId: 'room' }
 const relay = createOpenAICompatible({ name: 'bench', baseURL: process.env.BENCH_MODEL_URL, apiKey: 'none' })
 const storage = new LibSQLStore({ id: 'bench', url: `file:${join(folder, 'memory.db')}` })
-const memory = new Memory({ storage, options: { lastMessages: false } })
+const memory = new Memory({ storage, options: { lastMessages: false, observationalMemory: { model: relay(process.env.BENCH_MODEL ?? 'stand-in') } } })
 await storage.init()
-const om = new ObservationalMemory({ storage: await storage.getStore('memory'), memory, model: relay(process.env.BENCH_MODEL ?? 'stand-in') })
+const om = await memory.omEngine
+if (!om) throw new Error('mastra: no observational memory')
 await memory.createThread(ids)
 
 const zone = process.env.BENCH_ZONE ?? 'Asia/Ho_Chi_Minh'
 const when = (at) => new Date(at).toLocaleString('sv-SE', { timeZone: zone }).slice(0, 16)
 const said = (line) => `${line.who}: ${line.text}`
 let talks = 0
-let unread = 0
+const did = { activated: 0, observed: 0, buffered: 0, reflected: 0 }
 
 async function load(lines) {
   talks += 1
@@ -57,11 +58,14 @@ async function load(lines) {
     role: line.who === 'lamp' ? 'assistant' : 'user', content: { format: 2, parts: [{ type: 'text', text: said(line) }] },
   }))
   await memory.saveMessages({ messages })
-  if ((await om.getStatus(ids)).shouldObserve) {
-    const { observed } = await om.observe(ids)
-    if (!observed) unread += 1
-  }
-  if ((await om.getStatus(ids)).shouldReflect) await om.reflect(ids.threadId, ids.resourceId)
+  // Its own lifecycle, `beginTurn`, decides everything from here: what it notes down ahead (every 6,000 tokens by its defaults), when those
+  // notes go in, what stays word for word, when the notes themselves are gone through. An agent answers between two turns; here the next talk waits instead.
+  const turn = om.beginTurn({ ...ids, messageList: new MessageList(ids) })
+  await turn.start(memory)
+  const { activated, observed, buffered, reflected } = await turn.step(0).prepare()
+  await turn.end()
+  await om.settled(ids)
+  for (const [what, so] of Object.entries({ activated, observed, buffered, reflected })) if (so) did[what] += 1
 }
 
 async function ask(now) {
@@ -89,8 +93,8 @@ for await (const row of createInterface({ input: process.stdin })) {
   if (asked.op === 'load') await load(asked.lines)
   else if (asked.op === 'ask') answer = { found: await ask(asked.at_ms), ids: [] }
   else if (asked.op === 'forget') { if (asked.ids.length) await memory.deleteMessages(asked.ids) }
-  else if (asked.op === 'look') answer = { places: await told(asked.words), files: look(asked.words), talks, empty: unread }
-  else if (asked.op === 'about') answer = { name: 'mastra', version: '@mastra/memory 1.45.0', settings: 'observational memory, its defaults; one thread' }
+  else if (asked.op === 'look') answer = { places: await told(asked.words), files: look(asked.words), talks, did }
+  else if (asked.op === 'about') answer = { name: 'mastra', version: '@mastra/memory 1.45.0', settings: 'observational memory, its defaults, through its own beginTurn after each talk; one thread' }
   else if (asked.op !== 'settle') answer = { cannot: `no op ${asked.op}` }
   process.stdout.write(JSON.stringify(answer) + '\n')
 }
