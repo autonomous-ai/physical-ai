@@ -2,6 +2,7 @@ name: lampOS kit start
 
 # First and repeat CLI installs on bare Ubuntu stay under 120 s each (sdk/start.sh, #9674).
 on:
+  workflow_dispatch:
   pull_request:
     # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
     branches: ['lamp-voice', 'main']

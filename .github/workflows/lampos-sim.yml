@@ -178,7 +178,7 @@ jobs:
     name: lampOS virtual lamp — lamp-sim builds and tests on macOS arm64
     if: github.event_name != 'pull_request' && github.ref != 'refs/heads/first/brain-v3'  # macOS runners are few; no pull request runs it
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Rust 1.96.0
@@ -197,48 +197,59 @@ jobs:
         working-directory: os
         run: cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate -p lamp-bridge
       - name: clippy for lamp-sim under macOS's cfg
+        if: ${{ !cancelled() }}
         working-directory: os
         run: cargo clippy --locked -p pai-sim --all-targets -- -D warnings
       # lamp-body on macOS, while ten makes its runtime portable (#6931 and after; ten's ask on #6931): clippy
       # under macOS's cfg and its tests, so a change to crates/body that breaks the Mac shows here first.
       - name: clippy for lamp-body under macOS's cfg
+        if: ${{ !cancelled() }}
         working-directory: os
         run: cargo clippy --locked -p pai-body --all-targets -- -D warnings
       - name: lamp-body's tests
+        if: ${{ !cancelled() }}
         working-directory: os
-        run: cargo test --locked -p pai-body
+        run: cargo test --locked --no-fail-fast -p pai-body
       # lamp-bridge, the developer kit's door, is in the Mac bundle (lampos-sim-bundle.yml).
       - name: clippy for lamp-bridge under macOS's cfg
+        if: ${{ !cancelled() }}
         working-directory: os
         run: cargo clippy --locked -p lamp-bridge --all-targets -- -D warnings
       # A socket's path holds 103 bytes on macOS, and the runner's own temporary folder takes half of them.
       - name: lamp-bridge's tests
+        if: ${{ !cancelled() }}
         working-directory: os
-        run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p lamp-bridge
+        run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked --no-fail-fast -p lamp-bridge
       # lamp-audio under macOS's cfg (step 3, C1: the speaker's playback trait, its errors and the soft queue build
       # off Linux): clippy, and its lib tests, which include the soft queue's and the speaker's portable ones. The
       # ALSA null-device tests are cfg(linux); the debug timing test in its `it` target is left to the Linux runs.
       - name: clippy for lamp-audio under macOS's cfg
+        if: ${{ !cancelled() }}
         working-directory: os
         run: cargo clippy --locked -p pai-audio --all-targets -- -D warnings
       - name: lamp-audio's lib tests
+        if: ${{ !cancelled() }}
         working-directory: os
-        run: cargo test --locked -p pai-audio --lib
+        run: cargo test --locked --no-fail-fast -p pai-audio --lib
       # The voice's three programs under macOS's cfg, as the Mac bundle (lampos-sim-bundle.yml) ships them.
       - name: clippy for pai-sound, pai-hear and pai-speak under macOS's cfg
+        if: ${{ !cancelled() }}
         working-directory: os
         run: cargo clippy --locked -p pai-sound -p pai-hear -p pai-speak --all-targets -- -D warnings
       - name: the tests of pai-sound, pai-hear and pai-speak
+        if: ${{ !cancelled() }}
         working-directory: os
-        run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p pai-sound -p pai-hear -p pai-speak
+        run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked --no-fail-fast -p pai-sound -p pai-hear -p pai-speak
       - name: lamp-sim's tests
+        if: ${{ !cancelled() }}
         working-directory: os
         run: |
-          mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p pai-sim
+          mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked --no-fail-fast -p pai-sim
       # The whole lamp on macOS, the real lamp-body on lamp-sim's pty (ten's portable body, #6965; the bus's
       # buffers, #6933): up within 30 s, the body read its servos and may stand, and still up 20 s later
       # with no body restart. No tour yet (the SDKs are not installed in this job).
       - name: the whole lamp runs on macOS with the real body
+        if: ${{ !cancelled() }}
         working-directory: os
         run: |
           dir="$HOME/.lampsim/ci"; mkdir -p -m 700 "$HOME/.lampsim"

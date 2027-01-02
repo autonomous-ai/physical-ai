@@ -2,6 +2,7 @@ name: lampOS robot compliance
 
 # A robot-only PR does not trigger the lampOS workspace build.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
