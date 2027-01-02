@@ -1134,8 +1134,10 @@ class FakeBody:
         bridge.add_topic("expression/sleep_claim", "pai_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
         bridge.remove_service("body/mood")
         self.mood_id = bridge.add_service("body/mood", self._mood)
-        if not self.fast:  # the robot's clock goes on, said every 200 ms, as Expression says it
-            threading.Thread(target=self._clock, name="simulated robot clock", daemon=True).start()
+        # The robot's clock goes on, said every 200 ms, as Expression says it: a fast one's too, or a light asked for
+        # on it and one given back would look alike.
+        threading.Thread(target=self._clock, name="simulated robot clock", daemon=True).start()
+        if not self.fast:
             bridge.kept["body/joint_states"] = self._joint_state(time.monotonic())  # whole, from the first
             threading.Thread(target=self._joints, name="simulated joints", daemon=True).start()
 
@@ -1542,6 +1544,9 @@ class FakeRing:
         bridge.add_topic("light/outranked", "pai_msgs/LightOutranked", kind="event")
         bridge.add_topic("light/state", "pai_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
         bridge.add_topic("light/drawn", "pai_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
+        self._clock = (0, time.monotonic())  # the robot's clock as last said, and when
+        self._said("expression/state", bridge.kept.get("expression/state"))
+        bridge.on_emit.append(self._said)
         bridge.on_publish.append(self._heard)
         bridge.add_service("actions/call", self._action)
         bridge.add_service("actions/tools", lambda request: {"tools": [dict(tool) for tool in LIGHT_TOOLS]})
@@ -1573,9 +1578,18 @@ class FakeRing:
                 self.bridge.emit("light/drawn", wanted, keep=True)
         return {"ok": True, "result": {"result": said}}
 
+    def _said(self, topic: str, state: Any) -> None:
+        if topic == "expression/state" and isinstance(state, dict):
+            self._clock = (state["stamp"]["at_us"], time.monotonic())
+
     def _now(self) -> int:
+        """The robot's clock now: it runs on between two words of it, 200 ms apart, as a robot's does. Taken as last
+        said, a light given back (asked for until now) looked up to that much in the future, and was held on."""
         state = self.bridge.kept.get("expression/state")
-        return state["stamp"]["at_us"] if isinstance(state, dict) else 0
+        if isinstance(state, dict) and state["stamp"]["at_us"] > self._clock[0]:  # kept without a word (a body that came later)
+            self._said("expression/state", state)
+        at, said = self._clock
+        return at + int((time.monotonic() - said) * 1e6) if at else 0
 
     def _shown(self, now: int) -> tuple[str, dict[str, Any]] | None:
         """What it shows of what is held, dropping what has lapsed: under the lock."""

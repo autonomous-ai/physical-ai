@@ -344,6 +344,8 @@ class Lamp:
         self._replacing = threading.Lock()  # one light() replacement at a time, whole
         self._glows_lock = threading.Lock()
         self._world = _world.Kept()  # what pai.world listens to, from its first use
+        self._clock: tuple[str, int, float] | None = None  # the robot's clock as last read here (_lamp_now)
+        self._silent = False  # _lamp_now last had to count on from that one
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
         _OPEN.add(self)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
@@ -535,10 +537,11 @@ class Lamp:
             kind = self._kind(topic)
             listened = self._topics.get(topic)
             item = listened.last if listened is not None and kind == "latest" else None
+            came = listened.last_at if listened is not None else 0.0
         if kind == "event":
             return None
         if item is not None:
-            return _decode(item)
+            return self._clock_in(topic, _decode(item), came)
         inbox = self._attach((topic,), 1, appear_by=deadline)
         try:
             item = inbox.take(max(0.0, deadline - time.monotonic()))
@@ -546,7 +549,17 @@ class Lamp:
             return None
         finally:
             self._detach(inbox)
-        return None if item is None else _decode(item)
+        return None if item is None else self._clock_in(topic, _decode(item), time.monotonic())
+
+    def _clock_in(self, topic: str, value: Any, came: float) -> Any:
+        """``value``, a topic's kept value that came at ``came`` (time.monotonic): the robot's clock in
+        it, if it says one, is kept for a light asked for while the robot is silent (_lamp_now)."""
+        if topic == "expression/state":
+            stamp = value.get("stamp") if isinstance(value, dict) else None
+            clock, at = (stamp.get("clock_id"), stamp.get("at_us")) if isinstance(stamp, dict) else (None, None)
+            if isinstance(clock, str) and _whole(at):
+                self._clock = (clock, at, came)
+        return value
 
     def publish(self, topic: str, msg: Any, *, latest: bool = False) -> None:
         """Send ``msg`` (a dict, or any JSON value) on ``topic``, as the robot's own programs publish.
@@ -885,14 +898,29 @@ class Lamp:
                 del self._glows[glow._owner]
 
     def _lamp_now(self) -> tuple[str, int]:
-        """The robot's own clock now, (clock_id, microseconds), from expression/state's stamp, a
-        moment old at most (said every 200 ms) and moved on by the time since it came."""
+        """The robot's own clock now, (clock_id, microseconds), from expression/state's stamp, moved
+        on by the time since it came. Read anew each time (said every 200 ms): this computer's
+        own clock may have stood still in between, asleep. Only while the robot is silent is the
+        last one read on this connection counted on instead; it is the clock of the robot's whole
+        boot, and a robot that starts anew ends the connection."""
         received = time.monotonic()
+        self._silent = False
+        with self._cond:
+            there = "expression/state" in self._channel_of
+            listened = self._topics.get("expression/state")
+            if listened is not None and listened.last is not None:  # its newest may have come a while ago
+                received = listened.last_at
         state = self._kept("expression/state")
         stamp = state.get("stamp") if isinstance(state, dict) else None
         clock, at = (stamp.get("clock_id"), stamp.get("at_us")) if isinstance(stamp, dict) else (None, None)
         if not isinstance(clock, str) or not _whole(at):
-            raise ServiceError("this robot says no clock (no expression/state stamp), so its light can't be asked for")
+            if self._clock is not None:
+                clock, at, received = self._clock
+                self._silent = True
+            elif there and state is None:
+                raise ServiceError("the robot was silent just now (nothing came on expression/state), so its light can't be asked for: try again")
+            else:
+                raise ServiceError("this robot says no clock (no expression/state stamp), so its light can't be asked for")
         return clock, at + int((time.monotonic() - received) * 1e6)
 
     def say(self, text: str, *, retries: int = 1, timeout: float | None = _SAY_WITHIN) -> Any:
@@ -1329,7 +1357,10 @@ class Lamp:
                 either = number < marks.after
                 state = event.get("state")
                 if state == "dropped":  # this one's, or one as it was written: a failure either way, said as the body said it
-                    raise ServiceError(f"the body dropped {name}: {self._why_dropped(event, 'move' in request, deadline)}")
+                    why = self._why_dropped(event, "move" in request, deadline)
+                    if began is None:
+                        raise ServiceError(f"the body dropped {name}" + (f": {why}" if why else ", and didn't say why"))
+                    raise ServiceError(f"{name} stopped before its end" + (f": {why}" if why else ", and the robot didn't say why"))
                 if state == "began":  # the first since the request, the name being fixed, is this one's
                     began = either if began is None else (began or either)
                 elif state == "over" and began is not None:  # an over with no began since then is an earlier one's
@@ -1341,15 +1372,13 @@ class Lamp:
         finally:
             self._detach(inbox)
 
-    def _why_dropped(self, event: dict[str, Any], move: bool = False, deadline: float | None = None) -> str:
+    def _why_dropped(self, event: dict[str, Any], move: bool = False, deadline: float | None = None) -> str | None:
         """Why the body dropped (or ended) a gesture or a move, in its own words: its ``reason``,
         the plain words it says of every drop and end whatever its switches (#9484: "a hand holds
         it", "paused", "asleep", "a move this body cannot play: ..."), else its ``why`` (a move it
         refused, #8999; the rest only under its arbitration, #940). "asleep" is said with the
         skill that holds the nights, and a name refused past the body's 64 with what to do. With
-        neither, whether the robot sleeps, else that it gave none; for a move, only then, that its
-        name may be one past the 64 the body keeps (a guess, said as one: a body before #9484
-        said nothing of that drop)."""
+        neither, whether the robot sleeps, else None: nothing is guessed."""
         restarted = "reuse a move's name, or restart the body (a restarted body starts folded, and stands for its first gesture)"
         for field in ("reason", "why"):
             said = event.get(field)
@@ -1363,15 +1392,7 @@ class Lamp:
             if not move and said.endswith("gesture this body has"):  # which ones it does have
                 return f"{said}; its gestures are {_listed(self._gestures(deadline))}"
             return f"{said}: {restarted}" if "until the body restarts" in said else said
-        asleep = self._asleep(deadline)
-        if asleep:
-            return asleep
-        if move:
-            return (
-                f"the body gave no reason; maybe this name is new to it and it keeps {_MOST_MOVE_NAMES} move "
-                f"names already, dropping each new one: if so, {restarted}"
-            )
-        return "the body gave no reason"
+        return self._asleep(deadline)
 
     def _asleep(self, deadline: float | None = None) -> str | None:
         """Whether the robot sleeps now according to Expression (expression/state:
@@ -3161,6 +3182,10 @@ class Glow:
             if self._done.is_set():  # given back as it was about to be asked again
                 return
             clock, now = self._lamp._lamp_now()
+            if self._lamp._silent and self._renewing is None:
+                # Said once a light: the robot's light may be gone for good, and nothing would show.
+                log.warning("pai: the robot has been silent for a moment (nothing came on expression/state); "
+                            "the light is asked for all the same, and its glow.shown says whether it came")
             claim = dict(self._claim, clock_id=clock, until_us=now + int(hold * 1e6))
             self._lamp._publish(_LIGHT, {"claim": claim, "light": self._light}, marks=marks)
         if (left is None or left > hold) and self._renewing is None:

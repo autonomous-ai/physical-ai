@@ -76,7 +76,10 @@ def guide_bridge() -> tuple[FakeBridge, threading.Event]:
     (#9433's shapes)."""
     bridge = lamp_bridge(fast=True)
     FakeBody(bridge)
-    FakeRing(bridge)
+    ring = FakeRing(bridge)
+    bridge.lights = []  # each light/request: its colour, and whether the ring then held it (given back: no longer)
+    bridge.on_publish.append(lambda topic, request: topic == "light/request" and bridge.lights.append(
+        (request["light"]["colour"], request["claim"]["source"] in ring._held)))
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     bridge.remove_service("think/fast")
     bridge.add_service("think/fast", lambda request: {"text": "Welcome back! Your desk missed you."})
@@ -180,16 +183,6 @@ def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
     return time.monotonic() - started
 
 
-def lights(bridge: FakeBridge) -> list[tuple[str, bool]]:
-    """Each light/request: its colour, and whether it asks (a give-back asks until now)."""
-    now = bridge.kept["expression/state"]["stamp"]["at_us"]
-    return [
-        (request["light"]["colour"], request["claim"]["until_us"] > now + 100_000)
-        for topic, request in bridge.published
-        if topic == "light/request"
-    ]
-
-
 def test_the_guides_first_program_reads_presence_nods_lights_and_says_hello(capsys, monkeypatch):
     bridge, stop = guide_bridge()
     try:
@@ -200,7 +193,7 @@ def test_the_guides_first_program_reads_presence_nods_lights_and_says_hello(caps
     lines = capsys.readouterr().out.splitlines()
     assert lines == ["{'someone': False, 'nobody_s': 4410}", "the ring shows it: True", "{'outcome': 'spoken'}"]
     assert bridge.calls == [("body/mood", {"gesture": "nod"}), ("voice/say", {"text": "Hello from my laptop!", "exact": True})]
-    assert lights(bridge) == [("warm", True), ("warm", False)]  # asked, then given back at the block's end
+    assert bridge.lights == [("warm", True), ("warm", False)]  # asked, then given back at the block's end
     assert took < 5 + STALL
     assert bridge.violations == []
 

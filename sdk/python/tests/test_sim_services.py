@@ -14,7 +14,7 @@ import pytest
 import pai
 from conftest import lamp_bridge
 from pai._catalog import catalog
-from pai.sim_services import SimServices
+from pai.sim_services import NO_SKILLS, SimServices
 from pai.testing import FakeAgent, FakeBody, FakeRing, SimApps, seed_catalog
 
 
@@ -89,14 +89,36 @@ def test_a_refusal_by_design(sim, name: str) -> None:
 def test_a_pushed_skill_is_listed_and_removed(sim) -> None:
     with pai.connect(f"127.0.0.1:{sim.port}") as conn:
         reply = conn.call("skills/push", SKILL)
-        assert "The virtual robot saved the skill. To run it, deploy it to a real robot." in reply["said"]
+        assert reply["skill"]["on"] is False and reply["skill"]["held"] == NO_SKILLS
         refusal = conn.call("skills/call", {"name": "pep_talk"})
-        assert refusal["ok"] is False and "cannot run deployed skills" in refusal["error"]
-        assert [s["name"] for s in conn.call("skills/list", {})["skills"]] == ["pep-talk"]
+        assert refusal["ok"] is False and NO_SKILLS in refusal["error"]
+        [listed] = conn.call("skills/list", {})["skills"]
+        assert (listed["name"], listed["on"], listed["loads"]) == ("pep-talk", False, NO_SKILLS)
+        for said in (reply["said"], refusal["error"]):  # where it does run
+            assert "real robot" in said and "sim/README.md#without-a-build-or-docker" in said
         removed = conn.call("skills/remove", {"name": "pep-talk"})
         assert removed["ok"] and "a running pai-skills" in removed["said"]
         assert conn.call("skills/list", {})["skills"] == []
         assert not conn.call("skills/remove", {"name": "pep-talk"})["ok"]
+
+
+def test_deploying_a_skill_never_says_it_is_on(sim, tmp_path) -> None:
+    folder = tmp_path / "pep-talk"
+    folder.mkdir()
+    (folder / "skill.toml").write_text('version = "1.0.0"\n')
+    (folder / "SKILL.md").write_text("---\nname: pep-talk\ndescription: A pep talk.\n---\n")
+    env = {**os.environ, "ROBOT": f"127.0.0.1:{sim.port}"}
+
+    def pai_skill(*words: str) -> str:
+        run = subprocess.run(
+            [sys.executable, "-m", "pai", "skill", *words], capture_output=True, text=True, env=env, timeout=30
+        )
+        assert run.returncode == 0, run.stderr
+        return run.stdout
+
+    said = pai_skill("deploy", str(folder))
+    assert said.startswith(f"deployed pep-talk 1.0.0 (off: {NO_SKILLS})\n") and "(on)" not in said
+    assert f"pep-talk: not loaded: {NO_SKILLS}" in pai_skill("ls")
 
 
 def test_lamp_socket_reaches_only_the_kits_sockets(sim) -> None:

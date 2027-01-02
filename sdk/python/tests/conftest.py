@@ -178,6 +178,9 @@ def no_default_lamp(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setenv("PAI_HOME", str(tmp_path / "pai-config"))
     monkeypatch.delenv("PAI_ROBOT_ID", raising=False)
+    # Nor ask the real site what counts, as `pai env ls` does (tests/test_env_counting.py asks one of its own).
+    from pai import env_publish
+    monkeypatch.setattr(env_publish.Counting, "run", lambda self: None)
     monkeypatch.delenv("PAI_ROBOT_MODEL", raising=False)
     pai._default = None
     monkeypatch.setattr(pai.client, "_move_names", set())

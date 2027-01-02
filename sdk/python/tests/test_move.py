@@ -132,8 +132,31 @@ def test_a_move_the_body_dropped_raises_saying_why(bridge, conn):
         conn.move(LOOK, name="look", wait=True)
     body.why = None
     body.sleeps(False)
-    with pytest.raises(pai.ServiceError, match="the body dropped look: the body gave no reason"):
+    with pytest.raises(pai.ServiceError, match="^the body dropped look, and didn't say why$"):
         conn.move(LOOK, name="look", wait=True)
+
+
+def test_a_move_that_stopped_halfway_says_so_and_guesses_nothing(bridge, conn):
+    # 2 Jan, little-dance: somebody spoke to the lamp as it danced, and the kit said the name was
+    # maybe one past the body's 64, and to restart the body.
+    body = FakeBody(bridge, silent=True).known_to(conn)
+    for fields, said in (
+        ({}, "look stopped before its end, and the robot didn't say why"),  # the bridges out today
+        ({"why": "dropped: somebody spoke to the lamp"}, "look stopped before its end: somebody spoke to the lamp"),
+    ):
+        asked = len(body.asked)
+
+        def halfway() -> None:
+            while len(body.asked) == asked:
+                time.sleep(0.005)
+            time.sleep(0.05)
+            bridge.emit("body/gesture", {"name": "look", "state": "began"})
+            bridge.emit("body/gesture", dict({"name": "look", "state": "dropped"}, **fields))
+
+        threading.Thread(target=halfway, daemon=True).start()
+        with pytest.raises(pai.ServiceError) as raised:
+            conn.move(LOOK, name="look", timeout=5)
+        assert str(raised.value) == said
 
 
 def test_a_move_the_body_says_nothing_of_times_out(bridge, conn):
@@ -219,7 +242,7 @@ def test_an_earlier_moves_over_never_ends_the_wait_for_this_one(bridge, conn):
     # Builder #3's P2 on #9427 at 2450d01675: an over of an earlier send of the same name, told
     # after this request, ended the wait as "over", hiding this move's drop.
     body = FakeBody(bridge, stale=True, drop=True).known_to(conn)
-    with pytest.raises(pai.ServiceError, match="^the body dropped look: "):
+    with pytest.raises(pai.ServiceError, match="^the body dropped look, "):
         conn.move(LOOK, name="look", wait=True)
     body.drop = False  # and played: its own began, then its over
     assert conn.move(LOOK, name="look", wait=True) == {"name": "look", "state": "over"}
@@ -474,7 +497,7 @@ def test_why_a_move_dropped_is_asked_within_the_moves_own_time(bridge, conn):
     FakeBody(bridge, drop=True, after=0.01).known_to(conn)
     del bridge.kept["expression/state"]  # there, keeping nothing: a read waits its whole time
     started = time.monotonic()
-    with pytest.raises(pai.ServiceError, match="^the body dropped look: "):
+    with pytest.raises(pai.ServiceError, match="^the body dropped look, "):
         conn.move(LOOK, name="look", wait=True, timeout=0.3 + STALL)  # the drop must beat it
     assert time.monotonic() - started < 0.6 + 2 * STALL
 
@@ -543,8 +566,8 @@ def test_a_drop_says_the_bodys_reason_first_and_guesses_nothing_then(bridge, con
     body.fields = {"reason": f"a move this body cannot play: {names}"}
     with pytest.raises(pai.ServiceError, match=re.escape(f"{names}: reuse a move's name, or restart the body")):
         conn.move(LOOK, name="look")
-    body.fields = {}  # neither: only then the guess, said as one
-    with pytest.raises(pai.ServiceError, match=re.escape("the body gave no reason; maybe this name is new to it")):
+    body.fields = {}  # neither: said so, and nothing guessed
+    with pytest.raises(pai.ServiceError, match="^the body dropped look, and didn't say why$"):
         conn.move(LOOK, name="look")
 
 

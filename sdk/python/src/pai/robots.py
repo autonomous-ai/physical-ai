@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import socket
 import tempfile
+import threading
 import time
 from typing import Any
 from urllib.parse import urlsplit
@@ -203,24 +204,56 @@ def identify(target: str) -> str:
         return "lamp" if model == "unknown" and info["name"] == "lamp-bridge" else model
 
 
+def _look_up(host: str, port: int | None) -> list[tuple[Any, ...]]:
+    """``host``'s IPv4 addresses, or, where it has none, its IPv6 ones. On a Mac a robot's IPv6
+    address takes 5 s to come (measured on 2 January), so both are asked for side by side and
+    IPv4's answer doesn't wait for the other. OSError, as the lookup said it, where neither is found."""
+    def ask(family: int) -> list[tuple[Any, ...]]:
+        return socket.getaddrinfo(host, port, family, socket.SOCK_STREAM)
+
+    ipv6: list[tuple[Any, ...]] = []
+
+    def beside() -> None:
+        try:
+            ipv6.extend(ask(socket.AF_INET6))
+        except OSError:
+            pass  # what IPv4's lookup says is said
+
+    asking = threading.Thread(target=beside, name="robot lookup", daemon=True)
+    asking.start()
+    try:
+        return ask(socket.AF_INET)
+    except OSError:
+        asking.join()
+        if not ipv6:
+            raise
+        return ipv6
+
+
 def probe(name: str) -> tuple[str, str]:
     target = local(name)
     if not target or any(c.isspace() or c in "/?#@" for c in target):
         raise ValueError("use a robot name or address with an optional port")
     parts = urlsplit(client._url(target, client.DEFAULT_PORT))
     host = parts.hostname or ""
+    at = target
     try:
         ipaddress.ip_address(host)
     except ValueError:
         if not all(_LABEL.fullmatch(part) for part in host.split(".")):
             raise ValueError("invalid robot name") from None
         try:
-            entries = socket.getaddrinfo(host, parts.port, type=socket.SOCK_STREAM)
+            entries = _look_up(host, parts.port)
         except OSError as error:
             raise NotConnected(f"cannot resolve {host}: {error}") from error
-        if len({entry[4][0] for entry in entries}) > 1:
+        # A robot's name often has an IPv6 address beside its one IPv4 address: still one robot.
+        found = {entry[4][0] for entry in entries}
+        if len({each for each in found if ":" not in each} or found) > 1:
             raise ValueError(f"{host} has multiple addresses; select one explicitly")
-    profile = identify(target)
+        address = entries[0][4][0]
+        if ":" not in address:  # found once, never looked up again to connect
+            at = f"{address}:{parts.port or client.DEFAULT_PORT}"
+    profile = identify(at)
     if profile not in MODELS:
         raise ValueError(f"Unsupported robot model {profile} at {target}.")
     return target, profile
