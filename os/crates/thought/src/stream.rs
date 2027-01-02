@@ -6199,7 +6199,8 @@ impl Stream {
                         if running.asked_of.is_none() {
                             lines.retain(|line| !left_out.contains(line));
                             record.lines = lines;
-                            not_asked = record::only_thinks(&mut record, self.attends.is_some());
+                            not_asked =
+                                record::thinks_and_moves(&mut record, self.attends.is_some());
                         }
                         // Still about a line that an earlier moment told: the talk knows what became of it.
                         if matches!(said, Some(Listened::ForMe(_)))

@@ -11645,10 +11645,25 @@ async fn a_sentence_between_others_starts_no_job_of_its_own() {
     }
 }
 
-const THINKS: [&str; 3] = ["note", "web_search", "talk"];
+/// What a step that wasn't asked keeps: its note, look-up and talk, and its move and look, which go with the talk.
+const THINKS: [&str; 3] = ["note", "web_search", "moves"];
+
+/// Not asked, a step keeps its own move and look beside what only thinks, and its light and skills are taken out with the lines that
+/// wrote them: with no move a lamp beside somebody silent at the desk never stirred (Kai, 31 Dec, E7).
+#[test]
+fn a_step_not_asked_keeps_its_move_and_look_and_not_its_light_skill_or_fold() {
+    let mut record = record::parse(
+        "thought: they work\nactions:\n- act: stretch\n- light: warm\n- look: left\n- skill: dance\n- body: fold\n- body: stand\n- note: today: they work",
+    )
+    .unwrap();
+    let out = record::thinks_and_moves(&mut record, false);
+    let kinds = Vec::from_iter(record.actions.iter().map(|act| act.kind));
+    assert_eq!(kinds, [Kind::Act, Kind::Body, Kind::Note]);
+    assert_eq!(out.len(), 4);
+}
 
 /// It thinks by the clock and is asked what it wants to do once there is something new: at first, and as something came. In between it
-/// is told so, what it writes to do isn't done, and its history doesn't show it either.
+/// is told so, its light and skills aren't done, and its history doesn't show them either; its own move and look are.
 #[tokio::test]
 async fn in_its_own_time_it_is_asked_what_it_wants_to_do_when_something_is_new() {
     let quiet = || (Fresh::default(), awake());
@@ -11663,7 +11678,7 @@ async fn in_its_own_time_it_is_asked_what_it_wants_to_do_when_something_is_new()
     .await;
     let asked: Vec<bool> = did
         .iter()
-        .map(|did| did.iter().any(|act| act == "moves"))
+        .map(|did| did.iter().any(|act| act == "light"))
         .collect();
     assert_eq!(asked, [true, false, false, true, false], "{did:?}");
     assert_eq!(did[1], THINKS);
@@ -11678,7 +11693,7 @@ async fn in_its_own_time_it_is_asked_what_it_wants_to_do_when_something_is_new()
     }
     let kept = stream.history().pop().unwrap().1;
     assert!(
-        !kept.contains("scanning") && kept.contains("a quiet day"),
+        !kept.contains("warm") && kept.contains("scanning") && kept.contains("a quiet day"),
         "{kept}"
     );
 }
@@ -11893,7 +11908,7 @@ async fn with_somebody_there_it_is_asked_every_time() {
     let there = || (Fresh::default(), beside());
     let (did, told, _) = restless(&[there(), there(), there(), there()]).await;
     assert!(
-        did.iter().all(|did| did.iter().any(|act| act == "moves")),
+        did.iter().all(|did| did.iter().any(|act| act == "light")),
         "{did:?}"
     );
     assert!(!told.iter().any(|told| told.contains(crate::weigh::WEIGHED)));
