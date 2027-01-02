@@ -20,3 +20,5 @@ and hands what it found to one model. No people's words are in here; what the sc
 
 Sitting 3, the same memory and beside the talk all that stood in the lamp's list of what happened: `entries.py` (each entry once, out of the log), `all_that_was.py` (table, meaning, search),
 `exam_embed.rs` (the memory's own meaning model by itself); `at_that_time.py` is Sounds' and reads the time a question asks about.
+
+Sitting 4, what the nights wrote in place of the entries: `by_night.py` writes it from the third sitting's own table, piece by piece and read a second time; search, limits, times, page and model stay the third's.
