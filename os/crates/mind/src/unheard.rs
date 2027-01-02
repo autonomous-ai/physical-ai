@@ -4,8 +4,14 @@
 //! Left to the talk, it said "Okay. Ears shut." and called nothing: 11 of 20 such wishes ended with the lamp awake and
 //! saying that it doesn't hear, with other words for the function in 2 and 2, and told that its ears are open in 6
 //! (`deepseek-flash`, 28 Dec). So the person's words are asked about, beside the talk, and not what the lamp says to them.
-//! That question found 34 of 34 wishes and took none of 44 other lines for one, Vietnamese among both (our Qwen, the
-//! same day).
+//!
+//! **Two questions, the second only behind a yes.** One alone either loses wishes or puts the lamp to sleep on "Give me fifteen
+//! seconds.", which set a timer on the test lamp and shut its ears as well, and on 28 of 80 ordinary sentences made up to be hard (2 Jan, #13470). So the
+//! first ([`QUESTION`]) lets nearly no wish go by, and the second ([`SURE`]) tells it from a wish for silence, for time or for later.
+//! Yes to both: it sleeps. **Yes to the first alone is a doubt:** nothing is done, and the look back at the answer is told of it, with the
+//! whole talk before it ([`DOUBT`]). Of 116 wishes 103 sleep, 11 are a doubt and 2 are lost; of 160 ordinary sentences
+//! 9, 21 and 130, most of the 9 a wish for later ("when my sister comes at six"; our Qwen, print 4776). No single page did both;
+//! shown examples, or asked to say first what they want, it says yes to nearly everything.
 //!
 //! Nobody waits for it. A yes before the talk's first word goes first: the act is asked, the answer begun meanwhile is
 //! let go, and the talk is told what was done ([`Mind::unheard_first`]). A yes that comes later puts the lamp to sleep once
@@ -22,14 +28,39 @@ use tokio::sync::{mpsc, watch};
 
 /// Whether they want the lamp not to hear them from now on, filled with their words.
 const QUESTION: &str = include_str!("unheard.md");
+/// The same where that was a yes: said to the lamp, about its own ears, and for now?
+const SURE: &str = include_str!("unheard_sure.md");
+
+/// What the look back at the answer is told where nobody can tell.
+pub(crate) const DOUBT: &str = " By their words it may be that they don't want you to hear them from now on. It isn't sure, and your \
+ears are open. If that is what they mean, or you have just told them that you don't hear them, call go_to_sleep now. If they want \
+silence, some time, or it at a later moment, leave your ears as they are.";
+
+/// What those questions came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wants {
+    Yes,
+    No,
+    /// A yes to the first question alone.
+    Doubt,
+    /// No answer, or not in time.
+    Unknown,
+}
+
+/// Nothing until the questions are over.
+pub(crate) type Told = watch::Receiver<Option<Wants>>;
+
+/// Whether they have ended in a doubt by now. Nobody waits for it.
+pub(crate) fn in_doubt(told: &Told) -> bool {
+    *told.borrow() == Some(Wants::Doubt)
+}
 
 /// That question on its way. Dropped, it is closed at the model too.
 pub(crate) struct Asking {
     /// The words it is asked of.
     words: String,
     task: tokio::task::AbortHandle,
-    /// Nothing until it is over. Then whether they want it, or that nobody can tell.
-    wants: watch::Receiver<Option<Option<bool>>>,
+    wants: Told,
 }
 
 impl Drop for Asking {
@@ -41,49 +72,71 @@ impl Drop for Asking {
 impl Asking {
     /// Whether they want it, once the question is over: where nobody can tell, no.
     pub(crate) fn over(&self) -> Option<bool> {
-        match self.wants.has_changed() {
-            // Whoever asked is gone without a word.
-            Err(_) => Some(self.wants.borrow().flatten().unwrap_or(false)),
-            Ok(_) => self.wants.borrow().map(|wants| wants.unwrap_or(false)),
-        }
+        // Looked at first: gone without a word is no.
+        let gone = self.wants.has_changed().is_err();
+        let wants = self.wants.borrow().map(|wants| wants == Wants::Yes);
+        wants.or_else(|| gone.then_some(false))
     }
 
     /// The same question for somebody else who waits for it.
-    pub(crate) fn told(&self) -> watch::Receiver<Option<Option<bool>>> {
+    pub(crate) fn told(&self) -> Told {
         self.wants.clone()
     }
 
     async fn wanted(&mut self) -> bool {
         let over = self.wants.wait_for(Option::is_some).await;
-        over.is_ok_and(|wants| wants.flatten().unwrap_or(false))
+        over.is_ok_and(|wants| *wants == Some(Wants::Yes))
     }
 }
 
-/// The question of `they`, a person's words.
-fn ask(they: &str) -> Ask {
+/// `question` of `they`, a person's words.
+fn ask((question, what): (&str, &'static str), they: &str) -> Ask {
     let words = they.trim().replace('"', "'").replace(['\n', '\r'], " ");
-    let text = (QUESTION.trim_end()).replacen("{they}", &format!("\"{words}\""), 1);
+    let text = (question.trim_end()).replacen("{they}", &format!("\"{words}\""), 1);
     Ask {
         messages: vec![json!({"role": "user", "content": text})],
         ..Ask::default()
     }
-    .of(WHAT, A_WORD)
+    .of(what, A_WORD)
 }
 
 const WHAT: &str = "whether they want not to be heard";
+const WHAT_SURE: &str = "whether they surely want not to be heard";
 
-/// Whether an ask is that question.
+/// Whether an ask is the first question.
 pub fn is_asked(ask: &Ask) -> bool {
     ask.what == WHAT
 }
 
-/// What `model` says, if it answers in time. No other is asked: nobody has counted what another would say.
-async fn wants(model: Arc<dyn Model>, ask: Ask) -> Option<bool> {
-    let word = for_me::one_word(model.as_ref(), ask);
-    match tokio::time::timeout(PROMISED_WITHIN, word).await {
-        Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => Some(true),
-        Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => Some(false),
+/// Whether an ask is the second.
+pub fn is_asked_surely(ask: &Ask) -> bool {
+    ask.what == WHAT_SURE
+}
+
+/// What `model` says to one of them. No other is asked: nobody has counted what another would say.
+async fn says_yes(model: &dyn Model, ask: Ask) -> Option<bool> {
+    let word = for_me::one_word(model, ask).await.ok()?;
+    match word.to_ascii_lowercase().as_str() {
+        "yes" => Some(true),
+        "no" => Some(false),
         _ => None,
+    }
+}
+
+/// What both come to, if they are answered in time.
+async fn wants(model: Arc<dyn Model>, they: String) -> Wants {
+    let by = tokio::time::Instant::now() + PROMISED_WITHIN;
+    let first = says_yes(model.as_ref(), ask((QUESTION, WHAT), &they));
+    match tokio::time::timeout_at(by, first).await.ok().flatten() {
+        Some(true) => {}
+        Some(false) => return Wants::No,
+        None => return Wants::Unknown,
+    }
+    let sure = says_yes(model.as_ref(), ask((SURE, WHAT_SURE), &they));
+    match tokio::time::timeout_at(by, sure).await.ok().flatten() {
+        Some(true) => Wants::Yes,
+        // With no answer to the second nobody knows more than that it may be so.
+        Some(false) | None => Wants::Doubt,
     }
 }
 
@@ -114,13 +167,18 @@ impl Mind {
         }
         let model = Arc::clone(self.thinks_first.get()?);
         let (says, wanted) = watch::channel(None);
-        let (id, ask) = (line.line.clone(), ask(&words));
+        let (id, they) = (line.line.clone(), words.clone());
         let task = tokio::spawn(async move {
             let began = std::time::Instant::now();
-            let wants = wants(model, ask).await;
+            let wants = wants(model, they).await;
             eprintln!(
                 "pai-mind: line {id}: they want not to be heard: {}, known after {} ms",
-                wants.map_or("nobody can tell", |yes| if yes { "yes" } else { "no" }),
+                match wants {
+                    Wants::Yes => "yes",
+                    Wants::No => "no",
+                    Wants::Doubt => "it may be",
+                    Wants::Unknown => "nobody can tell",
+                },
                 began.elapsed().as_millis()
             );
             let _ = says.send(Some(wants));
@@ -146,6 +204,7 @@ impl Mind {
             return None;
         }
         let mut asking = self.unheard_asked(first.unheard.take(), line)?;
+        answer.may_be_unheard = Some(asking.told());
         let mut pieces = begun
             .take()
             .unwrap_or_else(|| (self.model).ask_telling(first.first.ask.clone(), first.by.taken()));

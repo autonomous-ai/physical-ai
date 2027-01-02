@@ -23,7 +23,8 @@ slow rows). Its light is put back afterwards.
 - `compare.py` is the match rule: the same actions in order, poses within 3 degrees, the same fixed
   words, gaps within max(0.5 s, 20 %), a move's step within 20 ms or 2 % (TEST.md, "What may differ in
   time"), the same exit, joints and light at the end (read once no joint has
-  moved for 2 s, or after 30 s).
+  moved for 2 s, or after 30 s). On the container the shoulder and the elbow may end lower or higher by a seat
+  (`SEATED`): a lamp with nothing to do settles into one of four postures and breathes.
 - `programs.py` lists the 28 rows: Part 3's lessons, Part 1's CLI pages (excluding network discovery
   with `pai robot ls` and browser launch with `pai env open live`) and Part 4's programs.
   Each row starts from a warm light; a real lamp's own light is put back after the run.

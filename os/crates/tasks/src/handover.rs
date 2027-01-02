@@ -63,10 +63,18 @@ impl Mark {
         if !answer.contains(&line) {
             return false;
         }
-        let last = answer.trim_end_matches(['\r', '\n']).rsplit_once('\n');
-        let marked = !truncated && last.is_some_and(|(_, tail)| tail == line);
+        let marked = self.asks(answer, truncated);
         *answer = answer.replace(&line, "").trim_end().to_owned();
-        marked && !answer.trim().is_empty()
+        marked
+    }
+
+    /// Whether `answer` asks the person, as [`Self::take`] tells it, the mark left in.
+    pub(crate) fn asks(self, answer: &str, truncated: bool) -> bool {
+        let line = self.line();
+        let last = answer.trim_end_matches(['\r', '\n']).rsplit_once('\n');
+        !truncated
+            && last.is_some_and(|(_, tail)| tail == line)
+            && !answer.replace(&line, "").trim().is_empty()
     }
 }
 

@@ -259,7 +259,7 @@ fn seconds(from_us: u64, now_us: u64) -> u32 {
     u32::try_from(now_us.saturating_sub(from_us) / 1_000_000).unwrap_or(u32::MAX)
 }
 
-/// When a sitting begun now counts from: `room/activity`'s arrival
+/// When a sitting begun now counts from: the arrival the world has
 /// (`arrived_us`, a gap under two minutes forgiven, whoever's face), but
 /// never before the chair last emptied (`emptied_us`,
 /// [`crate::keep::chair_emptied`]), so someone sitting down after another

@@ -452,6 +452,6 @@ function renderSections(t, force){
 window.renderSections = renderSections;
 document.querySelectorAll("#more > details").forEach(d => d.addEventListener("toggle", () => {
   if (d.id === "d-senses"){ if (d.open) Media.mount({camera: $("camera"), audio: $("audio")}); else Media.unmount(); }
-  if (d.id === "d-record" && !d.open){ if (past){ recordOf = ""; $("record").replaceChildren(); } else letGoOfRecord(); }
+  if (d.id === "d-record" && !d.open) closeRecord();
   if (d.open) renderSections(now(), true);
 }));

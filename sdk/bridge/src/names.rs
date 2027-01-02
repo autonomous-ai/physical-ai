@@ -125,7 +125,7 @@ mod tests {
                     ("light/reached", json!({"source": name, "light": light})),
                     ("light/outranked", json!({"source": name, "by": name})),
                     ("light/request", request.clone()),
-                    ("light/show", json!({"request": request})),
+                    ("light/show", json!({"request": request, "under": request})),
                     ("act/progress", json!({"id": "a1", "by": name})),
                     ("world/state", json!({"self": {"last": [{"by": name}]}})),
                 ]

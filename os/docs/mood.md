@@ -43,6 +43,10 @@ head, the ring and the arm breathe as one with nothing said for each breath.
 - **Somebody who begins to speak to the lamp ends it.** The lamp listens. Over the lamp's own words
   it does so once they are over, and they aren't while its voice stands still for that line (`voice/state`, `holds`): they keep the feeling they are said with ([0.517](contract/0.517.md)). One the world tells
   late, that was over before the feeling came, is what the lamp feels something about, and ends nothing.
+- **Until the talk has answered that line, the thinking's own isn't taken** (`held_by_other`), and isn't kept for later: a
+  step's mood was made before the line, and the lamp showed sad at a joke. The answer's feeling, or its `calm`, comes at
+  once and ends this; so does the end of an answer's words that name none. An answer to an earlier line doesn't. A line
+  nothing answers holds it back 20 s at the most (`ANSWER_OWED_US`).
 - **The same name again keeps nothing alive**, and begins nothing once it has gone (`felt_already`). It is a new feeling
   after a line somebody said to the lamp, after somebody came, after `calm` or another feeling, or when it is stronger.
 

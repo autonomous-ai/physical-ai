@@ -131,6 +131,16 @@ pub fn input(
     input
 }
 
+/// Now or a line's time as the list is given it: "18:30 on Sunday 27 December 2026"
+/// ([`pai_mind::time::dated`]), so a day said in a line ("on Friday", "next week") is read from
+/// the day it was said. Not the mind's time paragraph ([`pai_mind::time::told`]): cut at a
+/// line's 64 characters it read "The time\nIt is 6:30 in the evening, Sunday 27 December 2026.
+/// Sai", as if it were now: the input of both night lists of the M10 kit on #13165 (30 Dec),
+/// which dated a lunch moved that evening on that day.
+pub fn told(zone: Option<&pai_local_time::LocalTime>, at_unix_ms: u64) -> Option<String> {
+    zone.map(|zone| pai_mind::time::dated(zone, at_unix_ms))
+}
+
 /// What a round reads and writes, given by the program: memory's three services and the engine.
 pub trait World {
     /// `memory/recall`.
@@ -781,5 +791,20 @@ mod tests {
         assert_eq!(input["notes"], json!([]));
         // What it makes is what the engine takes.
         assert!(crate::list::ask(&input).is_ok());
+    }
+
+    /// A line's time reaches the list as its own day and hour, whole: the mind's time paragraph, cut at
+    /// 64 characters, read "The time\nIt is 6:30 in the evening, Sunday 27 December 2026. Sai" for
+    /// the line that moved a lunch, and both night lists of the M10 kit on #13165 dated it that day.
+    #[test]
+    fn a_lines_time_is_told_as_the_day_and_hour_it_was_said() {
+        let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        // 18:30 on 27 December 2026 in Ho Chi Minh City (UTC+7).
+        let at = 1_798_371_000_000;
+        assert_eq!(
+            told(Some(&zone), at).as_deref(),
+            Some("18:30 on Sunday 27 December 2026")
+        );
+        assert_eq!(told(None, at), None, "no zone, no time");
     }
 }

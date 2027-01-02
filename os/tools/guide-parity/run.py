@@ -80,6 +80,9 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
     if recorded == current:
         return True
     text = source(program)
+    # One line of comment came with Brain v3; what the program does is as it was recorded.
+    text = text.replace("# A lamp on Brain v3 looks at people by itself, and mostly passes this wish over: "
+                        'see guide/concepts.md, "Motion".\n', "")
     # Reconstruct the recorded spelling only. Any changed argument still invalidates the recording.
     for new, old in (("topic pub", "pub"), ("topic sub", "echo"), ("topic hz", "hz"),
                      ("topic ls", "ls"), ("service call", "call"), ("program deploy", "deploy"),
@@ -467,7 +470,8 @@ def main() -> int:
                 failing.append((program, "STALE: the program changed since its real recording"))
                 failed += 1
                 continue
-            found = compare(got, real, program.tick, LINK_S, commands_in_gaps(program), program.edge)
+            found = compare(got, real, program.tick, LINK_S, commands_in_gaps(program), program.edge,
+                            settles=bool(args.virtual))
             matched += not found
             known = expected.get(program.id)
             left = found

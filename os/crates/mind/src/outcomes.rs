@@ -351,17 +351,17 @@ impl Said {
     }
 }
 
-/// `tasks/progress`' reader, by its one writer.
-#[cfg(target_os = "linux")]
-fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
+/// `tasks/progress` for the thread `name`, by its one writer.
+#[cfg(all(target_os = "linux", not(test)))]
+pub(crate) fn subscribe_works(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
     let (topic, kind) = (TasksProgress::TOPIC, TasksProgress::TYPE);
-    bus.subscribe_from(topic, SUBSCRIBER, kind, TasksProgress::WRITERS)
+    bus.subscribe_from(topic, name, kind, TasksProgress::WRITERS)
 }
 
 /// Off Linux no sender is named, so a writer list would take nothing.
-#[cfg(not(target_os = "linux"))]
-fn subscribe_works(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(TasksProgress::TOPIC, SUBSCRIBER, TasksProgress::TYPE)
+#[cfg(not(all(target_os = "linux", not(test))))]
+pub(crate) fn subscribe_works(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(TasksProgress::TOPIC, name, TasksProgress::TYPE)
 }
 
 /// `act/progress`' reader.
@@ -376,16 +376,29 @@ pub fn read(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
     keep_from(subscriber, kept)
 }
 
-/// As [`read`], the work there is (`tasks/progress`), from `pai-tasks` alone.
+/// As [`read`], the work there is, as the world has it (`self.tasks`), and which run of the tasks part said it.
 pub fn read_works(bus: &Bus, kept: Arc<Kept>) -> io::Result<()> {
-    let subscriber = subscribe_works(bus)?;
-    each(
-        subscriber,
-        "mind-works",
-        move |works: TasksProgress, boot| {
-            kept.works_from(works, Some(boot));
-        },
-    )
+    let mut works = crate::from_world::Reads::on(
+        crate::from_world::subscribe(bus, "mind_works")?,
+        |world| Some((world.works()?, world.works_by().map(str::to_owned))),
+        subscribe_works(bus, "mind_works")?,
+        |message| Some((message.parse().ok()?, Some(message.header.boot.clone()))),
+    );
+    let reads = move || loop {
+        match works.next() {
+            Ok(Some((works, by))) => kept.works_from(works, by),
+            Ok(None) => {
+                let _ = pai_bus::wait(works.both(), READ_EVERY);
+            }
+            Err(error) => {
+                eprintln!("pai-mind: the work there is: {error}");
+                std::thread::sleep(READ_EVERY);
+            }
+        }
+    };
+    (std::thread::Builder::new().name("mind-works".into()))
+        .spawn(reads)
+        .map(drop)
 }
 
 /// The reading thread, on a subscription already made (a test names its senders).

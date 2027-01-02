@@ -33,8 +33,8 @@ one picture for one ask, is.
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
+| `consent/state` | – | `pai-setup` |
 | `gate/senses` | kept | `pai-gate` |
-| `hearing/turn` | kept | `pai-hear` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-sound` |
@@ -55,13 +55,13 @@ From the hardware: the camera.
 | `eyes/near` | – | – |
 | `humans/bodies/tracked` | – | `pai-eyes`, `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-control`, `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `humans/familiar` | – | `pai-world` |
 | `humans/gestures` | – | `pai-world` |
-| `humans/hands/tracked` | – | – |
-| `room/activity` | – | `pai-seen`, `pai-world` |
+| `humans/hands/tracked` | – | `pai-control` |
+| `room/activity` | – | `pai-world` |
 | `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
-| `room/stood_up` | – | `pai-seen`, `pai-world` |
+| `room/stood_up` | – | `pai-control`, `pai-world` |
 
 ## Services and actions
 
@@ -97,8 +97,6 @@ None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
 Look at these first. This is a reading of the code, not a ruling:
 
-- `CUE_SPEAKING_S`, 10 s of `CUE_WINDOW_US`, 20 s (`doing_now.rs`): how much
-  speaking counts as "on a call".
 - `REGULAR_FROM`, 2.0, and `CLOSE_FROM`, 8.0 (`who.rs`): when a known person
   becomes "regular" or "close".
 - `FACE_LEFT_US`, 3.5 s (`away.rs`): how long after a face is gone, in a room

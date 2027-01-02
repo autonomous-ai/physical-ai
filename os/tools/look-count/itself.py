@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which model and which agent it runs on, asked of a real model, with nothing to build.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… [RUNS=2] python3 -B itself.py OUT.jsonl QUESTIONS.json
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… MODEL=… [RUNS=2] python3 -B itself.py OUT.jsonl QUESTIONS.json
 
 `itself_request.json` holds the request `pai-mind` really sends (its text and its functions, recorded by `look_count`
 against a stand-in), what `status` tells it, and the page about itself and the function as they were before. Every
@@ -26,9 +26,9 @@ ROUNDS = 3
 def ask(body):
     """One answer: its words and its calls."""
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "itself-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=60) as reply:
         message = json.load(reply)["choices"][0]["message"]
     return message.get("content") or "", message.get("tool_calls") or []

@@ -6,6 +6,7 @@
 import { topics as installedNames } from "./bridge_names.js";
 import * as ops from "./operations.js";
 import * as wire from "./wire.js";
+import { world } from "./world.js";
 import { RobotError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic } from "./errors.js";
 
 const legacyNames = new Map([...installedNames].map(([old, current]) => [current, old]));
@@ -390,6 +391,8 @@ export class Robot {
 
   get program() { return ops.programs(() => this); }
   get skill() { return ops.skills(() => this); }
+  /** What this robot knows of the moment, by parts: world.now(), world.me() and their like. */
+  get world() { return world(() => this); }
   say(text, { timeout = 35 } = {}) {
     if (typeof text !== "string" || !text.trim()) throw new TypeError("Provide text to say.");
     return this.call("voice/say", { text }, { timeout });
@@ -491,6 +494,7 @@ export class Robot {
         return;
       }
       listened.last = value;
+      listened.lastAt = performance.now();
       for (const inbox of listened.inboxes) inbox.offer(value);
     } else if (op === wire.SERVICE_CALL_RESPONSE) {
       const { call, payload } = wire.serviceCallResponse(data);
@@ -636,7 +640,7 @@ export class Robot {
   _attach(topic, size) {
     let listened = this._topics.get(topic);
     if (listened === undefined) {
-      listened = { subscription: undefined, inboxes: new Set(), last: undefined };
+      listened = { subscription: undefined, since: 0, inboxes: new Set(), last: undefined, lastAt: 0 };
       this._topics.set(topic, listened);
     }
     const inbox = new Inbox(size, this, topic);
@@ -647,6 +651,18 @@ export class Robot {
     return inbox;
   }
 
+  /** When the newest message of a topic listened to here came (performance.now()); null: none is held. */
+  _lastAt(topic) {
+    const listened = this._topics.get(topic);
+    return listened?.last === undefined ? null : listened.lastAt;
+  }
+
+  /** Since when the robot has the topic and it is listened to here; null: it hasn't, or it isn't. */
+  _listenedSince(topic) {
+    const listened = this._topics.get(topic);
+    return listened?.subscription === undefined ? null : listened.since;
+  }
+
   _subscribeTo(topic, listened) {
     if (listened.subscription !== undefined) {
       this._bySubscription.delete(listened.subscription);
@@ -655,6 +671,7 @@ export class Robot {
     const id = ++this._ids;
     listened.subscription = id;
     listened.last = undefined;
+    listened.since = performance.now();
     this._bySubscription.set(id, topic);
     this._send({ op: "subscribe", subscriptions: [{ id, channelId: this._channelOf.get(topic) }] });
   }

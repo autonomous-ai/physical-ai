@@ -54,16 +54,17 @@ impl Saying {
         self.own.between(from_us, until_us)
     }
 
-    /// Its words that sounded in a line from its start to its end, `until_us`: the line is read from all of that. None where
-    /// somebody's words had been read (`read_us`) and had ended (`spoke_us`) before the lamp said anything in it.
-    pub(super) fn until_its_end(
+    /// Its words that sounded in a line from where that was read (`from_us`) to its end, `until_us`. Where somebody's words had
+    /// been read (`read_us`) and had ended (`spoke_us`) before the lamp said anything since they began (`began_us`), what it says
+    /// behind them isn't in them: then to their last sound alone.
+    pub(super) fn in_its_sound(
         &self,
-        from_us: u64,
+        (from_us, began_us): (u64, u64),
         spoke_us: u64,
         read_us: Option<u64>,
         until_us: u64,
     ) -> Option<String> {
-        self.own.until_its_end(from_us, spoke_us, read_us, until_us)
+        (self.own).in_its_sound((from_us, began_us), spoke_us, read_us, until_us)
     }
 
     /// Whether the last of them stand in a question, also when the rest of it wasn't said yet.
@@ -139,16 +140,16 @@ impl Own {
         }
     }
 
-    fn until_its_end(
+    fn in_its_sound(
         &self,
-        from_us: u64,
+        (from_us, began_us): (u64, u64),
         spoke_us: u64,
         read_us: Option<u64>,
         until_us: u64,
     ) -> Option<String> {
         let theirs_us = read_us.map(|read_us| read_us.max(spoke_us));
-        if theirs_us.is_some_and(|theirs_us| self.between(from_us, theirs_us).is_none()) {
-            return None;
+        if theirs_us.is_some_and(|theirs_us| self.between(began_us, theirs_us).is_none()) {
+            return self.between(from_us, spoke_us);
         }
         self.between(from_us, until_us)
     }
@@ -164,7 +165,7 @@ impl Own {
         };
         let forgot_us = told.and_then(|list| list.forgot_us);
         let oldest_us = told
-            .and_then(|list| list.entries.first())
+            .and_then(|list| list.reaches_back_to())
             .map(|entry| entry.at_us);
         let last_us = said()
             .map(|entry| entry.at_us)
@@ -329,7 +330,8 @@ mod tests {
         let mut own = Own::default();
         own.says(piece(0, "Good night!", 0, Some(24_000)));
         sounds(&mut own, 0, 1, 102 * S);
-        let own_in = |spoke_us, read_us| own.until_its_end(100 * S, spoke_us, read_us, 103 * S);
+        let own_in =
+            |spoke_us, read_us| own.in_its_sound((100 * S, 100 * S), spoke_us, read_us, 103 * S);
         assert_eq!(own_in(101 * S, Some(101 * S + S / 2)), None);
         // Nothing read, read with its voice in it, or somebody spoke on over its voice.
         for (spoke_us, read_us) in [
@@ -339,7 +341,31 @@ mod tests {
         ] {
             assert_eq!(own_in(spoke_us, read_us).as_deref(), Some("Good night!"));
         }
-        assert_eq!(own.until_its_end(100 * S, 101 * S, None, 102 * S), None);
+        assert_eq!(
+            own.in_its_sound((100 * S, 100 * S), 101 * S, None, 102 * S),
+            None
+        );
+    }
+
+    /// "Once there was a fox" was read from before the line began, as its ear says: whether that is the lamp's own is asked with all
+    /// of it, also where its voice was over as the line began. What it says back behind somebody's words, read by then, isn't.
+    #[test]
+    fn a_line_read_from_before_its_start_is_held_against_what_was_said_from_there() {
+        let mut own = Own::default();
+        own.says(piece(0, "Once there was a fox", 0, Some(4 * 24_000)));
+        own.says(piece(1, "Good night!", 5 * 24_000, Some(6 * 24_000)));
+        sounds(&mut own, 0, 4, 100 * S);
+        sounds(&mut own, 5, 1, 107 * S);
+        let fox = Some("Once there was a fox");
+        // Begun within its last words, and behind them.
+        for (began_us, without) in [(103 * S, Some("a fox")), (104 * S, None)] {
+            let read_us = Some(106 * S + S / 2);
+            let held = |from_us| own.in_its_sound((from_us, began_us), 106 * S, read_us, 106 * S);
+            assert_eq!(held(began_us).as_deref(), without);
+            assert_eq!(held(100 * S).as_deref(), fox);
+        }
+        let back = own.in_its_sound((100 * S, 104 * S), 106 * S, Some(106 * S), 108 * S);
+        assert_eq!(back.as_deref(), fox, "its own good night isn't in theirs");
     }
 
     /// "Your mail:", the mail, "Shall I answer it?": the lamp asks nothing before its question, and is told of the mail
@@ -465,6 +491,13 @@ mod tests {
         let mut later = list("say-0", 102 * S, None);
         later.entries[0].said = None;
         assert_eq!(until(Some(&later), 103 * S), None);
+        // Nor does an old find in front, which stays longer than the rest, say that it goes back further.
+        let find = serde_json::json!({"n": 1, "at_us": 90 * S, "since_us": 80 * S, "kind": "found",
+            "found": {"what": "gone, the cup", "thing": true}});
+        let mut behind = later.clone();
+        (behind.n, behind.entries[0].n) = (2, 2);
+        (behind.entries).insert(0, serde_json::from_value(find).unwrap());
+        assert_eq!(until(Some(&behind), 103 * S), None);
         later.entries[0].at_us = 99 * S;
         assert_eq!(until(Some(&later), 103 * S), all);
     }

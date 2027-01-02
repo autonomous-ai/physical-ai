@@ -645,6 +645,13 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check().is_ok(), right, "{until_us:?} {sure}");
     }
+    // From where it was read, when that is before it began (contract 0.623).
+    for (from_us, right) in [(0, false), (1, true), (2, true), (3, false)] {
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": true,
+            "called": {"open": false}, "start_us": 2, "words": "good", "read_from_us": from_us}))
+        .unwrap();
+        assert_eq!(line.check().is_ok(), right, "{from_us}");
+    }
     // Its words so far, while it is still being said (contract 0.158).
     let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
         "called": {"open": false}, "start_us": 1, "words": "good"}))
@@ -1311,7 +1318,21 @@ fn a_mind_decision_names_acts_and_never_words() {
         ..read.clone()
     };
     assert_eq!(story.check(), Ok(()));
+    // Why it put the lamp to sleep (0.622), also where it said nothing.
+    let slept = MindDecision {
+        sleeps: Some(pai_msgs::Sleeps::Unheard),
+        ..line(false, &[], Some("no_words"))
+    };
+    assert_eq!(slept.check(), Ok(()));
+    assert_eq!(
+        serde_json::to_value(&slept).unwrap()["sleeps"],
+        json!("unheard")
+    );
     for bad in [
+        MindDecision {
+            cause: pai_msgs::MindCause::Moment,
+            ..slept
+        },
         MindDecision {
             quiet: Some("busy".into()),
             ..read.clone()
@@ -1372,6 +1393,7 @@ fn state() -> Value {
 fn view() -> Value {
     let mut value = state();
     let more = json!({
+        "unknown": [],
         "people": [{"track": "f1", "known": true, "familiar": "regular", "near": true,
                     "facing": true, "speaking": false, "here_s": 600}],
         "here": {"someone": true, "since_us": 2},
@@ -1420,7 +1442,9 @@ fn the_world_view_is_todays_state_with_the_additions_beside_it() {
     // as it was.
     let bare: WorldView = serde_json::from_value(state()).unwrap();
     assert_eq!(bare, WorldView::from_state(today));
-    assert_eq!(serde_json::to_value(&bare).unwrap(), state());
+    let mut said = state();
+    said["unknown"] = json!([]);
+    assert_eq!(serde_json::to_value(&bare).unwrap(), said);
     let with = |change: &dyn Fn(&mut WorldView)| {
         let mut view = read.clone();
         change(&mut view);
@@ -3602,6 +3626,8 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             "aware": {"at_us": 5, "what": "Sam is back."},
             "saw": {"at_us": 4, "what": "A mug by the window."},
             "withheld": {"at_us": 2, "why": "care"},
+            "waits": [{"skill": "stuffy-air", "kind": "dusty", "since_us": 3}, {"skill": "quiet-focus", "since_us": 4, "people": ["p-1"]}],
+            "said": [{"skill": "stuffy-air", "kind": "stuffy", "at_us": 4}],
         }),
         &["at_us", "thinking", "since_us"],
     );
@@ -3666,6 +3692,25 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
                 };
                 pai_msgs::WorldSelf::LAST_MOST + 1
             ],
+            ..read.clone()
+        },
+        MindState {
+            said: vec![pai_msgs::MindSaid {
+                at_us: read.at_us + 1,
+                ..read.said[0].clone()
+            }],
+            ..read.clone()
+        },
+        // One skill waits once, and not since after it was said.
+        MindState {
+            waits: vec![read.waits[0].clone(), read.waits[0].clone()],
+            ..read.clone()
+        },
+        MindState {
+            waits: vec![pai_msgs::MindWish {
+                since_us: read.at_us + 1,
+                ..read.waits[0].clone()
+            }],
             ..read.clone()
         },
         MindState {
@@ -4016,5 +4061,36 @@ fn whether_a_line_fits_is_asked_in_one_form() {
         serde_json::json!({"fits": {"id": "a-1", "words": "x".repeat(100_000)}}),
     ] {
         assert!(of(bad).unwrap().is_err());
+    }
+}
+
+/// Whoever takes a line out of the world's list has it as the ears said it, so nobody needs `hearing/line` beside it (contract 0.589).
+/// `HappenedLine::of` doesn't build with a field that has no place; this shows that each has its own.
+#[test]
+fn a_line_comes_out_of_the_list_as_it_was_heard() {
+    use pai_msgs::{Happened, HappenedLine, WorldEventKind};
+    let whole = json!({"line": "l-1", "final": true, "called": {"open": true, "why": "name"}, "who": 1, "face": "face-3",
+        "seen_by": "face", "faced": true, "start_us": 5, "words": "mấy giờ rồi", "words_before_name": true,
+        "sound": {"for_ms": 900, "voice": 2, "sure": 90}, "voices": [{"of": "l-0", "voice": 2, "sure": 80}],
+        "person_sure": 97, "opened": "person", "care": true, "harm": true, "again": "better", "language": "vi",
+        "other_reading": {"language": "en", "words": "Hey Lamp"}});
+    let nothing = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": 5, "cut_answer": true,
+        "again": "none", "first_words": "and then she said", "not_by": [4], "seen_by": "nobody_in_view"});
+    let unread = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": 5,
+        "words_unknown": true, "again": "coming"});
+    for said in [whole, nothing, unread] {
+        let line: HearingLine = serde_json::from_value(said).unwrap();
+        let entry = json!({"n": 1, "kind": WorldEventKind::Heard, "at_us": 9, "since_us": 5, "ref": "l-1",
+            "heard": HappenedLine::of(&line)});
+        let mut entry: Happened = serde_json::from_value(entry).unwrap();
+        assert_eq!(entry.line().unwrap(), line);
+        // What the mind made of it is its own word, and never comes back as the ears'.
+        let settled = if line.called.open {
+            json!({"open": false})
+        } else {
+            json!({"open": true, "why": "for_me"})
+        };
+        entry.heard.as_mut().unwrap().called = serde_json::from_value(settled).unwrap();
+        assert_eq!(entry.line().unwrap(), line);
     }
 }

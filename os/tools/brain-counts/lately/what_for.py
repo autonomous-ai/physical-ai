@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Told what a sign and a move of its own were for (contract 0.436), does the lamp say so when asked, and only then?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [RUNS=1] python3 -B what_for.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [RUNS=1] python3 -B what_for.py
 
 Each line of asks.jsonl goes to the talk's model twice, one call after the other: with what it did lately as a bare name
 ("you did light.warm"), and in the words of this checkout. The request is the one `pai-mind` really sends, recorded
@@ -54,9 +54,9 @@ def lately(did, new):
 
 def ask(body, within=60):
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "lately-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=within) as reply:
         answer = json.load(reply)
     usage = answer.get("usage") or {}

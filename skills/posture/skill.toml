@@ -3,7 +3,7 @@
 # names no condition. When, is its `when` in SKILL.md: the lamp picks it (docs/skills.md).
 needs = ["eyes", "body", "voice"]
 kind = "core"
-version = "2.0.0"
+version = "2.2.0"
 
 # What it may read and use, and nothing more.
 [permissions]
@@ -28,8 +28,9 @@ upper_arm = "posture"
 lower_arm = "posture"
 general = "posture"
 
-# Said only while the reading of how they sit names it. Without pictures there is none, and leaning in is what's left.
+# Said only while the reading of how they sit names it. Without pictures there is none, and leaning in is what's left: that the eyes see by the face alone.
 [seen]
+leaning_in = "signals.desk.state"
 neck = "signals.desk.posture.region"
 trunk = "signals.desk.posture.region"
 upper_arm = "signals.desk.posture.region"

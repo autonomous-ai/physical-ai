@@ -12,8 +12,8 @@ One handler, `Mind::hear`, has two ways in:
   (`act/ask`), as the model writes it, until it is told that nobody will hear more.
 - **A loopback chat-completions endpoint** for the eval (`pai-mind-eval`),
   `POST /v1/chat/completions` on `--listen` (default `127.0.0.1:18454`): one user message with model
-  `lamp-mind`, streaming on. It takes a line from
-  the voice's unit alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
+  `lamp-mind`, streaming on. It takes none from
+  a service: on Linux a caller inside any systemd service (an agent's task, an app) gets
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
   session) is refused too where systemd runs the host, as on a lamp; it is taken only where no
@@ -48,8 +48,8 @@ with the world view and what memory recalls for it, and says it through the voic
 answers `{taken, said}` as soon as the voice has taken the first clause, inside `deadline_ms`; the rest follows once
 written, unless a person's line or a newer moment has begun (one moment at a time). The ask to the voice carries the same
 deadline, so the voice never starts words it was asked too late, and words it took past it are stopped (`cancel`). Past the
-deadline, or with the voice refusing, nothing is said and nothing taken. A talk is said once by its id. While somebody is on
-a call (`world/doing`, contract 0.5) the lamp's own words wait, and what a person is doing never reaches the model.
+deadline, or with the voice refusing, nothing is said and nothing taken. A talk is said once by its id. While others talk
+to each other the lamp's own words wait, and what a person is doing (`world/doing`, contract 0.5) never reaches the model.
 
 ## Acts
 

@@ -73,6 +73,6 @@ It displays camera images and spoken words, so use it only on a lamp you have pe
 
 ## Update these pages
 
-From `os/` run `python3 tools/program-pages/pages.py` to regenerate the index and facts blocks.
+From `os/` run `python3 tools/program-pages/pages.py` to regenerate the index, the facts blocks and [the bus's list](../topics.md).
 Append `--check` to compare without writing. The tool uses Cargo metadata, the Rust scan and the contract.
 Review indirect calls in `product_scan` when changing a wrapper. Edit the job in each page’s title.

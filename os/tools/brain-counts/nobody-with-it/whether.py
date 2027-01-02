@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The thinking wished to say something. Is there somebody here it is for? Asked by itself, before it is put into words (the PM on #13038, 8141764910).
 
-    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... whether.py [--until MS] DAY...     # at most 200 calls of one word, one at a time, by the talk's own model
+    PAI_SENSOR_RELAY_BASE=... PAI_SENSOR_RELAY_KEY=... TALK=... whether.py [--until MS] DAY...     # at most 200 calls of one word, one at a time, by the talk's own model
     whether.py [--until MS] --dry DAY...     # how many there are, asks nothing
     ... whether.py [--until MS] --built DAY...     # as it is built: some 190 calls of one word where 44 are asked
     ... whether.py --dangers                 # 40 calls: which danger is missed

@@ -1774,7 +1774,7 @@ this room" until someone asks to be recognised.
   memory owner's yes on #4710), their memory `id` too (#2176), kept through a
   rename, `person_id` of the name for anyone remembered before it, never
   two people's (ids already held are kept first, then the rest given one;
-  the voice follows the eyes' switch) ([memory.md](memory.md#each-persons-own-764)). At most 20 people. No
+  the voice follows the eyes' switch) ([memory.md](memory-software-v2.md#each-persons-own-764)). At most 20 people. No
   picture is kept, and no print leaves the lamp. With `PAI_ACTIVITY=on`
   the sitter's prints (up to six, for telling the sitter from others) are
   held in memory for the sitting only, never in this file
@@ -2008,7 +2008,7 @@ this room" until someone asks to be recognised.
   `humans/faces/tracked` (`f3`), kept with the name and gone with it
   (`KnownNow::keep`). Only that id: no picture, print or name. It is what
   lets the voice tell whether the face seen speaking is the known
-  person's ([memory.md](memory.md#how-the-voice-uses-it)). Only the voice
+  person's ([memory.md](memory-software-v2.md#how-the-voice-uses-it)). Only the voice
   is given it.
 - **Permission to name a visitor in guard mode** (#1997, #2562).
   The eyes still take these requests on `eyes/who`, from the voice (or root
@@ -2048,14 +2048,14 @@ this room" until someone asks to be recognised.
     `known_faces::note`).
   - With a memory, what a known person asks it to keep and what they say
     goes to their own scope, and a recall asks theirs first, then the
-    room's (#764, [memory.md](memory.md#each-persons-own-764)). Forgetting
+    room's (#764, [memory.md](memory-software-v2.md#each-persons-own-764)). Forgetting
     a face does not forget what that person said.
   - With a memory, each provider session is one person's: when the known
     person changes (someone else known after 10 s with the one before
     unseen, or at once when the one before was last seen 30 s ago; nobody
     after 30 s unseen and two minutes with nothing said), a new
     session is opened between turns and told only their thread and kept
-    things ([memory.md](memory.md#a-session-for-each-person-764-follow-up)).
+    things ([memory.md](memory-software-v2.md#a-session-for-each-person-764-follow-up)).
 
 On lamp-4ace on 2026-10-15 at 08:22, with the office empty, the socket
 answered `list` and `who` at once, `remember` with `no_face` after 4.0 s,
@@ -3780,19 +3780,6 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
   `none` with the largest share. An embedding older than `SPAN` (26.25 s:
   4 reads and one more) leaves the mean, so while asks fail the mean never
   reaches back minutes; the first read after a forgetting is one frame's.
-- **The call cue (`doing_now::CallCue`):** "speaking, and not to the lamp,
-  is on a call". Over the last 20 s of looks: one face in view in at least
-  half of them, that face read speaking (`humans/faces/tracked`'s `yes`,
-  whoever's guess) in at least 10 of its seconds (a second reads speaking
-  when half its looks do), and the voice saying nothing in them
-  (`voice/state` `speaking`, read fresh each look as for the answer's turn;
-  the rule scored offline, below, read the voice's answers from
-  `voice/turn` and `voice/decision` instead, which the eyes don't read:
-  the voice speaks when it answers, so this stands in for it).
-  While it holds, the read is `on_a_call` whatever the head says, its
-  confidence the share of the 20 s read speaking. It uses only the eyes'
-  own speaking read and the `voice/state` they already read
-  (`PAI_EYES_SPEAKING=on`); without them it never holds.
 - **No answer, no read:** there is no CPU model. With the model not yet in
   the Store, the op refused, late or its breaker open, nothing is said; the
   breaker opens after 3 failures and says "no activity read", for
@@ -3804,7 +3791,7 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
 - **Nothing is kept:** no picture outlives its read and no embedding is
   written anywhere. The 4 embeddings are in memory only, dropped after no
   face for 30 s (`FORGET_AFTER`), when the camera closes (as Light-ASD's
-  crops; the call cue's 20 s of looks go then too), or at the next due look
+  crops), or at the next due look
   once the yes is gone (within 5.25 s), a read asked before that dropped
   when it comes back. The yes is read again before each read is said
   (`doing_now::said_with_yes`), so a read in flight when the yes went (up
@@ -3819,11 +3806,12 @@ of 182 it had never seen. It was fitted on, from where it stood, with 3,392
 people doing none and 2,602 doing one. On 690 photos and clips neither had
 seen (float, on a Mac): 563 right against 468; none 136 of 182 against 43; the
 six 427 of 508 against 425; and of the times it names one it is wrong 81 of
-508 against 210 of 635. The one thing the lamp does with it is to hold its own
-words while somebody is on a call, from a share of 0.5 on (`pai-mind`'s
-`SURE_ENOUGH`): on 677 of them that held them for 82 of 87 calls against 79,
-and for 6 of 590 others against 24. Not read again with it: the three measures below, the
-int16 embedding, a lamp.
+508 against 210 of 635. Nothing on the lamp goes by it since 2 January 2027,
+and `world/doing` passes it on for the recordings alone. Until then the lamp held its own words while
+it named a call at 0.5 or more: on 677 of them that was so for 82 of 87 calls,
+and for 6 of 590 others. But beside somebody silent with a headset on, nobody
+on a call, it named one in 28 of 100 readings (#13392). Not read again with it:
+the three measures below, the int16 embedding, a lamp.
 
 **Offline, the head before it:** each item read as the lamp reads it, the mean of 4 frames'
 embeddings (a still's one frame), each frame cut as the eyes cut it
@@ -3912,13 +3900,12 @@ twice 256's). Other models were measured the same way and read less:
 smaller ones with permissive weights (TinyCLIP ViT-8M, MIT; Perception
 Encoder Core T16, MobileNetV4 and other ImageNet backbones, Apache-2.0) read
 51 to 64% of the six.
-The call cue, scored on 11 runs of AMI close-ups played to lamp-6baf (the
-lamp's own speaking reads and voice): talk caught in 95 of 121 stretches
-(79%; 109, 90%, with the voice's answers to the played talk ignored, as
-nobody spoke to the lamp); a call wrongly said in 2 of 99 quiet stretches
-and 3 of 77 with others talking (lamp-vision-evals
-`data/mood-activity-20261215/activity/call-cue-results.txt`; that rule
-read the voice's answers, where the lamp's reads `voice/state`, above).
+Until 2 January 2027 a rule stood over the head: one face talking for 10 of
+the last 20 s, the lamp silent, was `on_a_call`. It had been scored on films of
+meetings, where whoever talks isn't on a call, and in a meeting played to the
+lamp all 111 of its calls were wrong (#13392). Of a call with no telephone to
+be seen, by headset or the computer's loudspeaker, nothing the eyes see says so
+now; what is heard still may (`pai-mind`, whom a line was said to).
 On lamp-9e5f (16 Dec; lamp-vision-evals `data/activity-npu-20261216/kit`,
 `timing`) the model's run takes 435 ms at p50 and 447 ms at p95 (npu.md,
 "`activity`"): 8.3% of the NPU at one run each 5.25 s, 4.4% at one each
@@ -3995,13 +3982,12 @@ planes read red first; the embeddings made of length one and the last 4
 averaged, one older than the span left out; the head's seven shares as
 `W x + b` and a softmax, and the 0.35 line; the head naming the JSON it
 was made from; a read come back after the yes went dropped with the window;
-the call cue forgetting its looks; the window forgotten after 30 s
+the window forgotten after 30 s
 with no face, a late read dropped;
 no picture offered without the seen-activity yes (`due`: no yes, or a
 follower that heard none), and the yes as `consent/state` says it from a
 test's publisher (no message, a stale one, the face-expressions yes alone,
-or a kept no beside a yes to the rest offer nothing); the square's edge at 34.3 px (240 wide: the middle square); the call cue's 10 of 20 s,
-the voice speaking and two faces. `npu/tests.rs`: `,activity` in the switch,
+or a kept no beside a yes to the rest offer nothing); the square's edge at 34.3 px (240 wide: the middle square). `npu/tests.rs`: `,activity` in the switch,
 its answer's 768 numbers, its breaker's words. `bus_out.rs`: said only when
 switched on, a kind and a confidence, good for 15 s.
 
@@ -4542,7 +4528,7 @@ and no picture is kept or leaves the lamp. `from` says what judged it, and
 the score is on that one's scale: the corners' in eye distances a look
 (`yes` from 0.02), the mesh's in inner-lip gap over face height (`yes` from
 0.015, below). The second route reads it with
-`PAI_SECOND_SPEAKING_FACE=on` ([memory.md](memory.md#how-the-voice-uses-it)),
+`PAI_SECOND_SPEAKING_FACE=on` ([memory.md](memory-software-v2.md#how-the-voice-uses-it)),
 with the known face's id the eyes give with the name
 ([Who is known, asked](#who-is-known-asked-10152)).
 
@@ -4970,11 +4956,7 @@ with none read under this passing id, and once the camera closed.
   from 96 ms before the first; a
   pause with no window at 0.05 or over is inside it while it is under
   0.64 s; it ends with its last such window. **The line is these spans
-  alone** for whether a face reads `speaking`: no other program tells the eyes that. For *which seconds Light-ASD reads* the ear's
-  open line counts as well (`hearing/turn`, `ears_line`), where the eyes listened and heard nobody: while it says that somebody
-  speaks, from where that line began, and a second after. Not while the lamp itself speaks, as then they don't listen, and a line that goes on behind its voice is read from where they listen again. The spans are sure of near, clear voices only, and on 28 December the lips of a face turned to the lamp were read
-  in 92 of 102 lines 12 dB and more over the room, and in 22 of 48 softer ones. `pai-world` holds the reads against the ear's own
-  lines. No span starts before reading began again after a break (the
+  alone**: no other program tells the eyes that somebody speaks. No span starts before reading began again after a break (the
   lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
   reaches into what was not read. Each block is timed by the voice's
   sequence from the smallest publish delay of the last 5 s; a block lost, a
@@ -5291,13 +5273,12 @@ with none read under this passing id, and once the camera closed.
     a line's end, no line) not among them.
   - **Only for a line (`asd::Cropper::lazy`, always; #10784).** With SPAN,
     every frame of a near face comes to the crop thread, but only the
-    seconds SPAN's veto, CARRY and who said a line go by are ever read: those that end after
+    seconds SPAN's veto and CARRY read are ever read: those that end after
     the line began (`asd::Verdicts::running_mean` and `evidence` take reads
     from the line's start). So each frame carries the line it is in as the
     eyes know it when it comes (`asd::Job::line`: the start of the span
-    covering it, `own_speech::Shared::heard_since`, the same span the looks'
-    SPAN reads; with none, the start of the ear's open line, `ears_line`,
-    for `pai-world`'s who said it). Its box is settled as before, 5 frames later; then, while
+    covering it, `own_speech::Shared::span_at`, the same span the looks'
+    SPAN reads). Its box is settled as before, 5 frames later; then, while
     no line wants it, the frame waits as the camera made it and is let go
     undecoded once it is 1.5 s older than the newest frame come to the crop
     thread (`asd::LAZY_HOLD_US`); with no frame coming (a camera stall), the

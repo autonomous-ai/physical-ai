@@ -15,8 +15,9 @@ an agent. Reserve the robot and use its lock for live checks.
 - The service home is `/var/lib/pai-tasks`. The updater owns the layout of
   `/var/lib/pai-codex` (0700, owned by `pai`). It installs under `npm/`.
   Each run gets a fresh tmpfs at `home/` for HOME and CODEX_HOME, with pinned
-  config and, on a two-file robot, AGENTS.md. Each spoken task gets a temporary
-  folder under `work/`. Keep personal logins and API keys out of these paths.
+  config and, on a two-file robot, AGENTS.md. Each spoken task gets its own
+  folder under `work/`, removed at the end when empty and kept with the files
+  the task wrote. Keep personal logins and API keys out of these paths.
 - [R4](https://github.com/autonomous-ai/physical-ai/issues/10751#issuecomment-7733524869)
   measured Codex 0.177.4 at 401 MiB installed and 145 MiB peak RSS on one
   short loopback task. The updater currently pins **0.174.0** with Node

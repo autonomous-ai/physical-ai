@@ -1,0 +1,879 @@
+{
+ "from": "Open Images V7, CC BY 2.0, https://storage.googleapis.com/openimages/web/index.html; each looked at in the lamp's frame, what is there written down by eye before any model saw it (31 December)",
+ "desks": [
+  {
+   "name": "e2",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/c9cd9bde714ef6a9.jpg",
+   "sha256": "5baf3d961843890e487a0c18e87aa366ef3f79b0d3a69219b55040167d3eacd7",
+   "things": [
+    [
+     "a computer",
+     "monitor|screen|display|imac|computer"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ],
+    [
+     "a mouse",
+     "mouse"
+    ]
+   ]
+  },
+  {
+   "name": "e4",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/6269f38b8d4ab95d.jpg",
+   "sha256": "3bcc04fc5b6cba9a68de763519c7346d034e00ffbd4394377fcd6d1d28ec98ba",
+   "things": [
+    [
+     "a monitor",
+     "monitor|screen|display|imac|computer"
+    ],
+    [
+     "speakers",
+     "speaker"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ],
+    [
+     "a mouse",
+     "mouse|trackball"
+    ]
+   ]
+  },
+  {
+   "name": "e6",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/b6ab01e24cac855b.jpg",
+   "sha256": "b8381def85e954abf7d91b6805f2809c35df4bacd1dd644f5e23028d14ab0cf3",
+   "things": [
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "a glass",
+     "glass|cup|tumbler"
+    ],
+    [
+     "papers",
+     "paper|document|notebook"
+    ]
+   ]
+  },
+  {
+   "name": "e7",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/548b3e8e3ffafa11.jpg",
+   "sha256": "7dd8746d7c017ee3c6ecac5e846228b7f579c4a23cedf5802400cc8b6166dec7",
+   "things": [
+    [
+     "a rack of equipment",
+     "rack|audio equipment|amplifier|synth"
+    ],
+    [
+     "guitars on the wall",
+     "guitar|instrument"
+    ],
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook|monitor|screen|display|imac|computer"
+    ],
+    [
+     "a crate",
+     "crate|basket|bin"
+    ]
+   ]
+  },
+  {
+   "name": "e10",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/c67221f10c2b742d.jpg",
+   "sha256": "73d2f1d27450dc462c0b67ed39d9dbb0a3d18947c6454299c3823b153a4c6afd",
+   "things": [
+    [
+     "screens",
+     "monitor|screen|display"
+    ],
+    [
+     "books",
+     "book"
+    ],
+    [
+     "a chair",
+     "armchair|chair"
+    ]
+   ]
+  },
+  {
+   "name": "e13",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/30fbec4e8c9fb7ba.jpg",
+   "sha256": "b8caacdef56ff7719d5463be8d4f3256cec3b3ed1eec7669188e63dfa6f476e2",
+   "things": [
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "a circuit board",
+     "circuit|breadboard|board|electronic"
+    ],
+    [
+     "a cable",
+     "cable|wire|cord"
+    ]
+   ]
+  },
+  {
+   "name": "e16",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/3fd3fd8840a8d2c8.jpg",
+   "sha256": "e6d4ccfbf32b3b05c580ddd113c6cebfd15577e8d21bbaa2ba69f57142e31cf8",
+   "things": [
+    [
+     "a keyboard to play",
+     "piano|keyboard|synth"
+    ],
+    [
+     "sheet music",
+     "music|score|sheet"
+    ],
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "flowers",
+     "flower|leaves|plant|leaf"
+    ]
+   ]
+  },
+  {
+   "name": "e17",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/b6904c440071e732.jpg",
+   "sha256": "36846c05a0b5ea58daeae7f424387c9217f22b63b6300c678bec013c2d4be136",
+   "things": [
+    [
+     "a tablet",
+     "tablet|ipad"
+    ],
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ],
+    [
+     "a frame",
+     "frame|picture|photo"
+    ]
+   ]
+  },
+  {
+   "name": "e18",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/0836a2a0b49e3d2d.jpg",
+   "sha256": "f1e5d86c19668a71728b51a2c4e4da149080c976886a11e1a8c23c3c0bdbcd54",
+   "things": [
+    [
+     "two screens",
+     "monitor|screen|display"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ],
+    [
+     "a mouse",
+     "mouse"
+    ],
+    [
+     "a game controller",
+     "controller|gamepad"
+    ]
+   ]
+  },
+  {
+   "name": "e19",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/0dbc0e0e399c1f90.jpg",
+   "sha256": "cbb5665517c6e2bd725c3c0327292abd6f9de6f33d1b1233009bd41cba25f822",
+   "things": [
+    [
+     "a yellow lamp",
+     "lamp"
+    ],
+    [
+     "a computer",
+     "monitor|screen|display|imac|computer"
+    ],
+    [
+     "a chair",
+     "armchair|chair|stool"
+    ],
+    [
+     "a shelf of discs or books",
+     "shelf|shelves|cds|books|bookcase"
+    ],
+    [
+     "a piano keyboard",
+     "keyboard|piano"
+    ]
+   ]
+  },
+  {
+   "name": "e23",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/3c36839f4b54a72e.jpg",
+   "sha256": "521f38b5e6feb2646ba34d21d2bd7c63a0f681062907151a9548b60f4f872dcd",
+   "things": [
+    [
+     "a small screen",
+     "monitor|screen|display|imac|computer"
+    ],
+    [
+     "a phone",
+     "phone|mobile"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ],
+    [
+     "a cable",
+     "cable|cord|wire"
+    ]
+   ]
+  },
+  {
+   "name": "e32",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/e3d9a16b0b22bb6f.jpg",
+   "sha256": "6176eeb45a80a97369f73185bf474f5195b7d439ad2ff4472a4f0d60eb2998e8",
+   "things": [
+    [
+     "a large screen",
+     "monitor|screen|display|imac|computer|television|tv"
+    ],
+    [
+     "a chair",
+     "armchair|chair"
+    ],
+    [
+     "a mouse",
+     "mouse"
+    ],
+    [
+     "papers",
+     "paper|document|sheet"
+    ]
+   ]
+  },
+  {
+   "name": "e33",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/8d0b1e22cc02c96a.jpg",
+   "sha256": "6c577ed48934ba8f476855521aa0a0f577b44262c99832c2d197165ddd254191",
+   "things": [
+    [
+     "a keyboard",
+     "keyboard"
+    ],
+    [
+     "a mouse",
+     "mouse"
+    ],
+    [
+     "a chair",
+     "armchair|chair"
+    ],
+    [
+     "a printer",
+     "printer"
+    ],
+    [
+     "a yellow envelope",
+     "yellow|envelope|folder|orange"
+    ]
+   ]
+  },
+  {
+   "name": "e34",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/6261fb5e6bc208be.jpg",
+   "sha256": "1e73e2b6a745326374d7affb2689913ea55e38f53db2c30e118d26dac59ec45d",
+   "things": [
+    [
+     "a printer",
+     "printer|copier"
+    ],
+    [
+     "a monitor",
+     "monitor|screen|display|imac|computer"
+    ],
+    [
+     "a phone",
+     "phone"
+    ],
+    [
+     "a mouse",
+     "mouse"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ]
+   ]
+  },
+  {
+   "name": "e38",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/1d3702a4e1d99fc1.jpg",
+   "sha256": "c37a9dbc705c2d3f8460b08f3334df4936ca421dc601bca720fc34274449aeef",
+   "things": [
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "a computer tower",
+     "tower|case|desktop computer|pc"
+    ],
+    [
+     "a stack of discs",
+     "disc|cd|dvd|spindle"
+    ],
+    [
+     "blue cable",
+     "cable|cord|wire"
+    ]
+   ]
+  },
+  {
+   "name": "e41",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/f3b046e9144b39e9.jpg",
+   "sha256": "7d0171ad31b8cf346af049cfe3e35ae924400511716a58500a1a9929ccbeb935",
+   "things": [
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "a box",
+     "box|package"
+    ]
+   ]
+  },
+  {
+   "name": "e44",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/1cb176b5ab13ff99.jpg",
+   "sha256": "20b1695f3ecd44b3908756298c9b6b03b831b6964222d82e85468a8a78b0c819",
+   "things": [
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "a ball of speakers",
+     "speaker|sphere|spherical|ball"
+    ],
+    [
+     "cables",
+     "cable|cord|wire"
+    ],
+    [
+     "a tripod",
+     "tripod|stand|mount"
+    ]
+   ]
+  },
+  {
+   "name": "e47",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/6b93c6bfbe0bb8e0.jpg",
+   "sha256": "856d875ab10a9ecb2510189e7bbfa12f3642b07fc5325a09bdca8f6a4016c7ae",
+   "things": [
+    [
+     "a suitcase",
+     "suitcase|luggage|bag|case"
+    ],
+    [
+     "a monitor",
+     "monitor|screen|display|imac|computer"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ]
+   ]
+  },
+  {
+   "name": "e48",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/a2eabd2fec40d78c.jpg",
+   "sha256": "1970a93554d23290cbca26d659746b99815590ae6b389de7be1707f307f66e88",
+   "things": [
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "a monitor",
+     "monitor|screen|display|imac|computer"
+    ],
+    [
+     "a wallet",
+     "wallet|leather"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ]
+   ]
+  },
+  {
+   "name": "e49",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/0d710305021a46b5.jpg",
+   "sha256": "7370cf28e5a85f6d45319601de83d959d47bc4e6f2eed1efa6a607a832c287f9",
+   "things": [
+    [
+     "a joystick",
+     "joystick|controller"
+    ],
+    [
+     "a keyboard",
+     "keyboard"
+    ]
+   ]
+  }
+ ],
+ "elsewhere": [
+  {
+   "name": "k0",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/5063ad3b52a8e931.jpg",
+   "sha256": "1053b8f530f7df1a8408d708b41ed0d2c16bd67564e2a7bd9abc4ad6db55b822",
+   "things": [
+    [
+     "a clock",
+     "clock"
+    ],
+    [
+     "a sink",
+     "sink|faucet|tap"
+    ],
+    [
+     "a washer or dryer",
+     "washer|dryer|washing machine"
+    ],
+    [
+     "tools on the wall",
+     "tool|utensil|hook"
+    ]
+   ]
+  },
+  {
+   "name": "k2",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/e671284913c2cb97.jpg",
+   "sha256": "e78777be6d68579d0d2bc14e0b495cc4ab842015eb583799577eb2800f42eb7a",
+   "things": [
+    [
+     "a table",
+     "table"
+    ],
+    [
+     "chairs",
+     "armchair|chair"
+    ],
+    [
+     "a fridge",
+     "fridge|refrigerator"
+    ],
+    [
+     "a coffee maker",
+     "coffee"
+    ]
+   ]
+  },
+  {
+   "name": "k17",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/8ca97ce5494d7050.jpg",
+   "sha256": "8f82ce1d8310fc560d01cd428a7d846d5513cf1b915274a31e990f3ac7572987",
+   "things": [
+    [
+     "cups",
+     "cup|mug|saucer"
+    ],
+    [
+     "a plate or bowl",
+     "plate|bowl|dish"
+    ],
+    [
+     "a table",
+     "table"
+    ]
+   ]
+  },
+  {
+   "name": "k26",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/bafecb74232402fe.jpg",
+   "sha256": "3494474eec79d5297f30a61f56dab141e704e0169f4e4c4d2da8739343e8b409",
+   "things": [
+    [
+     "candles",
+     "candle"
+    ],
+    [
+     "a soap bottle",
+     "soap|bottle|dispenser"
+    ],
+    [
+     "a yellow towel",
+     "towel|cloth"
+    ],
+    [
+     "a sink",
+     "sink|basin"
+    ]
+   ]
+  },
+  {
+   "name": "k27",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/8926f7f6295f09b0.jpg",
+   "sha256": "19a710caa9cbc26576793b3723fae4adcf89a52d532d93e5120c74dd295b5e5b",
+   "things": [
+    [
+     "tomatoes",
+     "tomato|red fruit|apple"
+    ],
+    [
+     "a mug",
+     "mug|cup"
+    ],
+    [
+     "paper towels",
+     "paper towel|roll"
+    ],
+    [
+     "a sink",
+     "sink"
+    ]
+   ]
+  },
+  {
+   "name": "k28",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/b655ede651e45487.jpg",
+   "sha256": "0d5d2076e036019dd9ab473b8988606ed525bab4491c66c8cec29b0c6a0994d0",
+   "things": [
+    [
+     "a soap bottle",
+     "soap|bottle|dispenser|sanitizer"
+    ],
+    [
+     "a tap",
+     "tap|faucet"
+    ],
+    [
+     "a plant",
+     "plant|succulent"
+    ]
+   ]
+  },
+  {
+   "name": "k36",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/eb860406ae9b661b.jpg",
+   "sha256": "ae0a1e0da94e5578c40cddb1264211d1b2b34cb14b5753dda1c27404771ba4c0",
+   "things": [
+    [
+     "an orchid",
+     "orchid|plant|flower"
+    ],
+    [
+     "a tap",
+     "tap|faucet"
+    ],
+    [
+     "a mirror",
+     "mirror"
+    ]
+   ]
+  },
+  {
+   "name": "s5",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/8c027f97513f3dc3.jpg",
+   "sha256": "701ec4340e50e7e5f47445758e09a8d90d08f2cb834935ce79fa030133c8534e",
+   "things": [
+    [
+     "a red suitcase",
+     "suitcase|luggage|bag"
+    ],
+    [
+     "a black bag",
+     "bag|backpack|briefcase"
+    ],
+    [
+     "books",
+     "book"
+    ],
+    [
+     "a bust",
+     "bust|head|statue|skull|sculpture"
+    ]
+   ]
+  },
+  {
+   "name": "s7",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/ecf37f9f8d78e03d.jpg",
+   "sha256": "717b2946080de7b0c7a4a740c3fc18fc17a2926fa31941b01b015a8404a68651",
+   "things": [
+    [
+     "a stack of books",
+     "book"
+    ],
+    [
+     "bottles or vases",
+     "bottle|vase|jar"
+    ],
+    [
+     "branches",
+     "branch|plant|flower|stem|leaves"
+    ]
+   ]
+  },
+  {
+   "name": "s10",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/41d4bdc67ce4d1c6.jpg",
+   "sha256": "fa5df53e697710e1301b837bf98350fe94b7714d1198f597f9d6eafd2317594e",
+   "things": [
+    [
+     "two people",
+     "two people|two persons|another person|second person|and a man|on the right|both"
+    ],
+    [
+     "a phone",
+     "phone|device"
+    ],
+    [
+     "plates",
+     "plate|dish|bowl"
+    ],
+    [
+     "food",
+     "food|omelet|egg|pan|bread|fruit"
+    ]
+   ]
+  },
+  {
+   "name": "s12",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/e73cf5235e501056.jpg",
+   "sha256": "e3b4e8a140d37de41dca02327dea1b28254e0e8f62fd29e1b5ac8b6ddb1f1480",
+   "things": [
+    [
+     "books",
+     "book"
+    ],
+    [
+     "a window",
+     "window"
+    ],
+    [
+     "a pink cushion",
+     "cushion|bench|seat|pillow"
+    ]
+   ]
+  },
+  {
+   "name": "s13",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/b00478eb3c722013.jpg",
+   "sha256": "55bda8bd3857c694425237def2e71c8a2f507da0d1e216c2997b3a96d8bdbf21",
+   "things": [
+    [
+     "a tin of oil",
+     "tin|can|oil|singer"
+    ],
+    [
+     "bottles",
+     "bottle|jar"
+    ],
+    [
+     "an elephant",
+     "elephant|figurine|toy|animal"
+    ],
+    [
+     "a box",
+     "box"
+    ]
+   ]
+  },
+  {
+   "name": "s15",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/1cf3197242e16924.jpg",
+   "sha256": "900bdb8fe63023eea521f1ba89a7caf7dc094aa336f35186ee82b94eb2cd4e90",
+   "things": [
+    [
+     "a toaster",
+     "toaster"
+    ],
+    [
+     "bananas",
+     "banana|fruit"
+    ],
+    [
+     "a washing machine",
+     "washing machine|washer"
+    ],
+    [
+     "a jar",
+     "jar|bottle|creamer|container"
+    ]
+   ]
+  },
+  {
+   "name": "l2",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/27c72d848f4d8df8.jpg",
+   "sha256": "4478940d5c263682e6f8c4baa0b380e0fa063f32816b7afa35d0556d147ba0a8",
+   "things": [
+    [
+     "a fireplace",
+     "fireplace|stove"
+    ],
+    [
+     "logs",
+     "log|wood"
+    ],
+    [
+     "a picture of bears",
+     "bear|picture|painting"
+    ],
+    [
+     "a poster",
+     "poster|board|photos"
+    ]
+   ]
+  },
+  {
+   "name": "l3",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/5ea13fbbd1a1474f.jpg",
+   "sha256": "315441acb69ea0944856677553b1cc8d21db7bf3fdd568bc3b284547d5bfa8c7",
+   "things": [
+    [
+     "two armchairs",
+     "chair|armchair"
+    ],
+    [
+     "flowers",
+     "flower|bouquet"
+    ],
+    [
+     "a bicycle wheel",
+     "bicycle|bike|wheel"
+    ]
+   ]
+  },
+  {
+   "name": "l4",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/5c4f0a279fe624ad.jpg",
+   "sha256": "24dc1b929b1943bdee9a8576f98f42165ac241c76b0b8424c79e60726a5e6693",
+   "things": [
+    [
+     "a small dog",
+     "dog|cat|pet|puppy"
+    ],
+    [
+     "a sofa",
+     "sofa|couch"
+    ],
+    [
+     "vases",
+     "vase"
+    ],
+    [
+     "books",
+     "book"
+    ]
+   ]
+  },
+  {
+   "name": "l6",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/1b8500e0e4938e77.jpg",
+   "sha256": "1d0dd4ba6466cae500e793e846afcb9fe60a2d440a0f2d4ac5c18449c2c043a3",
+   "things": [
+    [
+     "a sofa",
+     "sofa|couch"
+    ],
+    [
+     "cushions",
+     "pillow|cushion"
+    ],
+    [
+     "a plant",
+     "plant|succulent"
+    ],
+    [
+     "a bowl",
+     "bowl|dish"
+    ]
+   ]
+  },
+  {
+   "name": "l9",
+   "url": "https://open-images-dataset.s3.amazonaws.com/validation/d96609dcb5d94621.jpg",
+   "sha256": "318e18708999b543e2744f6368635b69777a57f0b23462e21731b5e170a64a96",
+   "things": [
+    [
+     "a fire in a stove",
+     "fire|stove|flame"
+    ],
+    [
+     "a teapot",
+     "teapot|tea set|pot"
+    ],
+    [
+     "a cup",
+     "cup|teacup"
+    ],
+    [
+     "an armchair",
+     "armchair|chair"
+    ]
+   ]
+  },
+  {
+   "name": "b0",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/f20933144f9ac79a.jpg",
+   "sha256": "6022dafe7b6fa6114dcf23a05d5d8bfa47ed16eb9f0f112aabc6dffd0e855676",
+   "things": [
+    [
+     "a sofa",
+     "sofa|couch"
+    ],
+    [
+     "a lamp",
+     "lamp"
+    ],
+    [
+     "books",
+     "book"
+    ],
+    [
+     "a low table",
+     "table"
+    ]
+   ]
+  },
+  {
+   "name": "e36",
+   "url": "https://open-images-dataset.s3.amazonaws.com/test/798e136c7712ae9c.jpg",
+   "sha256": "2807100ae89c8a90181cd28ac3e3738e851e987b62012620dcf7d47e02ca81f4",
+   "things": [
+    [
+     "speakers",
+     "speaker"
+    ],
+    [
+     "a laptop",
+     "laptop|notebook computer|macbook"
+    ],
+    [
+     "a dresser",
+     "dresser|cabinet|drawer|chest|sideboard"
+    ],
+    [
+     "a sign",
+     "sign|storage|card"
+    ]
+   ]
+  }
+ ]
+}
