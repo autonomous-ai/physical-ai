@@ -103,7 +103,7 @@ def made(whole, stretches, ask):
     page = (W.with_me.LAMP / "thought/page.md").read_text(encoding="utf-8").strip()
 
     def of(name):
-        notes = [T.note(ask(T.question(lines), 0.3, 250)[1]) for lines in stretches[name]]
+        notes = [T.note(ask(T.question(lines), 0.3, 250)[1]) for lines in stretches.get(name, [])]
         moments = "\n".join(f"  - heard in the room: \"{line}\"" for line in whole[name])
         return name, "\n".join(f"- {one}" for one in notes if one) or "- nothing", ask([{"role": "system", "content": page}, {"role": "user", "content": moments}], 0.3, 600)[1]
     with concurrent.futures.ThreadPoolExecutor(2) as two:
