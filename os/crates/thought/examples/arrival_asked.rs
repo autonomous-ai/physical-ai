@@ -66,11 +66,16 @@ async fn main() {
                         "known": false, "visit": {"id": visit, "spoken": look["spoken"] == true}})
                 })
                 .collect();
+            let mut here = json!({"someone": !people.is_empty(), "since_us": since_us.unwrap_or(NOW - 3_600 * S)});
+            // Since when nobody had been there, before they came: "before that you saw nobody for 15 min".
+            if let Some(ago) = look["nobody_ago_s"].as_u64() {
+                here["nobody_since_us"] = json!(NOW - ago * S);
+            }
             let world = json!({
                 "at_ms": at_us / 1_000, "muted": false, "quiet_hours": false, "privacy": "open", "hold": [], "room": "quiet",
                 "people": people, "people_in_view": people.len(), "facing_lamp": usize::from(facing && !people.is_empty()), "known_in_view": 0,
                 "conversation_open": false, "someone_talking": false,
-                "here": {"someone": !people.is_empty(), "since_us": since_us.unwrap_or(NOW - 3_600 * S)},
+                "here": here,
                 "self": {"posture": {"stand": "standing", "share": 70, "since_us": S}},
                 "signals": {"camera": true},
             });

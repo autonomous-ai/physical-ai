@@ -46,13 +46,13 @@ def main(films, program):
         for n, (film, come, place, empty, turned, back) in enumerate(arrivals()):
             faces = turned == "yes"
             # A quarter of an hour of an empty place, and somebody has come.
-            comes = look(0, film, come, event="arrived", visit="visit-1", since_ago_s=2, facing=faces)
+            comes = look(0, film, come, event="arrived", visit="visit-1", since_ago_s=2, facing=faces, nobody_ago_s=1_800)
             out.append({"id": f"a{n:02}", "minute": DAY[n % 8], "looks": [look(900, place, empty), look(300, place, empty), look(4, place, empty), comes]})
             if back:
                 # They came twelve minutes ago, it said hello, they sat there, left two minutes ago and are back.
-                sat = [look(720, film, come, event="arrived", visit="visit-0", since_ago_s=722, facing=True), look(714, film, come, visit="visit-0", since_ago_s=722, facing=True, spoken=True, said="Oh, hi there! Nice to see you."),
+                sat = [look(720, film, come, event="arrived", visit="visit-0", since_ago_s=722, facing=True, nobody_ago_s=1_800), look(714, film, come, visit="visit-0", since_ago_s=722, facing=True, spoken=True, said="Oh, hi there! Nice to see you."),
                        look(400, film, come, visit="visit-0", since_ago_s=722, spoken=True), look(122, film, come, visit="visit-0", since_ago_s=722, spoken=True)]
-                out.append({"id": f"b{n:02}", "minute": DAY[n % 8], "looks": [look(900, place, empty), *sat, look(120, place, empty, event="left"), look(4, place, empty), comes]})
+                out.append({"id": f"b{n:02}", "minute": DAY[n % 8], "looks": [look(900, place, empty), *sat, look(120, place, empty, event="left"), look(4, place, empty), {**comes, "nobody_ago_s": 120}]})
         given = pathlib.Path(folder, "given.json")
         given.write_text(json.dumps({"acts": acts(), "arrivals": out}), encoding="utf-8")
         done = subprocess.run([program, str(given)], check=True, capture_output=True, text=True).stdout.splitlines()

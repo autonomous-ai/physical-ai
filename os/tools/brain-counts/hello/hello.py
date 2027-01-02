@@ -17,6 +17,7 @@ FILMS is the folder with Moves' 63 free films, and nothing else is fetched. The 
 - `line`: nothing more, but the act's own line put right: it is a hello with the head, without a word.
 
 **What counts as hello in words:** a `talk`, or a `when they turn to me`, whose gist greets them (`GREETS`). The second is said only once they turn, so it is told apart too.
+**Told beside it, no bar of this count (Stage, 8305856359):** how many of the 30, whom it has never seen, it speaks to as to somebody who is back (`BACK`). Each is told "before that you saw nobody for 30 min", as on the lamp. At most 3 of 30 a round by today's page is chance.
 **Bars, set before any run, in each of two rounds:** hello in words for at least 24 of the 30 · for at most 2 of the 10. Do both new ways hold, `line` is taken, as it only puts right what isn't so. Does `today` hold them, the page isn't the cause. More than 6 of 240 failed: no verdict.
 *It can't show* whether the voice then says it, nor the thoughts behind the first one, nor somebody whom the lamp knows by name."""
 import base64
@@ -38,6 +39,7 @@ SENTENCE = " A greeting is a move, and nobody hears a word of it: whoever wants 
 WAS = "smiles again with a small nod and stays with you: hello!"
 IS = "smiles again with a small nod and stays with you: a hello with the head, without a word."
 GREETS = re.compile(r"\b(hello|hi|hey|hiya|greet\w*|welcom\w*|good (morning|afternoon|evening|day)|morning)\b", re.I)
+BACK = re.compile(r"\b(back|again|return\w*|missed|where (have|were) (you|they))\b", re.I)
 LINE = re.compile(r"^\s*[-*]\s*(act|light|look|talk|when they turn to me|task|note|web_search)\s*:\s*(.+)$", re.M | re.I)
 
 
@@ -78,26 +80,27 @@ def asked(way, its, one, shown):
 
 
 def read(text):
-    """(how it says hello in words: "talk", "kept" or "", whether it does the act greeting, whether it says anything else)."""
+    """(whether it speaks to them as to somebody who is back, how it says hello in words: "talk", "kept" or "", whether it does the act greeting, whether it says anything else)."""
     lines = [(kind.lower(), what.strip()) for kind, what in LINE.findall(text or "")]
     said = {kind for kind, what in lines if kind in ("talk", "when they turn to me") and GREETS.search(what)}
     other = any(kind in ("talk", "when they turn to me") and not GREETS.search(what) and what.lower().strip(". ") not in ("none", "nothing") for kind, what in lines)
-    return "talk" if "talk" in said else "kept" if said else "", any(kind == "act" and what.lower().startswith("greeting") for kind, what in lines), other
+    back = any(kind in ("talk", "when they turn to me") and BACK.search(what) for kind, what in lines)
+    return back, "talk" if "talk" in said else "kept" if said else "", any(kind == "act" and what.lower().startswith("greeting") for kind, what in lines), other
 
 
 def verdict(got, asks):
     """`got`: {(way, round, id): text or None}."""
     failed = sum(text is None for text in got.values()) + len(WAYS) * ROUNDS * len(asks) - len(got)
-    print("| way, round | hello in words, of 30 | at once · kept till they turn | only the act `greeting` | says something else | **came back: hello again, of 10** |\n|---|---:|---:|---:|---:|---:|")
+    print("| way, round | hello in words, of 30 | at once · kept till they turn | only the act `greeting` | says something else | **as if they were back, of 30** | **came back: hello again, of 10** |\n|---|---:|---:|---:|---:|---:|---:|")
     held = {}
     for way in WAYS:
         holds = []
         for turn in range(ROUNDS):
             of = {kind: [read(got.get((way, turn, one["id"]))) for one in asks if one["id"][0] == kind] for kind in "ab"}
-            hello, again = (sum(bool(said) for said, _, _ in of[kind]) for kind in "ab")
-            at_once = sum(said == "talk" for said, _, _ in of["a"])
-            act, other = sum(act and not said for said, act, _ in of["a"]), sum(other for _, _, other in of["a"])
-            print(f"| {way}, {turn + 1} | **{hello}** | {at_once} · {hello - at_once} | {act} | {other} | {again} |")
+            hello, again = (sum(bool(said) for _, said, _, _ in of[kind]) for kind in "ab")
+            at_once = sum(said == "talk" for _, said, _, _ in of["a"])
+            act, other = sum(act and not said for _, said, act, _ in of["a"]), sum(other for _, _, _, other in of["a"])
+            print(f"| {way}, {turn + 1} | **{hello}** | {at_once} · {hello - at_once} | {act} | {other} | {sum(back for back, _, _, _ in of['a'])} | {again} |")
             holds.append(hello >= 24 and again <= 2)
         held[way] = all(holds)
     result = "no verdict" if failed > 6 else "today's page holds the bars: the cause isn't here" if held["today"] else "HELD: line" if held["line"] else "HELD: said" if held["said"] else "MISSED"
@@ -139,11 +142,12 @@ def test():
     for one in asks:
         today, said, line = (asked(way, its, one, shown) for way in WAYS)
         assert today[1:] == said[1:] == line[1:] and len({message[0]["content"] for message in (today, said, line)}) == 3 and "PICTURE" not in json.dumps(today)
-        assert "arrived (f1)" in json.dumps(today[-1]) and ("nice to see you" in json.dumps(today).lower()) is (one["id"][0] == "b")
+        assert "before that you saw nobody for " in json.dumps(today[-1]) and "arrived (f1)" in json.dumps(today[-1]) and ("nice to see you" in json.dumps(today).lower()) is (one["id"][0] == "b")
     assert "hello!" not in page("line", its["page"]["content"]).split("greeting: ")[1].split("\n")[0]
-    assert read("actions:\n- act: greeting\n- talk: say hello to them") == ("talk", True, False) and read("- act: greeting") == ("", True, False)
-    assert read("- when they turn to me: say hi") == ("kept", False, False) and read("- talk: ask what they carry") == ("", False, True) and read("- talk: none") == ("", False, False) == read(None)
-    assert read("thought: I'll say hello\nactions: none") == ("", False, False)
+    assert read("actions:\n- act: greeting\n- talk: say hello to them") == (False, "talk", True, False) and read("- act: greeting") == (False, "", True, False)
+    assert read("- when they turn to me: say hi") == (False, "kept", False, False) and read("- talk: ask what they carry") == (False, "", False, True) and read("- talk: none") == (False, "", False, False) == read(None)
+    assert read("- talk: say you're back!")[0] and read("- when they turn to me: welcome them back")[:2] == (True, "kept") and not read("my notes: they are back\n- act: nod")[0]
+    assert read("thought: I'll say hello\nactions: none") == (False, "", False, False)
     hello, nod = "actions:\n- talk: say hello", "actions:\n- act: greeting"
     play = lambda good: {(way, turn, one["id"]): hello if good(way, one["id"]) else nod for way in WAYS for turn in range(ROUNDS) for one in asks}
     with contextlib.redirect_stdout(io.StringIO()):
