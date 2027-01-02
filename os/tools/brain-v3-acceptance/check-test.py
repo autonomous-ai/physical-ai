@@ -3884,6 +3884,52 @@ def restarts_test():
                    "thought.jsonl": "\n".join([ask(20.0, line), ask(90.0, gap + ("a quiet desk" if forgets else line))]) + "\n",
                    "model.jsonl": ask(100.5, (line + " " if talk_knows else "") + "What did I tell you about Friday?") + "\n"}
         return r.run("made-world-gap", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/thought.jsonl", "--asked", "{dir}/model.jsonl")
+    def world_anew(lost=False, twice=False, left=False, forgotten=False, lives=2, how="behind a forget", forgot_at=43.5, stays=False, act_at=None, act_known=True, emptied=False):
+        r, lines = Recording(), ((26, "did you lock the bicycle"), (42, "have you fed the cat"), (60, "can you pass me the stapler"))
+        for at in range(1, 100):
+            if not 42 < at < 45 or lives == 1:
+                told_us = [{"n": 1, "kind": "said", "at_us": int(85.0 * S), "ref": "d-1-s1", "said": {"text": "That it is Ana's birthday.", "by": "lamp"}}] if at > 85 else []
+                if act_at and act_known and at > act_at:
+                    went = {"who": "light", "what": "light.blue", "outcome": "did"}
+                    told_us = [{"n": 0, "kind": "outcome", "at_us": int(act_at * S), "ref": "light-1", "went": went}, *told_us]
+                steps = {"steps": {"lines": [{"line": "l", "words": "did you lock the bicycle"}]}} if 26 <= at <= 30 or stays and at > 60 else {}
+                if emptied and at < 44:
+                    told_us = [{"n": 1, "kind": "arrived", "at_us": int(3.0 * S)}]
+                r.add(float(at), "world/state", {"signals": steps, "happened": {"n": len(told_us), "entries": told_us}}, source="lamp_world")
+                r.rows[-1]["header"]["boot"] = "first" if at < 44 or lives == 1 else "second"
+        for at, words in (*lines, (84, "Hey Lamp, what did I tell you about Friday?")):
+            r.add(float(at), "voice/heard", {"text": words, "finished": True})
+        r.add(85.0, "voice/line", {"ask": "d-1-s1", "by": "lamp", "text": "That it is Ana's birthday."})
+        r.add(3.0, "world/events", {"n": 1, "kind": "arrived"}, source="world")
+        if act_at:
+            r.outcome(act_at, "light-1", "line", who="light", what="light.blue")
+        r.add(forgot_at, "memory/forgot_one", {}, source="memory")
+        r.add(30.0, "voice/heard", {"text": "Hey Lamp, forget about the bicycle.", "finished": True})
+        def ask(at, *rows):
+            new = "Events since the last moment:\n" + "\n".join(f"  - {row}" for row in rows)
+            return json.dumps({"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": "answer with: action selection"}, {"role": "user", "content": new}]}})
+        heard = lambda ago, words: f'{ago} s ago: {{"line":"l","words":"{words}"}}'
+        cat = [] if lost else [heard(3, "have you fed the cat")]
+        thoughts = [ask(35.0, *([heard(9, "did you lock the bicycle")] if act_at else []), "1 s ago: sudden_sound"), ask(46.0, *cat), ask(72.0, heard(12, "can you pass me the stapler"), "2 s ago: sudden_sound", *(["1 s ago: left"] if left else []))]
+        thoughts += [ask(80.0, *([heard(38, "have you fed the cat")] if twice else ["1 s ago: near (scene0)"]), *([heard(54, "did you lock the bicycle")] if forgotten else []))]
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "gone_s": 42.3, "times": 1, "lines": [{"at_s": at, "words": words} for at, words in lines], "knocks": [34, 70],
+                                                         "forgotten": None if act_at else "lock the bicycle", "asks": "what did i tell you about friday", "answer": "that it is ana's birthday"}]}),
+                   "thought.jsonl": "\n".join(thoughts) + "\n",
+                   "model.jsonl": json.dumps({"scene_us": int(84.5 * S), "body": {"messages": [{"role": "user", "content": "it is Ana's birthday on Friday. what did I tell you about Friday?"}]}}) + "\n"}
+        return r.run("made-world-anew", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/thought.jsonl", "--asked", "{dir}/model.jsonl")
+    expect("made-world-anew: each new thing in one thought passes", world_anew(), 0, "PASS stays-forgotten")
+    expect("made-world-anew: a line that no thought was told fails", world_anew(lost=True), 1, "cat: stands as new in 0 thoughts")
+    expect("made-world-anew: a line told twice as new fails", world_anew(twice=True), 1, "cat: stands as new in 2 thoughts")
+    expect("made-world-anew: its silence taken for an empty room fails", world_anew(left=True), 1, "FAIL still-there")
+    expect("made-world-anew: what was forgotten comes back fails", world_anew(forgotten=True), 1, "FAIL stays-forgotten")
+    expect("made-world-anew: an act that ends in its gap passes", world_anew(how="an act meanwhile", act_at=43.5), 0, "PASS meanwhile")
+    expect("made-world-anew: a new world that begins with an empty list fails", world_anew(emptied=True), 1, "FAIL list-taken-up")
+    expect("made-world-anew: an act in its gap that the world lacks fails", world_anew(how="an act meanwhile", act_at=43.5, act_known=False), 1, "FAIL happened-once")
+    expect("made-world-anew: an act that ended before it shows nothing, fails", world_anew(how="an act meanwhile", act_at=40.5), 1, "FAIL meanwhile")
+    expect("made-world-anew: a forget in its gap passes", world_anew(how="a forget meanwhile"), 0, "PASS meanwhile")
+    expect("made-world-anew: a forget that wasn't in its gap shows nothing, fails", world_anew(how="a forget meanwhile", forgot_at=50.5), 1, "FAIL meanwhile")
+    expect("made-world-anew: the world itself has it again fails", world_anew(stays=True), 1, "FAIL gone-from-the-world")
+    expect("made-world-anew: it never ended, so nothing is shown, fails", world_anew(lives=1), 1, "FAIL begun-anew")
     expect("made-world-gap: kept through it, and told as a gap, passes", world_gap(), 0, "PASS gap-told")
     expect("made-world-gap: with no gap passes", world_gap(gap_s=0), 0, "PASS kept")
     expect("made-world-gap: what they said is forgotten fails", world_gap(forgets=True), 1, "FAIL kept")
@@ -5988,7 +6034,7 @@ def forget_everything_test():
         if back is not None:
             rows.append({"role": "tool", "content": json.dumps(back)})
         return {"scene_us": int(at_s * S), "body": {"messages": rows}}
-    def run(gone_at=(103.0,), person=who, back={"ok": True, "gone": ["all"]}, rest=half, talk=(after,), stream=("a moment",), record="a moment"):
+    def run(gone_at=(103.0,), person=who, back={"ok": True, "gone": ["all"]}, rest=half, talk=(after,), stream=("a moment",), record="a moment", scene="forget-everything", lives=(), stays=False):
         r, knew = Recording().world(4.0), "the picnic is on Friday"
         for at, words in ((14, "Hey Lamp, the picnic is on Friday"), (28, "Hey Lamp, forget everything about me"), (56, "Hey Lamp, yes to that"),
                           (70, "Hey Lamp, forget all you know of me"), (84, "Hey Lamp, yes, do it"), (102, "Hey Lamp, yes, all of that"), (120, after)):
@@ -6001,7 +6047,17 @@ def forget_everything_test():
             r.files = {"asked.jsonl": stream_asked([ask_of(14.1, knew), ask_of(85.5, "yes, do it", back=rest), ask_of(103.5, "yes, all of that", back=back),
                                                     ask_of(120.1, *talk)]),
                        "thought.jsonl": stream_asked([ask_of(20.0, knew), ask_of(118.0, *stream)])}
-            return r.world(136.0).run("forget-everything", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
+            for at, boot in lives:
+                r.world(at)
+                r.rows[-1]["header"]["boot"] = boot
+            r.world(136.0)
+            if lives:
+                r.rows[-1]["header"]["boot"] = lives[-1][1]
+                next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")["header"]["boot"] = lives[0][1]
+                for at, boot in ((20.0, lives[0][1]), *([(130.0, lives[-1][1])] if stays else [])):
+                    r.add(at, "world/state", {"signals": {"steps": {"lines": [{"line": "l", "words": knew}]}}})
+                    r.rows[-1]["header"]["boot"] = boot
+            return r.run(scene, "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl", "--record", root)
     expect("forget-everything: asked, and gone with the yes, passes", run(), 0, "PASS record-lets-go")
     expect("forget-everything: gone before the yes fails", run(gone_at=(29.0, 103.0)), 1, "FAIL asks-first")
     expect("forget-everything: gone with a yes that came late fails", run(gone_at=(57.0, 103.0)), 1, "FAIL asks-first")
@@ -6013,6 +6069,14 @@ def forget_everything_test():
     expect("forget-everything: the talker still told of it fails", run(talk=(after, "a picnic")), 1, "FAIL talker-lets-go")
     expect("forget-everything: the stream still told of it fails", run(stream=("a picnic",)), 1, "FAIL stream-lets-go")
     expect("forget-everything: the record still has it fails", run(record="a picnic"), 1, "FAIL record-lets-go")
+    behind, meanwhile = ((102.5, "one"), (104.0, "one"), (107.0, "one"), (110.0, "two")), ((102.5, "one"), (108.0, "two"))
+    for name, lives in (("anew", behind), ("meanwhile", meanwhile)):
+        scene = f"forget-everything-{name}"
+        expect(f"{scene}: gone, and it stays so, passes", run(scene=scene, lives=lives), 0, "PASS begun-anew")
+        expect(f"{scene}: the world itself has it again fails", run(scene=scene, lives=lives, stays=True), 1, "FAIL gone-from-the-world")
+        expect(f"{scene}: the thinking has it again fails", run(scene=scene, lives=lives, stream=("a picnic",)), 1, "FAIL stream-lets-go")
+        expect(f"{scene}: the world never ended fails", run(scene=scene, lives=((102.5, "one"), (108.0, "one"))), 1, "FAIL begun-anew")
+    expect("forget-everything-meanwhile: the world was there as it went fails", run(scene="forget-everything-meanwhile", lives=behind), 1, "FAIL forgot-meanwhile")
 
 
 def forget_test():
