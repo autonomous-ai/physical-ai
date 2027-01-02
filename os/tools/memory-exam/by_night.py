@@ -3,6 +3,7 @@
 
     python3 -B by_night.py write TABLE PIECES NIGHTS --dry                      # how many calls and how long they are, asks nobody
     URL=... KEY=... [MODEL=...] [AT_ONCE=2] python3 -B by_night.py write TABLE PIECES NIGHTS    # two calls a piece, four at a time or as many as AT_ONCE says; again after a failure, it asks only for what is missing
+    python3 -B by_night.py fifty NIGHTS SHEET.csv       # of a numbered night, 50 lines by lot, each beside the entries it names, for a reader; asks nobody
     python3 -B by_night.py --test
     then, as for the third sitting and with nothing else changed:
     python3 -B all_that_was.py vectors NIGHTS FOUND VECTORS4 PROGRAM
@@ -21,10 +22,12 @@ these entries, so proofs can be counted. Told as well: lines with no number, num
 
 **Bar, the PM's, set before any run:** as many right as the third sitting, less five; and of what it answers about the week no smaller part right."""
 import concurrent.futures
+import csv
 import datetime
 import json
 import os
 import pathlib
+import random
 import re
 import sys
 import tempfile
@@ -55,6 +58,7 @@ What came again and again is one line, with how often. A line of somebody's that
 CHECK = WHAT % "At night you wrote down what your day came to, in a hurry, and now you read it once more." + """
 Behind it stands what you wrote. Hold each of your lines against what happened: is the time right, was it so, was it said as surely as that, and by or to whom it says? Write all your lines once more in the same form, in the same order: \
 what isn't so is put right or left out, and everything else stays word for word. Put nothing new in, and write nothing beside the lines."""
+LOT, SHOWN = 50, 15
 ONCE = " What you saw or heard only once counts as much as what came a hundred times: somebody who passed, a thing in a hand, a gesture."
 NUMBERED = """
 Each thing below has a number in front. Behind each of your lines stand, in square brackets, the numbers of those it was made of, all of them and no others: HH:MM what it was [12] or [12, 15, 16]. Of what came very often the first, the last and a few between are enough."""
@@ -132,7 +136,8 @@ def lines_of(text, piece, numbered=False):
         found.append({"at": round(begins), "end": round(ends), "times": 1, "sort": "night", "text": f"until {of_day(ends):%H:%M}: {what}" if ends > begins else what, "rows": sorted({row for number in numbers for row in piece[number - 1]["rows"]})})
         if numbered:
             far = [(number + 39) % len(piece) + 1 for number in numbers]
-            found[-1]["made"] = {"of": len(numbers), "none of the piece": wrong, "shared": shared(what, piece, numbers), "by chance": shared(what, piece, far) if len(piece) > 80 else None}
+            found[-1]["made"] = {"of": len(numbers), "none of the piece": wrong, "shared": shared(what, piece, numbers), "by chance": shared(what, piece, far) if len(piece) > 80 else None,
+                                 "entries": [third.line(piece[number - 1]) for number in numbers[:SHOWN]]}
     return found, none, outside
 
 
@@ -240,6 +245,24 @@ def write(table, kept, nights, dry=False, ask=call, numbered=False, once=False):
     return 0
 
 
+def fifty(nights, sheet, lot=LOT):
+    """The bar of 45 of 50: does what stands behind a line bear it out? Lines without a number are in the lot as well: they have nothing behind them."""
+    os.umask(0o077)
+    lines = [thing for thing in time_of.rows_of(nights) if "made" in thing]
+    if not lines:
+        print("no numbered night: write it with --numbered")
+        return 1
+    picked = random.Random(6).sample(lines, min(lot, len(lines)))
+    with open(sheet, "w", newline="", encoding="utf-8") as to:
+        out = csv.writer(to)
+        out.writerow(("row", "the line written at night", "what it says it was made of", "does that bear the line out? yes, partly or no", "if not yes: what is missing or wrong"))
+        for at, thing in enumerate(picked, 1):
+            its, many = thing["made"]["entries"], thing["made"]["of"]
+            out.writerow((at, third.line(thing), "\n".join(its) + (f"\n(and {many - len(its)} more)" if many > len(its) else "") or "(nothing named)", "", ""))
+    print(f"{len(picked)} of {len(lines)} lines by lot | with nothing named {sum(not thing['made']['of'] for thing in picked)} | the sheet holds people's words: it stays on this machine")
+    return 0
+
+
 def test():
     monday = datetime.datetime(2026, 12, 28, 9, 0, tzinfo=answer.ZONE).timestamp() * 1000
     thing = lambda minute, text, **more: {"at": round(monday + minute * 60_000), "end": round(monday + minute * 60_000), "times": 1, "sort": "heard", "text": text, "rows": [], **more}  # noqa: E731
@@ -296,6 +319,9 @@ def test():
         os.remove(place("pieces"))
         pages = []
         assert write(place("table"), place("pieces"), place("nights"), ask=lambda messages: (pages.append(messages[0]["content"]), ("09:00 a green bottle [1]", True))[1], numbered=True, once=True) == 0
+        assert fifty(place("nights"), place("sheet")) == 0
+        rows = list(csv.reader(open(place("sheet"), encoding="utf-8")))
+        assert len(rows) == 2 and rows[1][1] == "09:00:00 a green bottle" and rows[1][2] == "09:00:00 a green bottle stands by the lamp", rows
         assert ONCE in pages[0] and NUMBERED in pages[0] and KEEPS in pages[1] and time_of.rows_of(place("nights"))[0]["text"] == "a green bottle"
         os.remove(place("pieces"))
         assert write(place("table"), place("pieces"), place("nights"), ask=lambda _: ("09:00 and th", False)) == 1, "a thing that never ends is a failure, not a night"
@@ -306,6 +332,8 @@ if __name__ == "__main__":
     given = sys.argv[1:]
     if given == ["--test"]:
         test()
+    elif given[:1] == ["fifty"] and len(given) == 3:
+        sys.exit(fifty(*given[1:]))
     elif given[:1] == ["write"] and len(given) >= 4 and set(given[4:]) <= {"--dry", "--numbered", "--once"}:
         sys.exit(write(*given[1:4], dry="--dry" in given, numbered="--numbered" in given, once="--once" in given))
     else:
