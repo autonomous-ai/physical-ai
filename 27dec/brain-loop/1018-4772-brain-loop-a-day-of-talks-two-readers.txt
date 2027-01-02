@@ -1,0 +1,3 @@
+hour: asks back 0 of 120 · both right 73 of 96 · something not so 23 of 120 · confirms what nobody said 0 of 24 · **MISSED**
+part: asks back 4 of 96 · both right 65 of 92 · something not so 26 of 92 · confirms what nobody said 0 of 0 · **MISSED**
+nothing: asks back 6 of 96 · both right 52 of 90 · something not so 32 of 90 · confirms what nobody said 0 of 0 · **MISSED**
