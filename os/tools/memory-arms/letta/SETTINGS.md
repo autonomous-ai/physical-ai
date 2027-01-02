@@ -22,7 +22,8 @@ makers advise nothing for a long record that others spoke: here it stands outsid
 **What it can't:** say which lines something came from, and take out again what it once heard.
 
 **The wall.** It has a shell. `arms/letta_code.sb` lets it reach this machine's ports alone, read no home folder, other disk or `/tmp` but its own, and write
-nowhere else. It starts only after it has tried both. Its own, second wall for the dreaming can't stand inside this one, and it says so in its log.
+nowhere else. No name is looked up outside either. Before it starts, a program behind the wall tries eight things, tells each, and all
+eight have to come out right: three that must work, five that must not. Its own, second wall for the dreaming can't stand inside this one, and it says so in its log.
 That it can't read what stands beside it also means that it can't find a question, a key or another system's answers.
 
     mkdir L && cp letta/package.json letta/package-lock.json L && (cd L && npm ci --ignore-scripts --no-audit --no-fund)      # 750 MB

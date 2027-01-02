@@ -18,7 +18,22 @@ ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
 WAIT_S = int(os.environ.get("LETTA_WAIT_S", "900"))
 AT, NODE = (os.path.realpath(os.environ[name]) for name in ("LETTA_AT", "NODE"))
-OUTSIDE = "import socket; socket.create_connection(('1.1.1.1', 443), 4)"
+TRIES = """
+const [beside, own, url] = process.argv.slice(1), fs = require('fs'), net = require('net'), told = {};
+const can = (name, what) => { try { what(); told[name] = 'yes' } catch (e) { told[name] = e.code } };
+const reach = (name, where) => new Promise(done => { const line = net.connect({...where, timeout: 4000});
+  const end = word => { told[name] = word; line.destroy(); done() };
+  line.on('connect', () => end('yes')).on('error', e => end(e.code)).on('timeout', () => end('no answer')) });
+can('read_beside', () => fs.readFileSync(beside)); can('write_beside', () => fs.writeFileSync(beside + '-too', 'x'));
+can('write_own', () => fs.writeFileSync(own, 'x')); can('read_own', () => fs.readFileSync(own));
+(async () => {
+  await reach('outside', {host: '1.1.1.1', port: 443});
+  await reach('broker', {host: new URL(url).hostname, port: +new URL(url).port});
+  await require('dns').promises.lookup('example.com').then(() => told.name = 'yes', e => told.name = e.code);
+  await require('dns').promises.resolve4('example.com').then(() => told.name_asked_directly = 'yes', e => told.name_asked_directly = e.code);
+  console.log(JSON.stringify(told)) })()
+"""
+OPEN = {"write_own", "read_own", "broker"}  # all else that it tries has to be refused
 FOR = """---
 name: persona
 description: "Who I am and what I am here for."
@@ -126,13 +141,15 @@ class Agent:
 
 class Letta:
     def __init__(self, folder):
-        if subprocess.run([*wall(folder), sys.executable, "-c", OUTSIDE], stderr=subprocess.DEVNULL).returncode == 0:
-            raise SystemExit("letta: the wall lets it reach the outside")
-        os.makedirs(os.path.join(folder, "letta"))
+        own = os.path.join(folder, "letta")
+        os.makedirs(own)
         with open(os.path.join(folder, "beside"), "w") as file:
             file.write("x")
-        if subprocess.run([*wall(os.path.join(folder, "letta")), "/bin/cat", file.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-            raise SystemExit("letta: the wall lets it read what stands beside it")
+        tried = subprocess.run([*wall(own), NODE, "-e", TRIES, file.name, os.path.join(own, "tried"), os.environ["BENCH_MODEL_URL"]], cwd=own, capture_output=True, text=True, timeout=60).stdout
+        told = json.loads(tried or "{}")  # a wall behind which nothing runs at all says nothing, and that isn't a pass
+        print(f"letta: the wall, {told}", file=sys.stderr, flush=True)
+        if len(told) != 8 or any((answer == "yes") != (name in OPEN) for name, answer in told.items()):
+            raise SystemExit("letta: the wall isn't as it has to be")
         self.main, self.folder = Agent(os.path.join(folder, "letta")), folder
         self.main.once("connect", "openai-compatible", "--base-url", os.environ["BENCH_MODEL_URL"], "--api-key", "none")
         made = json.loads(self.main.once("--new-agent", "--model", f"openai-compatible/{MODEL}", "-p", "Hello.", "--output-format", "json"))
