@@ -1729,6 +1729,8 @@ pub struct Turn {
     pub unheard: bool,
     /// It answers whether they surely want that, asked behind a yes.
     pub sure: bool,
+    /// It answers whether they ask about before ([`crate::about_before`]).
+    pub before: bool,
 }
 
 impl Turn {
@@ -1742,6 +1744,7 @@ impl Turn {
             undone: false,
             unheard: false,
             sure: false,
+            before: false,
         }
     }
     /// For the ask that shows it what its words left undone, or the one before it, whether they are counted on.
@@ -1757,6 +1760,11 @@ impl Turn {
     /// For the one behind a yes, whether they surely want that.
     pub fn sure(mut self) -> Self {
         self.sure = true;
+        self
+    }
+    /// For the question whether they ask about before.
+    pub fn before(mut self) -> Self {
+        self.before = true;
         self
     }
     pub fn every(mut self, every: Duration) -> Self {
@@ -1838,6 +1846,8 @@ impl Model for Scripted {
         let unheard = crate::unheard::is_asked(&ask);
         // But behind a yes, they surely do.
         let sure = crate::unheard::is_asked_surely(&ask);
+        // Nor do they ask about before.
+        let before = crate::about_before::is_asked(&ask);
         // And whether it is a danger, once somebody may be hurt: it is.
         let a_danger = ask.what == crate::guest::A_DANGER;
         let next_is = (self.turns.lock()).is_ok_and(|turns| {
@@ -1846,13 +1856,16 @@ impl Model for Scripted {
                     turn.unheard
                 } else if sure {
                     turn.sure
+                } else if before {
+                    turn.before
                 } else {
                     turn.undone
                 }
             };
             turns.front().is_some_and(its)
         });
-        if (undone || counted || looks_on || of_a_skill || unheard || sure || a_danger) && !next_is
+        if (undone || counted || looks_on || of_a_skill || unheard || sure || before || a_danger)
+            && !next_is
         {
             let (tx, rx) = mpsc::channel(2);
             if counted || a_danger || sure {
@@ -1863,6 +1876,9 @@ impl Model for Scripted {
             }
             if unheard || looks_on {
                 let _ = tx.try_send(Piece::Text("no".into()));
+            }
+            if before {
+                let _ = tx.try_send(Piece::Text(r#"{"before": "no"}"#.into()));
             }
             let _ = tx.try_send(Piece::Done);
             return rx;

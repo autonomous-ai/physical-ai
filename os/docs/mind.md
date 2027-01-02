@@ -742,6 +742,13 @@ look did isn't told again, but where the answer had no word it is: nobody had he
 answer whether they count on it, and how its look ended: what it called, by our functions' names and with what was left out of it, nothing left
 to do, a newer line, not in time (3 s), or that there was none, and why.
 
+**Who asks about before** (`about_before.rs`): "What did we decide about the logo on Wednesday?" Left to the talk, 3 of 40 such questions were looked
+up and 20 answered all the same, some out of nothing (our Qwen, 2 January). So a question of its own goes beside the talk's request, of the person's words and
+the dates of the last week (`about_before.md`, on the model that thinks first alone): do they ask about before, and from when? It goes out as the answer is
+begun, also where nobody knows yet whether the line is the lamp's: after that it would come behind the first word. Nobody waits for it. With a yes before the talk's first word the mind itself calls `recall`, by their words and by the days they name, lets the answer begun
+meanwhile go, and the talk answers from what came, told that what stands neither there nor above isn't known. An hour they name isn't searched by: each line found has its own. Days that memory would refuse (a whole
+month) are left out. With a no, a later yes or no answer within 3 s all is as without it. The journal says what came and after how long, never a day.
+
 **Who wants not to be heard** (`unheard.rs`): "Stop listening for a while, this is private." Left to the talk, the lamp said "Okay. Ears
 shut." and stayed awake. So a question of its own goes beside the talk's request, of the person's words alone (`unheard.md`, on the model that
 thinks first alone): do they want the lamp not to hear them from now on? **Behind a yes a second one** (`unheard_sure.md`): is it said to the lamp,

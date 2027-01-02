@@ -10964,6 +10964,7 @@ fn piecemeal(listening: &str, actions: &str) -> Turn {
         undone: false,
         unheard: false,
         sure: false,
+        before: false,
     }
 }
 

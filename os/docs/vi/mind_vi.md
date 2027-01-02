@@ -205,6 +205,9 @@ Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết c
   và một câu của người không bao giờ được trả lời chung.
 - **`mind/moment`** (riêng tư, `pai-act.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{talk, opening,
   deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
+- **Ai hỏi về chuyện trước đây** (`about_before.rs`): cạnh mỗi câu trả lời, mô hình suy nghĩ trước được hỏi người đó có hỏi về chuyện
+  trước đây không, và từ khi nào (`about_before.md`). Nếu có, và biết được trước từ đầu tiên của câu trả lời, bộ óc tự gọi `recall`
+  bằng lời của họ và những ngày họ nêu, rồi đèn trả lời từ những gì tìm được. Không ai phải chờ: nếu không, hoặc biết quá muộn, mọi thứ như cũ.
 - **Ai không muốn bị nghe** (`unheard.rs`): cạnh mỗi câu trả lời, mô hình suy nghĩ trước được hỏi người đó có muốn đèn không nghe
   họ từ lúc này không (`unheard.md`), và nếu có thì hỏi thêm: có phải nói với đèn, về tai của chính nó, và cho ngay bây giờ không
   (`unheard_sure.md`). Cả hai đều có thì đèn đi ngủ. Chỉ câu đầu có thì là còn ngờ: không làm gì, và lượt nhìn lại câu trả lời được

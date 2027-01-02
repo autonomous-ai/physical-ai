@@ -133,6 +133,8 @@ pub(crate) struct Asking {
     pub rest: Option<crate::rest::Asking>,
     /// Whether they want not to be heard, when that was asked beside it ([`crate::unheard`]).
     pub unheard: Option<crate::unheard::Asking>,
+    /// Whether they ask about before, when that was asked beside it ([`crate::about_before`]).
+    pub before: Option<crate::about_before::Asking>,
 }
 
 /// Whether `line` is told of `cut`: a program's note, such as a timer that rings, is nobody's word to go on.
@@ -348,6 +350,8 @@ struct Begun {
     rest: Option<crate::rest::Asking>,
     /// Whether it wants the lamp not to hear them.
     unheard: Option<crate::unheard::Asking>,
+    /// Whether it asks about before.
+    before: Option<crate::about_before::Asking>,
 }
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
@@ -490,6 +494,8 @@ impl Mind {
             Some(pai_msgs::CalledWhy::ForMe) | None => None,
             Some(_) => self.unheard_asked(None, &line),
         };
+        // Of any line: once it is known whose it is this answer's first word is mostly here, and a yes would come too late.
+        let before = self.before_asked(None, &line);
         let judging = match left.questions.first() {
             Some(asked) => {
                 let person = first.person.as_deref();
@@ -515,6 +521,7 @@ impl Mind {
             judging,
             rest,
             unheard,
+            before,
         }
     }
 
@@ -572,6 +579,7 @@ impl Mind {
             judging: None,
             rest: None,
             unheard: None,
+            before: None,
         };
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
@@ -600,6 +608,7 @@ impl Mind {
         // With other words by now it is asked anew, at once: beside what else is asked here, and not after it.
         begun.rest = self.rest_asked(begun.rest.take(), line);
         begun.unheard = self.unheard_asked(begun.unheard.take(), line);
+        begun.before = self.before_asked(begun.before.take(), line);
         let care = self.care_for(line);
         // How the answer before ended is compared by itself ([`Line::cut`]): what was heard of it is no news besides.
         if let Some(cut) = &line.cut {
@@ -635,6 +644,7 @@ impl Mind {
             return Asking {
                 rest: begun.rest,
                 unheard: begun.unheard,
+                before: begun.before,
                 ..anew(self.first(line, read, &left, &care), left, care)
             };
         }
@@ -678,6 +688,7 @@ impl Mind {
                 by,
                 rest: begun.rest,
                 unheard: begun.unheard,
+                before: begun.before,
                 ..anew(first, left, care)
             };
         }
@@ -695,6 +706,7 @@ impl Mind {
             judging: begun.judging,
             rest: begun.rest,
             unheard: begun.unheard,
+            before: begun.before,
         }
     }
 

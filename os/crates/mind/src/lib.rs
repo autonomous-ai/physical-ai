@@ -12,6 +12,7 @@
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
 mod a_no;
+mod about_before;
 pub mod acts;
 pub mod aloud;
 pub mod app_phrases;
@@ -2861,6 +2862,14 @@ impl Mind {
             with_yes = Some(vec![call]);
         }
         answer.waits.unheard = began.elapsed();
+        // They ask about before: the mind looks it up by itself, and the talk answers from that ([`about_before`]).
+        if with_yes.is_none()
+            && only_the_rest.is_none()
+            && let Some(call) =
+                (self.before_first((turn, line), &mut asking, &mut begun, answer)).await
+        {
+            with_yes = Some(vec![call]);
+        }
         if begun.is_some() {
             answer.telling.begun_by(asking.by);
         }
@@ -4334,7 +4343,7 @@ impl Mind {
                         kept: answer.kept[before..].to_vec(),
                     });
                 }
-                results.push(found);
+                results.push(about_before::told(&line.line, call, found));
                 continue;
             }
             if call.name == work::READ {

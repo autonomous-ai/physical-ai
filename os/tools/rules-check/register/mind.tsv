@@ -1,4 +1,5 @@
 mind/a_no.rs WORDS	plumbing	The four words the model may answer the question of a_no.md with; none is looked for in what a person says.
+mind/about_before.rs What stands neither here nor in what you were told above, you don't know.	signal	A fact beside what memory brought: asked about what it didn't have, our Qwen answered 20 of 40 all the same, some out of nothing (print 4778)
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
 mind/acts.rs Never ask when that is.	plumbing	what the function takes: an occasion and no time, so a time asked for has no place in it
 mind/acts.rs \"forget what I told you about Anna\", never \"never mind\" or \"forget it\".	plumbing	what the function is for: words that only end a topic name nothing to forget; it stood there before

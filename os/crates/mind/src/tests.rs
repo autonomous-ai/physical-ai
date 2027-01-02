@@ -13504,8 +13504,11 @@ async fn handover_forgetting_before_or_during_selection_withdraws_the_job() {
     struct ForgetAt(Arc<Scripted>, Arc<Forgets>, usize);
     impl crate::model::Model for ForgetAt {
         fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
-            // Not at the question whether they want not to be heard, which goes beside the talk's.
-            if self.0.asked().len() == self.2 && !crate::unheard::is_asked(&ask) {
+            // Not at the questions that go beside the talk's: whether they want not to be heard, or ask about before.
+            if self.0.asked().len() == self.2
+                && !crate::unheard::is_asked(&ask)
+                && !crate::about_before::is_asked(&ask)
+            {
                 self.1.0.store(1, Ordering::SeqCst);
             }
             self.0.ask(ask)
@@ -20696,9 +20699,20 @@ struct Room {
     online: Mutex<Option<bool>>,
     /// The time and the day, by a clock that is set.
     time: Option<String>,
+    /// What memory finds when it is asked to think back, and what it was asked then.
+    remembers: Vec<String>,
+    thought_back: Mutex<Vec<remembered::Asked>>,
 }
 
 impl Senses for Room {
+    fn think_back(&self, asked: &remembered::Asked) -> Result<remembered::Found, &'static str> {
+        self.thought_back.lock().unwrap().push(asked.clone());
+        Ok(remembered::Found {
+            lines: self.remembers.clone(),
+            brought: self.remembers.len(),
+            ..remembered::Found::default()
+        })
+    }
     fn may_say(&self) -> pai_msgs::GateMaySay {
         let may = self.may.lock().unwrap().clone();
         may.unwrap_or(pai_msgs::GateMaySay::of(pai_msgs::MaySay::All))
@@ -23684,6 +23698,80 @@ async fn words_in_need_are_never_taken_for_a_wish_not_to_be_heard() {
     assert!(mind.unheard_asked(None, &in_need).is_none());
     assert!(
         mind.unheard_asked(None, &note("n-1", "The tea is ready."))
+            .is_none()
+    );
+}
+
+/// "What did we decide about the logo on Wednesday?": the mind thinks back by itself, by their words and the day they name, and
+/// the talk answers from what came. The answer begun meanwhile, out of nothing, is let go.
+#[tokio::test]
+async fn asked_about_before_it_is_looked_up_before_a_word_is_said() {
+    let room = Room {
+        remembers: vec!["10:20 somebody said: the round one, then".into()],
+        ..Room::default()
+    };
+    let turns = vec![
+        Turn::says(&["The square one."]).every(Duration::from_millis(500)),
+        Turn::says(&["The round one."]),
+    ];
+    let (mind, model, room, stage, _) = in_a_room(room, Some(Went::Did), turns);
+    let yes = r#"{"before": "yes", "from": "2026-12-30", "to": "2026-12-30"}"#;
+    mind.thinks_first_with(Scripted::new(vec![Turn::says(&[yes]).before()]));
+    let words = "what did we decide about the logo on Wednesday?";
+    mind.hear_aloud(said_ago("h-1.2-3", words, 1)).await;
+    let said = stage.said.lock().unwrap().clone();
+    assert_eq!(said.len(), 1);
+    assert!(said[0].1.contains("The round one"), "{said:?}");
+    let thought = room.thought_back.lock().unwrap().clone();
+    assert_eq!(thought.len(), 1, "{thought:?}");
+    assert_eq!(thought[0].words, words);
+    let day = || "2026-12-30".to_owned();
+    assert_eq!(thought[0].days, Some((day(), day())));
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = format!("{:?}", asked[1].messages);
+    assert!(told.contains("the round one, then"), "{told}");
+    assert!(told.contains("What stands neither here nor"), "{told}");
+}
+
+/// With a no, with a yes after the talk's first word, with what can't be read and with no answer at all, all is as without the
+/// question: one ask, and its words are said.
+#[tokio::test]
+async fn the_talk_waits_for_no_word_on_whether_it_is_about_before() {
+    let yes = r#"{"before": "yes"}"#;
+    let late = Turn::says(&[yes]).every(Duration::from_millis(600));
+    for (what, answer) in [
+        ("no", Turn::says(&[r#"{"before": "no"}"#])),
+        ("a late yes", late),
+        ("other words", Turn::says(&["I think so"])),
+        ("nothing", Turn::says(&[]).ending(End::Hang)),
+    ] {
+        let turns = vec![Turn::says(&["Half past four."]).every(Duration::from_millis(100))];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        mind.thinks_first_with(Scripted::new(vec![answer.before()]));
+        mind.hear_aloud(said_ago("h-1.2-3", "what time is it?", 1))
+            .await;
+        let said = stage.said.lock().unwrap().clone();
+        assert!(said[0].1.contains("Half past four"), "{what}: {said:?}");
+        assert_eq!(model.asked().len(), 1, "{what}");
+        assert!(room.thought_back.lock().unwrap().is_empty(), "{what}");
+    }
+}
+
+/// Words in need are never asked about, nor is a program's note.
+#[tokio::test]
+async fn words_in_need_are_never_asked_whether_they_are_about_before() {
+    let (mind, ..) = in_a_room(Room::default(), Some(Went::Did), Vec::new());
+    mind.thinks_first_with(Scripted::new(Vec::new()));
+    let plain = said_ago("h-1.2-3", "what did I say?", 1);
+    let in_need = Line {
+        care: true,
+        ..plain.clone()
+    };
+    assert!(mind.before_asked(None, &plain).is_some());
+    assert!(mind.before_asked(None, &in_need).is_none());
+    assert!(
+        mind.before_asked(None, &note("n-1", "The tea is ready."))
             .is_none()
     );
 }
