@@ -1,0 +1,645 @@
+{
+ "what": "40 lines on where a thing or somebody stands and 40 on which hand, arm or wrist, drawn by lot (seed 4754, at most two a film) from print 4754, our Qwen over the free films of ../films/moves. Moves marked the pictures with every left and right in the lines covered. `seen`: for a thing the side of the picture, for a hand the person's own; null where the picture leaves a doubt.",
+ "lines": [
+  {
+   "of": "thing",
+   "film": "desk-10",
+   "second": 15,
+   "says": "left",
+   "seen": null,
+   "line": "A white box is mounted on the wall to the left."
+  },
+  {
+   "of": "thing",
+   "film": "thing-18",
+   "second": 13,
+   "says": "left",
+   "seen": "left",
+   "line": "new, a red jar on the table to the left of the pink jar"
+  },
+  {
+   "of": "thing",
+   "film": "desk-14",
+   "second": 15,
+   "says": "left",
+   "seen": "left",
+   "line": "A white radiator is visible on the left wall."
+  },
+  {
+   "of": "thing",
+   "film": "thing-01",
+   "second": 13,
+   "says": "right",
+   "seen": null,
+   "line": "moved, the stack of books from the right side to the center of the table"
+  },
+  {
+   "of": "thing",
+   "film": "desk-22",
+   "second": 22,
+   "says": "left",
+   "seen": "left",
+   "line": "A white power strip is mounted on the wall to the left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-15",
+   "second": 22,
+   "says": "left",
+   "seen": "left",
+   "line": "To the left, a lamp with a red top stands against the wall."
+  },
+  {
+   "of": "thing",
+   "film": "desk-28",
+   "second": 8,
+   "says": "left",
+   "seen": "left",
+   "line": "The person standing on the left has raised their right arm and is pointing a finger towards the right side of the room."
+  },
+  {
+   "of": "thing",
+   "film": "desk-15",
+   "second": 29,
+   "says": "left",
+   "seen": "left",
+   "line": "The lamp is on the left."
+  },
+  {
+   "of": "thing",
+   "film": "thing-18",
+   "second": 5,
+   "says": "right",
+   "seen": "right",
+   "line": "new, a glass jar on the right side of the table"
+  },
+  {
+   "of": "thing",
+   "film": "desk-13",
+   "second": 22,
+   "says": "right",
+   "seen": "right",
+   "line": "came, somebody with dark hair and a dark top on the right"
+  },
+  {
+   "of": "thing",
+   "film": "desk-23",
+   "second": 22,
+   "says": "left",
+   "seen": null,
+   "line": "They seem calm and focused on whatever is to their left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-30",
+   "second": 22,
+   "says": "left",
+   "seen": "left",
+   "line": "A red lamp is mounted on the wall to the left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-28",
+   "second": 36,
+   "says": "left",
+   "seen": "right",
+   "line": "A rectangular table is in the back left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-36",
+   "second": 22,
+   "says": "left",
+   "seen": "left",
+   "line": "framed picture on the wall behind, white cabinet doors, red lamp on the left edge"
+  },
+  {
+   "of": "thing",
+   "film": "desk-40",
+   "second": 15,
+   "says": "right",
+   "seen": "right",
+   "line": "The top of a blue chair is in the bottom right corner."
+  },
+  {
+   "of": "thing",
+   "film": "desk-11",
+   "second": 29,
+   "says": "left",
+   "seen": null,
+   "line": "In the older picture, only a red sleeve was visible at the far left edge — now the full upper body of this person is present, facing forward but angled downward."
+  },
+  {
+   "of": "thing",
+   "film": "desk-32",
+   "second": 29,
+   "says": "left",
+   "seen": "left",
+   "line": "A red lamp is on the left."
+  },
+  {
+   "of": "thing",
+   "film": "thing-03",
+   "second": 5,
+   "says": "right",
+   "seen": "right",
+   "line": "The hand enters from the right edge and grips the pink book, lifting it slightly off the desk surface."
+  },
+  {
+   "of": "thing",
+   "film": "desk-26",
+   "second": 15,
+   "says": "left",
+   "seen": "left",
+   "line": "A white box is visible on the wall to the left of the door."
+  },
+  {
+   "of": "thing",
+   "film": "desk-38",
+   "second": 43,
+   "says": "right",
+   "seen": null,
+   "line": "left, a standing person in dark clothes at the far right edge"
+  },
+  {
+   "of": "thing",
+   "film": "thing-21",
+   "second": 9,
+   "says": "right",
+   "seen": "right",
+   "line": "black counter, microwave, red tube, white mug, purple cloth, wooden chair back, beige fabric on the far right."
+  },
+  {
+   "of": "thing",
+   "film": "thing-08",
+   "second": 13,
+   "says": "left",
+   "seen": "left",
+   "line": "A white plate with apples and markers is on the left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-18",
+   "second": 15,
+   "says": "left",
+   "seen": "left",
+   "line": "To the left is a white projection screen."
+  },
+  {
+   "of": "thing",
+   "film": "desk-38",
+   "second": 15,
+   "says": "left",
+   "seen": "left",
+   "line": "A screen is on the far left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-18",
+   "second": 29,
+   "says": "left",
+   "seen": "left",
+   "line": "A white projector screen is to the left."
+  },
+  {
+   "of": "thing",
+   "film": "thing-21",
+   "second": 13,
+   "says": "left",
+   "seen": "left",
+   "line": "A person's arm is on the left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-36",
+   "second": 36,
+   "says": "left",
+   "seen": "left",
+   "line": "A red lamp is visible on the left side."
+  },
+  {
+   "of": "thing",
+   "film": "desk-32",
+   "second": 22,
+   "says": "left",
+   "seen": "left",
+   "line": "A lamp with a red bulb is visible on the left edge."
+  },
+  {
+   "of": "thing",
+   "film": "thing-16",
+   "second": 13,
+   "says": "right",
+   "seen": "right",
+   "line": "new, a white paper triangle with black stripes, on the desk to the right of the blue triangle"
+  },
+  {
+   "of": "thing",
+   "film": "desk-24",
+   "second": 22,
+   "says": "right",
+   "seen": null,
+   "line": "gone, the person in the yellow shirt on the right"
+  },
+  {
+   "of": "thing",
+   "film": "desk-29",
+   "second": 15,
+   "says": "left",
+   "seen": "left",
+   "line": "The new person in maroon is very close on the left, looking down with mouth slightly open."
+  },
+  {
+   "of": "thing",
+   "film": "desk-09",
+   "second": 43,
+   "says": "left",
+   "seen": null,
+   "line": "left, the person on the left"
+  },
+  {
+   "of": "thing",
+   "film": "thing-08",
+   "second": 9,
+   "says": "right",
+   "seen": "right",
+   "line": "The person on the right holds the new packet with both hands, fingers gripping the edges, and looks down at it."
+  },
+  {
+   "of": "thing",
+   "film": "desk-17",
+   "second": 22,
+   "says": "left",
+   "seen": "left",
+   "line": "The wall, door, ceiling lights, and equipment rack on the left remain unchanged."
+  },
+  {
+   "of": "thing",
+   "film": "desk-09",
+   "second": 36,
+   "says": "left",
+   "seen": null,
+   "line": "The person on the left has dark hair."
+  },
+  {
+   "of": "thing",
+   "film": "thing-22",
+   "second": 9,
+   "says": "left",
+   "seen": "left",
+   "line": "A purple cloth is on the far left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-34",
+   "second": 8,
+   "says": "left",
+   "seen": "left",
+   "line": "The person standing on the left is now facing the screen, hand on hip."
+  },
+  {
+   "of": "thing",
+   "film": "thing-23",
+   "second": 21,
+   "says": "left",
+   "seen": "left",
+   "line": "A blue cup with a wire handle sits on the left."
+  },
+  {
+   "of": "thing",
+   "film": "desk-13",
+   "second": 8,
+   "says": "left",
+   "seen": null,
+   "line": "A white desk lamp is on the left."
+  },
+  {
+   "of": "thing",
+   "film": "thing-16",
+   "second": 9,
+   "says": "right",
+   "seen": "right",
+   "line": "A new hand appears on the right, holding the white paper triangle."
+  },
+  {
+   "of": "hand",
+   "film": "thing-12",
+   "second": 5,
+   "says": "right",
+   "seen": null,
+   "line": "The person stands on the left, reaching their right hand across the table to hold the yellow object."
+  },
+  {
+   "of": "hand",
+   "film": "desk-08",
+   "second": 22,
+   "says": "right",
+   "seen": null,
+   "line": "The person in yellow stands by the screen, pointing up at it with their right hand."
+  },
+  {
+   "of": "hand",
+   "film": "desk-07",
+   "second": 15,
+   "says": "right",
+   "seen": "left",
+   "line": "They have their right hand raised to the side of their head, fingers touching their hair."
+  },
+  {
+   "of": "hand",
+   "film": "desk-05",
+   "second": 22,
+   "says": "left",
+   "seen": "left",
+   "line": "silver watch on left wrist;"
+  },
+  {
+   "of": "hand",
+   "film": "thing-16",
+   "second": 17,
+   "says": "right",
+   "seen": null,
+   "line": "somebody's right hand holds the dark circular object, placing it on the desk;"
+  },
+  {
+   "of": "hand",
+   "film": "desk-14",
+   "second": 8,
+   "says": "right",
+   "seen": null,
+   "line": "Their right hand is raised near their chin."
+  },
+  {
+   "of": "hand",
+   "film": "thing-04",
+   "second": 9,
+   "says": "right",
+   "seen": null,
+   "line": "The new person's right arm reaches across the table from the right, hand open near the two new red bowls."
+  },
+  {
+   "of": "hand",
+   "film": "desk-28",
+   "second": 29,
+   "says": "left",
+   "seen": null,
+   "line": "The person nearest to me stands at the screen on the left, pointing at it with their left hand."
+  },
+  {
+   "of": "hand",
+   "film": "thing-13",
+   "second": 9,
+   "says": "left",
+   "seen": null,
+   "line": "The person's left hand holds the first glass, lifting it from the table."
+  },
+  {
+   "of": "hand",
+   "film": "desk-14",
+   "second": 15,
+   "says": "right",
+   "seen": "left",
+   "line": "The person closest to me has lowered their right hand, which previously held a small blue object, and now rests it out of view."
+  },
+  {
+   "of": "hand",
+   "film": "thing-17",
+   "second": 13,
+   "says": "right",
+   "seen": null,
+   "line": "The person sits behind the table, reaching their right hand across the surface towards the spray bottle, fingers extended as if to grasp it."
+  },
+  {
+   "of": "hand",
+   "film": "desk-18",
+   "second": 15,
+   "says": "left",
+   "seen": "left",
+   "line": "The person wears a dark short-sleeved top and a watch on their left wrist."
+  },
+  {
+   "of": "hand",
+   "film": "desk-39",
+   "second": 29,
+   "says": "right",
+   "seen": null,
+   "line": "Their right hand is still raised near their neck."
+  },
+  {
+   "of": "hand",
+   "film": "desk-02",
+   "second": 8,
+   "says": "right",
+   "seen": null,
+   "line": "The person in the pink shirt on the right has their right hand raised to their face, resting near their chin."
+  },
+  {
+   "of": "hand",
+   "film": "desk-11",
+   "second": 43,
+   "says": "right",
+   "seen": null,
+   "line": "right arm hangs down."
+  },
+  {
+   "of": "hand",
+   "film": "thing-09",
+   "second": 5,
+   "says": "right",
+   "seen": null,
+   "line": "the person's right hand holds the bottle, fingers wrapped around the middle."
+  },
+  {
+   "of": "hand",
+   "film": "desk-28",
+   "second": 8,
+   "says": "right",
+   "seen": "right",
+   "line": "The person standing on the left has raised their right arm, holding a small dark object, and is facing the group at the table."
+  },
+  {
+   "of": "hand",
+   "film": "desk-39",
+   "second": 22,
+   "says": "right",
+   "seen": "left",
+   "line": "His right hand is down near his neck or collar, no longer near his face."
+  },
+  {
+   "of": "hand",
+   "film": "desk-05",
+   "second": 15,
+   "says": "left",
+   "seen": "left",
+   "line": "The person nearest to me has their left hand raised to their chin and mouth area, resting against their face."
+  },
+  {
+   "of": "hand",
+   "film": "thing-20",
+   "second": 9,
+   "says": "right",
+   "seen": "left",
+   "line": "the nearest somebody holds the orange ball with their right hand on the white book, looking down at it;"
+  },
+  {
+   "of": "hand",
+   "film": "thing-01",
+   "second": 5,
+   "says": "left",
+   "seen": null,
+   "line": "The new person stands behind the table, holding a red object in their left hand and looking down at the items on the table."
+  },
+  {
+   "of": "hand",
+   "film": "thing-16",
+   "second": 5,
+   "says": "right",
+   "seen": null,
+   "line": "The new person's right hand is visible, holding the small card near the green plate."
+  },
+  {
+   "of": "hand",
+   "film": "desk-18",
+   "second": 29,
+   "says": "left",
+   "seen": null,
+   "line": "Her left arm is bent at her side."
+  },
+  {
+   "of": "hand",
+   "film": "desk-01",
+   "second": 15,
+   "says": "right",
+   "seen": "left",
+   "line": "The person stands before me, raising their right arm to hold a small black object near the shelf."
+  },
+  {
+   "of": "hand",
+   "film": "thing-07",
+   "second": 5,
+   "says": "left",
+   "seen": null,
+   "line": "They look down at the cup in their left hand, mouth slightly open, appearing focused on the object."
+  },
+  {
+   "of": "hand",
+   "film": "thing-18",
+   "second": 13,
+   "says": "right",
+   "seen": "left",
+   "line": "Their right hand is still on the blue jar."
+  },
+  {
+   "of": "hand",
+   "film": "thing-22",
+   "second": 9,
+   "says": "right",
+   "seen": null,
+   "line": "The nearest person holds the clear glass with their right hand, having just moved it to the center of the table."
+  },
+  {
+   "of": "hand",
+   "film": "desk-21",
+   "second": 8,
+   "says": "right",
+   "seen": "left",
+   "line": "The person closest to me has their right hand cupping their chin and mouth, looking off to the left with a neutral expression."
+  },
+  {
+   "of": "hand",
+   "film": "desk-01",
+   "second": 36,
+   "says": "left",
+   "seen": null,
+   "line": "The person closest to me has lowered their left arm from a raised position and is now looking down towards their midsection."
+  },
+  {
+   "of": "hand",
+   "film": "desk-33",
+   "second": 15,
+   "says": "right",
+   "seen": "left",
+   "line": "They are reaching their right arm out towards the left side of the frame."
+  },
+  {
+   "of": "hand",
+   "film": "desk-17",
+   "second": 22,
+   "says": "right",
+   "seen": "left",
+   "line": "The new person stands directly in front, holding a pen in their right hand, extended towards the lens."
+  },
+  {
+   "of": "hand",
+   "film": "desk-36",
+   "second": 15,
+   "says": "left",
+   "seen": null,
+   "line": "The new person stands closest to me, holding a white sheet of paper in their left hand."
+  },
+  {
+   "of": "hand",
+   "film": "desk-02",
+   "second": 36,
+   "says": "right",
+   "seen": null,
+   "line": "The person closest on the left in the orange shirt now holds a pen in their right hand and looks down at the paper on the table."
+  },
+  {
+   "of": "hand",
+   "film": "thing-07",
+   "second": 9,
+   "says": "left",
+   "seen": "left",
+   "line": "Person wears striped sleeveless top, red bracelet on left wrist."
+  },
+  {
+   "of": "hand",
+   "film": "desk-20",
+   "second": 57,
+   "says": "right",
+   "seen": null,
+   "line": "The new person stands on the right, holding the grey cable with their right hand raised."
+  },
+  {
+   "of": "hand",
+   "film": "thing-22",
+   "second": 5,
+   "says": "right",
+   "seen": null,
+   "line": "somebody on the right holds the clear glass with their right hand, fingers wrapped around its side, and looks down at it;"
+  },
+  {
+   "of": "hand",
+   "film": "thing-17",
+   "second": 17,
+   "says": "left",
+   "seen": null,
+   "line": "The person nearest to me lifts the white bag with their left hand, higher than before."
+  },
+  {
+   "of": "hand",
+   "film": "desk-17",
+   "second": 43,
+   "says": "right",
+   "seen": null,
+   "line": "the person in the grey shirt stands in the background on the right, facing away from the camera towards the wall, with their right arm slightly raised"
+  },
+  {
+   "of": "hand",
+   "film": "desk-40",
+   "second": 15,
+   "says": "right",
+   "seen": "left",
+   "line": "Their right arm is extended downwards."
+  },
+  {
+   "of": "hand",
+   "film": "desk-22",
+   "second": 8,
+   "says": "right",
+   "seen": "left",
+   "line": "The nearest person, wearing a plaid shirt, has their right hand raised near their mouth, possibly holding a small object."
+  }
+ ]
+}
