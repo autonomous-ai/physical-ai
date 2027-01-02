@@ -5083,8 +5083,9 @@ def once_back_test():
 
 
 def quiet_desk_test():
-    def run(small=(80,), done=True, still=(155, 230, 305), shut=305, thinks=(10, 306), says=()):
+    def run(small=(80,), done=True, still=(155, 230, 305), shut=305, thinks=(10, 306), says=(), unknown=()):
         rows = [(at, "thought/step", {"id": f"s-{at}", "answers": {"seeing": "somebody at the desk"}, "actions": []}, "thought") for at in thinks]
+        rows += [(360, "world/state", {"people": [], "voices_recent": 0, "unknown": list(unknown)}, "world")]
         rows += [(at, "act/request", {"id": f"s-{at}-small-0", "action": {"kind": "act", "what": "look_lazily"}}, "thought") for at in small]
         rows += [(at + 16, "robot/outcome", {"ask": f"s-{at}-small-0", "who": "body", "outcome": "did" if done else "failed"}, "act") for at in small]
         rows += [(at, "voice/line", {"text": "Hello!", "by": "lamp", "source": "say"}, "voice") for at in says]
@@ -5101,6 +5102,7 @@ def quiet_desk_test():
     expect("quiet-desk: one on each side of a thought passes", run(small=(80, 320)), 0, "PASS one-between-two-thoughts")
     expect("quiet-desk: never asked of the laptop fails", run(shut=None), 1, "FAIL asked-whether-still")
     expect("quiet-desk: no thought once they left off fails", run(thinks=(10,)), 1, "FAIL thought-once-they-left-off")
+    expect("quiet-desk: a room not known to be quiet fails", run(unknown=("voices_recent",)), 1, "FAIL room-known-quiet")
     expect("quiet-desk: words of its own fail", run(says=(100,)), 1, "FAIL nothing-said")
 
 

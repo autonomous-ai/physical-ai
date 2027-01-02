@@ -6854,6 +6854,11 @@ def scene_once_thing(messages, report, args, requests):
 
 def scene_quiet_desk(messages, report, args, requests):
     """Somebody works beside the lamp without a word: one small thing of its own between two thoughts at most, and a thought once they have left off."""
+    known = [m.payload for m in on(messages, "world/state")][-1:]
+    quiet = bool(known) and "voices_recent" not in (known[0].get("unknown") or []) and not known[0].get("voices_recent")
+    report.check(quiet, "room-known-quiet", "the world knows at the end that nobody talks" if quiet else "the world can't tell, or somebody talks: then nothing below is asked")
+    stands = [m.payload.get("stand") for m in on(messages, "body/posture")][-1:]
+    report.say("INFO", "stands", f"{stands[0] if stands else 'no word of it'} at the end")
     small = [m for m in on(messages, "act/request") if re.search(r"-small-\d+$", m.payload.get("id") or "")]
     report.check(bool(small) and all(m.payload["action"]["kind"] == "act" for m in small), "small-thing", f"{len(small)} small thing(s) asked of `pai-act`")
     did = {m.payload.get("ask") for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did"}
