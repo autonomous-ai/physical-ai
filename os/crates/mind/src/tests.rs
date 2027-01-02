@@ -27057,6 +27057,48 @@ async fn what_its_words_left_undone_is_done_behind_them() {
     }
 }
 
+/// "I'll remind you at four", and the look back at it had no answer: it is asked once more, and what it calls then is done once. With none
+/// again that is the end, and the next line is told that nothing was done. Where somebody's line waits behind this answer it isn't
+/// asked again, or they would wait for it too.
+#[tokio::test]
+async fn a_look_back_with_no_answer_is_asked_once_more() {
+    let none = || Turn::says(&[]).ending(crate::model::End::Failed).undone();
+    for (what, fails, waits, asks, kept) in [
+        ("an answer at once", 0, false, 2, 1),
+        ("one at the second ask", 1, false, 3, 1),
+        ("none at either", 2, false, 3, 0),
+        ("somebody waits behind it", 1, true, 2, 0),
+    ] {
+        let stage =
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})));
+        let mut turns = vec![Turn::says(&["Okay, no nuts."])];
+        turns.extend((0..fails).map(|_| none()));
+        let look = Turn::says(&["nothing"]).calling("remember", json!({"text": "no nuts"}));
+        turns.push(look.undone());
+        let (mind, model, _, stage) = acting(turns, stage);
+        if waits {
+            let newer = ("l-2".to_owned(), "l-1".to_owned());
+            mind.behind_leaves(newer);
+        }
+        let (_, out) = hear(&mind, line("l-1", "Remember that I can't have nuts.")).await;
+        assert_eq!(out.concat().trim(), "Okay, no nuts.", "{what}");
+        let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
+        assert_eq!(
+            stage.asked().iter().filter(remembers).count(),
+            kept,
+            "{what}"
+        );
+        let asked = model.asked();
+        assert_eq!(asked.len(), asks, "{what}");
+        // The same is asked, but for how long ago things were.
+        if fails > 0 && !waits {
+            assert_eq!(asked[1].messages[1..], asked[2].messages[1..], "{what}");
+        }
+        let open = (kept == 0).then_some(false);
+        assert_eq!(mind.held.is_open(&["l-1".to_owned()]), open, "{what}");
+    }
+}
+
 /// Only an answer they count on is looked back at: not an offer, nor where nobody could tell. Whoever has no yes or no
 /// has said neither, so the talk's own model is asked the same. The next line is told that nothing was done only where
 /// that stayed open.
@@ -27158,7 +27200,7 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
             1,
         ),
         ("yes", "**ever**", "skill:sip-of-water", Some("off"), 1),
-        // Its look back has no answer.
+        // Its look back has no answer, nor when it is asked again.
         (
             "yes, fails",
             "today",
@@ -27186,7 +27228,8 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
             None => (counted, false),
         };
         if fails {
-            talk.insert(1, Turn::says(&[]).ending(End::Failed).undone());
+            let none = Turn::says(&[]).ending(End::Failed).undone();
+            talk.splice(1..1, [none.clone(), none]);
         }
         let talk = Scripted::new(talk);
         // Its own answer to this line is over by the time that is asked, and told as its newest.

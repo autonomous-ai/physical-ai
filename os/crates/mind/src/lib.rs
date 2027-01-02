@@ -2954,15 +2954,27 @@ impl Mind {
                 }
                 let undone = match counts || in_doubt {
                     true => {
-                        let ended = self
-                            .left_undone(turn, line, &ask, (own.as_deref(), in_doubt), answer)
-                            .await;
-                        // As they are called from here on: a skill's own function is "run_skill".
-                        let how = undone::told(&ended, &ask.tools, |call| {
-                            acts::as_run(call.clone(), &skills).name
-                        });
-                        eprintln!("pai-mind: line {}: the look back: {how}", line.line);
-                        ended.ok()
+                        let mut again = false;
+                        loop {
+                            let ended = self
+                                .left_undone(turn, line, &ask, (own.as_deref(), in_doubt), answer)
+                                .await;
+                            // As they are called from here on: a skill's own function is "run_skill".
+                            let how = undone::told(&ended, &ask.tools, |call| {
+                                acts::as_run(call.clone(), &skills).name
+                            });
+                            eprintln!("pai-mind: line {}: the look back: {how}", line.line);
+                            // With no answer it is asked once more, unless somebody waits for this one to be over: "I'll remind
+                            // you at four" was heard, nothing was set, and the model answered again a second later (2 Jan, #13470).
+                            if ended.is_ok()
+                                || std::mem::replace(&mut again, true)
+                                || self.newest.load(Ordering::SeqCst) != turn
+                                || answer.out.is_closed()
+                                || self.is_waited_behind(&line.line)
+                            {
+                                break ended.ok();
+                            }
+                        }
                     }
                     false => Some(Vec::new()),
                 };
