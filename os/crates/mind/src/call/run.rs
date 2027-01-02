@@ -476,6 +476,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         language: None,
         other_reading: None,
         first_words: None,
+        read_from_us: None,
     }
 }
 
@@ -497,12 +498,14 @@ fn never_read(id: String, start_us: u64) -> HearingLine {
     }
 }
 
-/// When `line` was said, as far as it is told by `now_us`: from its start to its last speech.
+/// When the sound of `line` was, as far as it is told by `now_us`: from where its words were read to its last speech. Beside the
+/// lamp's voice that can be 3 s before its start: told "a fox" alone as what the lamp was saying, the model knew "Once there
+/// was a fox" for its own in 2 of 10 lines, and told all of it in 8 (2 Jan, #13470).
 pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
     let until_us = (line.until_us)
         .or_else(|| Some(line.start_us + u64::from(line.sound.as_ref()?.for_ms) * 1_000))
         .unwrap_or(now_us);
-    (line.start_us, until_us)
+    (line.read_from_us.unwrap_or(line.start_us), until_us)
 }
 
 /// `line`, over, as the judge is told it, whether it is asked about it or not.

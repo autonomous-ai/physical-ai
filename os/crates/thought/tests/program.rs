@@ -273,6 +273,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         language: None,
         other_reading: None,
         first_words: None,
+        read_from_us: None,
     });
     // The world has said the line before it says what came of it, however late its thread runs here.
     let said = || {
@@ -460,6 +461,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             language: None,
             other_reading: None,
             first_words: None,
+            read_from_us: None,
         };
         list.hears(&said);
     };

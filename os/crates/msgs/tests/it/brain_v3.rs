@@ -645,6 +645,13 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         .unwrap();
         assert_eq!(line.check().is_ok(), right, "{until_us:?} {sure}");
     }
+    // From where it was read, when that is before it began (contract 0.623).
+    for (from_us, right) in [(0, false), (1, true), (2, true), (3, false)] {
+        let line: HearingLine = serde_json::from_value(json!({"line": "l", "final": true,
+            "called": {"open": false}, "start_us": 2, "words": "good", "read_from_us": from_us}))
+        .unwrap();
+        assert_eq!(line.check().is_ok(), right, "{from_us}");
+    }
     // Its words so far, while it is still being said (contract 0.158).
     let so_far: HearingLine = serde_json::from_value(json!({"line": "l", "final": false,
         "called": {"open": false}, "start_us": 1, "words": "good"}))

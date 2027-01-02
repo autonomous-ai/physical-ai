@@ -1320,6 +1320,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             language: None,
             other_reading: None,
             first_words: None,
+            read_from_us: None,
         };
         let mut said = serde_json::to_value(said).unwrap();
         let at_us = pai_ipc::monotonic_us();

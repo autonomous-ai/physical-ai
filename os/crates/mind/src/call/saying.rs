@@ -342,6 +342,22 @@ mod tests {
         assert_eq!(own.until_its_end(100 * S, 101 * S, None, 102 * S), None);
     }
 
+    /// "Once there was a fox" was read from before the line began, as its ear says: all of it is what the lamp was saying then, and
+    /// without that only its end.
+    #[test]
+    fn a_line_read_from_before_its_start_is_told_what_was_said_from_there() {
+        let mut own = Own::default();
+        own.says(piece(0, "Once there was a fox", 0, Some(4 * 24_000)));
+        sounds(&mut own, 0, 4, 100 * S);
+        let mut line = crate::typed::line_of("once there was a fox".into(), 103 * S);
+        line.until_us = Some(104 * S);
+        for (read_from_us, saying) in [(None, "a fox"), (Some(100 * S), "Once there was a fox")] {
+            line.read_from_us = read_from_us;
+            let (from_us, until_us) = crate::call::run::said_from(&line, 105 * S);
+            assert_eq!(own.between(from_us, until_us).as_deref(), Some(saying));
+        }
+    }
+
     /// "Your mail:", the mail, "Shall I answer it?": the lamp asks nothing before its question, and is told of the mail
     /// that it was read, once.
     #[test]

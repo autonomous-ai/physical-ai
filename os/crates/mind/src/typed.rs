@@ -83,7 +83,7 @@ fn text_of(line: &str) -> Option<String> {
 }
 
 /// `words` as the line they are, typed at `at_us`: whole at once, called, and said by nobody seen.
-fn line_of(words: String, at_us: u64) -> HearingLine {
+pub(crate) fn line_of(words: String, at_us: u64) -> HearingLine {
     let harm = pai_care::said_harm(&words);
     HearingLine {
         name_in_line: None,
@@ -116,6 +116,7 @@ fn line_of(words: String, at_us: u64) -> HearingLine {
         language: None,
         other_reading: None,
         first_words: None,
+        read_from_us: None,
     }
 }
 
