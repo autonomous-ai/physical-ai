@@ -181,6 +181,14 @@ def test():
     print("test: green")
 
 
+def given_by(given):
+    """The film's list, the record's thoughts, and when the film began."""
+    at = lambda text, form: datetime.datetime.strptime(text, form).replace(tzinfo=N.M.ZONE).timestamp()  # noqa: E731
+    film = json.loads(pathlib.Path(given.events).read_text(encoding="utf-8"))
+    record, since, until = given.desk
+    return film, N.thoughts(record, 1_000 * at(since, "%Y-%m-%d %H:%M"), 1_000 * at(until, "%Y-%m-%d %H:%M")), at(given.began, "%Y-%m-%d %H:%M:%S")
+
+
 def main():
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     given.add_argument("--desk", nargs=3, metavar=("RECORD", "SINCE", "UNTIL"))
@@ -191,12 +199,8 @@ def main():
     given = given.parse_args()
     if given.test:
         return test()
-    at = lambda text, form: datetime.datetime.strptime(text, form).replace(tzinfo=N.M.ZONE).timestamp()  # noqa: E731
-    film = json.loads(pathlib.Path(given.events).read_text(encoding="utf-8"))
-    record, since, until = given.desk
-    thoughts = N.thoughts(record, 1_000 * at(since, "%Y-%m-%d %H:%M"), 1_000 * at(until, "%Y-%m-%d %H:%M"))
+    film, thoughts, began_s = given_by(given)
     fit = [one for one in thoughts if fits(one[1])]
-    began_s = at(given.began, "%Y-%m-%d %H:%M:%S")
     print(f"{len(thoughts)} thoughts in the record for {len(film['thoughts'])} in the list, {len(fit)} with the page the new words belong into.")
     if not fit:
         return None
