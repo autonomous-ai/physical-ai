@@ -121,10 +121,32 @@ export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus
   const where = host ?? (env?.ROBOT?.trim() || ((env?.PAI_APP || env?.LAMP_APP) && env.LAMP?.trim()) || await localRobot());
   if (!where) throw new RobotError("Pass a host to pai.connect(), set ROBOT or select a running robot with pai robot use NAME");
   const url = robotUrl(where, port);
-  const robot = new Robot(url, onStatus);
-  await robot._opened(timeout);
+  const began = performance.now();
+  const robot = new Robot(url, onStatus, await byIPv4(url, timeout));
+  await robot._opened(timeout, Math.max(0.001, timeout - (performance.now() - began) / 1000));
   current = robot;
   return robot;
+}
+
+/**
+ * `url` by its IPv4 address when it names a robot as .local, asked for alone, as the Python library does: on a Mac the
+ * IPv6 address takes 5 s to come, all the time connect() has, and Node asks for both. `url` itself for any other name,
+ * in a browser, and when no IPv4 address is found within `timeout`: then the usual way, IPv6 too.
+ */
+async function byIPv4(url, timeout) {
+  const at = new URL(url);
+  if (at.protocol !== "ws:" || !at.hostname.endsWith(".local") || !globalThis.process?.versions?.node) return url;
+  let timer;
+  try {
+    const { promises } = await import("node:dns");
+    const late = new Promise((_, reject) => { timer = setTimeout(reject, timeout * 1000); });
+    at.hostname = (await Promise.race([promises.lookup(at.hostname, { family: 4 }), late])).address;
+    return at.href;
+  } catch {
+    return url;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** A timeout is a number of seconds above 0 (null, where allowed, waits for ever): a RangeError otherwise. */
@@ -193,7 +215,7 @@ export function topicProblem(name) {
 }
 
 export class Robot {
-  constructor(url, onStatus) {
+  constructor(url, onStatus, at = url) {
     this.url = url;
     this.serverInfo = null;
     this._onStatus = onStatus ?? defaultStatus;
@@ -210,7 +232,7 @@ export class Robot {
     this._stamp = null; // the robot's clock as last read here, and when it came (Glow's _clock)
     this._closed = null; // the error that ended the connection, once it ended
     this._gotServices = false;
-    this._ws = new WebSocket(url, wire.SUBPROTOCOL);
+    this._ws = new WebSocket(at, wire.SUBPROTOCOL);
     this._ws.binaryType = "arraybuffer";
     this._ws.addEventListener("message", (event) => this._message(event.data));
     this._ws.addEventListener("close", (event) => this._end(new NotConnected(`the connection to ${url} closed${event.reason ? `: ${event.reason}` : ""}`)));
@@ -446,14 +468,14 @@ export class Robot {
 
   // --- the connection ------------------------------------------------------------------------
 
-  _opened(timeout) {
+  _opened(timeout, left = timeout) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         // Say why first: closing would otherwise reject with NotConnected.
         this._ready = undefined;
         reject(new Timeout(`${this.url} did not answer as a robot's bridge within ${timeout} s`));
         this.close();
-      }, timeout * 1000);
+      }, left * 1000);
       this._ready = (error) => {
         clearTimeout(timer);
         this._ready = undefined;
