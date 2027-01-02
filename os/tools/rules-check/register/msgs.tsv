@@ -38,7 +38,7 @@ msgs/brain_signals.rs WorldSteps::HELD	plumbing	How long a step stays in world/s
 msgs/brain_signals.rs WorldSteps::MOST	plumbing	The most steps of a topic in one world/state: twice the most that came between two of them in a played night
 msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
 msgs/brain_thought.rs ActRequest::POSES	plumbing	The names of the poses the body can hold for an asker; one it doesn't have is refused.
-msgs/brain_thought.rs MindPage::TEXT_MOST	plumbing	the page goes in each world/state, which the bus takes up to 60,000 bytes; it is asked for in 150 words, and a longer one is cut
+msgs/brain_thought.rs MindPage::TEXT_MOST	plumbing	the page goes in each world/state, which the bus takes up to 60,000 bytes; it is asked for in 150 words, and a longer one loses its first sentences
 msgs/brain_thought.rs MindPage::WHEN_MOST	plumbing	a time in words, "09:32 on Tuesday": longer is none
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
 msgs/brain_thought.rs MindState::LASTS	plumbing	how long a message is good for once its writer is gone
