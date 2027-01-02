@@ -18,16 +18,12 @@ jobs:
         working-directory: os
         run: |
           rustup target add x86_64-apple-darwin
-          cargo build --release --locked --target x86_64-apple-darwin -p pai-memory --bin pai-memory --features pai-bus/sim-paths
-          cargo build --release --locked --target x86_64-apple-darwin -p pai-mind --example exam_caller --features pai-bus/sim-paths
+          cargo build --release --locked --target x86_64-apple-darwin -p pai-memory --example exam_embed
           git diff --quiet HEAD -- crates
-          cd target/x86_64-apple-darwin/release && file pai-memory && shasum -a 256 pai-memory | tee pai-memory.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: memory-intel-mac
           path: |
-            os/target/x86_64-apple-darwin/release/pai-memory
-            os/target/x86_64-apple-darwin/release/examples/exam_caller
-            os/target/x86_64-apple-darwin/release/pai-memory.sha256
+            os/target/x86_64-apple-darwin/release/examples/exam_embed
           if-no-files-found: error
           retention-days: 5
