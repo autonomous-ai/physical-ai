@@ -262,10 +262,12 @@ They start with `--bus-root`.
   Every other line stays, routines among them unless one
   carries it. A line's words are read past its own day or time ("-
   2026-10-13", "- 10:04 to 10:05, 2 times:"), so a date's "2026" or "N
-  times" never matches. The words the person said past the call reach that
-  day and every later one, a number of three digits or more among them.
-  Those only the lamp's reply or the record's text has (a kept thing's own
-  words among them) reach only the time of it: a day's page line whose time
+  times" never matches. The words the person said past the call, and a
+  kept thing's or an observation's own text (the person's content), reach
+  that day and every later one, a number of three digits or more among
+  them: forgetting "the camping stove is in the blue trunk" takes a line
+  about the blue trunk three days on. Those only the lamp's reply has reach
+  only the time of it: a day's page line whose time
   touches the window below, and a note on the person's page dated ten
   minutes before it, its own day or the next. A reply's filler ("rồi",
   "set", "off", "bạn") once took every later line of everyone's. So for

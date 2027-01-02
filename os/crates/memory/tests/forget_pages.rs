@@ -765,3 +765,37 @@ fn a_forgotten_timer_takes_its_heard_words_every_day_and_the_replys_only_at_its_
         "{left:?}"
     );
 }
+
+/// A kept thing's own text is the person's content, not the lamp's reply: its words reach every later day.
+/// Forgetting "The camping stove is in the blue trunk" takes Bram's "opened the blue trunk" three days on.
+#[test]
+fn a_forgotten_kept_things_words_take_a_later_days_line_naming_it() {
+    const DAY: u64 = 86_400_000;
+    let scratch = Scratch::new("kt");
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    pages_now
+        .note(TEN + 3 * DAY, "Bram opened the blue trunk")
+        .unwrap();
+    pages_now
+        .note(TEN + 3 * DAY + MINUTE, "Bram fixed his bike")
+        .unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
+    let kept = ask(
+        &socket,
+        &json!({"op":"remember","person":ORLA,"at_unix_ms":TEN,"text":"The camping stove is in the blue trunk"}),
+    )["id"]
+        .clone();
+    let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":kept}));
+    assert_eq!(answer["removed"], 1, "{answer}");
+    let left = pages(&store_dir);
+    stop();
+    assert_eq!(
+        left,
+        [(
+            "days/2026-10-16.md".to_owned(),
+            "# 2026-10-16\n\n- 10:01 Bram fixed his bike\n".to_owned()
+        )],
+        "{left:?}"
+    );
+}

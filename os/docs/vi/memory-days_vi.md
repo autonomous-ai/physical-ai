@@ -2621,9 +2621,11 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
   của ngày đó và mọi ngày sau, và trên trang của người. Từ của một dòng được đọc
   sau ngày hay giờ của chính dòng đó ("- 2026-10-13", "- 10:04 to 10:05, 2
   times:"), nên "2026" của ngày tháng hay "N times" không bao giờ khớp. Từ mà
-  chính người đó nói sau lời gọi với tới ngày đó và mọi ngày sau, kể cả một số có
-  từ ba chữ số trở lên. Từ chỉ có trong câu trả lời của đèn hay trong lời của điều
-  đã xóa (kể cả lời của một điều đã giữ) chỉ với tới thời điểm đó: một dòng trên
+  chính người đó nói sau lời gọi, và lời của chính một điều đã giữ hay một quan sát
+  (nội dung của người đó), với tới ngày đó và mọi ngày sau, kể cả một số có từ ba
+  chữ số trở lên: quên "the camping stove is in the blue trunk" thì xóa một dòng
+  về cái rương xanh ba ngày sau. Từ chỉ có trong câu trả lời của đèn chỉ với tới
+  thời điểm đó: một dòng trên
   trang của ngày có giờ chạm khoảng thời gian dưới đây, và một ghi chú trên trang
   của người đó có ngày của mười phút trước, của chính ngày đó hoặc ngày hôm sau.
   Trước đây những từ đệm của câu trả lời ("rồi", "set", "off", "bạn") đã xóa mọi

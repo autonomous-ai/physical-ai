@@ -6079,20 +6079,22 @@ fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<Gone>> {
 pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
     // The pages' notes have no ids: they go by the record's words ([`Days::take_erased`]).
     // A room's line is noted on the page of who was seen saying it.
-    let records: Vec<(String, i64, String, String)> = tx
-        .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard,e.said||' '||e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
-        .query_map([Person::EVERYONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+    let records: Vec<(String, i64, String, String, String)> = tx
+        .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard,e.said,e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
+        .query_map([Person::EVERYONE], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?
         .collect::<rusqlite::Result<_>>()?;
     let openers = search::content_words(&OPENERS.join(" "));
-    for (person, at, heard, rest) in records {
+    for (person, at, heard, said, text) in records {
         // Past the lamp's call: its "hey" and "lamp" took every page line with either word, on that
         // day's page and every later one and on the person's page. Without the observation writer's
         // openers and no fallback to them: "I like it." would take every "Likes ..." line. The words the
-        // person said past the call reach every later day (a number of three digits or more among them);
-        // those only the lamp's reply or the record's text has, and a number of one or two digits the
-        // person said ("Hey Lamp, 42."), only the time of the record (`pages::Gone::near`, `numbers`):
-        // a reply's "rồi" or "set" took every later line of everyone's, and "set 7 alarms" a later
-        // "bus 7". A record with none of them ("Hey Lamp, no." / "OK.", "Hey Lamp." / "OK, 42.") is
+        // person said past the call and the record's own text (a kept thing's, an observation's: the
+        // person's content) reach every later day, a number of three digits or more among them; those
+        // only the lamp's reply has, and a number of one or two digits the person said ("Hey Lamp,
+        // 42."), only the time of the record (`pages::Gone::near`, `numbers`): a reply's "rồi" or "set"
+        // took every later line of everyone's, and "set 7 alarms" a later "bus 7". A record with none of them ("Hey Lamp, no." / "OK.", "Hey Lamp." / "OK, 42.") is
         // written wordless: the day's page lines of its time go, and its person's notes of those days
         // (#8031, `Pages::forget_records`). Only an exchange that was nothing but the call, with no word
         // and no digit in the reply ("Hey Lamp." / "Hi!"), writes nothing: no page could hold it.
@@ -6103,8 +6105,8 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
                 .filter(|word| !openers.contains(word))
                 .collect()
         };
-        let words = distinct(past);
-        let near: Vec<String> = distinct(&rest)
+        let words = distinct(&format!("{past} {text}"));
+        let near: Vec<String> = distinct(&said)
             .into_iter()
             .filter(|word| !words.contains(word))
             .collect();
@@ -6117,7 +6119,7 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
             && numbers.is_empty()
             && past.is_empty()
             && !heard.trim().is_empty()
-            && !rest.chars().any(char::is_numeric)
+            && !said.chars().chain(text.chars()).any(char::is_numeric)
         {
             continue;
         }
