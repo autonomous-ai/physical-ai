@@ -9873,6 +9873,46 @@ fn the_air_turning_says_how_it_feels_now() {
     assert_eq!(kept, [Some("stuffy")]);
 }
 
+/// The health is news when its level changes, or a part fails, and not when two parts still working trade places as the
+/// worst: on Alex on 2 Jan the body and the board did, each turn was told, and the skill fit picked `not-feeling-well` 5 times
+/// with no part failed (E23, #13317).
+#[test]
+fn the_worst_of_two_working_parts_trading_places_is_no_news() {
+    let mut run = Replay::new();
+    let mut told = Vec::new();
+    for n in 0..26u64 {
+        let at = T0 + n * 5 * S;
+        let (level, part) = match n {
+            0..2 | 22.. => ("ok", "body"),
+            2..6 | 10..14 => ("warn", "body"),
+            6..10 => ("warn", "board"),
+            14..18 => ("error", "body"),
+            _ => ("error", "board"),
+        };
+        let items = match level {
+            "ok" => json!([]),
+            _ => {
+                json!([{"name": part, "level": level, "message": "shoulder is warm", "age_ms": 10}])
+            }
+        };
+        let health = json!({"level": level, "message": "", "missing": [], "items": items});
+        run.feed(Input::Health, "health", at, health);
+        run.world.view(at, false);
+        let news = run.world.take_events();
+        told.extend((news.into_iter()).filter(|one| one.kind == WorldEventKind::Health));
+    }
+    let told: Vec<Option<&str>> = told.iter().map(|one| one.r#ref.as_deref()).collect();
+    assert_eq!(
+        told,
+        [
+            Some("warn:body"),
+            Some("error:body"),
+            Some("error:board"),
+            Some("ok")
+        ]
+    );
+}
+
 /// A sign of the ring's (contract 0.487): told while it shows, beside the light under it, and once it is over with from when to
 /// when. One that came of an ask is that act's, whichever is told first.
 #[test]

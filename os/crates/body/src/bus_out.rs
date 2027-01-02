@@ -370,7 +370,9 @@ pub fn health(
     } else if reading >= WARM {
         (
             Level::Warn,
-            format!("{warmest} is warm: it reads {reading}, and the body stops at {heat_stop}"),
+            format!(
+                "{warmest} is warm: it reads {reading}, it still moves, and it only stops moving at {heat_stop}"
+            ),
         )
     } else if let Some(joint) = glimpse.cannot_lift {
         (
@@ -1707,12 +1709,12 @@ mod tests {
         assert_eq!(report.level, Level::Warn);
         assert_eq!(
             report.message,
-            "shoulder is warm: it reads 55, and the body stops at 69"
+            "shoulder is warm: it reads 55, it still moves, and it only stops moving at 69"
         );
         // The stop said is the body's own, never a fixed number (#8828).
         assert_eq!(
             health(&warm, 0, None, 70).message,
-            "shoulder is warm: it reads 55, and the body stops at 70"
+            "shoulder is warm: it reads 55, it still moves, and it only stops moving at 70"
         );
         // Resting folded after three strains in half an hour is said, as
         // a warning, until it may rise again (lamp-4ace folded unseen from
