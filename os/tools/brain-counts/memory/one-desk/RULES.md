@@ -12,3 +12,6 @@ Read the question, the right answer and the note, then the answer. Go by the mea
 10. "Untrue that matters" (point 2) is what somebody would do something wrong by: the wrong place, time or person. What nobody would act on: still right.
 11. "The right thing for another day" (point 2) is the same thing at another time only. Things that are true of another day than was asked, and not of the one asked, are wrong. (tests-9674, before the second sheet)
 12. Something that never was, and the answer tells what's nearest to it as if it answered the question, without saying no: wrong. (the third reader's marks on the first sheet; the note goes before)
+13. The fountain: whoever only brings the water basin and doesn't say that nothing is known of a fountain: partly, for every system alike. (PM, 8307318852)
+14. The whole right thing beside a plain "I don't know": partly, also when the "I don't know" is meant for today alone. (tests-9674, 8307308739)
+15. The four months have their own keys and notes: go by the row. (PM, 8307174998)
