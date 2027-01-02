@@ -834,13 +834,18 @@ impl Waits {
     /// Who is here now. While nobody is, or somebody else is known to be here without the one it waits for, it isn't
     /// told: it isn't their turn, and what the first one asked for is theirs to tell. It stands meanwhile: who went
     /// for a glass of water goes on with the game. After an empty room somebody known has to be seen again for it:
-    /// a visitor nobody can tell from them isn't told what they asked for.
+    /// a visitor nobody can tell from them isn't told what they asked for. Of somebody unknown nobody could ever say that
+    /// they are back, so with an empty room it is over: whoever sat down 48 minutes later was waited for (Reviewer 1 on
+    /// #13470, 2 Jan).
     pub fn look(&self, world: Option<&Value>) {
         let nobody = world.is_some_and(|world| world["here"]["someone"] == false);
         let Ok(mut open) = self.open.lock() else {
             return;
         };
         let open = &mut *open;
+        if nobody && (open.now.as_ref()).is_some_and(|wait| wait.from.person.is_none()) {
+            open.now = None;
+        }
         let Some(wait) = &mut open.now else {
             return;
         };
@@ -849,7 +854,7 @@ impl Waits {
             .map(|one| wait.from.is(&Sayer::in_view(one), world))
             .collect();
         let there = same.contains(&Some(true));
-        wait.left = !there && (wait.left || nobody && wait.from.person.is_some());
+        wait.left = !there && (wait.left || nobody);
         open.without_them = nobody || !there && (wait.left || same.contains(&Some(false)));
     }
 
@@ -1266,6 +1271,38 @@ mod tests {
         assert_eq!(waits.now(), None, "nor once they were answered");
         assert!(!told(json!([one(5, None)])), "and after that");
         assert!(told(json!([one(5, Some(ana))])), "and she is back");
+    }
+
+    /// Somebody unknown, by a face or by a voice alone, and the room is empty: whoever comes next was never asked. While
+    /// somebody is there it stands, also with no face to be seen.
+    #[tokio::test]
+    async fn what_somebody_unknown_was_asked_is_over_with_an_empty_room() {
+        use crate::model::{Scripted, Turn};
+        let face = json!({"face": {"n": 1}, "person": null});
+        for from in [Sayer::in_view(&face), Sayer::default()] {
+            let says = ["their next guess", "their first guess"];
+            let model = Scripted::new(says.iter().map(|says| Turn::says(&[says])).collect());
+            let waits = Arc::new(Waits::default());
+            let asked = |from: Sayer| {
+                let (they, lamp) = ("Think of a number.".into(), "Got one!".into());
+                (waits.clone()).answered(model.clone(), from, they, lamp)
+            };
+            let here = |someone: bool, people: Value| {
+                waits.look(Some(
+                    &json!({"here": {"someone": someone}, "people": people}),
+                ));
+                waits.now().is_some()
+            };
+            asked(from.clone()).await;
+            assert!(here(true, json!([])), "a voice beside it");
+            assert!(!here(false, json!([])));
+            assert!(!here(true, json!([{"face": {"n": 2}, "person": null}])));
+            assert!(!waits.waits(), "and the next one begins with nothing open");
+            asked(from).await;
+            assert_eq!(model.asked()[1].system, NEW);
+            assert!(!model.asked()[1].words.contains("waiting for"));
+            assert!(here(true, json!([])));
+        }
     }
 
     #[test]
