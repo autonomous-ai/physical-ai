@@ -13,4 +13,5 @@ cloud/relay_near.rs RETRY	plumbing	how soon a failed asking of the relay goes ag
 cloud/reports.rs PANIC_EXIT_CODE	plumbing	the exit code Rust's own library ends a panicked program with; it only names the crash in the report
 cloud/reports/answer_times.rs HISTORY	plumbing	bound on recent ids and times held by the local answer report, with no effect on when or whether the lamp speaks
 cloud/reports/skills.rs COUNTS_WITHIN	plumbing	the same one second as VOICE_WITHIN for the helper to answer a report reading
+cloud/settings.rs KEYS_REPLY_MOST	plumbing	the most read of the lamp's own keys helper's answer, some fourteen times the longest there is; it decides nothing
 cloud/settings.rs PREVIEW_BEGINS_WITHIN	plumbing	a person at the app waits for the voice they pressed: past 15 s the app says that the lamp is busy, as before under another name
