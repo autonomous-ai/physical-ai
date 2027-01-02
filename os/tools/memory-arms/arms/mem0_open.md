@@ -19,6 +19,9 @@ other settings and by somebody else; what came of that wasn't looked at for this
   and time, and its own `custom_instructions` say that this is the day to go by. `created_at` is the time of the first of the two lines; what is found is told with it, oldest first.
 - **One memory for the whole room** (`user_id` = "room"), who spoke stands in front of each line.
 
+- **What a camera saw** (test C): only for lines of `camera` its instructions have one sentence more, "was said by nobody: it tells what was seen at that time", the same as for the other systems.
+  Without such lines each call is the same to the letter as before.
+
 **What to know of it**
 - **Why two lines and not a whole talk:** an answer is cut off at 2,000 tokens. One that is cut off can't be read, and its code takes that for "nothing to remember", with no error (`memory/main.py`,
   `_add_to_vector_store`). Until today this arm gave it a whole talk at once, up to 50 lines in the exam's week. `talks_that_left_no_memory` counts only talks of which nothing at all is left.
@@ -27,6 +30,8 @@ other settings and by somebody else; what came of that wasn't looked at for this
 - It says what it remembers and not which line that came from, so `ids` stays empty.
 - `gte-large` reads English, and 512 tokens of a text at most.
 - **Price:** one call of our Qwen for each two lines, its page alone some 8,000 tokens in, one after the other, as each is told what the last ones left.
+
+**The lock** must refuse a connection outside and the lookup of a name outside, or the arm doesn't start: `groupmem/shut.sb` as of `aca5287f91`.
 
 Run, on a Mac (`sandbox-exec`), the two models fetched once before with `--prepare`:
 

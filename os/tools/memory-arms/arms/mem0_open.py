@@ -29,6 +29,7 @@ ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 ROOM = {"user_id": "room"}
 DATES = ("Each message begins with the date and time it was said, in square brackets. That is its Observation Date: work out "
          "'yesterday', 'next week' and the like from it, and from no other date. Leave the brackets out of the memory.")
+SEEN = " A line from 'camera' was said by nobody: it tells what was seen at that time."  # the same words every arm gets for such lines, and only where there are some
 
 
 def told(memory):
@@ -69,9 +70,10 @@ class Mem0:
 
     def add(self, lines):
         at = datetime.fromtimestamp(lines[0]["at_ms"] / 1000, timezone.utc).isoformat()
+        page = DATES + (SEEN if any(line["who"] == "camera" for line in lines) else "")
         for wait in (2, 8, 30, None):  # a relay's hiccup is not the product's fault
             try:
-                made = self.memory.add([said(line) for line in lines], **ROOM, metadata={"created_at": at})["results"]
+                made = self.memory.add([said(line) for line in lines], **ROOM, metadata={"created_at": at}, prompt=page)["results"]
                 return [row["id"] for row in made]
             except Exception as fault:
                 print(f"add failed: {type(fault).__name__}", file=sys.stderr, flush=True)
@@ -122,12 +124,12 @@ def main():
     if "MEM0_SHUT" not in os.environ:
         os.environ["MEM0_SHUT"] = "yes"
         os.execvp("sandbox-exec", ["sandbox-exec", "-f", os.environ["SANDBOX"], sys.executable, "-I", *sys.argv])
-    try:
-        socket.create_connection(("1.1.1.1", 443), 4).close()
-    except OSError:
-        pass
-    else:
-        raise SystemExit("mem0: the sandbox lets it reach the outside")
+    for outside in (lambda: socket.create_connection(("1.1.1.1", 443), 4).close(), lambda: socket.getaddrinfo("example.com", 443)):
+        try:
+            outside()
+        except OSError:
+            continue
+        raise SystemExit("mem0: the sandbox lets it reach the outside, or look up a name there")
     out, sys.stdout = sys.stdout, sys.stderr  # a library's own print must not land in the answers
     arm = Mem0(sys.argv[1])
     for asked in map(json.loads, sys.stdin):
