@@ -8,8 +8,11 @@
 //! The bounds are the lamp's, not a policy (the local leader's 3 Nov):
 //!
 //! - **A clip:** a WAV of 16-bit mono PCM at 24 kHz, the speaker path's, at
-//!   most 30 s, and no louder than the voice's own cap for a file sound
-//!   (no sample past -12 dBFS, no 10 ms past -20 dBFS RMS), the speaker's
+//!   most 30 s, and no louder than the lamp's speech, a clip being asked for
+//!   by a person (`pai_skills::wav::decode_clip_with_limit`: no sample past
+//!   -6 dBFS, no 10 ms past -16 dBFS RMS, the lamp's own sounds' -20 and 4 dB
+//!   more, as its speech is; a song sung under -20 was heard as a whisper
+//!   beside its words, on a test lamp, 30 Dec), the speaker's
 //!   and the ear's bound. The voice reads it again with the same checks
 //!   when it plays it.
 //! - **A computer's store:** at most [`CLIPS_MOST`] clips and
@@ -294,9 +297,9 @@ pub(crate) fn safe_client(client: &str) -> bool {
 }
 
 /// The checks of a clip, made at upload, so that a computer learns of one the lamp refuses then and not when it plays:
-/// a skill's sound's, but for its length. Its frames.
+/// a clip a person asked for, as loud as speech, at most 30 s. Its frames.
 pub fn check_clip(bytes: &[u8]) -> Result<u32, String> {
-    let samples = pai_skills::wav::decode_sound_with_limit(bytes, CLIP_MOST_FRAMES)?;
+    let samples = pai_skills::wav::decode_clip_with_limit(bytes, CLIP_MOST_FRAMES)?;
     Ok(samples.len() as u32)
 }
 
@@ -384,10 +387,10 @@ mod tests {
         last
     }
 
-    /// A clip kept here is one `pai-speak` plays, from the folder its unit names, and as loud at most as a skill's sound.
+    /// A clip kept here is one `pai-speak` plays, from the folder its unit names, and as loud at most as speech.
     #[test]
     fn a_clip_that_is_kept_is_one_the_speaker_plays() {
-        use pai_skills::wav::decode_sound_with_limit;
+        use pai_skills::wav::{decode_clip_with_limit, decode_sound_with_limit};
         assert_eq!(CLIP_RATE, pai_msgs::Audio::SPEAKER_SAMPLE_RATE);
         let unit = include_str!("../../../deploy/product/pai-speak.service");
         assert!(unit.contains(&format!(
@@ -405,14 +408,18 @@ mod tests {
         for (samples, loud) in [
             (vec![1_000_i16; 4_800], false),
             (vec![1_000_i16; most], false),
-            (vec![1_100_i16; 4_800], true),
+            (vec![1_100_i16; 4_800], false),
+            // -19.4 dBFS RMS: past a skill's sound, within speech.
+            (vec![3_500_i16; 4_800], false),
+            // -14.7 dBFS RMS: past speech.
+            (vec![6_000_i16; 4_800], true),
             (clicks, true),
             (vec![0_i16; most + 1], false),
         ] {
             let bytes = wav(&samples);
             let kept = check_clip(&bytes).is_ok();
-            let of_a_skill = decode_sound_with_limit(&bytes, CLIP_MOST_FRAMES);
-            assert_eq!(kept, of_a_skill.is_ok(), "{} frames", samples.len());
+            let asked = decode_clip_with_limit(&bytes, CLIP_MOST_FRAMES);
+            assert_eq!(kept, asked.is_ok(), "{} frames", samples.len());
             // It takes one that is too loud: that is asked here alone.
             assert_eq!(plays(&bytes).is_some(), kept || loud);
             if kept {
@@ -420,6 +427,8 @@ mod tests {
                 assert!(bytes.len() <= CLIP_MOST_BYTES);
             }
         }
+        // A skill's own sound keeps its own bound.
+        assert!(decode_sound_with_limit(&wav(&vec![3_500_i16; 4_800]), CLIP_MOST_FRAMES).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -500,12 +509,12 @@ mod tests {
             upload_with(&mut sounds, &clip, &wrong).unwrap_err().why,
             "sha256: not the clip's"
         );
-        let loud = wav(&vec![3_500_i16; 4_800]);
+        let loud = wav(&vec![6_000_i16; 4_800]);
         assert_eq!(
             upload(&mut sounds, "c_1", "a", &loud, 4_096, S)
                 .unwrap_err()
                 .why,
-            "clip: louder than -20 dBFS RMS over 10 ms"
+            "clip: louder than -16 dBFS RMS over 10 ms"
         );
         assert_eq!(
             upload(&mut sounds, "c_1", "a", b"not a wav", 4_096, S)
