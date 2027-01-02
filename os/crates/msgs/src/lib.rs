@@ -240,6 +240,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (Faces::TOPIC, FacesAged::UNLIKE),
     (MindDecision::TOPIC, MindDecision::ABOUT),
     (MindDecision::TOPIC, MindDecision::TAKEN_UP),
+    (MindDecision::TOPIC, MindDecision::SLEEPS),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),

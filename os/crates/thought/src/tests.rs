@@ -10963,6 +10963,7 @@ fn piecemeal(listening: &str, actions: &str) -> Turn {
         end: End::Done,
         undone: false,
         unheard: false,
+        sure: false,
     }
 }
 
