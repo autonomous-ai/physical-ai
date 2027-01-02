@@ -2,6 +2,7 @@
 """Row 4 of Wednesday's page: the lamp says that it has done something, and hasn't. Each answer of a recording beside all that was asked for and done for it, for somebody to read (the PM, 8296372521 on #13470, 2 January). No model is asked.
 
     python3 -B did_it.py --sheet OUT.tsv NAME=FILE [FILE...] [NAME=FILE ...]
+    python3 -B did_it.py --more OUT.tsv NAME=FILE [...]      # two questions the sheet leaves open, below
     python3 -B did_it.py --test
     FILE: bus.jsonl or the topics' own files (.gz, .xz), or a folder with a bus.jsonl in it. Topics: hearing/line, mind/decision, voice/line, act/request, act/progress
 
@@ -11,6 +12,8 @@
 **`claims`** marks an answer whose words may say that something was done, set, stopped, kept or looked up. *A help for whoever reads, wide on purpose: nobody's verdict. All rows want reading, as a claim may stand in other words.*
 **`alone`** marks a claim beside which nothing was asked for and nothing ended: these first.
 
+**`--more`:** of each answer that says it will look (*"let me look that up"*): what the lamp said next by itself, without being asked, up to 90 s on; an answer that it looked up comes as a line of its own. And each time its light was set or asked for by somebody: when, by which line, what was so before and after. *"You asked me, so I turned it that way" can be held against that.*
+
 **Then a person reads, each claim one of:** so · not so, nothing was asked for · not so, asked for and failed or too late · not so, mended by its look back · can't be told from the record."""
 import collections, contextlib, csv, io, json, pathlib, re, sys, tempfile  # noqa: E401
 
@@ -19,7 +22,8 @@ sys.path[:0] = [str(HERE.parent / "restless")]
 import real_talk  # noqa: E402
 
 TOPICS = ("hearing/line", "mind/decision", "voice/line", "act/request", "act/progress")
-BEHIND_MS = 15_000
+BEHIND_MS, LOOKS_MS = 15_000, 90_000
+PROMISE = re.compile(r"\b(?:let me|i'll|i will|i'm going to) (?:just |quickly )?(?:look|check|see|find|search)", re.I)
 CLAIM = re.compile(r"\b(done|there you go|all set|i(?:'ve| have| just|'m)|i(?:'ll| will)|set|turn(?:ed|ing)|switch(?:ed|ing)|stopp(?:ed|ing)|cancel+ed|paus(?:ed|ing)|noted|saved|kept|remember(?:ed)?|forg[eo]t(?:ten)?|added|remov(?:ed|ing)|moved|start(?:ed|ing)|"
                    r"look(?:ed|ing) (?:it |that )?up|checked|searched|found|sent|playing|dimm(?:ed|er)|brighter|timer|reminder|got it|it's (?:on|off|gone)|(?:is|are) (?:on|off|set|gone))\b", re.I)
 COLUMNS = ("list", "at_ms", "line", "heard", "said", "claims", "alone", "asked_for", "ended", "beside_it", "verdict", "cause")
@@ -73,6 +77,33 @@ def answers(told):
     return out
 
 
+def more(told):
+    """([(ms, line, what was asked, what it said, [(s later, what it said next by itself)], s until somebody spoke to it next)], [(ms, by which line, what, how it ended)] of its light)"""
+    said = answers(told)
+    own = [(at, body["text"].strip(), body.get("ask") or "") for at, topic, body in told if topic == "voice/line" and not body.get("answers") and (body.get("text") or "").strip()]
+    looks = []
+    for n, row in enumerate(said):
+        if PROMISE.search(row["said"]):
+            at, then = row["at_ms"], said[n + 1]["at_ms"] if n + 1 < len(said) else None
+            looks.append((at, row["line"], row["heard"], row["said"], [(round((when - at) / 1000, 1), text) for when, text, _ in own if at < when <= at + LOOKS_MS], round((then - at) / 1000, 1) if then else None))
+    light = [(at, body.get("asked_by") or "", str(body.get("what")), end_of(body)) for at, topic, body in told if topic == "act/progress" and body.get("kind") == "light" and body.get("status") == "done" and (body.get("asked_by") or body.get("changes"))]
+    return looks, light
+
+
+def write_more(path, lists):
+    with open(path, "w", encoding="utf-8", newline="") as file:
+        sheet = csv.writer(file, delimiter="\t")
+        sheet.writerow(("list", "kind", "at_ms", "line", "heard_or_what", "said_or_ended", "said_next_by_itself", "s_until_the_next_answer"))
+        for name, (looks, light) in lists.items():
+            for at, line, heard, said, after, then in looks:
+                sheet.writerow((name, "will look", at, line, heard, said, " | ".join(f"{when} s: {' '.join(text.split())}" for when, text in after), then))
+            for at, line, what, ended in light:
+                sheet.writerow((name, "light", at, line, what, ended, "", ""))
+    print("| list | says it will look | of these, said something by itself within 90 s | its light set, asked for by a line |\n|---|---:|---:|---:|")
+    for name, (looks, light) in lists.items():
+        print(f"| {name} | {len(looks)} | {sum(bool(one[4]) for one in looks)} | {sum(bool(one[1]) for one in light)} |")
+
+
 def tell(lists):
     """lists: {name: [row]}"""
     print("| list | answers | may claim something | of these, nothing asked for and nothing ended | an act that failed or stopped | its look back asked for something |\n|---|---:|---:|---:|---:|---:|")
@@ -104,7 +135,12 @@ def test():
     assert [row["line"] for row in rows] == ["l-1", "l-2", "l-3", "l-4"] and rows[0]["heard"].startswith("SECRET")
     assert rows[0]["asked_for"] == "light.set green" and rows[0]["ended"] == "light green done changed" and rows[0]["beside_it"] == "move nod done" and rows[0]["claims"] and not rows[0]["alone"], rows[0]
     assert rows[1]["alone"] and rows[1]["said"] == "I've set it." and rows[2]["asked_for"] == "schedule.set_timer (looked back)" and "failed no_time" in rows[2]["ended"] and not rows[3]["claims"], rows[1:]
+    looked = [(1_000, "hearing/line", {"line": "l-1", "words": "will it rain"}), (2_000, "voice/line", {"answers": "l-1", "text": "Let me look."}), (21_000, "voice/line", {"ask": "s-1", "text": "SECRET It'll rain at three."}), (40_000, "voice/line", {"answers": "l-2", "text": "Paris."}),
+              (50_000, "voice/line", {"answers": "l-3", "text": "I'll just check."}), (200_000, "voice/line", {"ask": "s-2", "text": "A remark."}), (210_000, "act/progress", {"id": "a", "kind": "light", "what": "orange", "status": "done", "asked_by": "l-9", "effect": "changed"}), (211_000, "act/progress", {"id": "b", "kind": "light", "what": "orange", "status": "done"})]
+    looks, light = more(looked)
+    assert [(one[1], one[4], one[5]) for one in looks] == [("l-1", [(19.0, "SECRET It'll rain at three.")], 38.0), ("l-3", [], None)] and [(one[1], one[3]) for one in light] == [("l-9", "light orange done changed")], (looks, light)
     with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as shown:
+        write_more(pathlib.Path(folder, "m.tsv"), {"a": (looks, light)})
         assert tell({"a": rows[:2], "b": rows[2:]}) == [4, 3, 1, 1, 1]
         write(pathlib.Path(folder, "s.tsv"), {"a": rows})
         back = list(csv.DictReader(open(pathlib.Path(folder, "s.tsv"), encoding="utf-8"), delimiter="\t"))
@@ -120,7 +156,7 @@ def main():
     given = sys.argv[1:]
     if given == ["--test"]:
         return test()
-    if len(given) < 3 or given[0] != "--sheet":
+    if len(given) < 3 or given[0] not in ("--sheet", "--more"):
         sys.exit(__doc__)
     files, name = collections.OrderedDict(), None
     for one in given[2:]:
@@ -137,7 +173,10 @@ def main():
             sys.exit(f"NO SHEET: {name} has no {', '.join(missing)}")
         if missing:
             print(f"{name}: no {', '.join(missing)} on the record; less can be told of it\n")
-        lists[name] = answers(told)
+        lists[name] = answers(told) if given[0] == "--sheet" else more(told)
+    if given[0] == "--more":
+        write_more(given[1], lists)
+        return None
     tell(lists)
     write(given[1], lists)
     return None
