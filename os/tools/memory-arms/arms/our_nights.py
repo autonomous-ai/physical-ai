@@ -6,7 +6,7 @@
 
 Only the form is turned here. **The pages, the pieces, the two readings, the time read out of a question, the search and its limits are `by_night.py`, `at_that_time.py` and
 `all_that_was.py` as they stood in the sitting, called and not copied.** Fixed before its first run on any record but the exam's:
-- A line is a thing that happened: `WHO said: TEXT`, `you said: TEXT` for the lamp's own, and the bare text where `who` is `log`.
+- A line is a thing that happened: `WHO said: TEXT`, `you said: TEXT` for the lamp's own, the bare text where `who` is `log`, and `camera: TEXT` for what test C's camera saw, as every arm is told it.
 - **A day is written down once a line of a later day has come,** as at home; then its lines are out of the search. Until then they stand in it as they are. In the sitting the last, half day was written too.
 - `settle` writes whatever days are over, `ask` is one short call for the time and then the search. 200 things at most, as in the sitting.
 - A question's `ms` has the start of the meaning's program in it, and the reading of all files: as slow as the test is, not as a lamp would be.
@@ -34,7 +34,7 @@ class Nights:
     def load(self, lines):
         for line in lines:
             who = line["who"]
-            text = line["text"] if who == "log" else f"{'you' if who == 'lamp' else who} said: {line['text']}"
+            text = line["text"] if who == "log" else f"camera: {line['text']}" if who == "camera" else f"{'you' if who == 'lamp' else who} said: {line['text']}"
             self.lines.append({"at": line["at_ms"], "end": line["at_ms"], "times": 1, "sort": "line", "text": text, "rows": [line["id"]]})
 
     def day(self, thing):
@@ -127,7 +127,7 @@ def test():
         (pathlib.Path(folder) / "arm").mkdir()
         arm, out = Nights(pathlib.Path(folder) / "arm", str(stand_in), call, short), tempfile.TemporaryFile("w+")
         first = [line(1, 0, "Ana / lead", "I'll put the bottle by the door."), line(2, 1, "lamp", "It will rain.")]
-        later = [line(3, 24, "log", "someone arrived")]
+        later = [line(3, 24, "log", "someone arrived"), line(4, 24.1, "camera", "Jake takes the scissors")]
         ask = {"op": "ask", "text": "Where was the bottle on Monday?", "at_ms": monday + 25 * 3_600_000, "who": "Ben"}
         with contextlib.redirect_stdout(sys.stderr):
             serve(arm, map(json.dumps, [{"op": "about"}, {**ask}, {"op": "load", "lines": first}, {"op": "settle"}, ask, {"op": "load", "lines": later}, {"op": "settle"}, ask, {"op": "settle"}, {**ask, "text": "Who came?"}, {"op": "forget", "ids": ["m1"]}, {"op": "look"}]), out)
@@ -135,7 +135,8 @@ def test():
         got = [json.loads(row) for row in out]
         assert len(got) == 12 and got[1] == {"found": "", "ids": []} and "cannot" in got[10]
         assert "Ana / lead said: I'll put the bottle" in got[4]["found"] and got[4]["ids"] == ["m1", "m2"], "a day that isn't over stands as it is"
-        assert "Ana put the green bottle by the door" in got[7]["found"] and "I'll put" not in got[7]["found"] and "someone arrived" in got[7]["found"] and got[7]["ids"] == ["m3"], got[7]
+        assert "Ana put the green bottle by the door" in got[7]["found"] and "I'll put" not in got[7]["found"] and "someone arrived" in got[7]["found"] and got[7]["ids"] == ["m3", "m4"], got[7]
+        assert " camera: Jake takes the scissors" in got[7]["found"]
         assert "from Monday, 28 December, 08:00 to Monday, 28 December, 09:30" in got[7]["found"] and "the time they ask about" not in got[9]["found"]
         assert len(asked) == 2 and "09:00:00 Ana / lead said: I'll put" in asked[0] and "you said: It will rain." in asked[0] and "someone arrived" not in asked[0], "written once, and today not yet"
     print("test ok")
