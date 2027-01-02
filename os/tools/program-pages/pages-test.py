@@ -176,6 +176,40 @@ for &op in READS.iter().chain(if app { APP } else { &[] }).chain(&[PERSON]).chai
         lost = done.replace("## Start reading here\n\nWords.", "## Start reading here\n\n`os/crates/a/src/gone.rs`")
         self.assertIn("gone.rs", " ".join(pages.by_hand_problems(self.repo, "pai-a", crate, lost)))
 
+    def test_a_name_built_whole_as_it_runs_says_nothing_of_any_one_topic(self):
+        self.crate("a", "pai-a", "")
+        self.crate("b", "pai-b", "")
+        seen, _, _ = self.ends({"*/*": {"read": {"pai-a": []}}, "*/audio": {"read": {"pai-b": []}}}).at("mic1/audio", "read")
+        self.assertEqual(seen, {"pai-b"})
+
+    def test_the_buss_list_has_every_topic_in_its_types_own_words(self):
+        self.crate("a", "pai-a", "")
+        self.crate("b", "pai-b", "")
+        (self.repo / "os/crates/msgs/src/joy.rs").write_text("""/// How the lamp feels (`joy/state`), from [`Joy::new`]. More of it.
+#[derive(Clone)]
+pub struct Joy {
+}
+impl Joy {
+    pub const TOPIC: &str = "joy/state";
+    const LASTS: Duration = Duration::from_millis(2_500);
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Duration::from_secs(1))
+            .lasting(Self::LASTS)
+    }
+}
+""")
+        words = self.repo / pages.WORDS
+        words.parent.mkdir(parents=True)
+        words.write_text("# words\nplain/one\tA plain one\nlong/gone\tNobody has it\n")
+        ends = self.ends({"joy/state": {"publish": {"pai-a": []}, "read": {"pai-b": []}}, "plain/one": {"publish": {"pai-b": []}},
+                          "no/words": {"read": {"pai-a": []}}, "a/call": {"serve": {"pai-a": []}, "call": {"pai-b": []}}})
+        text, why = pages.bus_list(self.repo, ends)
+        self.assertIn("| `joy/state` | How the lamp feels (`joy/state`), from `Joy::new` | latest | 1 s | 2.5 s | `pai-a` | `pai-b` |", text)
+        self.assertIn("| `plain/one` | A plain one | – | – | – | `pai-b` | – |", text)
+        self.assertIn("| `a/call` | `pai-a` | `pai-b` |", text)
+        self.assertEqual([line.split(":")[0] for line in why], ["no/words", "long/gone"])
+
 
 if __name__ == "__main__":
     unittest.main()

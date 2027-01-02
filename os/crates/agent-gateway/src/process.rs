@@ -1,7 +1,10 @@
 //! [`Session`]: the [`AgentSession`] for an agent with no gateway of its
 //! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
 //! agent's CLI, started in its turn's own folder (a spoken turn in a fresh
-//! folder under the work root, removed when it ends; a skill's run in its
+//! folder under the work root, kept when it ends with the files the turn
+//! wrote in it, removed when it holds none, #13400, the oldest past
+//! [`Config::kept`] pruned and all removed by the owner's "forget everything",
+//! [`forget`]; a skill's run in its
 //! `skill-*` run folder; a make in its `make-` folder) through
 //! the program
 //! lamp-update wrote for it on the app's tap (`/usr/local/bin/<engine>`,
@@ -67,6 +70,145 @@ pub fn work_of(name: &str) -> PathBuf {
 /// Where lamp-update writes each agent's program (its wrapper).
 pub const BIN: &str = "/usr/local/bin";
 
+/// The owner's "forget everything" (pai-tasks' `forget_sessions`): every
+/// turn's folder in the work root `root` removed with its files, kept ones
+/// and one still in use alike (that turn can't make it again: the root is
+/// read-only to it), the root kept (#13400). A folder the turn
+/// made read-only is opened up first ([`open_up`]); one that still can't
+/// go is the error, the others go anyway. Whether there was any; a root
+/// not there, or a link, has none. A link is removed, never followed. A
+/// turn handed over while it runs may lose its new folder and fail to
+/// start.
+pub fn forget(root: &std::path::Path) -> std::io::Result<bool> {
+    use std::io::ErrorKind::NotFound;
+    match std::fs::symlink_metadata(root) {
+        Ok(found) if found.is_dir() => {}
+        Ok(_) => return Ok(false),
+        Err(e) if e.kind() == NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    }
+    let (mut any, mut first) = (false, None);
+    for entry in std::fs::read_dir(root)? {
+        let path = match entry {
+            Ok(entry) => entry.path(),
+            Err(e) => {
+                first.get_or_insert(e);
+                continue;
+            }
+        };
+        match remove_entry(&path) {
+            Ok(()) => any = true,
+            Err(e) if e.kind() == NotFound => {}
+            Err(e) => {
+                first.get_or_insert(e);
+            }
+        }
+    }
+    first.map_or(Ok(any), Err)
+}
+
+/// One entry of a work root removed: a folder whole, a link as a link; a
+/// read-only folder in it, or a file a running turn wrote while it went,
+/// opened up ([`open_up`]) and removed once more.
+fn remove_entry(path: &std::path::Path) -> std::io::Result<()> {
+    use std::io::ErrorKind::{DirectoryNotEmpty, PermissionDenied};
+    let remove = |path: &std::path::Path| match std::fs::symlink_metadata(path) {
+        Ok(found) if found.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+        Err(e) => Err(e),
+    };
+    let gone = remove(path);
+    if gone
+        .as_ref()
+        .is_err_and(|e| matches!(e.kind(), PermissionDenied | DirectoryNotEmpty))
+    {
+        open_up(path);
+        return remove(path);
+    }
+    gone
+}
+
+/// The kept turn folders of the work root `root` past the newest `most`
+/// removed, as pai-tasks' work records past `works::MOST_WORKS` go, with no
+/// age limit (the Lead, 1 Jan: a file made yesterday is still the
+/// person's): newest by the folder's own mtime, set when its run ended
+/// ([`TurnFolder`]; one ahead of now counts as now). A folder for which
+/// `open` says yes (a run not yet waited on) is never one of them nor
+/// counted; nor is anything that is no folder. How many went; the first
+/// error, the others gone anyway.
+fn prune(
+    root: &std::path::Path,
+    most: usize,
+    open: impl Fn(&str) -> bool,
+) -> std::io::Result<usize> {
+    let now = SystemTime::now();
+    let mut folders = Vec::new();
+    for entry in std::fs::read_dir(root)?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(found) = std::fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        if found.is_dir() && !open(&name) {
+            let changed = found.modified().unwrap_or(UNIX_EPOCH).min(now);
+            folders.push((changed, entry.path()));
+        }
+    }
+    // The newest first: each past `most` goes.
+    folders.sort_by_key(|folder| std::cmp::Reverse(folder.0));
+    let (mut gone, mut first) = (0, None);
+    for (_, path) in folders.into_iter().skip(most) {
+        match remove_entry(&path) {
+            Ok(()) => gone += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                first.get_or_insert(e);
+            }
+        }
+    }
+    first.map_or(Ok(gone), Err)
+}
+
+/// `path` and every folder under it made 0700, so what a turn made
+/// read-only can be removed. Walked by descriptor, each folder opened with
+/// no link followed: a running turn that swaps a folder for a link while
+/// it goes changes nothing outside its own folder. A folder it can't open
+/// (no read bit, or [`OPEN_UP_DEPTH`] deep) is left as it is, its remove
+/// the forget's error.
+fn open_up(path: &std::path::Path) {
+    if let Ok(dir) = rustix::fs::open(path, OPEN_UP, rustix::fs::Mode::empty()) {
+        open_up_at(&dir, OPEN_UP_DEPTH);
+    }
+}
+
+/// How a folder is opened by [`open_up`]: a folder only, never a link.
+const OPEN_UP: rustix::fs::OFlags = rustix::fs::OFlags::RDONLY
+    .union(rustix::fs::OFlags::DIRECTORY)
+    .union(rustix::fs::OFlags::NOFOLLOW)
+    .union(rustix::fs::OFlags::CLOEXEC);
+
+/// How deep [`open_up`] goes: each level holds two descriptors (its folder's
+/// and the one its listing reads).
+const OPEN_UP_DEPTH: usize = 128;
+
+fn open_up_at(dir: &std::os::fd::OwnedFd, depth: usize) {
+    let Some(depth) = depth.checked_sub(1) else {
+        return;
+    };
+    let _ = rustix::fs::fchmod(dir, rustix::fs::Mode::RWXU);
+    let Ok(entries) = rustix::fs::Dir::read_from(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        if let Ok(child) = rustix::fs::openat(dir, name, OPEN_UP, rustix::fs::Mode::empty()) {
+            open_up_at(&child, depth);
+        }
+    }
+}
+
 /// The program's arguments for a turn's words and its kind.
 pub type Args = fn(&str, crate::TurnKind) -> Vec<String>;
 
@@ -90,8 +232,13 @@ pub struct Config {
     /// The agent's program (lamp-update's wrapper).
     pub program: PathBuf,
     /// The work root ([`work_of`]): each turn with no folder of its own
-    /// starts in a fresh folder in it, removed when its process ends.
+    /// starts in a fresh folder in it, kept when its process ends with the
+    /// files the turn wrote, removed when it holds none.
     pub work_dir: PathBuf,
+    /// How many kept turn folders stay, the newest, looked at as each turn
+    /// with no folder of its own starts ([`prune`]): pai-tasks gives its
+    /// work records' count. No age limit. None: every one stays.
+    pub kept: Option<usize>,
     /// The most runs at once.
     pub max_runs: usize,
     /// How long a stopped run's process group has after SIGTERM before
@@ -113,6 +260,7 @@ impl Config {
             max_runs: 2,
             grace: Duration::from_secs(3),
             gate: None,
+            kept: None,
         }
     }
 }
@@ -221,7 +369,8 @@ fn follow(
         }
     }
     let status = child.wait();
-    // The turn's folder goes with its process, before its end is told.
+    // The turn's folder goes with its process when empty, before its end
+    // is told; one the turn wrote in stays, with its files (#13400).
     drop(folder);
     let mut runs = shared.lock();
     if runs.is_open(&run) {
@@ -244,8 +393,12 @@ fn follow(
 }
 
 /// A turn's fresh folder in the work root, made 0700 at its start and
-/// removed whole when dropped: when its process has ended (answered,
-/// failed or stopped), or when it never started.
+/// removed when dropped (when its process has ended, answered, failed or
+/// stopped, or when it never started) only while it is empty: the files a
+/// turn wrote, a file job's output, stay in it on the lamp (#13400), its
+/// mtime then set to now: its run's end is when it last changed, as its
+/// work record's is ([`prune`]). A later turn never starts in it (each
+/// its own fresh one) nor below it, so none reads them as its config.
 struct TurnFolder(PathBuf);
 
 impl TurnFolder {
@@ -259,7 +412,9 @@ impl TurnFolder {
 
 impl Drop for TurnFolder {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        if std::fs::remove_dir(&self.0).is_err() {
+            let _ = std::fs::File::open(&self.0).and_then(|f| f.set_modified(SystemTime::now()));
+        }
     }
 }
 
@@ -315,6 +470,16 @@ impl AgentSession for Session {
             format!("{:?}", self.engine).to_lowercase(),
             plain(&turn.task_id)
         ));
+        // Kept folders past the newest few go before a new one is made; a
+        // run not yet waited on keeps its own.
+        if let (None, Some(kept)) = (&turn.folder, self.cfg.kept) {
+            let open = |name: &str| self.children.keys().any(|run| run.0 == name);
+            match prune(&self.cfg.work_dir, kept, open) {
+                Ok(0) => {}
+                Ok(n) => (self.log)(&format!("{n} kept turn folder(s) pruned")),
+                Err(e) => (self.log)(&format!("kept turn folders not all pruned: {e}")),
+            }
+        }
         // A make's own folder, else a fresh one of this turn's alone.
         let folder = match &turn.folder {
             Some(_) => None,

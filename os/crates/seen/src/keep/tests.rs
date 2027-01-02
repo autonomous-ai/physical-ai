@@ -1260,3 +1260,61 @@ fn a_number_withdrawn_across_an_empty_look_keeps_each_drink_with_its_sitter() {
         assert_eq!(timers(&seat, 603 * S), (603, 13, 603));
     }
 }
+
+/// What was seen of desk work is gone with a no, of who sits there and of who is back soon after
+/// somebody else sat there. With a yes throughout it is kept, for both.
+#[test]
+fn a_no_forgets_what_more_was_seen_of_who_is_there_and_who_is_set_aside() {
+    use crate::sitting::More;
+    let desk = More {
+        desk_work: Some(pai_msgs::DeskWork::Computer),
+        ..More::default()
+    };
+    for (no_at, kept) in [(None, true), (Some(8), false), (Some(24), false)] {
+        let mut scene = Scene::owner_at(0);
+        let mut seat = Seat::default();
+        for s in 1..=32 {
+            let at = s * S;
+            let (face, number) = match s {
+                ..20 => ("f1", "a"),
+                20..30 => ("f2", "b"),
+                _ => ("f3", "a"),
+            };
+            scene.opted_in = no_at != Some(s);
+            scene.faces(&[(face, 0.4)], at);
+            scene.people(&[(face, number, true)], at);
+            scene.renew(at);
+            let inputs = scene.readings.inputs(scene.opted_in, at);
+            let seen = scene.readings.on_track(at);
+            let desk_gate = crate::gate::may_request(&Inputs {
+                opted_in: true,
+                ..inputs
+            });
+            seat.step(
+                &Now {
+                    now_us: at,
+                    inputs: &inputs,
+                    seen: &seen,
+                    stood_up: false,
+                    forgot: false,
+                    posture_gate: crate::gate::may_request(&inputs),
+                    desk: desk_gate,
+                    watching: true,
+                },
+                &[],
+                &Begin {
+                    arrived_us: 0,
+                    more: true,
+                    break_is_standing: false,
+                    stood_up_us: None,
+                },
+            );
+            if (2..=6).contains(&s) {
+                seat.sitting_mut().unwrap().saw_more(&desk, at);
+            }
+        }
+        assert_eq!(seat.whose(), Some("a"), "{no_at:?}: theirs again");
+        let more = seat.sitting().unwrap().doing_more(32 * S).unwrap();
+        assert_eq!(more.desk_s > 0, kept, "{no_at:?}: {more:?}");
+    }
+}

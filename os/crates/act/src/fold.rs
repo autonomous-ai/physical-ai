@@ -2,12 +2,16 @@
 //!
 //! The mind chooses how the lamp stands. While it can't think (`world/state`'s `signals.mind` says so, also
 //! of one that is gone), nobody would ever ask a standing lamp down. So `pai-act`
-//! asks `fold` in its place: a rule, kept because nobody is left to choose. Only with nobody
-//! there: a lamp whose model failed once doesn't fold in front of someone. Never against a person
+//! asks `fold` in its place: a rule, kept because nobody is left to choose. A stream whose last ask
+//! wasn't answered (`unanswered`) goes on asking, and chooses with the next answer: it is left to.
+//! Only with nobody there. Never against a person
 //! who had it stand. Once for each time the lamp stood up, and again once something else has had
 //! or held the head since. No time is counted here.
 
-use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, MindState, Opening, Stand, StepAction};
+use pai_msgs::{
+    ActFrom, ActNow, ActRequest, ActionKind, MindState, Opening, SelfPosture, Stand, StepAction,
+};
+use serde::Deserialize;
 use serde_json::Value;
 
 /// The move, one of the body's own (`pai_msgs::BodyMoveRequest::FOLD`).
@@ -20,12 +24,19 @@ pub struct Folds {
     asked: Option<String>,
 }
 
-/// What keeps the mind from thinking, by a fresh `world/state`; none while it can, and while the
-/// world hasn't heard from it yet and so doesn't say.
+/// Why nobody can choose, by a fresh `world/state`; none while the mind can, while it is still asking
+/// its model, and while the world hasn't heard from it yet and so doesn't say.
 pub fn why(world: &Value) -> Option<String> {
     serde_json::from_value::<MindState>(world.get("signals")?.get("mind")?.clone())
         .ok()?
         .why
+        .filter(|why| why != MindState::UNANSWERED)
+}
+
+/// How the lamp stands and since when, by `world/state`'s `self.posture`; none when it doesn't say.
+pub fn stands(world: &Value) -> Option<(Stand, u64)> {
+    let posture = SelfPosture::deserialize(world.get("self")?.get("posture")?).ok()?;
+    Some((posture.stand, posture.since_us))
 }
 
 /// The fold, as the lamp's own, at the lowest rank there is. Its cause is the rule's name and why
@@ -73,8 +84,8 @@ impl Folds {
         self.asked = None;
     }
 
-    /// Whether to ask the fold of a lamp nobody can think for, with the head free: `stand` is the
-    /// body's own word, none when nothing fresh says it and then nothing is asked, `nobody` whether
+    /// Whether to ask the fold of a lamp nobody can think for, with the head free: `stand` is how
+    /// it stands, none when nobody says it and then nothing is asked, `nobody` whether
     /// nobody is there, and `act` is `act/now`.
     pub fn due(&mut self, stand: Option<Stand>, nobody: bool, act: &ActNow) -> bool {
         if stand == Some(Stand::Folded) {
@@ -136,9 +147,9 @@ mod tests {
         let up = Some(Stand::Standing);
         assert!(!folds.due(up, false, &act), "someone is there");
         assert!(folds.due(up, true, &act));
-        let fold = ask(&why(&said(Some("unanswered"))).unwrap(), S);
+        let fold = ask(&why(&said(Some("offline"))).unwrap(), S);
         assert_eq!(fold.check(), Ok(()));
-        assert_eq!(fold.cause.as_deref(), Some("nobody-can-choose-unanswered"));
+        assert_eq!(fold.cause.as_deref(), Some("nobody-can-choose-offline"));
         folds.went(&fold.id);
         assert!(folds.is(&fold.id) && !folds.due(up, true, &act));
         assert!(!folds.due(Some(Stand::Folding), true, &act));
@@ -157,7 +168,10 @@ mod tests {
         let act = ActNow::default();
         let mut folds = Folds::default();
         assert_eq!(why(&said(None)), None);
-        assert_eq!(why(&said(Some("gone"))).as_deref(), Some("gone"));
+        assert_eq!(why(&said(Some("unanswered"))), None, "it asks again");
+        for gone in ["gone", "asleep", "offline", "no_model", "no_world"] {
+            assert_eq!(why(&said(Some(gone))).as_deref(), Some(gone));
+        }
         assert_eq!(why(&json!({"people_in_view": 0})), None, "not known yet");
         // How it stands isn't known: nothing is asked.
         assert!(!folds.due(None, true, &act));
@@ -169,6 +183,28 @@ mod tests {
         let mut heard = world(json!({"someone": false}));
         heard["someone_talking"] = json!(true);
         assert!(!nobody(&heard), "somebody unseen is talking");
+    }
+
+    /// Read from what `pai-world` itself makes of the body's word, by its own type.
+    #[test]
+    fn how_it_stands_is_the_worlds_word() {
+        let posture = SelfPosture {
+            stand: Stand::Standing,
+            share: 100,
+            since_us: 7,
+            asked: None,
+            by_hand: false,
+            waits_for_hand: false,
+        };
+        let world = json!({"self": {"posture": posture}});
+        assert_eq!(stands(&world), Some((Stand::Standing, 7)));
+        for silent in [
+            json!({}),
+            json!({"self": {}}),
+            json!({"self": {"posture": null}}),
+        ] {
+            assert_eq!(stands(&silent), None);
+        }
     }
 
     /// Someone the eyes can't see had it stand: it stays up for them, however the arm settles.

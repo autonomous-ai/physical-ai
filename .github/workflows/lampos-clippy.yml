@@ -30,9 +30,10 @@ on:
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
-      # `gen.py --check` reads these two.
+      # `gen.py --check` reads these three.
       - 'os/docs/msgs.md'
       - 'os/docs/bus.md'
+      - 'os/docs/topics.md'
       - '!os/README.md'
       # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
       - '!os/tools/virtual-lamp/Dockerfile'
@@ -70,9 +71,10 @@ on:
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
-      # `gen.py --check` reads this one; msgs.md, which it reads too, is one of the documents a
+      # `gen.py --check` reads these two; msgs.md, which it reads too, is one of the documents a
       # pull request's list must not name (lampos-pr-crates-test.py), so it is run after the merge.
       - 'os/docs/bus.md'
+      - 'os/docs/topics.md'
       - '!os/README.md'
       # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
       - '!os/tools/virtual-lamp/Dockerfile'

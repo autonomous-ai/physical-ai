@@ -27,7 +27,8 @@ const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// ([`forgets_them`], contract 0.297). No other forget.
 const MIND: Writer = Writer::new("pai-mind.service", "pai");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
-/// for a skill's read gate.
+/// for a skill's read gate. Its one write is a wish of the room's: what a person had turned off that is no skill any
+/// more (`asked`, `memory/remember`).
 const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// The stream (the Dec 22 build, contract 0.33), root's as the voice is:
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
@@ -47,6 +48,9 @@ const LEARN: Writer = Writer::new("pai-learn.service", "root");
 /// The shared action layer (the Dec 22 build, piece A): the one writer of each part's request, the
 /// stream's notes among them (`memory/note`).
 const ACT: Writer = Writer::new("pai-act.service", "pai");
+
+/// What it is told now of the days and of one person (`told`), and no other page: `pai-world`, whose parts `today` and `known/<id>` they are (contract 0.609).
+const WORLD: Writer = Writer::new("pai-world.service", "pai");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
@@ -73,7 +77,7 @@ impl Operation {
             Self::Remember => (
                 "memory/remember",
                 "pai_msgs/Remember",
-                &[MIND, LEARN, THOUGHT],
+                &[MIND, LEARN, THOUGHT, SKILLS],
             ),
             Self::Recall => (
                 "memory/recall",
@@ -93,7 +97,7 @@ impl Operation {
             Self::Page => (
                 pai_msgs::memory_page::SERVICE,
                 pai_msgs::memory_page::TYPE,
-                &[THOUGHT, MIND, LEARN],
+                &[THOUGHT, MIND, LEARN, WORLD],
             ),
             Self::Routines => (
                 pai_msgs::routines::SERVICE,
@@ -137,6 +141,18 @@ impl Operation {
                     .map(|line| line.to_string().into_bytes())
                     .ok_or_else(denied);
             }
+        }
+        // A skill that was off and is none any more: a wish of the room's in its plainest shape, words and time alone.
+        if unit == Some(SKILLS.unit) && self == Self::Remember {
+            let plain = |ask: &pai_msgs::memory_asked::Keep| {
+                pai_msgs::memory_asked::Keep::of(None, ask.at_unix_ms, &ask.text).as_ref()
+                    == Ok(ask)
+            };
+            let ask = serde_json::from_value(body.clone()).ok().filter(plain);
+            return ask
+                .and_then(|_| crate::asked::keep(&body))
+                .map(|line| line.to_string().into_bytes())
+                .ok_or_else(denied);
         }
         let object = body.as_object_mut().ok_or_else(denied)?;
         let op = object.get("op").and_then(Value::as_str);
@@ -477,7 +493,8 @@ impl Server {
         // the store. The thinking has the one person it asks for, and neither the days nor the week
         // (0.245). The unit is checked again here, as for a page.
         let unit = request.caller.unit.as_deref();
-        let talk = unit == Some(MIND.unit);
+        let world = unit == Some(WORLD.unit);
+        let talk = unit == Some(MIND.unit) || world;
         if op == Operation::Page
             && (talk || unit == Some(THOUGHT.unit))
             && let Some(who) =

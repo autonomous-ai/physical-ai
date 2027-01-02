@@ -941,13 +941,21 @@ fn unbegun(value: &Observation) -> bool {
 /// `working` for [`BACKGROUND_HOLD_MS`] from the first such read in a row
 /// in this boot, then as `idle`, so its answer is kept and told as any.
 /// With when that first read was ([`Task::background_since`]), none for
-/// any other read.
+/// any other read. One whose turn ended asking the person, with this turn's
+/// mark, is `idle` at once: it waits for them, not for its commands (#13460:
+/// on 1 Jan an agent asked on the Harness dial, left that wait running in
+/// the background, and the lamp held its question and said nothing).
 fn background_held(
     task: &Task,
     mut observation: Observation,
     now: &Clock,
 ) -> (Observation, Option<Clock>) {
     if observation.state != crate::harness::BACKGROUND_STATE {
+        return (observation, None);
+    }
+    let mark = task.asked.as_ref().and_then(|asked| asked.mark);
+    if mark.is_some_and(|mark| mark.asks(&observation.answer, observation.truncated)) {
+        observation.state = "idle".into();
         return (observation, None);
     }
     let since = task
@@ -10273,6 +10281,48 @@ mod tests {
         assert_eq!(next.launch.session.as_deref(), Some(AGENT));
         assert!(next.launch.prompt.starts_with("Photos. If you need"));
         assert!(!next.launch.prompt.contains(mark));
+    }
+
+    /// #13460 (Alex task 382, 1 Jan): an agent that ends its turn with its
+    /// question and this turn's mark while a background command still runs
+    /// (the Harness dial wait it left running) waits for the person at once:
+    /// `waits_for` and the question on `tasks/progress`, their spoken answer
+    /// goes to it. The same words without the mark are still held.
+    #[test]
+    fn a_marked_question_with_background_commands_running_waits_for_the_person() {
+        let shown = |answer: &str| {
+            let reply = json!({"id": AGENT, "state": "idle", "ask": "File the photos.",
+                "answer": answer, "truncated": false, "tools": 0, "backgroundCommands": 1});
+            crate::harness::parse_reading(reply.to_string().as_bytes(), AGENT).unwrap()
+        };
+        let (mut engine, _, id, reply) = marked_launch();
+        let mark = reply.lines().last().unwrap();
+        pushed_read(&mut engine, id, shown("Which folder?"), 10);
+        assert!(engine.state.tasks[0].observations.is_empty(), "held");
+        // As Harness showed task 382: a blank line before the mark.
+        pushed_read(
+            &mut engine,
+            id,
+            shown(&format!("Which folder?\n\n{mark}")),
+            20,
+        );
+        let task = &engine.state.tasks[0];
+        assert_eq!(task.observations.len(), 1);
+        assert!(task.observations[0].waiting);
+        assert!(task.background_since.is_none());
+        let word = task.observations[0].id;
+        let work = &engine.progress(&clock(21), &BTreeSet::new(), None).tasks[0];
+        assert_eq!(work.status, WorkStatus::Started);
+        assert_eq!(work.waits_for, Some(WaitsFor::Person));
+        assert_eq!(work.waits_with(), Some(word));
+        assert_eq!(work.untold, Some(word));
+        assert_eq!(work.note.as_deref(), Some("Which folder?"));
+        engine
+            .answer_ended((id, word), "Photos.", 20_000, &clock(22), None)
+            .unwrap();
+        let next = engine.begin_launch(&clock(23)).unwrap().unwrap();
+        assert_eq!(next.launch.session.as_deref(), Some(AGENT));
+        assert!(next.launch.prompt.starts_with("Photos. If you need"));
     }
 
     /// An agent on a computer ends its turn with a question (#12992): what they say to that goes to that

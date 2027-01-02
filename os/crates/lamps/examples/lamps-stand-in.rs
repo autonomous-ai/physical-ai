@@ -41,6 +41,7 @@ fn main() -> std::io::Result<()> {
                     request: None,
                     words: Some(true),
                     began_after: false,
+                    faint: false,
                 },
             )?,
             "saying" | "private" | "named" => publisher.publish_json(

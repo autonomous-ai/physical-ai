@@ -607,6 +607,28 @@ class TheDaysRecord(unittest.TestCase):
         self.assertEqual(self.ask(id="9-1", at_ms=H)["prior"], [])
         self.assertEqual(self.ask(id="line-1", at_ms=H)["prior"], [])
 
+    def test_a_small_question_stands_beside_the_thought_of_its_time_and_not_of_its_number(self):
+        self.write([
+            self.row("9-1-fits", "asked", 0, "stream"), self.row("9-7-look", "asked", 5, "stream"),
+            self.row("9-1", "facts", 10, "stream"), {"what": "part", "by": "stream", "is": "aa", "text": "You are a lamp."},
+            self.row("9-1", "asked", 11, "stream", words={"messages": [{"role": "system", "content": {"part": "aa"}}]}), self.row("9-1", "answered", 20, "stream"),
+            self.row("9-8-look", "asked", 30, "stream", words={"messages": [{"role": "system", "content": {"part": "bb"}}]}), {"what": "part", "by": "stream", "is": "bb", "text": "What do you see?"},
+            self.row("9-8-look", "answered", 40, "stream"), self.row("9-2", "facts", 50, "stream"), self.row("9-2", "asked", 51, "stream"),
+            self.row("9-2-fits", "asked", 55, "stream"), self.row("9-2", "answered", 60, "stream"), self.row("9-2-0", "turn", 61, "act"),
+            self.row("9-3-fits", "asked", 70, "stream"), self.row("9-3-fits", "turn", 80, "act"),                    # a skill began by it
+            self.row("9-9-look", "asked", 90, "stream"), self.row("9-3", "asked", 2000, "stream"),
+        ])
+        got = self.ask(id="9-2", at_ms=H)
+        self.assertEqual([(r["id"], r["what"]) for r in got["rows"]], [("9-2", "facts"), ("9-2", "asked"), ("9-2", "answered"), ("9-2-0", "turn")])
+        self.assertEqual([r["id"] for r in got["beside"]], ["9-8-look", "9-2-fits"])                     # asked since the thought before had ended
+        self.assertEqual([r["id"] for r in got["last"]], ["9-1-fits", "9-7-look", "9-1"])                # the last of each kind before them
+        self.assertEqual(got["parts"], {"aa": "You are a lamp.", "bb": "What do you see?"})
+        self.assertEqual((got["before_ms"], got["after_ms"]), (H + 10, H + 70))                          # one that nothing came of is no moment
+        self.assertEqual(self.ids(at_ms=H + 95), [("9-3-fits", "asked"), ("9-3-fits", "turn")])
+        first = self.ask(id="9-1", at_ms=H)
+        self.assertEqual(([r["id"] for r in first["beside"]], [r["id"] for r in first["last"]]), ([], []))
+        self.assertEqual(self.ids(id="9-8-look", at_ms=H), [("9-8-look", "asked"), ("9-8-look", "answered")])
+
     def test_nothing_is_shown_while_a_forget_is_not_finished_or_there_is_no_record(self):
         self.write([self.row("d-4", "asked", 0)])
         open(os.path.join(self.dir.name, "forgets"), "w").close()

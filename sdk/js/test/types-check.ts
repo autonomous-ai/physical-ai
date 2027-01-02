@@ -25,6 +25,10 @@ async function main(): Promise<void> {
   }
   // @ts-expect-error voice/say's text is a string
   await pai.api.services.voice_say.call({ text: 3 });
+  const { people_in_view: people } = await pai.world.now();
+  // @ts-expect-error it may be "unknown", so a program looks first
+  const more: number = people + 1;
+  void [more, people === pai.UNKNOWN ? null : people + 1];
   conn.close();
 }
 void main;

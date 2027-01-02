@@ -47,7 +47,7 @@ The complete serial host gate, independent source-copy/disabled-byte proof
 and native ARM64 qualification are retained separately in
 [Third's qualification record](https://github.com/autonomous-ai/lampOS/blob/lamp-third/lampOS/docs/verification/relative-reminders-qualification-20261015/README.md).
 This folder records the focused checkpoint and does not claim those later
-stages passed. First's [lamp replay](../../schedule.md#relative-time-follow-up-on-the-lamp)
+stages passed. First's [lamp replay](../../schedule-software-v2.md#a-relative-time-on-the-lamp-and-a-plain-ask-that-had-to-set-it)
 must verify actual model choices and due speech.
 
 These process durations are not interaction latency. The change adds no I/O

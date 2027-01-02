@@ -2,7 +2,7 @@
 """Count the first tool choice for an invented, running train-fare comparison.
 
 Without --run, print the 20 full requests locally. With --run, use the team's
-Qwen with TALK, LAMP_SENSOR_RELAY_BASE and LAMP_SENSOR_RELAY_KEY as in
+Qwen with TALK, PAI_SENSOR_RELAY_BASE and PAI_SENSOR_RELAY_KEY as in
 on_a_computer.py. No tools execute. Only the person's line changes. The answer
 key stays here. A missing response is a miss in either set.
 """

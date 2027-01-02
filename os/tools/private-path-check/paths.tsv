@@ -13,6 +13,7 @@
 /run/pai-acts/library	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
 /run/pai-agent	own	a folder
 /run/pai-agent/agent.sock	move	calls
+/run/pai-amp-mute-line	own	which pin mutes the loudspeaker's amplifier, a setting of the board that the speaker's program alone reads as it starts (ruled c8244202869)
 /run/pai-app-make	own	a folder
 /run/pai-app-make/make.sock	move	voice
 /run/pai-apps	own	a folder
@@ -64,7 +65,7 @@
 /run/pai-locks/motor	move	body
 /run/pai-memory/forget.sock	keep	Private deletion requests stay on this service socket. The service owner and the lampos group may call it (0660). #10554 reports only start time, duration and result on memory/forget_calls (PM ruled c7691466550).
 /run/pai-memory/memory.sock	move	memory
-/run/pai-mind	own	the mind's own 0700 folder, for typed.sock
+/run/pai-mind	own	the mind's own 0700 folder, for typed.sock (ruled c8242799718)
 /run/pai-mind/typed.sock	own	a line typed on the lamp itself, `pai-mind type` to the mind, root alone; it carries a person's words (ruled c8075430699)
 /run/pai-npu	own	a folder
 /run/pai-npu/faces.sock	moved	calls: pai-eyes asks pai-npu on the bus's private calls npu/look (a look's faces, mesh and print, the gaze's two and the hands' palm and hand), npu/asd, npu/body and npu/activity, each frame, crop, face or picture attached as a sealed memory file, taken only from pai-eyes.service and answered only by pai-npu.service, as the kernel names each (#10152)
@@ -125,7 +126,6 @@
 /run/pai-voice/spoken-asks.json	moved	retired with pai-voice, no remaining user
 /run/pai-voice/task-asked.json	moved	retired with pai-voice, no remaining user
 /run/pai-voice/thread.json	move	voice
-/run/pai-voice/typed.sock	moved	gone from the code: a typed line goes to the mind, on /run/pai-mind/typed.sock (contract 0.272)
 /run/pai-voice/watches.json	moved	retired with pai-voice, no remaining user
 /run/pai-waking	own	a folder
 /run/pai-waking/release.sock	move	voice

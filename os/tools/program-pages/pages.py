@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The short page of each program (os/docs/programs/pai-NAME.md): the facts block of each, made from the code.
 
-    pages.py            writes every page's facts block and the index; a page that is missing begins as a skeleton
+    pages.py            writes every page's facts block, the index and the bus's list (os/docs/topics.md); a page that is
+                        missing begins as a skeleton
     pages.py --check    writes nothing; exits 1 and says why when a page no longer fits the code
 
 A page has two kinds of lines. Between `<!-- facts -->` and `<!-- /facts -->` this script writes: the topics and asks
@@ -26,6 +27,7 @@ from typing import NamedTuple
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 PAGES = "os/docs/programs"
+TOPICS, WORDS = "os/docs/topics.md", "os/tools/program-pages/topics.tsv"
 LEAVING = {"pai-policy", "pai-choice"}
 BEGIN, END = "<!-- facts: made by os/tools/program-pages/pages.py, not by hand -->", "<!-- /facts -->"
 BY_HAND = ("What it owns", "What it never does", "Rules to go", "Run it alone", "Start reading here")
@@ -243,8 +245,8 @@ def product_scan(scan, programs):
     # mind/src/moment.rs uses Holds directly. Readers of progress need not read all the held lists.
     add("pai-mind", "publish", "act/holds/mind")
     add("pai-act", "read", "act/holds/mind")
-    for reader in ("pai-mind", "pai-thought"):
-        add(reader, "read", "act/progress act/holds/tasks")
+    add("pai-mind", "read", "act/progress act/holds/tasks")
+    add("pai-thought", "read", "act/progress")
 
     # Private endpoints bound through service tables / typed clients.
     add("pai-memory", "serve", "memory/person memory/page memory/routines memory/note memory/record memory/night")
@@ -318,6 +320,8 @@ class Ends:
         """(in the code, by the design alone, not yet) at this end of `name`."""
         code = {}
         for named, kinds in self.names.items():  # a name built in code is a pattern: `*/audio`
+            if not named.strip("*/"):
+                continue  # built whole from what it's given: that says nothing of any one topic
             if named == name or ("*" in named and fnmatch.fnmatchcase(name, named)):
                 for sort, programs in kinds.items():
                     code.setdefault(sort, {}).update(programs)
@@ -481,10 +485,108 @@ It displays camera images and spoken words, so use it only on a lamp you have pe
 
 ## Update these pages
 
-From `os/` run `python3 tools/program-pages/pages.py` to regenerate the index and facts blocks.
+From `os/` run `python3 tools/program-pages/pages.py` to regenerate the index, the facts blocks and [the bus's list](../topics.md).
 Append `--check` to compare without writing. The tool uses Cargo metadata, the Rust scan and the contract.
 Review indirect calls in `product_scan` when changing a wrapper. Edit the job in each page’s title.
 """
+
+
+def sentence(comment):
+    """The first sentence of a type's own words, without the links that only rustdoc follows."""
+    text = re.sub(r"\[(`[^`\]]+`)\](?:\([^)]*\))?", r"\1", " ".join(comment.split()))
+    first = re.match(r"(?:`[^`]*`|[^`])*?[.](?=\s|$)", text)
+    text = re.sub(r"^`[\w/<>]+`(?: \([^)]*\))?: ", "", first[0] if first else text).rstrip(". ")
+    return text[:1].upper() + text[1:]
+
+
+def messages(repo):
+    """{topic: (type, kind, how often, how long a value is good, what it is)}, each as its own type in pai-msgs says it."""
+    found = {}
+    files = {path: path.read_text().split("#[cfg(test)]\nmod ")[0] for path in sorted((repo / "os/crates/msgs/src").glob("*.rs"))}
+    words = {}
+    for text in files.values():
+        for comment, name in re.findall(r"((?:^///.*\n)+)(?:^#\[[^\n]*\n(?:^ .*\n|^\)\]\n)*)*^pub (?:struct|enum) (\w+)", text, re.M):
+            words.setdefault(name, sentence(re.sub(r"^/// ?", "", comment, flags=re.M)))
+    for text in files.values():
+        for owner, body in re.findall(r"^impl (\w+) \{\n(.*?)^\}", text, re.M | re.S):
+            topic = re.search(r'const TOPIC: &(?:\'static )?str = "([^"]+)"', body)
+            if not topic:
+                continue
+            said = re.search(r"fn declaration\(\).*?\{(.*?)\n    \}", body, re.S)
+            said = said[1] if said else ""
+            kind = re.search(r"Kind::(\w+)", said)
+            consts = dict(re.findall(r"const (\w+): Duration = Duration::(from_\w+\([\d_]+\))", body))
+
+            def time(call):
+                held = re.search(rf"\.{call}\((?:Duration::)?(from_\w+\([\d_]+\)|Self::\w+)\)", said)
+                value = held and re.fullmatch(r"from_(millis|secs)\(([\d_]+)\)", consts.get(held[1].removeprefix("Self::"), held[1]))
+                return f"{int(value[2]) / (1000 if value[1] == 'millis' else 1):g} s" if value else "–"
+
+            found.setdefault(topic[1], (owner, kind[1].lower() if kind else "–", time("every"), time("lasting"), words.get(owner, "–")))
+    return found
+
+
+def bus_list(repo, links):
+    """(os/docs/topics.md, what is wrong with its words): every topic and every ask between the lamp's programs, by the code."""
+    said = messages(repo)
+    by_hand = dict(line.split("\t", 1) for line in (repo / WORDS).read_text().splitlines() if line and not line.startswith("#"))
+    unused, why = set(by_hand), []
+    topics, asks = [], []
+    for name in sorted({n for n in links.names if "*" not in n} | {n for n, _ in links.links}):
+        ends = {kind: links.at(name, kind)[0] for kind in ("publish", "read", "serve", "call")}
+        if ends["serve"] or ends["call"]:
+            asks.append((f"`{name}`", programs_named(ends["serve"]) or "–", programs_named(ends["call"]) or "–"))
+        # one name can be both: `tasks/status` is said, and asked
+        if (ends["publish"] or ends["read"]) and (name in said or not (ends["serve"] or ends["call"])):
+            _, kind, every, good, what = said.get(name, ("–",) * 5)
+            if what == "–" and name in by_hand:
+                what = by_hand[name]
+                unused.discard(name)
+            if what == "–":
+                why.append(f"{name}: say what it is, above its type in os/crates/msgs or in {WORDS}")
+            topics.append((f"`{name}`", what, kind, every, good, programs_named(ends["publish"]) or "–", programs_named(ends["read"]) or "–"))
+    why += [f"{name}: its row in {WORDS} can go" for name in sorted(unused)]
+    rows = "\n".join(table(("Topic", "What it is", "Kind", "Said every", "Good for", "Written by", "Read by"), topics))
+    services = "\n".join(table(("Service", "Answered by", "Asked by"), asks))
+    text = f"""# The bus's list: every topic and every ask
+
+Made from the code by `os/tools/program-pages/pages.py`, not by hand: {len(topics)} topics, {len(asks)} asks. How the bus works is in
+[bus.md](bus.md), and what one program reads and writes is on [its own page](programs/README.md).
+
+- **What it is** is the first sentence of the type's own words in `os/crates/msgs`; the whole of them is there, and each
+  type's fields are in [msgs.md](msgs.md).
+- **Kind:** `latest` is kept, so a reader that comes later gets the newest value; `event` is not.
+- **Said every** is the longest its writer goes without saying it. A dash: on a change alone, or its type doesn't say.
+- **Good for** is how long a value holds. A dash: until the next, or its type doesn't say.
+- A dash under a program means that the scan finds none in the product, not that there can be none: an end for programs of other people, for a
+  mode that is off, or one that is left over ([no-orphans](../tools/no-orphans/README.md) keeps the reasons).
+- A topic whose name is put together as the program runs, such as `world/part/<name>`, may be missing here, and so may one
+  end of a topic that a program reaches through a name it is given.
+
+## Topics
+
+{rows}
+## Asks
+
+One program asks, one answers, within a time limit ([services](bus.md#services)).
+
+{services}"""
+    return text, why
+
+
+def followed(repo, seen, names):
+    """`names` with the readers that only inputs.py finds: a topic handed by name to a function that listens, or walked in a list."""
+    spec = importlib.util.spec_from_file_location("inputs", HERE / "inputs.py")
+    inputs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(inputs)
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as saved:
+        json.dump({"names": seen}, saved)
+        saved.flush()
+        read = inputs.ends(repo, pathlib.Path(saved.name))[0]
+    for program, topics in read.items():
+        for topic in topics:
+            names.setdefault(topic, {}).setdefault("read", {}).setdefault(program, True)
+    return names
 
 
 def main(argv=None):
@@ -496,7 +598,8 @@ def main(argv=None):
     repo = args.repo.resolve()
     data, homes = design(repo), crates(repo)
     programs = inventory(repo)
-    names = product_scan(scan(repo, args.scan), programs)
+    seen = scan(repo, args.scan)
+    names = followed(repo, seen, product_scan(seen, programs))
     links = Ends(repo, data, names, homes, programs)
     folder, why, shown = repo / PAGES, [], []
     for program, binary in sorted(programs.items()):
@@ -529,6 +632,13 @@ def main(argv=None):
             why.append("README.md: the index no longer fits the programs")
     else:
         front.write_text(index(shown))
+    listed, (text, wrong) = repo / TOPICS, bus_list(repo, links)
+    why += wrong
+    if args.check:
+        if not listed.is_file() or listed.read_text() != text:
+            why.append("topics.md: the bus's list no longer fits the code")
+    else:
+        listed.write_text(text)
     print("\n".join(why) if why else f"program pages: {len(shown)} fit the code")
     return 1 if why else 0
 

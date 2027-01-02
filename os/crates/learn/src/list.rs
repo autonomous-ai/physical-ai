@@ -243,6 +243,24 @@ mod tests {
         }
     }
 
+    /// The rule that a line's `at` is the day it was said, read for its relative days: both night
+    /// lists of the M10 kit on #13165 (30 Dec) dated a lunch moved on 27 December on that day and
+    /// kept "next week" from a line said on 28 December. A guard on the prompt's words only; what
+    /// the model makes of them is measured on a lamp.
+    #[test]
+    fn the_prompt_says_a_plans_day_is_read_from_the_day_its_line_was_said() {
+        let told = told_with(
+            "Is having lunch with Henrik at the Lighthouse Café.",
+            "Lunch with Henrik moved to the Orchard Inn.",
+        );
+        for rule in [
+            "A line's `at` is the day it was said, not the day of what it tells",
+            "from that line's `at`, not from `now`",
+        ] {
+            assert!(told.contains(rule), "{rule}");
+        }
+    }
+
     #[test]
     fn only_the_newest_lines_are_sent_and_long_ones_are_cut() {
         let talk: Vec<Value> = (0..MOST_NEW + 5)

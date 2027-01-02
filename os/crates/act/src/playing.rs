@@ -3,6 +3,9 @@
 use crate::{Act, Ended, SAY, acts, turns};
 use pai_msgs::{ActNow, ActProgress, ActRequest, ActionKind, Drawn, StepAction, Undone, Went};
 
+/// A light of an act's, by name, among what wasn't done of it.
+const LIGHT: &str = "light";
+
 /// An act under way: its request, its script, and what it asked for.
 pub(crate) struct Playing {
     pub(crate) request: ActRequest,
@@ -18,7 +21,9 @@ pub(crate) struct Playing {
     open: Vec<(String, ActionKind)>,
     /// The moves and the sounds asked so far, by their ids, each with its name on `act/progress`.
     asked: Vec<(String, String)>,
-    /// Those that weren't done: a dance with its middle missing says so.
+    /// The lights given to the ring, by their ids, in the order asked.
+    lights: Vec<String>,
+    /// Those that weren't done, lights too: a dance with its middle missing says so.
     undone: Vec<Undone>,
     /// How each ask that wasn't done ended, by its script's own name, for the act's own end.
     ends: Vec<(String, Went, String, By)>,
@@ -89,18 +94,36 @@ impl Playing {
         }
     }
 
-    /// The move or the sound `id` ended so. The same one missed for the same reason is told once.
+    /// The move or the sound `id` ended so.
     fn not_done(&mut self, id: &str, went: &Went, why: Option<&str>) {
         let what = self.asked.iter().find(|(asked, _)| asked == id);
-        let Some((_, what)) = what.filter(|(_, what)| *went != Went::Did && !what.is_empty())
-        else {
+        if let Some((_, what)) = what.filter(|(_, what)| !what.is_empty()) {
+            let what = what.clone();
+            self.misses(what, went, why, None);
+        }
+    }
+
+    /// Its light `id` ended so, by `by`. One that gave way to the act's own next light isn't missing.
+    fn not_lit(&mut self, id: &str, went: &Went, why: Option<&str>, by: &By) {
+        let gave_way = why == Some("replaced")
+            && self.lights.iter().any(|light| light == id)
+            && self.lights.last().is_some_and(|newest| newest != id);
+        if !gave_way {
+            let by = by.as_ref().map(|(by, _)| by.clone());
+            self.misses(LIGHT.to_owned(), went, why, by);
+        }
+    }
+
+    /// The same one missed for the same reason is told once.
+    fn misses(&mut self, what: String, went: &Went, why: Option<&str>, by: Option<String>) {
+        if *went == Went::Did {
             return;
-        };
+        }
         let missed = Undone {
-            what: what.clone(),
+            what,
             outcome: *went,
             why: why.unwrap_or("not_done").to_owned(),
-            by: None,
+            by,
         };
         if !self.undone.contains(&missed) {
             self.undone.push(missed);
@@ -243,6 +266,7 @@ impl Act {
                     names: Vec::new(),
                     open: Vec::new(),
                     asked: Vec::new(),
+                    lights: Vec::new(),
                     undone: Vec::new(),
                     ends: Vec::new(),
                     did_some: false,
@@ -485,6 +509,9 @@ impl Act {
                     self.act_starts(playing, kind, now_us);
                 }
                 if kind == ActionKind::Light {
+                    if !playing.lights.contains(&id) {
+                        playing.lights.push(id.clone());
+                    }
                     playing.lit = true;
                     let lit = matches!(ask, turns::Ask::Light { back: false, .. });
                     playing.has_ring = lit;
@@ -498,8 +525,15 @@ impl Act {
             turns::Taken::Passed(why) => {
                 // Asked again, its end is its own; a new one ends here.
                 let name = playing.name_of(&id);
+                let went_on = playing.open.iter().any(|(open, _)| *open == id);
                 playing.open.retain(|(open, _)| *open != id);
-                playing.not_done(&id, &Went::Dropped, Some(why));
+                if kind == ActionKind::Light {
+                    // One the ring had goes no further; a new one never came.
+                    let went = if went_on { Went::Cut } else { Went::Dropped };
+                    playing.not_lit(&id, &went, Some(why), &None);
+                } else {
+                    playing.not_done(&id, &Went::Dropped, Some(why));
+                }
                 playing.ended(&name, Went::Dropped, Some(why), None);
             }
             _ => {}
@@ -543,8 +577,12 @@ impl Act {
         let Some(at) = playing.open.iter().position(|(open, _)| open == id) else {
             return;
         };
-        playing.open.remove(at);
-        playing.not_done(id, &went, why);
+        let (_, kind) = playing.open.remove(at);
+        if kind == ActionKind::Light {
+            playing.not_lit(id, &went, why, &by);
+        } else {
+            playing.not_done(id, &went, why);
+        }
         let name = playing.name_of(id);
         playing.ended(&name, went, why, by);
     }
@@ -657,6 +695,8 @@ mod tests {
         moves: Arc<Mutex<Vec<Value>>>,
         ended: Vec<RobotOutcome>,
         lit: Vec<Value>,
+        /// Its `pai-world` is there.
+        world: bool,
     }
 
     impl Lamp {
@@ -741,6 +781,7 @@ mod tests {
                 moves,
                 ended: Vec::new(),
                 lit: Vec::new(),
+                world: true,
             }
         }
 
@@ -752,7 +793,7 @@ mod tests {
             let all = pai_msgs::GateMaySay::of(pai_msgs::MaySay::All);
             self.act.may_say_at = Some((now, all));
             self.act.hold_at = Some((now, Vec::new()));
-            self.act.world_at = Some((now, Vec::new()));
+            self.act.world_at = self.world.then(|| (now, Vec::new()));
             self.act.world_seen = Some(json!({}));
             self.act.poll(now);
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
@@ -875,6 +916,40 @@ mod tests {
                 assert!(lamp.lit.is_empty(), "{:?}", lamp.lit);
             } else {
                 lamp.until("its light", |lamp| !lamp.lit.is_empty());
+            }
+        }
+    }
+
+    /// An act the lamp thinks of itself while a person has it sit: the body is asked for nothing. In a line that asks for it, it goes.
+    #[test]
+    fn an_act_of_its_own_leaves_a_lamp_that_was_told_to_sit() {
+        // As `pai_act` does: a move that isn't done ends the act.
+        const SCRIPT: &str = r#"
+            echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
+            read end; case "$end" in *dropped*) echo '{"failed": "not done", "id": "one"}'; exit;; esac
+            echo '{"done": true}'"#;
+        for (nth, line) in [(1, None), (2, Some("l-2"))] {
+            let mut lamp = Lamp::new(&format!("sit{nth}"), SCRIPT);
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            let now = pai_ipc::monotonic_us();
+            let sat = json!({"ask": "f", "cause": "l-1", "who": "body", "what": "move.fold", "outcome": "did",
+                "at_us": now, "took_ms": 1});
+            lamp.act
+                .turns
+                .stood(&serde_json::from_value(sat).unwrap(), now);
+            let asked = json!({"id": "g1", "at_us": now, "from": "talk", "cause": "s1", "asked_by": line,
+                "action": {"kind": "act", "what": "sway"}});
+            lamp.requests.publish_json(now, &asked).unwrap();
+            if line.is_some() {
+                lamp.until("its move", |lamp| lamp.moves() == 1);
+            } else {
+                lamp.until("its end", |lamp| !lamp.end_of("g1").is_empty());
+                assert_eq!(lamp.moves(), 0);
+                let ended = lamp.end_of("g1");
+                assert_eq!(
+                    ended,
+                    [(Went::Dropped, Some(crate::PERSON_ASKED_LOWER.to_owned()))]
+                );
             }
         }
     }
@@ -1775,6 +1850,60 @@ mod tests {
         assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
     }
 
+    /// "Dance for me", "[sway] Here I go!": with `pai-world` gone nobody knows whether somebody is in need, and
+    /// the dance goes all the same, its light too, as its answer does. Its next move waits for the body's look to
+    /// whoever calls meanwhile. A dance of the lamp's own doesn't begin.
+    #[test]
+    fn a_dance_marked_in_an_answer_needs_no_world() {
+        let dances = r#"
+            echo '{"id": "light", "action": {"kind": "light", "what": "red"}, "with": "one"}'
+            echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
+            read end; while :; do case "$end" in *one*did*) break;; esac; read end; done
+            echo '{"id": "two", "action": {"kind": "body", "what": "look_down"}}'
+            read end; while :; do case "$end" in *two*did*) break;; esac; read end; done
+            echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("nw", dances);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.world = false;
+        let now = pai_ipc::monotonic_us();
+        let own = json!({"id": "o1", "at_us": now, "cause": "o1", "from": "thought",
+            "action": {"kind": "act", "what": "sway"}});
+        lamp.requests.publish_json(now, &own).unwrap();
+        lamp.until("its end", |lamp| !lamp.end_of("o1").is_empty());
+        assert_eq!(lamp.end_of("o1"), [(Went::Dropped, Some("held".into()))]);
+
+        let marked = json!({"id": "a1", "at_us": now, "cause": "l1", "from": "talk",
+            "action": {"kind": "act", "what": "sway"}, "when": {"of": "l1", "mark": "m1"}});
+        lamp.requests.publish_json(now, &marked).unwrap();
+        lamp.turn();
+        let now = pai_ipc::monotonic_us();
+        lamp.act.phrases.begins("l1", "m1", now);
+        lamp.until("its first move", |lamp| lamp.moves() == 1);
+        // Somebody calls, and the body looks to them as the first move ends.
+        let looks = |lamp: &mut Lamp, looks| {
+            let now = pai_ipc::monotonic_us();
+            lamp.act.reflex_at = Some((now, looks));
+            lamp.turn_at(now);
+        };
+        looks(&mut lamp, true);
+        lamp.moved(0);
+        let from = Instant::now();
+        while (lamp.act.playing.as_ref()).is_some_and(|playing| playing.waits.is_empty()) {
+            assert!(from.elapsed() < Duration::from_secs(15), "never waits");
+            looks(&mut lamp, true);
+        }
+        assert_eq!((lamp.end_of("a1"), lamp.moves()), (Vec::new(), 1));
+        looks(&mut lamp, false);
+        lamp.until("its second move", |lamp| lamp.moves() == 2);
+        lamp.moved(1);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
+        let red = |light: &&Value| light["light"]["colour"] == "red";
+        assert!(lamp.lit.iter().any(|light| red(&light)), "{:?}", lamp.lit);
+        let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
+        assert_eq!(end.undone, []);
+    }
+
     /// A move marked in the lamp's words waits behind an app's that plays, and goes if that ends within the
     /// words. Once they are all said it goes no further, however long the app's move is; behind the body's
     /// look to who called it still goes, as that is over in a moment.
@@ -1924,6 +2053,45 @@ mod tests {
         // A name the lamp does not know is not said on.
         assert_eq!(end.undone[0].what, "move");
         assert_eq!(end.undone[0].outcome, Went::Dropped);
+    }
+
+    /// A light that didn't come is named as a move is: one passed over here, and one the ring never showed. One that
+    /// gave way to the act's own next light isn't missing. The act stays the body's.
+    #[test]
+    fn a_dance_whose_light_did_not_come_says_so() {
+        let dances = r#"
+            echo '{"id": "1", "action": {"kind": "light", "what": "no such colour"}}'
+            echo '{"id": "2", "action": {"kind": "light", "what": "red"}}'
+            echo '{"id": "3", "action": {"kind": "light", "what": "green"}}'
+            echo '{"id": "4", "action": {"kind": "body", "what": "look_up"}}'
+            read end; while :; do case "$end" in *'"4"'*did*) break;; esac; read end; done
+            echo '{"done": true}'"#;
+        let person = || Some(("person".to_owned(), None));
+        for (dir, went, by) in [("u1", Went::Dropped, person()), ("u2", Went::Did, None)] {
+            let mut lamp = Lamp::new(dir, dances);
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            lamp.ask("a1", "act", "sway");
+            lamp.until("its move", |lamp| lamp.moves() == 1 && lamp.lit.len() == 2);
+            let light = |n: usize| lamp.lit[n]["id"].as_str().unwrap().to_owned();
+            let (red, green) = (light(0), light(1));
+            let its_own = Some(("pai-act".to_owned(), None));
+            (lamp.act).step_over(&red, Went::Cut, Some("replaced"), its_own);
+            let why = by.as_ref().map(|_| "outranked");
+            lamp.act.step_over(&green, went, why, by.clone());
+            lamp.moved(0);
+            lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+            let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
+            assert_eq!((end.who, end.outcome), (pai_msgs::Actor::Body, Went::Did));
+            let missed = |why: &str, by: Option<&str>| Undone {
+                what: "light".into(),
+                outcome: Went::Dropped,
+                why: why.into(),
+                by: by.map(str::to_owned),
+            };
+            let mut told = vec![missed("empty", None)];
+            told.extend(by.map(|_| missed("outranked", Some("person"))));
+            assert_eq!(end.undone, told, "{dir}");
+        }
     }
 
     /// What an act's function is given are its own words, never who asked for it.
@@ -2240,20 +2408,28 @@ mod tests {
         lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
     }
 
-    /// How much sound there is in `samples`: their squares, added up.
-    fn sound_in(samples: &[i16]) -> f64 {
-        samples
-            .iter()
-            .map(|sample| f64::from(*sample).powi(2))
-            .sum()
+    /// What the loudspeaker gave.
+    #[derive(Default)]
+    struct Heard {
+        /// Its blocks of 20 ms so far, silent or not.
+        blocks: u64,
+        /// The ask whose sound came last.
+        of: Option<String>,
+        /// All it gave from the first sample that isn't silent, with every silence after that.
+        sound: Vec<i16>,
     }
 
-    /// The program that speaks and the speaker, over the lamp's bus: how much sound came out, and when
-    /// the first of it did.
-    fn speaks(
-        lamp: &Lamp,
-        voices: Vec<pai_speak::service::Setting>,
-    ) -> Arc<Mutex<(f64, Option<u64>)>> {
+    /// `samples` without the silence before and after.
+    fn sounding(samples: &[i16]) -> &[i16] {
+        let from = samples.iter().position(|sample| *sample != 0);
+        let to = samples.iter().rposition(|sample| *sample != 0);
+        from.zip(to).map_or(&[], |(from, to)| &samples[from..=to])
+    }
+
+    /// The program that speaks and the speaker, over the lamp's bus, and what came out. They take turns in
+    /// one thread, and a late block moves those after it: however busy the computer is, the voice has its
+    /// look between two blocks, so a gap in the sound is one the programs made.
+    fn speaks(lamp: &Lamp, voices: Vec<pai_speak::service::Setting>) -> Arc<Mutex<Heard>> {
         use pai_msgs::{SpeakerPlay, SpeakerPlayed};
         use pai_speak::serve::{Doors, NAME, Serve};
         let bus = Bus::new(lamp.root.join("bus")).unwrap();
@@ -2277,52 +2453,57 @@ mod tests {
             (bus.publisher_declared(SpeakerPlayed::TOPIC, &declared, "sound")).unwrap();
         let (root, of) = (bus.root().to_owned(), bus.clone());
         let (ready, is_ready) = mpsc::channel();
+        let heard = Arc::new(Mutex::new(Heard::default()));
+        let out = Arc::clone(&heard);
         std::thread::spawn(move || {
             let doors = Doors::for_a_test(&of, goals).unwrap();
             let mut serve = Serve::on(&of, doors, move || voices.clone()).unwrap();
             ready.send(()).unwrap();
-            while root.exists() {
-                if let Err(error) = serve.step() {
-                    eprintln!("pai-speak ended: {error}");
-                    return;
-                }
-            }
-        });
-        is_ready.recv().unwrap();
-        let heard = Arc::new(Mutex::new((0.0, None)));
-        let (out, root) = (Arc::clone(&heard), bus.root().to_owned());
-        std::thread::spawn(move || {
             let (mut player, mut block) = (pai_sound::player::Player::default(), [0; 480]);
-            let mut next = Instant::now();
             while root.exists() {
+                let next = Instant::now() + Duration::from_millis(20);
+                loop {
+                    if let Err(error) = serve.step() {
+                        eprintln!("pai-speak ended: {error}");
+                        return;
+                    }
+                    if Instant::now() >= next {
+                        break;
+                    }
+                }
                 while let Ok(Some(message)) = play.recv(Duration::ZERO) {
                     let (header, sound) = SpeakerPlay::split(&message.payload).unwrap();
                     let samples = sound.chunks_exact(2);
                     let samples = samples.map(|two| i16::from_le_bytes([two[0], two[1]]));
+                    if header.of.is_some() {
+                        out.lock().unwrap().of.clone_from(&header.of);
+                    }
                     player.take(header, samples.collect());
                 }
                 player.fill(&mut block);
                 let now = pai_ipc::monotonic_us();
-                let some = sound_in(&block);
-                if some > 0.0 {
+                {
                     let mut heard = out.lock().unwrap();
-                    heard.0 += some;
-                    heard.1.get_or_insert(now);
+                    heard.blocks += 1;
+                    if !heard.sound.is_empty() || block.iter().any(|sample| *sample != 0) {
+                        heard.sound.extend(block);
+                    }
                 }
                 player.given(block.len(), now);
                 for told in player.sounded(0, now) {
                     let _ = played.publish_json(now, &told);
                 }
-                next += Duration::from_millis(20);
-                std::thread::sleep(next.saturating_duration_since(Instant::now()));
             }
         });
+        is_ready.recv().unwrap();
         heard
     }
 
     /// A hand stays on the head until the lamp sleeps, through the programs one after the other: who asks
-    /// for the breath, the gate, this one, the voice and the speaker. The breath is heard whole, and
-    /// asked for once the lamp sleeps nobody hears any of it.
+    /// for the breath, the gate, this one, the voice and the speaker. The breath is heard whole, sample for
+    /// sample, and asked for once the lamp sleeps nobody hears any of it. The hand's time is the speaker's:
+    /// a block played is 20 ms of it. It stands still from the ask to the first sound, as how long that
+    /// takes here is the computer's.
     #[test]
     fn the_breath_is_heard_while_a_hand_puts_the_lamp_to_sleep() {
         use pai_expression::reflexes::{FALLING_ASLEEP, Reflexes, Told};
@@ -2347,10 +2528,22 @@ mod tests {
             gate.muted(pai_gate::Mute::Open);
             let mut reflexes = Reflexes::default();
             let came = pai_ipc::monotonic_us();
-            let mut asked = None;
-            while pai_ipc::monotonic_us() < came + HEAD_SLEEP_US + 1_500_000 {
+            let (mut asked, mut sent) = (None, false);
+            let (mut there_us, mut blocks) = (0, 0);
+            let from = Instant::now();
+            while there_us < HEAD_SLEEP_US + 1_500_000 {
+                assert!(from.elapsed() < Duration::from_secs(60), "no breath");
+                {
+                    let heard = heard.lock().unwrap();
+                    let waits = sent && !too_late && heard.sound.is_empty();
+                    // One at a time: where this thread was held up, the hand doesn't jump over the ask.
+                    if heard.blocks > blocks && !waits {
+                        there_us += 20_000;
+                    }
+                    blocks = heard.blocks;
+                }
                 let now = pai_ipc::monotonic_us();
-                let sleeps = now >= came + HEAD_SLEEP_US;
+                let sleeps = there_us >= HEAD_SLEEP_US;
                 if sleeps {
                     gate.muted(pai_gate::Mute::PutToSleep);
                 }
@@ -2365,11 +2558,12 @@ mod tests {
                         "held": [{"source": "head", "name": "head", "contact_id": 7,
                             "began_us": came}]}});
                 let view = Told::of(&serde_json::from_value(view).unwrap()).unwrap();
-                let due = reflexes.step(now, &view, false, true);
+                let due = reflexes.step(came + there_us, &view, false, true);
                 asked = asked.or(due);
                 if let Some(ask) = asked.take_if(|_| !too_late || sleeps) {
                     let ask = ActRequest { at_us: now, ..ask };
                     lamp.requests.publish_json(now, &ask).unwrap();
+                    sent = true;
                 }
                 lamp.act.may_say_at = Some((now, told));
                 lamp.act.hold_at = Some((now, Vec::new()));
@@ -2378,18 +2572,24 @@ mod tests {
                 lamp.act.poll(now);
                 std::thread::sleep(Duration::from_millis(5));
             }
-            let (came_out, first_us) = *heard.lock().unwrap();
+            let heard = heard.lock().unwrap();
+            let came_out = sounding(&heard.sound);
             if too_late {
-                assert_eq!(came_out, 0.0);
+                assert!(sent && came_out.is_empty(), "heard in its sleep");
                 continue;
             }
-            // Whole, or as much of it as there was time for where this computer is slow.
-            let breath = pai_speak::own_sound::samples(OwnSound::Breath, "a-1");
-            let first_us = first_us.expect("no breath before the sleep");
-            let time_us = (came + HEAD_SLEEP_US).saturating_sub(first_us + 40_000);
-            let had = breath.len().min(time_us as usize * 24 / 1_000);
-            let share = came_out / sound_in(&breath[..had]);
-            assert!(share > 0.99, "{share} of what {time_us} us have room for");
+            let of = heard.of.as_deref().expect("no breath before the sleep");
+            let breath = pai_speak::own_sound::samples(OwnSound::Breath, of);
+            let breath = sounding(&breath);
+            let same = (came_out.iter().zip(breath))
+                .take_while(|(one, other)| one == other)
+                .count();
+            assert!(
+                came_out == breath,
+                "{} samples came out of {}, the first {same} as they were made",
+                came_out.len(),
+                breath.len()
+            );
         }
     }
 

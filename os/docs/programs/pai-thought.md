@@ -16,7 +16,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 
 - It does not write the lamp's words. It says "greet him"; `pai-mind` writes the line.
 - It does not reach a motor, a light or a skill, or decide who goes first. That is `pai-act`.
-- It does not have the last word on whether a line was for the lamp. That is `pai-mind`'s judge, which takes the stream's yes.
+- It does not have the last word on whether a line was for the lamp. That is `pai-mind`'s judge alone.
 - It does not work out who is there or hold the camera. That is `pai-world` and `pai-eyes`. What the lamp remembers past today is `pai-memory`'s.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -26,11 +26,10 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/holds/tasks` | – | `pai-tasks` |
-| `act/now` | – | `pai-act` |
+| `act/library` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/gaze_command` | kept | `pai-attention` |
-| `body/joint_states` | – | `pai-body` |
 | `call/verdict` | kept | `pai-mind` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
@@ -39,16 +38,12 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
 | `memory/people/<person>` | – | `pai-memory` |
-| `memory/week` | kept | `pai-memory` |
+| `memory/rules` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
-| `robot/online` | – | `pai-health` |
-| `setup/character` | – | `pai-setup` |
-| `setup/language` | – | `pai-setup` |
+| `mind/state` | kept | `pai-thought` |
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
-| `voice/line` | – | `pai-speak` |
-| `world/doing` | kept | `pai-world` |
 | `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
@@ -58,9 +53,12 @@ The stream: one conversation with a model that goes on all day. A step begins on
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `mind/state` | kept | `pai-world` |
+| `look/at` | event | `pai-world` |
+| `look/found` | event | `pai-world` |
+| `mind/state` | kept | `pai-thought`, `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 | `thought/step` | event | – |
+| `world/missed` | event | `pai-world` |
 
 ## Services and actions
 

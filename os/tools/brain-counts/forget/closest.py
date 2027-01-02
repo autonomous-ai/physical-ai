@@ -2,7 +2,7 @@
 """Whether what somebody asks to be forgotten is gone afterwards, when it isn't kept in the words they
 ask with, and whether anything else goes with it.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… [RUNS=3] python3 -B closest.py BEFORE AFTER
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… MODEL=… [RUNS=3] python3 -B closest.py BEFORE AFTER
 
 BEFORE and AFTER are git revisions: the text of `forget` is each one's own, and a side whose text names
 `closest` is given it, as `pai-mind` gives it. All else is the request `pai-mind` really sends, recorded
@@ -63,9 +63,9 @@ def words(text):
 
 def ask(body):
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "forget-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=60) as reply:
         message = json.load(reply)["choices"][0]["message"]
     return message.get("content") or "", message.get("tool_calls") or []

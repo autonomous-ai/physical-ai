@@ -254,7 +254,7 @@ này giải mã mỗi khung hình và đọc mỗi giây, dù có ai nói hay kh
 quyền phủ quyết của SPAN và CARRY chỉ dùng các lần đọc có giây kết thúc sau
 khi câu nói bắt đầu (`asd::Verdicts::running_mean`, `evidence`). Nay mỗi
 khung hình mang theo câu nói mà mắt biết khi khung hình đến (`asd::Job::line`:
-lúc bắt đầu của đoạn nói bao trùm khung hình, `own_speech::Shared::heard_since`,
+lúc bắt đầu của đoạn nói bao trùm khung hình, `own_speech::Shared::span_at`,
 cũng là đoạn mà SPAN của mỗi lần nhìn đọc). Hộp khuôn mặt vẫn được chốt như
 trước, 5 khung hình sau; rồi, khi chưa có câu nói nào cần, khung hình được
 giữ nguyên như camera tạo ra và bị bỏ mà không giải mã khi đã cũ hơn khung

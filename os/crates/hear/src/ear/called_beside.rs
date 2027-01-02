@@ -221,12 +221,12 @@ impl Ear {
             };
             self.woke = Woke::No;
             (self.began_us, self.whose_asked, self.asked) = (from_us, false, None);
-            self.began(from_us, self.turn.sound().to_vec());
+            self.began(from_us, None, self.turn.sound().to_vec());
             return true;
         };
         self.woke = Woke::No;
         (self.began_us, self.whose_asked, self.asked) = (theirs.at_us, false, None);
-        self.began(theirs.at_us, theirs.sound);
+        self.began(theirs.at_us, None, theirs.sound);
         if let Some(since_us) = theirs.pauses_since_us {
             self.paused(since_us);
         }
@@ -553,7 +553,7 @@ impl Ear {
             self.say_turn(&turn);
         }
         (self.began_us, self.whose_asked, self.asked) = (another.at_us, false, None);
-        self.began(another.at_us, another.sound);
+        self.began(another.at_us, None, another.sound);
         if let Some(since_us) = another.pauses_since_us {
             self.paused(since_us);
         }

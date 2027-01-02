@@ -500,6 +500,11 @@ pub struct LightShow {
     /// before it lets it go (contract 0.510).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more_at_ms: Option<u64>,
+    /// While `request` is a sign ([`crate::LightOwner::is_a_sign`]), the request it is shown over: the
+    /// light anybody means by the lamp's, also one asked for while the sign was up (#13320). Of a drawing,
+    /// only its light. Absent with nothing under it but the person's, and from an older `pai-light`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<LightRequest>,
 }
 
 impl LightShow {
@@ -529,8 +534,12 @@ impl LightShow {
         if self.chosen.is_some() && self.request.is_none() {
             return Err(Invalid("a light chosen goes with the request shown".into()));
         }
+        if self.under.is_some() && self.request.is_none() {
+            return Err(Invalid("a light under a sign goes with the sign".into()));
+        }
         self.person.as_ref().map_or(Ok(()), Light::check)?;
         self.chosen.as_ref().map_or(Ok(()), Light::check)?;
+        self.under.as_ref().map_or(Ok(()), LightRequest::check)?;
         self.request.as_ref().map_or(Ok(()), LightRequest::check)
     }
 }

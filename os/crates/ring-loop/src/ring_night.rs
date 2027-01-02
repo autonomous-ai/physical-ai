@@ -10,6 +10,7 @@
 //! paints over it as over any resting frame, and the person's light, on,
 //! wins. As with Mood ([`crate::ring_mood`]), the bus is read by a thread
 //! of its own, never by the ring's loop.
+use crate::asleep_beside::{Beside, ByTheWorld};
 use crate::ring_asleep::{AFTER, FADE_IN, breath_at};
 use pai_bus::{Bus, Message};
 use pai_msgs::ExpressionState;
@@ -154,6 +155,13 @@ impl RingNight {
     /// own from now on.
     pub fn on(root: &Path) -> io::Result<Self> {
         let bus = Bus::new(root)?;
+        // The ring goes by its own topic: it shows the night's face whether the world can be read beside it or not.
+        let mut world = ByTheWorld::on(&bus)
+            .inspect_err(|error| {
+                eprintln!("pai-light ring: asleep or not, by the world, isn't read: {error}");
+            })
+            .ok();
+        let mut beside = Beside::default();
         let found = Arc::new(Found::default());
         let reading = Arc::clone(&found);
         thread::Builder::new()
@@ -162,6 +170,13 @@ impl RingNight {
                 while !reading.stop.load(Ordering::Acquire) {
                     // A bus that cannot be read is no sleep.
                     let state = bus.latest(ExpressionState::TOPIC).ok().flatten();
+                    let now_us = pai_ipc::monotonic_us();
+                    let own = (state.as_ref()).is_some_and(|state| asleep_in(state, now_us));
+                    if let Some(world) = &mut world
+                        && let Some(line) = beside.look(own, world.says(now_us), now_us)
+                    {
+                        eprintln!("pai-light ring: {line}");
+                    }
                     if let Ok(mut slot) = reading.state.lock() {
                         *slot = state;
                     }
