@@ -8,7 +8,7 @@
 
 If it loses its power or sags: everybody a metre away, and let it fall. Never catch it.
 
-**Before the first one comes:** Pipeline has said that the lamp has an empty memory of its own for today · the slide is open · the town is set in the app · you've said "Hey Lamp" and it answered · you've shut the slide once, seen what its light does then, and opened it again.
+**Before the first one comes:** Pipeline has said that the lamp's memory is empty · the slide is open · the town is set in the app · you've said "Hey Lamp" and it answered · you've shut the slide once, seen what its light does then, and opened it again.
 
 ## What you say to each of them
 
@@ -18,7 +18,9 @@ If it loses its power or sags: everybody a metre away, and let it fall. Never ca
 
 And before they say yes to sitting there: it listens and looks all the time it's awake, and **what it hears and sees goes to our AI services.** With the slide shut it does neither.
 
-**Nobody is remembered by their face today.** Please ask them not to say "remember me" to it: whoever sits down next could be called by their name.
+**"Today it doesn't remember who you are."** Please ask them not to say "remember me" to it: whoever sits down next could be called by their name.
+
+**Between two guests its memory is made empty again,** so that nobody hears what the one before told it. Tell Pipeline as somebody leaves. It takes about two minutes, and the lamp hears nobody meanwhile. **Then its arm lies folded until somebody speaks:** everybody a metre away, say "Hey Lamp", and wait till it stands still. Only then the next one sits down.
 
 ## If something goes wrong
 
