@@ -24,6 +24,7 @@ An Intel Mac without a container. Its makers say how: the slim package with ONNX
 | A, a lamp's week | `One week of a desk robot (lamp): what people said near it or to it, what it answered, and what it noticed and did itself (log). Each row: when, who, the words.` |
 | B, the outside test | `Messages from a company's work chat. Each row: when, who wrote it / their role / channel / phase / topic, the words.` |
 | C, a week of six people | `A week of six people who share a house, by Jake's own camera and microphone. Each row: when, who spoke, the words; camera is what was seen in that half minute.` |
+| D, two weeks at one desk | `Two weeks of a desk robot (lamp) at one desk: what people said near it or to it, what it answered, what it saw (camera), and what it noticed and did itself (log). Each row: when, who, the words.` |
 
 A store that is full is asked once more with `HINDSIGHT_KEPT=OUT/arm`, which takes nothing in and asks no model. One run each, nothing tried beforehand but the made-up month with `broker.py --stand-in`, which asks no model.
 
