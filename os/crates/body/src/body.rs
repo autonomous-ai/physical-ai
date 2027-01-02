@@ -9010,6 +9010,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Steps left that a head or base joint the stall rule just gave way
     // under is said as a hand ([`STALL_HAND_STEPS`]).
     let mut stalled_hand = [0u16; 3];
+    // Whether a joint that gave way had been turned off its goal by something, and not left there by the goal.
+    let mut turned = [false; 3];
     // Where each held joint last moved more than `HAND_MOVED`, and steps
     // held since ([`HAND_STILL_STEPS`]).
     let mut held_still = [(0u16, 0u16); 3];
@@ -9685,6 +9687,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let in_hand_now = (0..3)
             .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
             || test_held;
+        // Somebody turned a joint away: that ends a move whoever asked for it. One that only stands still while its
+        // goal goes on may have stopped short by itself, and ends the lamp's own alone.
+        let turned_away = in_hand_now && (0..3).any(|index| easing[index] > 0 && turned[index]);
         // Nor is a gesture begun while a joint a hand held is on its way back.
         let hand_lately = in_hand_now || back_from_hand.iter().any(|left| *left > 0);
         // An unprompted gesture, a skill's or idle life's, is an invitation:
@@ -9823,6 +9828,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if let Some((old, _)) = playing.filter(|(old, _)| {
                 if stopped {
                     stops(playing_by)
+                } else if turned_away {
+                    from_outside(old) && playing_by.0 != Priority::Safety
                 } else {
                     unprompted(old, playing_by.0) || (why == QUIET_HELD && stilled(old))
                 }
@@ -14588,7 +14595,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             tried,
                         });
                     }
-                    held_from[index] = if pushed && !left_by_goal {
+                    turned[index] = pushed && !left_by_goal;
+                    held_from[index] = if turned[index] {
                         written[index]
                     } else {
                         commanded[index].round() as u16
