@@ -1140,7 +1140,8 @@ impl Life {
     }
 
     /// A request from the head (#711), from `--touch` Controls. A tap wakes
-    /// it; a hand kept a second is leaned into while it stays; a hold of
+    /// it; a hand is leaned into from its first qualified touch while it
+    /// stays (awake and open; muted, from the stroke's second); a hold of
     /// three seconds puts it to sleep, unless the voice's fresh word says it
     /// is awake (as while onboarding is under way, #3747). Asleep, a tap or
     /// a hand kept a second wakes it (#3747, the lead's table), so a person
@@ -1172,11 +1173,14 @@ impl Life {
             // The first qualified touch of an awake, open lamp (#8635): it
             // looks up at once, not only when the tap is let go, so a tap
             // held half a second is seen within 300 ms of the touch. A tap
-            // that follows holds the look from its own release; a hand that
-            // stays becomes the lean at the stroke.
+            // that follows holds the look from its own release. It leans
+            // into the hand from this touch too (E18), on the lean's own
+            // ramp: the stroke only goes on with it, and a hand let go,
+            // a ghost beat under the shortest tap among them, eases it back.
             TouchGesture::Touch if !self.muted() && !self.asleep() => {
                 self.supersede_routine();
                 self.look_up_until(stamp_us);
+                self.lean_into(stamp_us, event.contact_id);
             }
             TouchGesture::Tap => {
                 self.supersede_routine();
@@ -1186,9 +1190,7 @@ impl Life {
                 self.supersede_routine();
                 // The touch's look up gives way to the lean (#8635).
                 self.looking_until_us = None;
-                self.hand = Some(event.contact_id);
-                self.leaned = self.hand;
-                self.hand_seen_us = Some(stamp_us);
+                self.lean_into(stamp_us, event.contact_id);
             }
             TouchGesture::Hold if !self.asleep() => {
                 self.supersede_routine();
@@ -1197,6 +1199,15 @@ impl Life {
             }
             _ => {}
         }
+    }
+
+    /// Leans into the hand `contact` from `stamp_us`, or goes on with the
+    /// lean already under way for it: [`Self::step`] eases it in while the
+    /// hand stays.
+    fn lean_into(&mut self, stamp_us: u64, contact: u64) {
+        self.hand = Some(contact);
+        self.leaned = self.hand;
+        self.hand_seen_us = Some(stamp_us);
     }
 
     /// Looks up from `stamp_us` for [`LOOK_UP_FOR_US`]. A look that begins
@@ -2254,7 +2265,7 @@ mod routine_tests {
     }
 
     /// A hand told apart as a pet is for a moment neither held nor petting: it is leaned into again as the next word
-    /// names it, and a new hand of the same number is not.
+    /// names it, and a new hand of the same number is leaned into from its own touch (E18).
     #[test]
     fn a_hand_that_begins_to_pet_is_still_the_hand_it_leans_into() {
         let mut life = life();
@@ -2279,7 +2290,48 @@ mod routine_tests {
             &head(TouchGesture::Touch, now + 3 * SECOND),
         );
         life.held(now + 3 * SECOND, &there);
-        assert!(!leans(&life), "another hand, not yet a second there");
+        assert!(leans(&life), "another hand, leaned into from its own touch");
+    }
+
+    const LEANING: &str = "leaning into a hand";
+
+    /// E18 "You touch it, and it reacts": an awake, open lamp leans into the
+    /// head's qualified touch (Controls' `Touch`, at 20 ms) within 200 ms, not
+    /// only at the stroke's second.
+    #[test]
+    fn a_touch_on_the_head_is_leaned_into_within_200_ms() {
+        let mut life = life();
+        let now = START + SECOND;
+        life.step(now, &resting());
+        life.head_touch(now, &head(TouchGesture::Touch, now));
+        let first = (1..=10).find(|tick| {
+            let at = now + tick * 20_000;
+            life.step(at, &resting()).names.contains(&LEANING)
+        });
+        assert!(first.is_some(), "no lean within 200 ms of the touch");
+    }
+
+    /// A ghost beat, a touch let go 46 ms after it (under `HEAD_TAP_MIN_US`):
+    /// the lean that began at the touch eases back, and nothing is left of it.
+    #[test]
+    fn a_46_ms_ghost_beat_on_the_head_leaves_it_unleaned() {
+        let mut life = life();
+        let now = START + SECOND;
+        life.step(now, &resting());
+        life.head_touch(now, &head(TouchGesture::Touch, now));
+        let began = life.step(now + 20_000, &resting());
+        assert!(
+            began.names.contains(&LEANING),
+            "the lean began at the touch"
+        );
+        life.step(now + 40_000, &resting());
+        life.held(now + 46_000, &[]);
+        let mut last = Planned::default();
+        for tick in 3..=100 {
+            last = life.step(now + tick * 20_000, &resting());
+        }
+        assert!(!last.names.contains(&LEANING), "{:?}", last.names);
+        assert_eq!(life.lean, 0.0);
     }
 
     #[test]
