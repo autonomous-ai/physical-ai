@@ -305,6 +305,7 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     assert_eq!(before.verdict, "not_checked", "it hasn't spoken yet");
     let words = talk(5 * 24_000);
     let mut heard = Heard::default();
+    let mut spoke = Instant::now();
     let told = heard.says(&mut lamp, "a", &words);
     // No sample of it is 0, so what is left without the pauses is what was given.
     let out = lamp.out.lock().unwrap();
@@ -338,6 +339,14 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     // The end of what it said is over once the speaker was silent for 0.64 s. It is measured only where the microphone gave four
     // seconds of it with no gap: on a busy computer one may be missing, and then no waiting brings it. It speaks once more, as a
     // lamp does.
+    // A check tells of what was just spoken if its turn ended after the words were through: they take their own length
+    // to say, less the 40 ms allowed above, and an age in whole seconds says no more than was. A slow computer only makes
+    // the time since the ask longer; an end stamped at the turn's beginning, or of an older turn, stays too old.
+    let lasts = Duration::from_millis(words.len() as u64 / 24 - 40);
+    let of_it = |says: &SpeakerCheck, spoke: Instant| {
+        says.turn_age_s
+            .is_some_and(|age| Duration::from_secs(age.into()) + lasts <= spoke.elapsed())
+    };
     let mut measured = false;
     for more in ["b", "c", "d"] {
         for _ in 0..100 {
@@ -345,17 +354,22 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
             lamp.microphone.push(&[0; CAPTURE_SAMPLES]);
             thread::sleep(Duration::from_millis(9));
         }
-        measured = lamp.check("after").verdict != "not_checked";
+        let says = lamp.check("after");
+        measured = says.verdict != "not_checked" && of_it(&says, spoke);
         if measured {
             break;
         }
         heard.takes(&mut lamp);
+        spoke = Instant::now();
         heard.says(&mut lamp, more, &words);
     }
     assert!(measured, "{:?}", lamp.check("never"));
     let after = lamp.check("again");
     assert!(after.rise_db.unwrap() > 10.0, "it was heard: {after:?}");
-    assert!(after.cancelled_median_db.is_some() && after.turn_age_s.unwrap() <= 1);
+    assert!(
+        after.cancelled_median_db.is_some() && of_it(&after, spoke),
+        "{after:?}"
+    );
 }
 
 /// With no word from the gate, and with the gate shut, the microphone is closed: the device itself is let go, and
