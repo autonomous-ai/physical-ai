@@ -3402,10 +3402,11 @@ def scene_sleep_muted(messages, report, args, requests):
     if not report.check(hand is not None, "hand-muted", f"a hand took hold {(hand.at_us - start) / 1e6:.0f} s after the mute" if hand
                         else "`world/events` has no `hand_on` while muted (the scene's `push`)"):
         return
-    thought = next((m for m in steps(messages) if m.at_us > hand.at_us), None)
+    # Begun after the hand: one that was under way had been told nothing of it.
+    thought = next((m for m in steps(messages) if m.at_us > hand.at_us and m.payload.get("at_us", 0) > hand.payload.get("at_us", hand.at_us)), None)
     after = (thought.at_us - hand.at_us) / 1e6 if thought else None
     report.check(thought is not None and thought.at_us - hand.at_us <= MUTED_NEWS_US, "thinks-muted",
-                 f"a step ended {after:.1f} s after the hand (at most {MUTED_NEWS_US / 1e6:.0f})" if thought else "no step after the hand")
+                 f"a step begun after the hand was told {after:.1f} s behind it (at most {MUTED_NEWS_US / 1e6:.0f})" if thought else "no step begun after the hand")
 
 
 def scene_told_to_sleep(messages, report, args, requests):

@@ -2029,7 +2029,7 @@ def first_minute_test():
     expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
            "FAIL steps-on-wake")
 
-    def muted(steps_at=(24.0, 84.0), asleep=False, said=True, hand=80.0):
+    def muted(steps_at=(24.0, 84.0), asleep=False, said=True, hand=80.0, under_way=False):
         r = Recording().world(4.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         if said:
@@ -2041,12 +2041,14 @@ def first_minute_test():
             elif t == 60.0:
                 r.add(t, "mood/state", {"asleep": asleep, "mood": "calm"})
             else:
-                step(r, t, f"m{int(t)}", cause="clock")
+                began = hand - 1 if under_way and t > hand else t
+                r.add(t, "thought/step", {"id": f"m{int(t)}", "at_us": int(began * S), "cause": "clock", "answers": ANSWERS, "actions": []})
         r.world(140.0)
         return r
     expect("sleep-muted: muted, awake and a step 4 s after a hand passes", muted().run("sleep-muted"), 0, "PASS thinks-muted")
     expect("sleep-muted: asleep while muted fails", muted(asleep=True).run("sleep-muted"), 1, "FAIL awake-muted")
     expect("sleep-muted: no step after the hand fails", muted(steps_at=(24.0,)).run("sleep-muted"), 1, "FAIL thinks-muted")
+    expect("sleep-muted: a step under way as the hand came fails", muted(under_way=True).run("sleep-muted"), 1, "FAIL thinks-muted")
     expect("sleep-muted: a step long after the hand fails", muted(steps_at=(24.0, 120.0)).run("sleep-muted"), 1, "FAIL thinks-muted")
     expect("sleep-muted: no hand doesn't make the case", muted(hand=None).run("sleep-muted"), 1, "FAIL hand-muted")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
