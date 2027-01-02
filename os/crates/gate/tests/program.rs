@@ -577,6 +577,13 @@ fn a_closed_slide_puts_it_to_sleep_and_opening_it_wakes_it() {
     let first = start();
     until(Some(false), false);
     until(Some(true), true);
+    // The bus keeps a word just after it has sent it, and the next gate goes by the one kept: killed in between, there is none.
+    let end = Instant::now() + Duration::from_secs(20);
+    let kept = || bus.latest(VoiceMute::GATE_TOPIC).unwrap();
+    while !kept().is_some_and(|word| word.parse::<VoiceMute>().unwrap().asleep()) {
+        assert!(Instant::now() < end, "never kept");
+        std::thread::sleep(Duration::from_millis(5));
+    }
     drop(first);
     let second = start();
     assert_eq!(
@@ -601,7 +608,8 @@ fn a_closed_slide_puts_it_to_sleep_and_opening_it_wakes_it() {
         .contains(r#""muted":false"#)
     {
         assert!(Instant::now() < end, "the sleep is still on the disk");
-        std::thread::sleep(Duration::from_millis(20));
+        // Told on, as the controls do: it may have said the sleep it read before it heard the slide.
+        until(Some(true), true);
     }
     until(Some(false), false);
 }

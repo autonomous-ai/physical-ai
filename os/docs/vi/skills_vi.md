@@ -8633,6 +8633,13 @@ so the carry is made again at the next start`, và lần khởi động sau chuy
 lại. Đặt lại (reset) xoá `DIR/carried` cùng phần còn lại của thư mục.
 Kiểm thử trong `crates/skills/tests/it/posture_carry.rs`.
 
+**Đã tắt, và không còn là skill.** Năm skill có sẵn trên mọi đèn đã chuyển vào phần suy nghĩ: `head-pat`, `head-pat-wiggle`,
+`music-sway`, `watch-you-leave` và `welcome-back`. Với mỗi tên có trong `DIR/off`, chương trình này nhờ bộ nhớ giữ một lần, như
+điều cả phòng muốn, rằng đèn đừng làm việc đó ("Don't be the first to say hello when somebody comes back."):
+`crates/skills/src/was_off.rs`, qua `memory/remember`. Phần nói và phần suy nghĩ đều được cho biết, và ai nói "you can do that
+again" thì điều đó được bỏ. `DIR/asked` có tên đó khi bộ nhớ đã giữ, nên không bao giờ nhờ lại. `DIR/off` giữ nguyên, cho
+đèn quay về bản cũ. Điều mong muốn thì nói cho mô hình nghe, còn công tắc trước đây là khóa hẳn.
+
 Khi `PAI_SEEN_BREAK_IS_STANDING=on` (#6543 bước 2, bật trong sản phẩm,
 [seen.md](../seen.md)),
 nghỉ giải lao là đứng dậy, không phải vươn vai: `break_s_ago` đếm từ lúc

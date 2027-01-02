@@ -340,6 +340,8 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-and-go": dict(file="come-and-go.scene", at="10:00", speed=1, run=COME_AND_GO),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
+    # The same with three skills their owner had turned off on 29751: two went into the thinking, one into another skill.
+    "come-back-off": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", off=("music-sway", "sit-back", "welcome-back"), run=COME_BACK),
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-back": dict(file="once-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-music": dict(file="once-music.scene", at="10:00", speed=1, owner="Ana", run=ONCE_MUSIC),
@@ -638,7 +640,8 @@ SCENES = {
                            "--thought-script", os.path.join(SCENE_FILES, "door-kept.thought.json"))),
     "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
                        run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
-                            "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),
+                            "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"),
+                            "--asked-script", os.path.join(SCENE_FILES, "door-phone.asked.json"))),
     "talk-no-world": dict(file="talk-no-world.scene", at="10:00", speed=1, run=TALK_NO_WORLD),
     "talk-with-world": dict(file="talk-with-world.scene", at="10:00", speed=1, run=TALK_NO_WORLD),
     "warning-talked-into": dict(file="warning-talked-into.scene", at="10:00", speed=1, run=WARNING_TALKED_INTO),
@@ -917,6 +920,11 @@ def run(arguments):
     if spec.get("owner"):
         with open(os.path.join(folder, "owner"), "w") as out:
             out.write(spec["owner"] + "\n")
+    if spec.get("off"):
+        # As `pai-skills` keeps them, in its own folder (`kit_skills.rs`).
+        os.makedirs(os.path.join(folder, "skills-state"), mode=0o700)
+        with open(os.path.join(folder, "skills-state", "off"), "w") as out:
+            out.write("".join(f"{name}\n" for name in spec["off"]))
     skills = spec.get("skill") or ()
     for skill in (skills,) if isinstance(skills, str) else skills:
         # Put on as from the store, before the lamp's own are.

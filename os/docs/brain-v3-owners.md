@@ -2,6 +2,8 @@
 
 Every team builds on the branch `first/brain-v3`. `main` stays stable for its releases. This page says which team owns which program, so that each team changes its own programs only and many teams can build at once without colliding. The design is [brain-v3.md](brain-v3.md), the messages are [brain-v3-contract.md](brain-v3-contract.md), and how to run it is [brain-v3-try.md](brain-v3-try.md). New here? Begin with [brain-v3-start.md](brain-v3-start.md).
 
+**How it comes into `main`, and the way back:** [brain-v3-to-main.md](brain-v3-to-main.md). Once `main` has been taken back, nobody merges it into a Brain v3 branch until the PM says it's in again.
+
 Start with the [program index](programs/README.md). Check [current assignments](https://github.com/autonomous-ai/physical-ai/issues/13122)
 before using the dated lists below. The [laptop team now handles hearing and seeing](https://github.com/autonomous-ai/physical-ai/issues/13122#issuecomment-8175330492).
 For voice issues, [identify the service](voice-path.md) before asking its owner.

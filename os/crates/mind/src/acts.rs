@@ -71,8 +71,6 @@ pub enum SaidFor<'a> {
     },
     /// The same in plain words, whose beginning the voice has as sound: one line, said with no link.
     Ring(Option<Ring>),
-    /// The person is on the phone. One scheduled sound, without speech.
-    SoundOnly,
     /// Nobody asked: the lamp's own words.
     Own,
     /// The same, and they may be said beside the talk of others: a hello to whoever has just come ([`crate::guest`]).
@@ -90,19 +88,13 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due { .. }
-            | Self::Ring(_)
-            | Self::SoundOnly
-            | Self::Own
-            | Self::Hello
-            | Self::Danger => None,
+            Self::Due { .. } | Self::Ring(_) | Self::Own | Self::Hello | Self::Danger => None,
         }
     }
     /// What sounds before them.
     pub fn ring(self) -> Option<Ring> {
         match self {
             Self::Due { ring, .. } | Self::Ring(ring) => ring,
-            Self::SoundOnly => Some(Ring::Timer),
             Self::Line(_) | Self::Own | Self::Hello | Self::Danger => None,
         }
     }
@@ -2496,10 +2488,7 @@ impl Actors for BusActors {
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: if matches!(
-                to,
-                SaidFor::Due { .. } | SaidFor::Ring(_) | SaidFor::SoundOnly
-            ) {
+            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring(_)) {
                 Priority::Person
             } else {
                 Priority::Skill
@@ -2526,15 +2515,7 @@ impl Actors for BusActors {
         if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
         }
-        if to == SaidFor::SoundOnly {
-            // An older speaker refuses this form. Never give it words it could read aloud.
-            asked = json!({"cause": cause, "claim": claim, "answers": false,
-                           "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us});
-        }
-        if matches!(
-            to,
-            SaidFor::Due { rings: true, .. } | SaidFor::Ring(_) | SaidFor::SoundOnly
-        ) {
+        if matches!(to, SaidFor::Due { rings: true, .. } | SaidFor::Ring(_)) {
             asked[ActRequest::RINGS] = json!(true);
         }
         if let Some(ring) = to.ring() {

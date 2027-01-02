@@ -957,6 +957,49 @@ async fn what_found_no_room_goes_out_by_itself() {
     );
 }
 
+/// Somebody was heard on the phone and listens: what found no room waits for the end of that call, and isn't tried in the middle of it. Behind words to somebody in the room it goes once they have rested, also
+/// where there was a call before and the room is never silent for a minute.
+#[tokio::test]
+async fn what_found_no_room_waits_for_the_end_of_a_call_it_heard() {
+    use pai_msgs::SaidTo::{Person, Phone};
+    for (lines, spoke_until, silent_from, first) in [
+        (vec![(64, Phone)], 70, 120, 120),
+        (vec![(64, Person)], 70, 120, 79),
+        // They hang up and talk with somebody here.
+        (
+            vec![(64, Phone), (80, Person), (110, Person)],
+            112,
+            900,
+            121,
+        ),
+    ] {
+        let (_model, mut stream) = air_waits_for_room().await;
+        let mut tried = None;
+        for at_s in 63..200 {
+            let mut view = stale(at_s < spoke_until, "stuffy");
+            view.world["voices_recent"] = json!(u8::from(at_s < silent_from));
+            let said = lines.iter().filter(|(line_s, _)| *line_s == at_s);
+            let fresh = Fresh {
+                said_to: said
+                    .map(|(line_s, to)| (format!("line-{line_s}"), *to))
+                    .collect(),
+                ..Default::default()
+            };
+            if !picked(&mut stream, at_s * 1_000_000, &view, fresh)
+                .await
+                .is_empty()
+            {
+                tried = Some(at_s);
+                break;
+            }
+        }
+        assert!(
+            tried.is_some_and(|at: u64| at.abs_diff(first) <= 2),
+            "{lines:?}: {tried:?}"
+        );
+    }
+}
+
 async fn air_waits_for_room() -> (std::sync::Arc<Picks>, Stream) {
     let mut air = skill(
         "stuffy-air",
@@ -1172,44 +1215,63 @@ async fn two_it_knows_one_behind_the_other_take_no_strangers_place() {
     assert_eq!(began, [1, 1, 0, 0, 1]);
 }
 
-/// They mostly listen: a minute without a word is no end of a call while the eyes see that it goes on. That there was one a line of theirs says, and never the eyes
-/// alone, as what they see stays on the lamp (Radio, 30 December).
+/// A wait for the end of a call or a talk is told with what was heard of it: of one that nobody made, that nobody was heard; of one that goes on, nothing more; and over a new start too.
 #[tokio::test]
-async fn a_call_goes_on_while_the_eyes_see_it() {
-    let silent = desk(json!({"room": "quiet", "voices_recent": 0}));
-    let on = View {
-        on_a_call: true,
-        ..silent.clone()
-    };
-    for (a_line, ends) in [(true, 1), (false, 0)] {
-        let (model, mut stream) = waits("their call; again in 60").await;
-        let line = match a_line {
-            true => Fresh {
-                said_to: vec![("line-60000000".into(), pai_msgs::SaidTo::Phone)],
-                ..judged(60_000_000, "yes, I have it in front of me")
-            },
-            false => Fresh::default(),
+async fn a_wait_for_their_call_says_whether_one_was_heard() {
+    let busy = desk(json!({"room": "busy", "voices_recent": 1}));
+    for (waited, to, none) in [
+        (
+            "their call",
+            pai_msgs::SaidTo::Phone,
+            "by what you have heard nobody is on the phone just now",
+        ),
+        (
+            "their talk",
+            pai_msgs::SaidTo::Person,
+            "by what you have heard nobody is talking with somebody else just now",
+        ),
+    ] {
+        let turns = (0..9).map(|_| waiting("the air; again in 60")).collect();
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        stream.takes_up_waits(&json!({"each": [[waited, 1_000, []]]}), 10_000_000, 10_000);
+        let _ = thoughts_in(&mut stream, &model, (20, 5), &busy, false, Fresh::default()).await;
+        let words = model.asked().pop().unwrap().words;
+        assert!(
+            words.contains(&format!("You are still waiting for: {waited}, for "))
+                && words.contains(none),
+            "{words}"
+        );
+        let line = Fresh {
+            said_to: vec![("line-30000000".into(), to)],
+            ..judged(30_000_000, "yes, I have it in front of me")
         };
-        let listens = thoughts_in(&mut stream, &model, (60, 200), &on, false, line).await;
-        assert_eq!(listens, 0, "they listen for three minutes");
-        let blinks = thoughts_in(
-            &mut stream,
-            &model,
-            (260, 5),
-            &silent,
-            false,
-            Fresh::default(),
+        let _ = thoughts_in(&mut stream, &model, (30, 2), &busy, false, line).await;
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (35, 2), &busy, false, a_bang()).await,
+            1
         );
-        assert_eq!(blinks.await, 0, "one look that doesn't see it is no end");
-        let over = thoughts_in(
-            &mut stream,
-            &model,
-            (265, 30),
-            &silent,
-            false,
-            Fresh::default(),
+        let words = model.asked().pop().unwrap().words;
+        assert!(
+            words.contains(&format!("You are still waiting for: {waited}, for "))
+                && !words.contains(none),
+            "{words}"
         );
-        assert_eq!(over.await, ends, "{a_line}");
+        // They go on with somebody here, and the room is never silent.
+        let line = Fresh {
+            said_to: vec![("line-50000000".into(), pai_msgs::SaidTo::Person)],
+            ..judged(50_000_000, "can you pass me the blue one")
+        };
+        let _ = thoughts_in(&mut stream, &model, (50, 2), &busy, false, line).await;
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (55, 2), &busy, false, a_bang()).await,
+            1
+        );
+        let words = model.asked().pop().unwrap().words;
+        let turned = "though their newest words weren't said on the phone";
+        assert_eq!(words.contains(turned), waited == "their call", "{words}");
     }
 }
 

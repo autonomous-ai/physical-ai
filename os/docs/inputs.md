@@ -8,9 +8,9 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Only as the way back | Taken twice on purpose |
 |---|---|---|---|---|---|
-| `pai-thought` | 17 | yes | 2 | 0 | 10 |
+| `pai-thought` | 16 | yes | 2 | 0 | 10 |
 | `pai-light` | 25 | yes | 1 | 0 | 12 |
-| `pai-mind` | 52 | yes | 0 | 15 | 22 |
+| `pai-mind` | 51 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
 | `pai-act` | 33 | yes | 0 | 0 | 20 |
 | `pai-skills` | 35 | yes | 0 | 4 | 16 |

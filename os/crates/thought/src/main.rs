@@ -493,7 +493,6 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         why if spoke_first(why) => {
             Some("they spoke first, so it wasn't said, and they haven't heard it")
         }
-        quiet::ON_A_CALL => Some("not said: they are on the phone"),
         // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.
         quiet::NOT_NOW => {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
@@ -512,15 +511,12 @@ fn why_not_said(code: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether `outcome` is of words that weren't said as others were talking or on the phone, for something the thinking itself had asked for: the end of that ask says so, with why.
+/// Whether `outcome` is of words that weren't said as others were talking, for something the thinking itself had asked for: the end of that ask says so, with why.
 fn is_said_by_its_own(outcome: &RobotOutcome, own: &str) -> bool {
     let of_its_own = (outcome.cause.as_deref()).is_some_and(|cause| cause.starts_with(own));
     of_its_own
         && outcome.outcome == Went::Dropped
-        && (outcome.why.as_deref()).is_some_and(|why| {
-            use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
-            [OTHERS_TALK, ON_A_CALL].contains(&why)
-        })
+        && (outcome.why.as_deref()).is_some_and(|why| why == pai_mind::moment::quiet::OTHERS_TALK)
 }
 
 /// Whether it was left unsaid as somebody spoke first.
@@ -593,8 +589,7 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     let of_its_voice = own && outcome.who == Actor::Voice && what == "talk";
     if let Some(why) = (outcome.why.as_deref().filter(|_| of_its_voice)).and_then(why_not_said) {
         went = why.to_owned();
-        use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
-        if (outcome.why.as_deref()).is_some_and(|why| [OTHERS_TALK, ON_A_CALL].contains(&why)) {
+        if outcome.why.as_deref() == Some(pai_mind::moment::quiet::OTHERS_TALK) {
             fresh.no_room.push(outcome.ask.clone());
         }
         if (outcome.why.as_deref()).is_some_and(spoke_first) {
@@ -604,10 +599,7 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     // A skill's run of which nothing was begun, for the same reason: it is kept too ([`Stream::skill_for_room`]).
     let its_run = own && (outcome.who, outcome.outcome) == (Actor::Skills, Went::Dropped);
     if let Some(why) = (outcome.why.as_deref().filter(|_| its_run))
-        .filter(|why| {
-            use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
-            [OTHERS_TALK, ON_A_CALL].contains(why)
-        })
+        .filter(|why| *why == pai_mind::moment::quiet::OTHERS_TALK)
         .and_then(why_not_said)
     {
         went = why.to_owned();
@@ -900,18 +892,6 @@ fn needs_pages(
 /// Whether everybody here may hear every reminder's words, as `pai-mind` has it.
 fn private_room() -> bool {
     pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
-}
-
-/// Whether the eyes see them on the phone, read sure enough: as `pai-mind` goes by it to hold its own words (`moment::on_a_call`).
-fn on_a_call(bus: &Bus) -> bool {
-    let doing = (bus.latest(pai_msgs::WorldDoing::TOPIC).ok().flatten())
-        .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<pai_msgs::WorldDoing>().ok());
-    doing.is_some_and(|doing| {
-        doing.check().is_ok()
-            && doing.sure >= pai_mind::moment::SURE_ENOUGH
-            && doing.kind == pai_mind::moment::ON_A_CALL
-    })
 }
 
 /// The view from the newest world state. `made` is which `pai-world` said that state, and when.
@@ -1748,7 +1728,6 @@ fn run(args: Args) -> Result<(), String> {
             let wall_ms = pai_mind::clock::wall_ms();
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
-            view.on_a_call = on_a_call(&bus);
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
             if !view.world.is_null() {
                 describer.in_view(&view);
@@ -2925,7 +2904,6 @@ mod tests {
                 "asked_before",
                 "not said: you have brought this up before, and they left it open",
             ),
-            ("on_a_call", "not said: they are on the phone"),
             ("nobody_it_is_for", "not said: nobody is here it is for"),
             // Bare: told as a sentence it wished the same again no less often (Quiet's count, 30 Dec, #13165).
             ("no_verdict", "dropped, no_verdict, your ask"),
@@ -2934,7 +2912,7 @@ mod tests {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
-            let kept = ["others_are_talking", "on_a_call"].contains(&why);
+            let kept = why == "others_are_talking";
             assert_eq!(
                 std::mem::take(&mut fresh.no_room).len(),
                 usize::from(kept),
@@ -2953,7 +2931,6 @@ mod tests {
         // A skill's run of which nothing was begun, for the talk of others, is kept as well. One that was cut had been noticed.
         for (went, why, kept) in [
             ("dropped", "others_are_talking", true),
-            ("dropped", "on_a_call", true),
             ("dropped", "their_turn", false),
             ("cut", "others_are_talking", false),
         ] {

@@ -47,9 +47,10 @@ fn whom(to: Option<To>) -> Option<&'static str> {
 pub(crate) type Answer = tokio::sync::mpsc::Receiver<Piece>;
 
 /// Compare the time of the sound, not its changing age in the question. The lines, and when the newest words of somebody else's
-/// were heard ([`whom`]: not the lamp's own, nor a line that no person said), told or not.
+/// were heard ([`whom`]: not the lamp's own, nor a line that no person said), told or not. And the newest that a person said, when and
+/// whether on the phone: a television that goes on is no talk of theirs.
 #[derive(PartialEq)]
-struct Talk(Vec<Said>, u64);
+struct Talk(Vec<Said>, u64, Option<(u64, bool)>);
 
 /// One line of it.
 #[derive(PartialEq)]
@@ -156,6 +157,8 @@ pub(crate) struct Guest {
     pub(crate) cant_wait: bool,
     /// Others talk on, and they may be said beside that all the same: they greet whoever has just come.
     pub(crate) greets: bool,
+    /// Their talk goes on, by its clear word.
+    goes_on: bool,
     /// They can wait, by its clear word. Without one nobody knows, and a warning stays one.
     can_wait: bool,
     /// Nobody talks to anybody else, so it was never asked whether they can wait.
@@ -217,12 +220,19 @@ fn by_the_look_alone(world: &Value, now_us: u64) -> Option<Newcomer> {
     })
 }
 
+/// How long others have rested before their talk is asked about again for what it held back: as long as `pai-thought` lets them rest
+/// before it asks for a remark (its `OTHERS_REST_US`).
+const REST_US: u64 = 10_000_000;
+/// The same where their newest words were on the phone: whoever listens there says nothing for longer. The minute after which `pai-world`
+/// calls a talk over, and `pai-thought` a call.
+const CALL_RESTS_US: u64 = 60_000_000;
+
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
 /// `to` knows whom each was said to. None when there is nothing.
 fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Option<Talk> {
     let list = WorldHappened::deserialize(world.get("happened")?).ok()?;
     let mut lines = Vec::new();
-    let mut newest_us = None;
+    let (mut newest_us, mut theirs) = (None, None);
     for entry in list.entries.iter().rev() {
         let Some(heard) = &entry.heard else { continue };
         let said_to = entry.r#ref.as_deref().and_then(&to);
@@ -234,6 +244,9 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         let whom = whom(said_to);
         if heard.words.is_some() && whom.is_some() {
             newest_us.get_or_insert(entry.at_us);
+            if said_to != Some(To::Radio) {
+                theirs.get_or_insert((entry.at_us, said_to == Some(To::Phone)));
+            }
         }
         let words = heard.words.as_deref().filter(|_| !heard.care);
         // Until the judge has spoken, nobody says it wasn't to the lamp. It has once the model took it for somebody else's,
@@ -251,7 +264,7 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
     }
     lines.reverse();
     let newest_us = newest_us.unwrap_or_default();
-    (!lines.is_empty()).then_some(Talk(lines, newest_us))
+    (!lines.is_empty()).then_some(Talk(lines, newest_us, theirs))
 }
 
 /// Whether both are so. The first that isn't ends it: a warning with its yes doesn't wait for another answer (Rooms 16 on
@@ -304,6 +317,42 @@ impl Mind {
     /// Even a first remark can break into a conversation.
     pub(crate) fn others_talked(&self, world: Option<&Value>) -> bool {
         world.is_some_and(|world| self.their_talk(world).is_some())
+    }
+
+    /// Whether others talked within [`REST_US`], on the phone within [`CALL_RESTS_US`], or their talk was asked about just now (`asked_us`).
+    /// Somebody's word to the lamp ends it.
+    pub(crate) fn still_in_talk(&self, world: &Value, asked_us: u64) -> bool {
+        let just_now = |at_us: u64, rest_us| clock::now_us().saturating_sub(at_us) < rest_us;
+        (self.their_talk(world)).is_some_and(|Talk(.., theirs)| {
+            just_now(asked_us, REST_US)
+                || theirs.is_some_and(|(at_us, _)| just_now(at_us, REST_US))
+                || Self::listens(theirs)
+        })
+    }
+
+    /// Whether somebody whose newest words were on the phone may still be listening there.
+    fn listens(theirs: Option<(u64, bool)>) -> bool {
+        theirs.is_some_and(|(at_us, on_the_phone)| {
+            on_the_phone && clock::now_us().saturating_sub(at_us) < CALL_RESTS_US
+        })
+    }
+
+    /// Why what the lamp owes somebody waits while others talk, as [`Mind::guest_quiet`] has it of a remark, but for two things. A remark
+    /// nobody could judge is let go of, and this is still owed: once they have rested, no answer about their talk keeps nothing back. And
+    /// whoever listens on the phone is silent, which reads as an end: that is none yet.
+    pub(crate) async fn talk_holds(&self, words: &str, until: Instant) -> Option<&'static str> {
+        let guest = self.guest(words, until, None).await;
+        let world = self.world().await.unwrap_or_default();
+        match guest.quiet {
+            None if guest.cant_wait || guest.greets => None,
+            None => (self
+                .their_talk(&world)
+                .is_some_and(|talk| Self::listens(talk.2)))
+            .then_some(quiet::OTHERS_TALK),
+            Some(quiet::NO_VERDICT) if guest.goes_on => Some(quiet::OTHERS_TALK),
+            Some(quiet::NO_VERDICT) if !self.still_in_talk(&world, 0) => None,
+            why => why,
+        }
     }
 
     fn urgency(&self, said: &str, wish: &str) -> Answer {
@@ -426,6 +475,7 @@ impl Mind {
         Guest {
             quiet: why,
             cant_wait: cant_wait.as_deref() == Some("yes"),
+            goes_on: goes_on.as_deref() == Some("yes"),
             greets,
             can_wait,
             said,

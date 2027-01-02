@@ -3269,6 +3269,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "pai-bus",
+ "pai-controls",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
