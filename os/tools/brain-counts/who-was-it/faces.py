@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """The face's half of "who was it": for each question of asked.tsv how alike the asked one's face is to each of the four at that table, who were introduced by the seconds of introduced.tsv.
 
-    uv run --no-project --with opencv-python-headless python -B faces.py FILMS MODELS        writes faces.tsv beside it: numbers alone
+    uv run --no-project --with opencv-python-headless python -B faces.py FILMS MODELS        writes faces.tsv beside it, and faces-twelve.tsv for the seconds of twelve.tsv: numbers alone
     python3 -I faces.py --test
+
+`twelve.tsv` is Hear 2's (`hear-2/who-was-it`, 455c2b82b4): the twelve asked about by other sentences, with how near their voices are. The same seconds are looked at here, so that both halves say something of the same moment.
 
 FILMS has the corpus' own close films, `ES2011a.Closeup1.avi` and so on (AMI Meeting Corpus, CC BY 4.0), MODELS the lamp's own two: `face_detection_yunet_2023mar.onnx` and `face_recognition_sface_2021dec.onnx`, by their checksums.
 
@@ -79,15 +81,30 @@ def main(films, models):
     for of in known.values():
         for long in of:
             of[long] = spread(of[long], KEPT)
+    look_at(eyes, known, rows("asked.tsv"), "faces.tsv")
+    look_at(eyes, known, the_twelve(), "faces-twelve.tsv")
+    print(len(known), "introduced;", sum(len(of["60"]) < KEPT for of in known.values()), "with fewer than five prints")
+
+
+def the_twelve():
+    """Hear 2's questions in the form of asked.tsv, each once: by its seconds, its table and who it was."""
+    camera, out = {(row["person"], row["meeting"]): row["camera"] for row in rows("cameras.tsv")}, {}
+    for row in rows("twelve.tsv"):
+        name = f"{row['group']} {row['asked_in']} {row['from_s']} {row['who']}"
+        out[name] = {"question": name, "table": row["group"], "meeting": row["asked_in"], "camera": camera[row["who"], row["asked_in"]], "begins": row["from_s"], "ends": row["to_s"]}
+    return list(out.values())
+
+
+def look_at(eyes, known, asked, name):
     out = []
-    for row in rows("asked.tsv"):
+    for row in asked:
         seen, looked = eyes.prints(row["meeting"], row["camera"], float(row["begins"]), float(row["ends"]))
         for long in ("10", "60"):
             table = sorted((person, alike(seen, of[long])) for (group, person), of in known.items() if group == row["table"])
             out.append([row["question"], long, len(seen), looked] + [cell for person, near in table for cell in (person, "" if near is None else f"{near:.4f}")])
     head = ["question", "introduced", "faces", "pictures"] + [cell for n in "1234" for cell in (f"person{n}", f"near{n}")]
-    (HERE / "faces.tsv").write_text("# how alike, a cosine; written by faces.py\n" + "\n".join("\t".join(map(str, row)) for row in [head, *out]) + "\n", encoding="utf-8")
-    print(len(known), "introduced;", sum(len(of["60"]) < KEPT for of in known.values()), "with fewer than five prints;", len(out) // 2, "questions,", sum(row[2] == 0 for row in out) // 2, "without a face")
+    (HERE / name).write_text("# how alike, a cosine; written by faces.py\n" + "\n".join("\t".join(map(str, row)) for row in [head, *out]) + "\n", encoding="utf-8")
+    print(name, len(out) // 2, "questions,", sum(row[2] == 0 for row in out) // 2, "without a face")
 
 
 def test():
@@ -97,6 +114,7 @@ def test():
     a, b, c = One([1, 0]), One([0, 1]), One([.6, .8])
     assert alike([a, c], [a, b]) == (1 + .8) / 2 and alike([], [a]) is None and alike([a], []) is None
     assert spread(list(range(11)), 5) == [0, 2, 5, 8, 10] and spread([1, 2], 5) == [1, 2]
+    assert len(the_twelve()) == 180 and all(float(row["begins"]) < float(row["ends"]) for row in the_twelve())
     print("test: green")
 
 
