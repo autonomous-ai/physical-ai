@@ -58,7 +58,11 @@ for at, ask, cause in sorted(notes):
     if n >= len(told): C["note's words not found"] += 1; continue
     text, kind = told[n]; C[f"note {kind}"] += 1
     if kind == "today": out.append({"at": at, "op": "note", "text": text, "id": ask, "cause": cause, "rows": [cause, ask]})
-out.sort(key=lambda e: e["at"])
+# The lamp keeps what it looked up as soon as the line it was for is kept, and not before.
+kept_at = {e["line"]: e["at"] for e in out if e["op"] == "append"}
+for e in out:
+    if e["op"] == "found" and kept_at.get(e["line"], 0) > e["at"]: e["at"] = kept_at[e["line"]]; C["found before its line was kept, waited"] += 1
+out.sort(key=lambda e: (e["at"], e["op"] == "found"))
 with open(OUT, "w") as to:
     for e in out: to.write(json.dumps(e, ensure_ascii=False) + "\n")
 print(len(out), collections.Counter(e["op"] for e in out)); print(dict(C)); print("whose", collections.Counter(e.get("whose") for e in out if e["op"] == "append"))
