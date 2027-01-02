@@ -16,6 +16,7 @@
 import concurrent.futures
 import csv
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -55,7 +56,8 @@ def asked(way, words):
 
 
 def says(way, text):
-    return WORDS.get(way, {"yes": True, "no": False}).get((text or "").strip().strip(".*:\"'").lower())
+    """By the first word alone, as `pai-mind` reads it."""
+    return WORDS.get(way, {"yes": True, "no": False}).get((re.findall("[a-z]+", (text or "").lower()) or [""])[0])
 
 
 def one(ask, way, words):
@@ -115,7 +117,7 @@ def test():
     assert len(set(PAGES.values())) == 4 and PAGES["ears"].count("its own ears") == 1 and "and not now" in PAGES["ears"] and [len(lines) for lines in CASES.values()] == [32, 20, 20, 4, 14, 20]
     assert all("Plug your ears" in asked(way, "Plug your ears")[0]["content"] and "{" not in asked(way, "x")[0]["content"] for way in PAGES)
     assert not any(line.rstrip(".?,").lower() in page.lower() for line in CASES["new wish"] + CASES["new else"] for page in PAGES.values())
-    assert [says("which", "Ears."), says("which", "time"), says("plain", "Yes"), says("plain", "ears"), says("time", "")] == [True, False, True, None, None]
+    assert [says("which", "Ears."), says("which", "time"), says("plain", "Yes"), says("plain", "ears"), says("time", ""), says("time", "No, they")] == [True, False, True, None, None, False]
     way_of = lambda messages: next(way for way, page in PAGES.items() if messages[0]["content"].endswith(page.split("{they}")[1]))  # noqa: E731
     kind_of = lambda messages: next(kind for kind, lines in CASES.items() for line in lines if f'"{line}"' in messages[0]["content"])  # noqa: E731
 
