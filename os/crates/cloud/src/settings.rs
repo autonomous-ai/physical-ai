@@ -467,6 +467,10 @@ fn say_preview(bus: Option<&pai_bus::Bus>, trial: &Preview) -> Result<Option<Val
 /// The keys helper's socket (`deploy/product/pai-setup-keys.socket`).
 pub const KEYS_SOCKET: &str = "/run/pai-setup-keys/keys.sock";
 
+/// The most read of the keys helper's answer. `keys.get`'s lists every service with its voices and says where each kept key's
+/// words go: over 4 KiB on an English lamp with a model's key. What is cut off is no JSON, and the app's keys page stays empty.
+const KEYS_REPLY_MOST: u64 = 64 * 1_024;
+
 /// How long the keys helper is waited on: its one check (5 s) and a write.
 pub const KEYS_WAIT: Duration = Duration::from_secs(15);
 
@@ -1182,7 +1186,7 @@ pub fn ask_keys(
         return unavailable("the lamp's keys are not running");
     }
     let mut reply = String::new();
-    if BufReader::new(stream.take(4_096))
+    if BufReader::new(stream.take(KEYS_REPLY_MOST))
         .read_line(&mut reply)
         .is_err()
         || reply.is_empty()
@@ -1821,6 +1825,61 @@ mod tests {
         assert_eq!(got["data"]["deepseek"], "lamp");
         helper.join().unwrap();
         let _ = std::fs::remove_file(&socket);
+    }
+
+    /// `keys.get`'s answer comes whole, as the helper itself makes it on an English lamp with Phonon, for each model service
+    /// kept alone and with every other key beside it. With 4 KiB read it was cut off (Reviewer 4's 8297924766 on #13470).
+    #[test]
+    fn the_fullest_answer_about_the_keys_comes_whole() {
+        use pai_setup::keys::{Check, Given, PhononHere, Service, Store, Verdict, answer_speaking};
+        struct Unasked;
+        impl Check for Unasked {
+            fn check(&mut self, _: &Given) -> Verdict {
+                unreachable!("keys.get checks no key")
+            }
+        }
+        let root = std::env::temp_dir().join(format!("lco-{}-keys-full", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mut longest = 0;
+        for model in Service::MODELS {
+            for all in [false, true] {
+                let store = Store(root.join(format!("{}-{all}", model.id())));
+                std::fs::create_dir_all(&store.0).unwrap();
+                for service in Service::ALL {
+                    if service == model || all && !Service::MODELS.contains(&service) {
+                        std::fs::write(store.0.join(service.key_file()), "planted").unwrap();
+                    }
+                }
+                let (said, _) = answer_speaking(
+                    r#"{"which":true}"#,
+                    &store,
+                    &mut Unasked,
+                    true,
+                    PhononHere::Offered,
+                );
+                let line = said.to_string();
+                longest = longest.max(line.len());
+                let socket = root.join("s");
+                let _ = std::fs::remove_file(&socket);
+                let listener = UnixListener::bind(&socket).unwrap();
+                let helper = std::thread::spawn(move || {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut asked = String::new();
+                    BufReader::new(stream.try_clone().unwrap())
+                        .read_line(&mut asked)
+                        .unwrap();
+                    // A reader that stopped early has gone: what it made of the answer is told below.
+                    let _ = stream.write_all(format!("{line}\n").as_bytes());
+                });
+                let (got, code) = ask_keys(&socket, r#"{"which":true}"#, Duration::from_secs(5));
+                helper.join().unwrap();
+                assert_eq!(code, None, "{}, all {all}: {got:?}", model.id());
+                assert_eq!(got.unwrap().as_ref(), said.get("done"), "{}", model.id());
+            }
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(longest > 4_096, "not the case it is for: {longest}");
+        assert!(longest as u64 * 4 < KEYS_REPLY_MOST, "{longest}");
     }
 
     /// #8420: an OpenRouter key goes to the helper with its model, and any

@@ -2037,12 +2037,6 @@ fn the_agent_uses_an_own_model_key_only_once_it_made_a_tool_call() {
             true,
         );
         never_said(&reply, &None);
-        // Under the 4 096 bytes pai-cloud reads of a reply.
-        assert!(
-            reply.to_string().len() < 4_096,
-            "{}",
-            reply.to_string().len()
-        );
         reply["done"].clone()
     };
     let offer = |which: &Value, service: &str| {
