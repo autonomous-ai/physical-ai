@@ -3,11 +3,11 @@
 From a record of a day: one row for each heard line, numbers, codes and the line's id. No word of anybody's, no clock time, no id of a face or a person.
 A voice's number on the lamp is the host's clock at the moment the voice was first told apart, so it isn't printed: voices are numbered 1, 2, 3 in each FOLDER, in the order they come, and a number means nothing outside it. Where a later line puts an earlier one's voice right, that one is printed.
 Only heard lines are printed (an id of 16 random hex, "-line-" and a count, which holds no time). Typed lines are left out, as their id holds the clock; so is any id of another shape.
-FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with header and payload_b64), or a bus.jsonl; each may be .gz or .xz. For the face's size and the seconds, also humans_faces_tracked.jsonl and speaker_played.jsonl; without them, or without a row's header, those columns are gaps. Rows go to stdout, tab-separated:
+FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with header and payload_b64), or a bus.jsonl; each may be .gz or .xz. The hearing itself knows no face: who was seen saying a line and whether somebody was turned to the lamp are in world_state.jsonl (also looked for in fast/), which holds words and names; only those two facts are taken from it, by the line's id. For the face's size and the seconds, also humans_faces_tracked.jsonl and speaker_played.jsonl; without them, or without a row's header, those columns are gaps. Rows go to stdout, tab-separated:
   line    the line's id
   db      loudest over the room's own quiet (`sound.over_room_db`)
-  faced   somebody was turned to the lamp as it was said, not surely the speaker
-  seen    the eyes saw who said it (a face is named on the line)
+  faced   somebody was turned to the lamp as it was said, not surely the speaker; "-" where world/state has nothing of the line
+  seen    the eyes saw who said it (a face is named for the line); "-" likewise
   voice   which voice of that folder, as last told
   put_right  the voice first told for the line was put right later
   open    the line was for the lamp, by the judge's settled verdict; why: what opened it
@@ -18,14 +18,21 @@ FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with header and paylo
 "-" is a gap. The reader's mark, right or wrong, is laid beside by line id; it isn't made here."""
 import base64, gzip, json, lzma, os, re, sys
 TOPICS = ("hearing/line", "call/verdict")
-ALSO = ("humans/faces/tracked", "speaker/played")   # wanted, not needed
+ALSO = ("world/state", "humans/faces/tracked", "speaker/played")   # wanted, not needed
 HEARD = re.compile(r"[0-9a-f]{16}-line-[0-9]{1,12}")
 HEAD = ("line", "db", "faced", "seen", "voice", "put_right", "open", "why", "said_to", "face_h", "big_h", "since_lamp_s")
 def lines_of(p):
     with (gzip.open if p.endswith(".gz") else lzma.open if p.endswith(".xz") else open)(p, "rt") as f:
         yield from f
 def one(d, n):
-    return next((os.path.join(d, n + e) for e in ("", ".gz", ".xz") if os.path.exists(os.path.join(d, n + e))), None)
+    return next((os.path.join(d, s, n + e) for s in ("", "fast") for e in ("", ".gz", ".xz") if os.path.exists(os.path.join(d, s, n + e))), None)
+def of_world(b):
+    """of a world/state, only who was seen saying which line and whether somebody was turned to the lamp: no word, no name"""
+    small = lambda x: {"face": x.get("face"), "faced": x.get("faced") is True}
+    entries = (b.get("happened") or {}).get("entries") or []
+    open_ = (b.get("signals") or {}).get("line") or {}
+    return {"over": {e.get("ref"): small(e["heard"]) for e in entries if isinstance(e.get("heard"), dict)},
+            "open": {open_["line"]: small(open_)} if open_.get("line") else {}}
 def read(d):
     """(topic, body, line or None, the row's own time in the lamp's µs or None) in the order recorded, and how many rows couldn't be read"""
     out, bad = [], 0
@@ -45,14 +52,17 @@ def read(d):
                     t = m.get("t") or m["header"]["topic"]
                     b = m["b"] if "b" in m else json.loads(base64.b64decode(m["payload_b64"]))
                 if t in TOPICS: out.append((t, b, b["line"], None))
+                elif t == "world/state": out.append((t, of_world(b), None, None))
                 elif t in ALSO: out.append((t, b, None, (m.get("header") or {}).get("at_us")))
             except (ValueError, KeyError, TypeError): bad += 1
     return out, bad
 def table(M):
     L, V, now, first = {}, {}, {}, {}
-    looks, played = [], []
+    looks, played, over, opened = [], [], {}, {}
     for t, b, line, at in M:
-        if t == "humans/faces/tracked":
+        if t == "world/state":
+            over.update(b["over"]); opened.update(b["open"])
+        elif t == "humans/faces/tracked":
             if at is not None: looks.append((at, {f.get("id"): f["ymax"] - f["ymin"] for f in b.get("faces") or []}))
         elif t == "speaker/played":
             if isinstance(b.get("start_us"), int) and isinstance(b.get("end_us"), int): played.append((b["start_us"], b["end_us"]))
@@ -65,11 +75,11 @@ def table(M):
     def number(x): return str(x) if isinstance(x, int) else "-"
     def code(x): return x if isinstance(x, str) and re.fullmatch(r"[a-z_]{1,24}", x) else "-"
     def middle(xs): return f"{sorted(xs)[len(xs) // 2]:.2f}" if xs else "-"
-    def sizes(b):
+    def sizes(b, face):
         a, z = b.get("start_us"), b.get("end_us")
         if not isinstance(a, int): return "-", "-"
         seen = [f for at, f in looks if a <= at <= (z if isinstance(z, int) else a)]
-        return middle([f[b.get("face")] for f in seen if b.get("face") in f]), middle([max(f.values()) for f in seen if f])
+        return middle([f[face] for f in seen if face in f]), middle([max(f.values()) for f in seen if f])
     def since(b):
         a = b.get("start_us")
         before = [end for start, end in played if isinstance(a, int) and start <= a]
@@ -80,9 +90,12 @@ def table(M):
         if not HEARD.fullmatch(line) or not (b.get("words") or b.get("words_unknown")): continue
         s, v = b.get("sound") or {}, V.get(line)
         called = (v or {}).get("called") or {}
-        rows.append((line, number(s.get("over_room_db")), yes(b.get("faced")), yes(b.get("face")), nth(now[line] if line in now else s.get("voice")),
+        w = over.get(line) or opened.get(line)   # as HearingLine::as_seen_in: what is over counts before what was open
+        face = b.get("face") or (w or {}).get("face")
+        faced = yes(b.get("faced") or w["faced"]) if w else ("yes" if b.get("faced") else "-")
+        rows.append((line, number(s.get("over_room_db")), faced, "yes" if face else ("no" if w else "-"), nth(now[line] if line in now else s.get("voice")),
                      yes((now[line] if line in now else s.get("voice")) != first[line]),
-                     gap(None if v is None else yes(called.get("open"))), code(called.get("why")), code((v or {}).get("said_to")), *sizes(b), since(b)))
+                     gap(None if v is None else yes(called.get("open"))), code(called.get("why")), code((v or {}).get("said_to")), *sizes(b, face), since(b)))
     return rows
 def test():
     said, clock = "a secret sentence", 86400123456
@@ -97,8 +110,8 @@ def test():
     M = [m + (None,) for m in M]
     R = table(M)
     gaps = ("-", "-", "-")
-    assert R == [(n(1), "21", "yes", "yes", "1", "no", "yes", "name", "-") + gaps, (n(2), "-", "no", "no", "2", "no", "no", "-", "person") + gaps,
-                 (n(3), "-", "no", "no", "1", "no", "-", "-", "-") + gaps, (n(4), "-", "no", "no", "-", "no", "-", "-", "-") + gaps], R
+    assert R == [(n(1), "21", "yes", "yes", "1", "no", "yes", "name", "-") + gaps, (n(2), "-", "-", "-", "2", "no", "no", "-", "person") + gaps,
+                 (n(3), "-", "-", "-", "1", "no", "-", "-", "-") + gaps, (n(4), "-", "-", "-", "-", "no", "-", "-", "-") + gaps], R
     text = "\n".join("\t".join(r) for r in R)
     assert all(x not in text for x in (said, "1767", str(clock)[:6], "f7", "typed", "6a1f"))
     T = lambda rows: table([m + (None,) for m in rows])
@@ -112,6 +125,13 @@ def test():
     R = table([sound(1_000_000, 3_000_000), face(9_000_000, f1=0.2, f2=0.4), face(10_000_000, f1=0.3), sound(20_000_000, 21_000_000),
                spoken(n(1), 8_500_000, face="f1"), spoken(n(2), 20_500_000), spoken(n(3), 500_000)])
     assert [r[9:] for r in R] == [("0.30", "0.40", "5.5"), ("-", "-", "0.0"), ("-", "-", "-")], R
+    state = lambda b: ("world/state", of_world(b), None, None)
+    heard = lambda i: ("hearing/line", dict(line=i, final=True, words=said, face=None, faced=False, start_us=8_500_000, end_us=9_900_000), i, None)
+    W = state({"signals": {"line": {"line": n(2), "face": "f1", "faced": False, "words": said}},
+               "happened": {"entries": [{"ref": n(1), "heard": {"face": "f2", "faced": True, "words": said, "name": "Ann"}}, {"ref": "other"}]}})
+    R = table([heard(n(1)), heard(n(2)), heard(n(3)), face(9_000_000, f1=0.2, f2=0.4), W])
+    assert [(r[2], r[3], r[9]) for r in R] == [("yes", "yes", "0.40"), ("no", "yes", "0.20"), ("-", "-", "-")], R
+    assert said not in str(W) and "Ann" not in str(W)
     print("test: all as it should be")
 def main():
     if "--test" in sys.argv: return test()
