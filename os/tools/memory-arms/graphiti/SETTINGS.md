@@ -7,6 +7,7 @@
 | model | our Qwen through `OpenAIGenericClient`, `json_schema` | their way for any server of OpenAI's form, and its default |
 | embedding | `nomic-embed-text`, 768 numbers, by Ollama (id `0a109f422b47`) | what they name for running at home |
 | what goes in | a talk is an episode of the kind `message`, a line `who: text`; its time is its first line's, in UTC | their form for a talk of many turns |
+| told of the record | only in a talk that holds such lines, a sentence each: `camera` and `log` were said by nobody | `custom_extraction_instructions`. *Its `source_description` is never shown to the model for a talk* |
 | how | one episode after the other | "each episode is added sequentially and awaited". Several at once is a mode one has to turn on |
 | search | by words and by meaning: 20 facts put in order by its cross-encoder, 20 things by RRF | as in their own measurement over long talks, `getzep/zep-papers`, `locomo_eval/zep_locomo_search.py`. *Its plain default would be ten facts and no things* |
 | told to the model | each fact with the days it was true from and until, each thing with its summary | both in their `search_results_to_context_string` and in that measurement |

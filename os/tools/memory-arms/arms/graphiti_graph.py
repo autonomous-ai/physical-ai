@@ -26,6 +26,13 @@ from zoneinfo import ZoneInfo
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 DIM = int(os.environ.get("EMBED_DIM", "768"))
 GROUP, SOURCE = "lamp", "What was said to a desk robot (lamp) and what it answered"
+# Its `source_description` is shown to the model for JSON alone and never for a talk, so this goes as its `custom_extraction_instructions`.
+NOBODY = {"camera": "A line from 'camera' was said by nobody: it tells what was seen at that time.",
+          "log": "A line from 'log' was said by nobody: it tells what the lamp did or noticed itself."}
+
+
+def nobody(lines):
+    return " ".join(said for who, said in NOBODY.items() if any(line["who"] == who for line in lines)) or None
 
 
 def shut():
@@ -90,6 +97,7 @@ class Graph:
         for _ in range(2):
             try:
                 kept = await self.graph.add_episode(name=name, episode_body=body, source_description=SOURCE, group_id=GROUP,
+                                                    custom_extraction_instructions=nobody(lines),
                                                     reference_time=datetime.fromtimestamp(lines[0]["at_ms"] / 1000, timezone.utc))
                 break
             except Exception as error:  # whatever it is, the record goes on; what it said may hold people's words
