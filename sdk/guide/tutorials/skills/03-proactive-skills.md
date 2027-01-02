@@ -78,6 +78,9 @@ It starts only if each part passes, in turn:
                     [[do]]        a nod and a warm glow, all at once
 ```
 
+On Brain v3 the trigger doesn't start the skill. It tells the lamp when the skill could fit, and the lamp
+decides each time whether this is a good moment, so sometimes you'll see nothing, and that is no fault in your skill.
+
 Deploy it:
 
 ```sh
