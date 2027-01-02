@@ -23380,18 +23380,22 @@ async fn a_yes_after_the_first_word_still_shuts_its_ears() {
 
 /// A yes to the first question alone is a doubt: nothing is done by it, and the look back at the answer is told, which has the whole
 /// talk before it. "Okay. Ears shut." with open ears ends there; "Give me fifteen seconds." stays a timer. So it is also behind words
-/// that nobody counts on. Sure of it, or with a no, the look back is told nothing.
+/// that nobody counts on, and of what such a look calls only the sleep is done. Sure of it, or with a no, the look is told nothing.
 #[tokio::test]
 async fn in_doubt_whether_they_want_to_be_heard_the_look_back_decides() {
-    for (first, sure, calls, sleeps) in [
-        ("yes", "no", true, true),
-        ("yes", "no", false, false),
-        ("yes", "perhaps", true, true),
-        ("no", "no", false, false),
+    for (first, sure, counts, calls, sleeps) in [
+        ("yes", "no", "no", true, true),
+        ("yes", "no", "yes", true, true),
+        ("yes", "no", "no", false, false),
+        ("yes", "perhaps", "no", true, true),
+        ("no", "", "yes", false, false),
     ] {
-        let what = format!("{first}, {sure}, {calls}");
+        let what = format!("{first}, {sure}, {counts}, {calls}");
+        let mute = json!({"name": "volume", "value": "mute"});
         let look = match calls {
-            true => Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+            true => {
+                (Turn::says(&[]).calling("set_setting", mute)).calling(acts::GO_TO_SLEEP, json!({}))
+            }
             false => Turn::says(&["nothing"]),
         };
         let turns = vec![
@@ -23399,20 +23403,30 @@ async fn in_doubt_whether_they_want_to_be_heard_the_look_back_decides() {
             look.undone(),
             Turn::says(&["I'll only hear my name now."]),
         ];
-        let (mind, model, _, stage, kept) = in_a_room(Room::default(), Some(Went::Did), turns);
-        (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+        let stage = Stage {
+            settings: vec![volume_down()],
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 10}})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+        .answering(acts::GATE_MUTE, Ok(json!({})));
+        let (stage, kept) = (Arc::new(stage), Arc::new(Kept::default()));
+        let model = Scripted::new(turns);
+        let room = Arc::new(Room::default());
+        let mind = Mind::new(model.clone(), room, kept.clone(), stage.clone());
         let mut judged = vec![Turn::says(&[first]).unheard()];
         if first == "yes" {
             judged.push(Turn::says(&[sure]).sure());
-            // Of its own accord the look would be left out.
-            judged.push(Turn::says(&["no"]).undone());
         }
+        judged.push(Turn::says(&[counts]).undone());
         mind.thinks_first_with(Scripted::new(judged));
-        mind.hear_aloud(said_ago("h-1.2-3", "I'd rather you didn't hear this", 1))
-            .await;
+        let they = "I'd rather you didn't hear this";
+        mind.hear_aloud(said_ago("h-1.2-3", they, 1)).await;
         mind.sleep_seen_to().await;
-        let slept = (stage.asked().iter()).any(|(service, ..)| *service == "gate/mute");
-        assert_eq!(slept, sleeps, "{what}");
+        let asks = |of: &str| stage.asked().iter().any(|(service, ..)| *service == of);
+        assert_eq!(asks("gate/mute"), sleeps, "{what}");
+        assert_eq!(asks(ACT_CALL.name), calls && counts == "yes", "{what}");
         let asked = model.asked();
         let told = asked[1].words.contains("call go_to_sleep now");
         assert_eq!(told, first == "yes", "{what}: {}", asked[1].words);

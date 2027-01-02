@@ -747,7 +747,7 @@ shut." and stayed awake. So a question of its own goes beside the talk's request
 thinks first alone): do they want the lamp not to hear them from now on? **Behind a yes a second one** (`unheard_sure.md`): is it said to the lamp,
 about its own ears, and for now? Both yes, and it sleeps. One question alone lost wishes or slept on "Give me fifteen seconds.", with the timer set
 beside it. **A yes to the first alone is a doubt:** nothing is done, and the look back at the answer is told that they may not want to be heard; it has the
-whole talk before it, and shuts the lamp's ears with `go_to_sleep` or leaves them open. In a line called by its name it goes out as the answer is begun, in any other once the
+whole talk before it, and shuts the lamp's ears with `go_to_sleep` or leaves them open; where nobody counts on the answer that is all such a look may do. In a line called by its name it goes out as the answer is begun, in any other once the
 line is known to be the lamp's. Nobody waits for it. With a yes before the talk's first word the mind itself calls `go_to_sleep`, lets the answer begun meanwhile go, and the talk answers from
 what the call gave back. With a later yes the lamp sleeps once that answer is over, whatever it said, and what they say until then counts as after
 any wish to sleep ("no, stay with us"). Each line has its own question, and a yes to a later one counts while an earlier line's is still out:

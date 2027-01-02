@@ -2924,7 +2924,7 @@ impl Mind {
                 if !std::mem::replace(&mut counted, true) {
                     // From here on: the next answer may be made before this ends.
                     (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
-                    // That they may not want to be heard is for this look, whatever it has said, and for nobody else.
+                    // In doubt whether they want to be heard there is a look, also where nobody counts on what it said.
                     if let Some(told) = answer.may_be_unheard.take() {
                         let turned = self.turned.notified();
                         in_doubt = self.newest.load(Ordering::SeqCst) == turn
@@ -2935,12 +2935,7 @@ impl Mind {
                     }
                     // One that chose silence, and did nothing or only stopped, promised nothing: a look back at a "stop" took a
                     // reminder away that nobody heard of (30 Dec). A no to what a skill had it say is still asked about below.
-                    if in_doubt {
-                        eprintln!(
-                            "pai-mind: line {}: the look back is told that they may not want to be heard",
-                            line.line
-                        );
-                    } else if answer.chose_quiet
+                    if answer.chose_quiet
                         && answer.called == answer.stops
                         && answer.text.trim().is_empty()
                     {
@@ -2956,7 +2951,13 @@ impl Mind {
                         }
                     }
                 }
-                let undone = match counts {
+                if in_doubt {
+                    eprintln!(
+                        "pai-mind: line {}: the look back is told that they may not want to be heard",
+                        line.line
+                    );
+                }
+                let undone = match counts || in_doubt {
                     true => {
                         let ended = self
                             .left_undone(turn, line, &ask, (own.as_deref(), in_doubt), answer)
@@ -2988,6 +2989,9 @@ impl Mind {
                 let calls: Vec<Call> = (calls.into_iter())
                     .filter(|call| undone::may_follow(&acts::as_run(call.clone(), &skills).name))
                     .filter(|call| call.name != acts::ACT || !self.was_marked(answer, call))
+                    // Nobody counts on the answer, so this look is for that doubt alone: without [`undone::counts_on`] one
+                    // carried out 11 of 40 offers that nobody had answered (27 Dec; Reviewer 4 on #13470).
+                    .filter(|call| counts || call.name == acts::GO_TO_SLEEP)
                     .collect();
                 // What it found waits for whether the lamp goes to sleep, and a newer line for nothing.
                 if !calls.is_empty() {
