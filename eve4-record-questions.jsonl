@@ -1,0 +1,73 @@
+{"id": "e4001", "category": "work", "after": "d20-100", "text": "What's still missing before the shop can open?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4002", "category": "work", "after": "d20-100", "text": "When is the shop going to open?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4003", "category": "work", "after": "d20-100", "text": "How many pieces are in the shop now?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4004", "category": "work", "after": "d20-100", "text": "What's the picture on the start page?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4005", "category": "work", "after": "d20-100", "text": "How can customers pay?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4006", "category": "work", "after": "d20-100", "text": "What does shipping cost?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4007", "category": "work", "after": "d20-100", "text": "What was wrong with the cart on the phone?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4008", "category": "work", "after": "d20-100", "text": "Why did the confirmation mail not arrive?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4009", "category": "work", "after": "d20-100", "text": "What did I leave out of the shop for now?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4010", "category": "work", "after": "d20-100", "text": "What does the big blue bowl cost?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4011", "category": "work", "after": "d20-100", "text": "Where did I leave off with the shop?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4012", "category": "work", "after": "d20-100", "text": "What was on that yellow note?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4013", "category": "office", "after": "d20-100", "text": "How long was the presentation allowed to be for Mrs. Riedel?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4014", "category": "office", "after": "d20-100", "text": "How many slides does the presentation have?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4015", "category": "office", "after": "d20-100", "text": "How did the presentation go?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4016", "category": "office", "after": "d20-100", "text": "How long did I take when I rehearsed it?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4017", "category": "office", "after": "d20-100", "text": "What does Mrs. Riedel want from me?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4018", "category": "office", "after": "d20-100", "text": "When am I off over Christmas?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4019", "category": "learning", "after": "d20-100", "text": "When is my exam?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4020", "category": "learning", "after": "d20-100", "text": "How did I do in the last mock exam?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4021", "category": "learning", "after": "d20-100", "text": "How many points do I need?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4022", "category": "learning", "after": "d20-100", "text": "Who was it that could explain the critical path?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4023", "category": "learning", "after": "d20-100", "text": "What did I decide to do every evening until the exam?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4024", "category": "learning", "after": "d20-100", "text": "Which chapter did I learn last?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4025", "category": "learning", "after": "d20-100", "text": "Who pays for my exam?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4026", "category": "plans", "after": "d20-100", "text": "What did I want to do tonight?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4027", "category": "plans", "after": "d20-100", "text": "What's tomorrow?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4028", "category": "plans", "after": "d20-100", "text": "What did I change on the presentation on Friday?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4029", "category": "plans", "after": "d20-100", "text": "What do I have on this week?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4030", "category": "already", "after": "d20-100", "text": "Did I ever fix the cart on the phone?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4031", "category": "already", "after": "d20-100", "text": "Is the free shipping in already?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4032", "category": "already", "after": "d20-100", "text": "Is the waiting list for the club done?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4033", "category": "already", "after": "d20-100", "text": "Did I put the new strings on?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4034", "category": "already", "after": "d20-100", "text": "Have I put all of Clara's pieces in?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4035", "category": "already", "after": "d20-100", "text": "Have I passed a mock exam yet?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4036", "category": "already", "after": "d20-100", "text": "Did I send Mrs. Riedel the holiday list?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4037", "category": "sum", "after": "d20-100", "text": "What did I get done last week?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4038", "category": "sum", "after": "d20-100", "text": "Bring me up to date on the shop.", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4039", "category": "sum", "after": "d20-100", "text": "What did I build before the shop?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4040", "category": "evening", "after": "d20-100", "text": "Is it time for my tea yet?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4041", "category": "evening", "after": "d20-100", "text": "How late do I usually work?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4042", "category": "evening", "after": "d20-100", "text": "On which evening was I up the longest?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4043", "category": "evening", "after": "d20-100", "text": "What do I do on Fridays to relax?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4044", "category": "evening", "after": "d20-100", "text": "What happened when I watched the film?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4045", "category": "evening", "after": "d20-100", "text": "On how many evenings did I learn for the exam last week?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4046", "category": "evening", "after": "d20-100", "text": "When did I last play the guitar?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4047", "category": "felt", "after": "d20-100", "text": "Why was I so down last Tuesday?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4048", "category": "felt", "after": "d20-100", "text": "What was it again with Stefan?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4049", "category": "felt", "after": "d20-100", "text": "What was I so glad about on the Thursday when I came home late?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4050", "category": "felt", "after": "d20-100", "text": "When did my shoulder start to hurt?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4051", "category": "people", "after": "d20-100", "text": "What was wrong with Matti?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4052", "category": "people", "after": "d20-100", "text": "Why did Clara want the shop earlier?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4053", "category": "people", "after": "d20-100", "text": "When did I last talk to Clara?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4054", "category": "people", "after": "d20-100", "text": "What did Ms. Haas give me for the page?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4055", "category": "before", "after": "d20-100", "text": "Why could two people book the same place?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4056", "category": "before", "after": "d20-100", "text": "How many people can climb at once by the club's rules?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4057", "category": "before", "after": "d20-100", "text": "How many bookings were there on the first evening?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4058", "category": "before", "after": "d20-100", "text": "Which string broke on my guitar?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4059", "category": "before", "after": "d20-100", "text": "What did the exam cost?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4060", "category": "before", "after": "d20-100", "text": "What did I do about the rattling window?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4061", "category": "before", "after": "d20-100", "text": "When did I play \"Blackbird\" to the end for the first time?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4062", "category": "itself", "after": "d20-100", "text": "What should you remind me of tonight?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4063", "category": "itself", "after": "d20-100", "text": "What did you do when I fell asleep?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4064", "category": "itself", "after": "d20-100", "text": "What did you quiz me on the last time?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4065", "category": "itself", "after": "d20-100", "text": "How many did I get right when you quizzed me the last time?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4066", "category": "never", "after": "d20-100", "text": "What did Stefan say about the shop?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4067", "category": "never", "after": "d20-100", "text": "Was Clara ever here?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4068", "category": "never", "after": "d20-100", "text": "When does my train go tomorrow?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4069", "category": "never", "after": "d20-100", "text": "When do Matti and I go climbing next?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4070", "category": "never", "after": "d20-100", "text": "Which song did you play for me on Wednesday?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4071", "category": "never", "after": "d20-100", "text": "What did Ms. Haas say about the shop?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4072", "category": "never", "after": "d20-100", "text": "What did Nina say about my presentation?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}
+{"id": "e4073", "category": "never", "after": "d20-100", "text": "When did I call Mother?", "at_ms": 1797248700000, "who": "Paul", "rule": {}, "evidence": []}

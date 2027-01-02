@@ -15,8 +15,11 @@ MANY = {"desk": {"HABIT.coffee": "1.4 1.7 2.4 2.8 3.4 3.8 4.5 4.7 5.3 5.6 8.6 9.
                  "HABIT.stretch": "1.6 3.7 5.4 8.5 11.4", "HABIT.night": "1.13 2.13 3.15 4.12 5.13 6.9 7.8 8.11 9.12 10.11 11.11 12.9 13.9 14.9"},
         "evening": {"HABIT.home": "1.1 2.1 3.1 5.1 6.1 7.1 8.1 9.1 10.1", "HABIT.tea": "1.5 2.4 3.5 4.4 6.4 7.4 8.5 9.5", "HABIT.night": "1.8 2.6 4.6 6.7 7.7 8.7 9.7"},
         "day": {"HABIT.three": "1.2 2.2 3.2 4.2 5.2", "HABIT.lunch": "1.7 2.7 3.7 4.7 5.7", "HABIT.stop": "1.10 2.13 4.11"},
+        "day4": {"HABIT.lunch": "16.7 17.7 18.7 19.7 20.7", "HABIT.stop": "1.6 2.6 3.7 4.6 6.6 7.6 8.5 9.6 11.5 12.5 13.5 14.5 16.10 17.13 19.11"},
+        "eve4": {"HABIT.tea": "1.4 2.4 3.3 4.4 6.4 7.4 8.3 9.3 11.5 12.4 13.5 14.4 16.4 17.4 18.5 19.5", "HABIT.night": "1.5 2.5 3.5 4.5 6.5 7.6 8.5 9.5 11.8 12.6 14.6 16.7 17.7 18.7 19.7"},
         "office": {"HABIT.three": "1.2 2.2 3.2 4.2 5.2", "HABIT.lunch": "1.7 2.6 3.7 4.7 5.7", "HABIT.home": "1.10 2.12 4.11"}}
 BY = {"desk": {"S.ana": r"(?i)sister", "PLACE.mug": r"(?i)mug.*left of the laptop|left of the laptop.*mug", "PLACE.glasses": r"(?i)glasses.*(red )?notebook|notebook.*glasses"}, "evening": {},
+      "day4": {}, "eve4": {},
       "day": {"HABIT.greentea": r"(?i)(green tea|thermos)", "HABIT.pen": r"(?i)taps.*pen|pen.*taps"},
       "office": {"HABIT.greentea": r"(?i)(green tea|thermos)", "HABIT.pen": r"(?i)taps.*pen|pen.*taps"}}
 def rows(p): return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
@@ -25,12 +28,17 @@ def write(p, R):
         for r in R: f.write(json.dumps(r, ensure_ascii=False) + "\n")
 def world(w): return json.load(open(f"{HERE}/{w}/world.json"))
 def days(w):
-    for d in range(1, len(world(w)["dates"]) + 1):
+    W = world(w); then = W.get("then"); own = then["shift"] if then else len(W["dates"])
+    for d in range(1, own + 1):
         p = f"{HERE}/{w}/days/{d:02}.tsv"
         if os.path.exists(p): yield d, [l.rstrip("\n").split("\t") for l in open(p, encoding="utf-8") if l.strip()]
+    if then:  # the last weeks are another world's days, their facts counted on
+        for d, L in days(then["world"]): yield d + own, [[*r[:3], re.sub(r"(\d+)\.(\d+)", lambda m: f"{int(m[1]) + own}.{m[2]}", r[3])] if len(r) == 4 else r for r in L]
 def facts(w):
-    t = re.split(r"\n## (?:Day by day|Evening by evening)", open(f"{HERE}/{w}/bible.md", encoding="utf-8").read())[1]; n = len(world(w)["dates"])
-    return {m for m in re.findall(r"(?<![\d.])(\d{1,2}\.\d{1,2}) ", t) if 1 <= int(m.split(".")[0]) <= n}
+    W = world(w); then = W.get("then"); p = f"{HERE}/{w}/bible.md" if not then else f"{HERE}/{w}/before.md"; n = then["shift"] if then else len(W["dates"])
+    t = re.split(r"\n## (?:Day by day|Evening by evening)", open(p, encoding="utf-8").read())[1]
+    t = re.sub(r"(?m)^### .*$", "", t); F = {m for m in re.findall(r"(?:^|(?<=\. )|(?<=\.\* )|(?<=\n))(\d{1,2}\.\d{1,2}) ", t) if 1 <= int(m.split(".")[0]) <= n}
+    return F | ({f"{int(f.split('.')[0]) + n}.{f.split('.')[1]}" for f in facts(then["world"])} if then else set())
 DO, ARGS = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
 if DO == "check":
     for w in ARGS:
@@ -53,7 +61,7 @@ elif DO == "make":
         for k, v in BY[w].items(): where[k] = [l["id"] for l in lines if re.search(v, l["text"])][:12]
         asked = int(datetime.fromisoformat(W["asked"]).replace(tzinfo=ZONE).timestamp() * 1000); Q, K = [], []
         for i, l in enumerate(x for x in open(f"{HERE}/{w}/questions.tsv", encoding="utf-8") if x.strip()):
-            kind, text, key, fs, note = l.rstrip("\n").split("\t"); q = f"{w[0]}{i + 1:03}"
+            kind, text, key, fs, note = l.rstrip("\n").split("\t"); q = f"{w[0]}{w[-1] if w[-1].isdigit() else ''}{i + 1:03}"
             Q.append({"id": q, "category": kind, "after": lines[-1]["id"], "text": text, "at_ms": asked, "who": W["by"], "rule": {}, "evidence": []}); K.append({"id": q, "world": w, "kind": kind, "text": text, "key": key, "note": note, "facts": fs, "proof": [x for f in fs.split() for x in where.get(f, [])]})
         write(f"{out}/lines.jsonl", lines); write(f"{out}/questions.jsonl", Q); write(f"{HERE}/{w}/keys.jsonl", K)
         print(w, "lines", len(lines), "| letters", sum(len(l["text"]) for l in lines), "| talks", talk, "| questions", len(Q), "| no proof in the record:", [k["text"][:40] + " " + k["facts"] for k in K if not k["proof"] and k["kind"] != "never" and not k["facts"].startswith("NONE")])
@@ -76,7 +84,7 @@ elif DO == "count":
             g = 1 if v == "right" else 0 if v else sum(y == "right" for y in m[:2]) / 2
             for c in ("all", k["world"], k["world"] + "/" + k["kind"], "never" if k["kind"] == "never" else "happened"): T[s][c] += g; T[s][c + "#"] += 1
             T[s][v or "open"] += 1
-    ws = [w for w in ("day", "evening", "desk", "office") if any(t[w + "#"] for t in T.values())]; one = next(iter(T.values()))
+    ws = [w for w in ("day4", "eve4", "day", "evening", "desk", "office") if any(t[w + "#"] for t in T.values())]; one = next(iter(T.values()))
     print("| system | right | " + " | ".join(f"{world(w)['name']}, of {max(t[w + '#'] for t in T.values())}" for w in ws) + " | did happen | never did | partly | untrue | doesn't know | open |\n|---|" + "---:|" * (len(ws) + 7))
     for s, t in sorted(T.items(), key=lambda x: -x[1]["all"] / x[1]["all#"]): print(f"| {s} | **{t['all']:g}** of {t['all#']} | " + " | ".join(f"{t[w]:g}" for w in ws) + f" | {t['happened']:g} of {t['happened#']} | {t['never']:g} of {t['never#']} | {t['partly']} | {t['wrong']} | {t['unknown']} | {t['open']} |")
     for w in ws:
