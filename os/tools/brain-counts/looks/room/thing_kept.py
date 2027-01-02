@@ -24,7 +24,7 @@ asked of 91, 2 gone ones taken for still there. *Two faults of mine were in that
 **The second, by the joints, found the place, 533 of 810 and 2 wrong, but took 47 gone ones of 810 and 25 of another room for still there:** a light mug before a light wall changes no cell by enough.
 **The third, this one, asks besides that the outlines about it are the same,** `OUTLINE` in a window of 21 points. The two numbers were chosen on the recordings with an even number, out of twelve pairs that
 differed little; the bars are held against the others alone, which nobody had looked at for it.
-**With the head where it stood** (`--stays`, 1 January) the lamp goes by the light alone (`Grey::still_at`), no outline: may its picture stay, whoever sits there by now? "Nothing at all is different" is the
+**With the head where it stood** (`--stays`, 1 January) the lamp went by the light alone (`Grey::still_at`) until 2 January, and 10 gone ones of 810 were still there for it. Since then the outline has to be the same here too: may its picture stay, whoever sits there by now? "Nothing at all is different" is the
 other way, `Grey::differs`, and with somebody in the picture it's hardly ever so. No bars, it says which of the two to take.
 **What it can't show:** our lens, whose picture is bent at the rim, an arm that lifts, and a bright thing on something as bright."""
 import concurrent.futures, pathlib, random, sys, tempfile  # noqa: E401
@@ -57,12 +57,12 @@ def is_other(now, was, right, down, top, left):
 
 
 def same_outline(was, now, way, at):
-    """Structure and contrast in one window about `at` in the newer one, never light: 1 the same, 0 nothing. However the two lie within a point."""
+    """Structure and contrast in one window about `at` in the newer one, never light: 1 the same, 0 nothing. However the two lie within a point. None where too little of both is there to say."""
     (right, down), column, row = way, round(at[0] * WIDE), round(at[1] * HIGH)
     y, yy = max(1, row - AROUND, 1 - down), min(HIGH - 1, row + AROUND + 1, HIGH - 1 - down)
     x, xx = max(1, column - AROUND, 1 - right), min(WIDE - 1, column + AROUND + 1, WIDE - 1 - right)
     if yy - y <= AROUND or xx - x <= AROUND:
-        return 0.0
+        return None
     here, like = now[y:yy, x:xx], []
     for a in (right - 1, right, right + 1):
         for b in (down - 1, down, down + 1):
@@ -93,7 +93,7 @@ def kept(was, now, at, turned):
     if any(is_other(now, was, *way, t, side) for t in range(top, low, CELL) for side in range(left, right, CELL)):
         return None
     place = at[0] - way[0] / WIDE, at[1] - way[1] / HIGH
-    return place if all(0 <= part <= 1 for part in place) and same_outline(was, now, way, place) >= OUTLINE else None
+    return place if all(0 <= part <= 1 for part in place) and (same_outline(was, now, way, place) or 0) >= OUTLINE else None
 
 
 def seen(still, turn):
@@ -190,17 +190,20 @@ def several(rooms):
 
 
 def still_at(was, now, at):
-    """As `Grey::still_at`: the same from one stand, by the light alone."""
+    """As `Grey::still_at`: the same from one stand, in light and in outline; at the very edge, where no outline can be held, by the light alone."""
     was, now = was.astype(int), now.astype(int)
     (left, right), (top, low) = about(at[0], WIDE), about(at[1], HIGH)
     is_same = lambda way: not any(is_other(now, was, *way, t, side) for t in range(top, low, CELL) for side in range(left, right, CELL))  # noqa: E731
+    def is_alike(way, place):
+        alike = same_outline(was, now, way, place)
+        return alike is None or alike >= OUTLINE
     if is_same((0, 0)):
-        return at
+        return at if is_alike((0, 0), at) else None
     x, y, less = (max(left, CELL), min(right, WIDE - CELL)), (max(top, CELL), min(low, HIGH - CELL)), CELL - 1
     apart = lambda way: (abs(now[y[0]:y[1], x[0]:x[1]] - was[y[0] + way[1]:y[1] + way[1], x[0] + way[0]:x[1] + way[0]]).sum(), abs(way[0]) + abs(way[1]))  # noqa: E731
     way = min(((a, b) for a in range(-less, less + 1) for b in range(-less, less + 1)), key=apart)
     place = at[0] - way[0] / WIDE, at[1] - way[1] / HIGH
-    return place if is_same(way) and all(0 <= part <= 1 for part in place) else None
+    return place if is_same(way) and all(0 <= part <= 1 for part in place) and is_alike(way, place) else None
 
 
 def nothing_differs(was, now):

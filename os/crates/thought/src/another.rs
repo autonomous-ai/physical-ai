@@ -111,7 +111,8 @@ impl Grey {
 
     /// Where what lies `at` in the picture `was` is in this one, each a part of the picture. None where the two show something else there or right
     /// beside it, whatever else is the same: a hand that takes the cup changes nothing but that. Only what lies around it is laid on each other, as it
-    /// breathes with the lamp or is pushed a little: laid on each other whole, they followed whoever moved beside it.
+    /// breathes with the lamp or is pushed a little: laid on each other whole, they followed whoever moved beside it. And its outline is the same
+    /// ([`OUTLINE`]), or a light mug that is gone from before a light wall is taken for still there: it changes no cell by enough.
     pub fn still_at(&self, was: &Self, (x, y): (f32, f32)) -> Option<(f32, f32)> {
         let (across, along) = (around(x, WIDE), around(y, HIGH));
         let is_same = |shift: (isize, isize)| {
@@ -120,10 +121,15 @@ impl Grey {
                 beside.all(|left| !self.is_other_in(was, shift, top, left))
             })
         };
+        // At the picture's very edge there is too little to hold an outline against, and the light alone has the word.
+        let is_alike = |shift: (isize, isize), now: (f32, f32)| {
+            let alike = self.outline(was, shift, now);
+            alike.is_none_or(|alike| alike >= OUTLINE)
+        };
         // Nothing differs as they lie: it is where it was. For a thing as bright as what it lies on every way to lay them on each other is as good, the
         // camera's noise chose one, up to nine points off, and the head would have gone after it each second.
         if is_same((0, 0)) {
-            return Some((x, y));
+            return is_alike((0, 0), (x, y)).then_some((x, y));
         }
         // Only what both show, however they lie on each other.
         let (inner_across, inner_along) = (inside(&across, WIDE), inside(&along, HIGH));
@@ -139,7 +145,8 @@ impl Grey {
             y - shift.1 as f32 / HIGH as f32,
         );
         let within = |at: f32| (0.0..=1.0).contains(&at);
-        (is_same(shift) && within(now.0) && within(now.1)).then_some(now)
+        let is_there = is_same(shift) && within(now.0) && within(now.1) && is_alike(shift, now);
+        is_there.then_some(now)
     }
 
     /// The same once the head has turned: by the joints, a thing that stands still has moved by `turned` in the picture since, to the right and down, in parts of it. Looked for
@@ -189,12 +196,18 @@ impl Grey {
             y - shift.1 as f32 / HIGH as f32,
         );
         let is_there = is_same && within(now.0) && within(now.1);
-        (is_there && self.outline(was, shift, now) >= OUTLINE).then_some(now)
+        let alike = self.outline(was, shift, now);
+        (is_there && alike.is_some_and(|alike| alike >= OUTLINE)).then_some(now)
     }
 
     /// How alike the outlines about `at` are to the other picture's, which lies `right` and `down` of this one: 1 the same, 0 nothing. Never the light: a light mug before a light wall
-    /// changes no cell by enough, and its edge is there or isn't.
-    fn outline(&self, other: &Self, (right, down): (isize, isize), at: (f32, f32)) -> f32 {
+    /// changes no cell by enough, and its edge is there or isn't. None where too little of both is there to say.
+    fn outline(
+        &self,
+        other: &Self,
+        (right, down): (isize, isize),
+        at: (f32, f32),
+    ) -> Option<f32> {
         let window = |at: f32, most: usize, by: isize| {
             let (at, most) = ((at * most as f32).round() as isize, most as isize);
             let from = (at - AROUND).max(1).max(1 - by);
@@ -203,7 +216,7 @@ impl Grey {
         let (across, along) = (window(at.0, WIDE, right), window(at.1, HIGH, down));
         let size = |part: &Range<isize>| part.end - part.start;
         if size(&across) <= AROUND || size(&along) <= AROUND {
-            return 0.0;
+            return None;
         }
         let points = |of: &Self, (right, down): (isize, isize)| -> Vec<f32> {
             let lines = along.clone().flat_map(|y| {
@@ -223,11 +236,11 @@ impl Grey {
         };
         let spread = goes(&here, &here);
         let ways = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (right + x, down + y)));
-        ways.map(|way| {
+        let alike = ways.map(|way| {
             let there = points(other, way);
             (2.0 * goes(&here, &there) + FLAT) / (spread + goes(&there, &there) + FLAT)
-        })
-        .fold(0.0, f32::max)
+        });
+        Some(alike.fold(0.0, f32::max))
     }
 
     /// How far the two are from each other there, all points together, with the other one that much to the right and down.
@@ -435,7 +448,7 @@ impl Pictures {
     }
 }
 
-/// How alike the outlines about a thing have to be once the head has turned, in a window of so many points to each side; and what is added so that two bare spots are alike, whatever their grain.
+/// How alike the outlines about a thing have to be for it to be the same one, in a window of so many points to each side; and what is added so that two bare spots are alike, whatever their grain.
 const OUTLINE: f32 = 0.8;
 const AROUND: isize = 10;
 const FLAT: f32 = 60.0;
@@ -569,6 +582,24 @@ mod tests {
             assert_eq!(mug(left, top).still_at(&mug(left, top), at), Some(at));
             assert_eq!(desk(0, |_, _| None).still_at(&mug(left, top), at), None);
         }
+    }
+
+    /// A light mug with a thin dark rim before a light wall: gone, it changes no cell by enough, and its outline is missing.
+    #[test]
+    fn a_light_thing_that_is_gone_is_not_still_there() {
+        let wall = |has_mug: bool| {
+            let light = |at: usize| match (at % WIDE, at / WIDE) {
+                (20..=34, 50..=66) if !has_mug => 200,
+                (20 | 34, 50..=66) | (20..=34, 50 | 66) => 160,
+                (20..=34, 50..=66) => 206,
+                _ => 200,
+            };
+            Grey((0..WIDE * HIGH).map(light).collect())
+        };
+        let (was, gone, at) = (wall(true), wall(false), (27.0 / 160.0, 58.0 / 120.0));
+        assert_eq!(wall(true).still_at(&was, at), Some(at));
+        assert_eq!(gone.differs(&was), 0, "by the light alone it is there");
+        assert_eq!(gone.still_at(&was, at), None);
     }
 
     /// The head has turned, and the joints say by how much, a little wrong: the mug is where it stands now. Not once it is gone, also a light one before a light wall, nor where nobody says that

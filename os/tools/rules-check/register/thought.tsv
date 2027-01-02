@@ -3,7 +3,7 @@ thought/another.rs CELL	signal	How many points of the small picture make a cell:
 thought/another.rs FLAT	signal	so that two empty spots are alike whatever their grain: the constant of the structural comparison (SSIM), as in room_memory.rs
 thought/another.rs HIGH	signal	The size the camera's picture is made small to before it is held against the last thought's
 thought/another.rs MUCH	signal	How much of the picture is another one at once: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
-thought/another.rs OUTLINE	signal	How alike the outlines about a thing are once the head has turned, to be the same thing: chosen on half of forty-five films and held on the others (thing_kept.py, 1 January). Below it the model is asked where the thing is, as before
+thought/another.rs OUTLINE	signal	How alike the outlines about a thing are, to be the same thing: chosen on half of forty-five films and held on the others (thing_kept.py, 1 January). Below it the model is asked where the thing is, as before
 thought/another.rs SECOND_US	signal	Between which two pictures it's told whether anything moves: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
 thought/another.rs SOME	signal	How much of the picture is another one once nothing moves: by the PM's half hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
 thought/another.rs STEP	signal	pai-eyes' own measure for a cell that changed (CELL_STEP), above the camera's noise. It tells one picture from another; what the lamp does with a new one is the model's
