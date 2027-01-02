@@ -17507,3 +17507,30 @@ async fn a_thought_that_has_a_faced_line_is_not_let_go_for_its_verdict() {
         assert_eq!(cut, !faced, "{faced}: {out:?}");
     }
 }
+
+/// The page of what was is written from each thought's own record. A wish to say something that nobody has heard stands in none of them there: a page had the lamp waiting for the answer to a question it had wanted to ask ten times and never asked aloud.
+#[tokio::test]
+async fn what_nobody_has_heard_is_no_question_on_its_page() {
+    let (_model, mut stream) = found_no_room(&[RECORD]).await;
+    // Kept for when there is room, it is told in no entry that nobody heard it.
+    until_said(&mut stream, 4_000_000, &among(true)).await;
+    let told = stream.history();
+    let wish = told
+        .iter()
+        .filter(|(_, answer)| answer.contains("- talk: "));
+    assert_eq!(wish.count(), 1, "the history keeps it: {told:?}");
+    let page = stream.for_its_page(told.len());
+    assert!(
+        page.iter().all(|(_, answer)| !answer.contains("- talk: ")),
+        "{page:?}"
+    );
+    assert_eq!(stream.for_its_page(1).len(), 1);
+    // Another wish of the same record stays.
+    let two =
+        "actions:\n- talk: ask about the dog\n- talk: say hello {\"when\": \"they turn to you\"}\n";
+    assert_eq!(
+        record::without_talks(two, &["ask about the dog"]),
+        "actions:\n- talk: say hello {\"when\": \"they turn to you\"}"
+    );
+    assert_eq!(record::without_talks(two, &[]), two);
+}

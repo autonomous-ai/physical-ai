@@ -594,6 +594,19 @@ fn body_name(what: &str, left: bool) -> Option<&'static str> {
         .find(|known| *known == name)
 }
 
+/// The model's answer without those of its `talk` actions whose words are among `left_out`.
+pub fn without_talks(text: &str, left_out: &[&str]) -> String {
+    let wished = |line: &str| {
+        let (label, rest) = labelled(line)?;
+        let words = rest.split('{').next().unwrap_or_default();
+        (kind(label.trim()) == Some(Kind::Talk)).then(|| cut(words))
+    };
+    let lines = text.lines().enumerate();
+    let lines = lines
+        .filter(|(_, line)| wished(line).is_some_and(|words| left_out.contains(&words.as_str())));
+    without(text, &lines.map(|(n, _)| n).collect::<Vec<_>>())
+}
+
 /// The model's answer without the actions on its lines `left_out`, as the stream's history keeps
 /// it: the model writes again what it sees it wrote. An answer to a person left standing there came
 /// back as a remark of the lamp's own in 6 of 9 runs, though it was never sent (core-loop-m2's

@@ -877,6 +877,7 @@ summary is asked again only once the history has grown by another entry. After t
 the page and the entries since.
 
 **What happened belongs on it, and how things are doesn't** (`deploy/robots/lamp/thought/page.md`): whether its body works, its light and who is there now, each moment tells anew. A page is written from the one before, so nothing takes such a thing off again: "the body still does not work" was so for two minutes at a switch, and stood on 51 of a day's 186 pages. **Owed** is what the lamp has promised somebody, or somebody has asked it for and hasn't had yet; its own questions that nobody answered were on 169 of them (28 December, #13038).
+**A question of its own is over once the one it was for has gone, and what nobody has heard was never asked** (#13470, 2 January). A page had the lamp waiting for 48 minutes for somebody's answer, and whoever sat down next was asked about it; and another was told aloud that it still waited for the answer to what it had wanted to ask ten times and never said. So what it wished to say and nobody has heard stands in no record that the page is written from (`Stream::for_its_page`): what found no room is told in no entry either, so nothing there said that it wasn't asked.
 
 **The page says from when to when it is** ("Your page of what was, from 08:01 on Monday 21 December 2026 to 00:14 on Tuesday 22 December 2026"), and in it
 each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next

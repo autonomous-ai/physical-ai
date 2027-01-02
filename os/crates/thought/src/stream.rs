@@ -4787,6 +4787,31 @@ impl Stream {
         }
     }
 
+    /// The `older` first entries of the history as the page of what was is written from them: what it wished to say and nobody has heard stands in no record of them. What came of it is told in
+    /// the entry that it came by; beside the wish itself nothing said so, and a page had it waiting for the answer to a question that it had never asked aloud (hear-m2 and Reviewer 1 on #13470, 2 January).
+    pub(crate) fn for_its_page(&self, older: usize) -> Vec<(String, String)> {
+        let acts = || {
+            self.past.iter().filter_map(|past| match &past.what {
+                What::Act(act) => Some((act.asked.as_deref()?, act.did.went.as_str())),
+                _ => None,
+            })
+        };
+        let talk = format!("{} ", record::name(ActionKind::Talk));
+        let unheard: Vec<&str> = acts()
+            .filter(|(_, went)| went.starts_with("not said"))
+            .filter(|(asked, _)| {
+                !acts().any(|(other, went)| other == *asked && !went.starts_with("not said"))
+            })
+            .filter_map(|(asked, _)| asked.strip_prefix(&talk))
+            .collect();
+        let mut told = self.history();
+        told.truncate(older);
+        for (_, answer) in &mut told {
+            *answer = record::without_talks(answer, &unheard);
+        }
+        told
+    }
+
     /// How long the history is, in characters.
     pub fn chars(&self) -> usize {
         (self.history().iter())
@@ -8831,7 +8856,7 @@ impl Stream {
             && self.chars() > LONG_CHARS
         {
             let older = self.conversation.exchanges() - KEEP_EXCHANGES;
-            let ask = self.conversation.summary_ask(&self.history()[..older]);
+            let ask = self.conversation.summary_ask(&self.for_its_page(older));
             self.summary_failed_at = None;
             self.summarising = Some(Summarising {
                 older,
