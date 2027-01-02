@@ -693,7 +693,7 @@ export class Glow {
     this._timer = null;
   }
 
-  async _clock() {
+  async _clock(tell = false) {
     // Read anew each time: this computer's own clock may have stood still in between, asleep. Only
     // while the robot is silent is the last one read on this connection counted on instead.
     const state = await this._robot.latest("expression/state", { timeout: 2 });
@@ -704,6 +704,8 @@ export class Glow {
       if (fresh) return stamp;
       throw new ServiceError("light/request needs the robot's clock from expression/state, and none came");
     }
+    // Said at a light's first asking: the robot's light may be gone for good, and nothing would show.
+    if (!fresh && tell) console.warn("robot: it has been silent for a moment (nothing came on expression/state); the light is asked for all the same, but it may not come");
     return { clock_id: kept.clock_id, at_us: kept.at_us + Math.round((performance.now() - kept.came) * 1000) };
   }
 
@@ -712,7 +714,7 @@ export class Glow {
     const left = this._ends === null ? null : (this._ends - Date.now()) / 1000;
     if (left !== null && left <= 0) return this._over();
     const hold = left === null ? LIGHT_HOLD : Math.min(left, LIGHT_HOLD);
-    const stamp = await this._clock();
+    const stamp = await this._clock(this._timer === null);
     if (this._done) return; // release() may have run while the clock was pending.
     const claim = { ...this._claim, clock_id: stamp.clock_id, until_us: stamp.at_us + Math.round(hold * 1e6) };
     this._robot.publish("light/request", { claim, light: this._light });
