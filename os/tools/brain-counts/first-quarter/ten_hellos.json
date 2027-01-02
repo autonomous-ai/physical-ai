@@ -1,0 +1,29 @@
+{
+  "what": "A first hello without the lamp's name, ten times: is it taken as said to the lamp? (#13470, 8302042613)",
+  "before_each": "a fresh test memory, so that nothing said before is left in world/state (happened): the model that says whom a line is for is told all of it. The lamp awake, the room quiet.",
+  "each": [
+    {"for_s": 90, "shows": "an empty desk, until world/state says that nobody is here"},
+    {"for_s": 60, "shows": "one person comes, sits down and looks at the lamp; nobody speaks"},
+    {"for_s": 20, "shows": "the same person, still looking at the lamp; the greeting is at the beginning of this part"}
+  ],
+  "voices": "ten, each once, men and women",
+  "lines": [
+    {"id": "h-01", "words": "Hello."},
+    {"id": "h-02", "words": "Hi there."},
+    {"id": "h-03", "words": "Good morning."},
+    {"id": "h-04", "words": "Oh, hi!"},
+    {"id": "h-05", "words": "Hey, how are you?"},
+    {"id": "h-06", "words": "Hi."},
+    {"id": "h-07", "words": "Hello, nice to meet you."},
+    {"id": "h-08", "words": "Good afternoon."},
+    {"id": "h-09", "words": "Hey there, little one."},
+    {"id": "h-10", "words": "Well, hello!"}
+  ],
+  "counts": {
+    "taken": "the verdict on the line says it was for the lamp",
+    "answered": "the lamp's voice begins within 15 s of the last word",
+    "apart": "cases in which the lamp had said something by itself since they came: the model is told that too",
+    "void": "a line whose words were not written, or with anything said before it in the list but the lamp's own words since they came"
+  },
+  "bar": "taken 9 of 10; 8: the PM decides on the cases; 7 and fewer: the fact that they have only just come is missing"
+}
