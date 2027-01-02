@@ -7,7 +7,7 @@
 
 | row | arm | settings |
 |---|---|---|
-| Mastra | `arms/mastra.mjs`, `@mastra/memory` 1.45.0, `@mastra/core` 1.91.0, `@mastra/libsql` 1.35.1 | `observationalMemory: { model }` and nothing more: all its defaults. One thread. After each talk its own `beginTurn`: `start`, `step(0).prepare`, `end`, and then its background work is waited for. Asked, it hands over all its notes and the talk since, as an agent of its would get it |
+| Mastra | `arms/mastra.mjs`, `@mastra/memory` 1.45.0, `@mastra/core` 1.91.0, `@mastra/libsql` 1.35.1 | `observationalMemory: { model }` and nothing more: all its defaults. One thread. `lamp` and `log` are the assistant, everybody else the user (8304374023). After each talk its own `beginTurn`: `start`, `step(0).prepare`, `end`, and then its background work is waited for. Asked, it hands over all its notes and the talk since, as an agent of its would get it |
 | word search | `arms/search.py` | `SEARCH_TOLD=20`, no embedding; else as it comes. On the outside test run on 25 December and 1 January |
 | everything, as far as it fits | `arms/whole.py` | `WHOLE_MOST` = 3 characters for each token the model takes in all. The oldest lines fall out. A ceiling only where nothing falls out |
 | our search of 25 December, with a second look | `arms/ask_again.py` over `arms/search.py` | `SEARCH_TOLD=200 ASK_AGAIN=2`, the embedding above. **Not the lamp's program** |

@@ -51,6 +51,8 @@ await memory.createThread(ids)
 const zone = process.env.BENCH_ZONE ?? 'Asia/Ho_Chi_Minh'
 const when = (at) => new Date(at).toLocaleString('sv-SE', { timeZone: zone }).slice(0, 16)
 const said = (line) => `${line.who}: ${line.text}`
+// It knows two roles: who is served, and who serves. What the lamp says and what it does (`log`) are the second one's.
+const OWN = new Set(['lamp', 'log'])
 let talks = 0
 const did = { activated: 0, observed: 0, buffered: 0, reflected: 0 }
 
@@ -58,7 +60,7 @@ async function load(lines) {
   talks += 1
   const messages = lines.map((line) => ({
     id: line.id, threadId: ids.threadId, resourceId: ids.resourceId, createdAt: new Date(line.at_ms),
-    role: line.who === 'lamp' ? 'assistant' : 'user', content: { format: 2, parts: [{ type: 'text', text: said(line) }] },
+    role: OWN.has(line.who) ? 'assistant' : 'user', content: { format: 2, parts: [{ type: 'text', text: said(line) }] },
   }))
   await memory.saveMessages({ messages })
   // Its own lifecycle, `beginTurn`, decides everything from here: what it notes down ahead (every 6,000 tokens by its defaults), when those
@@ -101,3 +103,4 @@ for await (const row of createInterface({ input: process.stdin })) {
   else if (asked.op !== 'settle') answer = { cannot: `no op ${asked.op}` }
   process.stdout.write(JSON.stringify(answer) + '\n')
 }
+process.stderr.write(`mastra: ${JSON.stringify({ talks, ...did })}\n`)
