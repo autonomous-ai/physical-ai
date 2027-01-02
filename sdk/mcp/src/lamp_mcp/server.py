@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import base64
+import json
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -86,7 +87,7 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
             "Tools marked unavailable report which kit feature is missing."
         ),
     )
-    server._mcp_server.version = "0.3.0"
+    server._mcp_server.version = "0.4.0"
     recordings = Recordings()
     packages = asyncio.Lock()
     events.register(server, stream)
@@ -175,8 +176,8 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         return "said"
 
     @server.tool()
-    async def robot_say(text: str, rephrase: bool = False, wait: bool = False) -> str:
-        """Speak a line, optionally rephrased. The bridge returns a terminal outcome for both wait values."""
+    async def robot_say(text: str, rephrase: bool = False, wait: bool = False, voice: str | None = None) -> str:
+        """Speak a line, optionally rephrased; voice is a lamp voice such as Rachel, for an exact line. Either wait gives the outcome."""
         action()
         if (
             not text.strip()
@@ -184,7 +185,10 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
             or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in text)
         ):
             raise ToolError("use nonblank text of at most 900 UTF-8 bytes without control characters")
-        return await say({"text": text, "exact": not rephrase})
+        request = {"text": text, "exact": not rephrase}
+        if voice is not None:
+            request["voice"] = voice
+        return await say(request)
 
     @server.tool()
     async def robot_sound(name: str) -> str:
@@ -214,6 +218,47 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
         if not answer.get("ok") or "level" not in answer:
             raise ToolError(answer.get("error", "no volume result"))
         return answer
+
+    async def schedule(name, args):
+        """A pai-actions timer or reminder tool through actions/call, by its own name and arguments: the lamp's answer as
+        it gives it, a refusal as the error."""
+        args = {key: value for key, value in args.items() if value is not None}
+        answer = await asyncio.to_thread(lamp.call, "actions/call", {"name": name, "args": args})
+        if not isinstance(answer, dict) or answer.get("ok") is not True:
+            raise ToolError(json.dumps(answer))
+        return answer
+
+    @server.tool()
+    async def robot_timers(pending_only: bool | None = None, after_id: StrictInt | None = None) -> dict:
+        """List a page of the room's timers and reminders, oldest first; next_after_id as after_id reads on."""
+        if not private:
+            raise ToolError("requires --allow-private")
+        return await schedule("list_reminders", {"pending_only": pending_only, "after_id": after_id})
+
+    @server.tool()
+    async def robot_set_timer(text: str, seconds: StrictInt) -> dict:
+        """Set a timer or a reminder in whole seconds from now, with a short label."""
+        action()
+        return await schedule("set_timer", {"text": text, "seconds": seconds})
+
+    @server.tool()
+    async def robot_set_reminder(
+        text: str,
+        time: str,
+        day: str | None = None,
+        zone: str | None = None,
+        fold: Literal["earlier", "later", "reject"] | None = None,
+    ) -> dict:
+        """Set a reminder at a local time HH:MM. day is today, tomorrow, next or YYYY-MM-DD; zone an IANA name."""
+        action()
+        return await schedule("set_reminder", {"text": text, "time": time, "day": day, "zone": zone, "fold": fold})
+
+    @server.tool()
+    async def robot_cancel_reminder(id: StrictInt | None = None, text: str | None = None) -> dict:
+        """Cancel a timer or a reminder series by its id from robot_timers, or by words of its text."""
+        if not (actions and private):
+            raise ToolError("requires --allow-actions and --allow-private")
+        return await schedule("cancel_reminder", {"id": id, "text": text})
 
     @server.tool()
     async def robot_camera_snapshot() -> Image:

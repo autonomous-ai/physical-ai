@@ -1,6 +1,6 @@
 # Lamp tools for MCP agents
 
-Run `pai-mcp` on the computer that hosts your agent. It opens one connection to the robot’s [developer bridge](../reference/services.md) using [physical-ai-sdk](../python/README.md). It lists 37 `robot_*` tools. The previous command, tool names and resource URLs remain available for one release. The kit’s separate `pai mcp` command exposes the general topic and service catalog.
+Run `pai-mcp` on the computer that hosts your agent. It opens one connection to the robot’s [developer bridge](../reference/services.md) using [physical-ai-sdk](../python/README.md). It lists 41 `robot_*` tools. The previous command, tool names and resource URLs remain available for one release. The kit’s separate `pai mcp` command exposes the general topic and service catalog.
 
 ## Connect
 
@@ -50,7 +50,7 @@ asyncio.run(check())
 PYTHON
 ```
 
-Expect `37 tools` and a response with light and air readings.
+Expect `41 tools` and a response with light and air readings.
 
 ### Configure your client
 
@@ -71,8 +71,8 @@ Ask the agent to call `robot_state` with `{"which":["light","air"]}`. A missing 
 
 ## Choose access
 
-- `--allow-actions` allows light, motion, speech, volume changes and skill removal. A skill push also needs `--skill-root /absolute/path`. Use a dedicated directory containing only skill folders the agent may send. The kit uploads all eligible files in a selected folder.
-- `--allow-private` allows a camera snapshot and private topics including speech and hand events. The robot’s camera and privacy controls still apply. No tool reads microphone audio, ambient transcripts or face identities.
+- `--allow-actions` allows light, motion, speech, volume changes, setting timers and reminders, and skill removal. A skill push also needs `--skill-root /absolute/path`. Use a dedicated directory containing only skill folders the agent may send. The kit uploads all eligible files in a selected folder.
+- `--allow-private` allows a camera snapshot, the list of timers and reminders, and private topics including speech and hand events, the robot’s consents and its agents. Cancelling a timer or reminder needs both flags. The robot’s camera and privacy controls still apply. No tool reads microphone audio, ambient transcripts or face identities.
 - `--allow-jobs` requires both flags above. **It submits real work** to the robot’s agent. Admission can outlive the connection. A lost answer is no reason to retry automatically.
 
 These switches limit this MCP server only. They do not enable the bridge or change the robot’s permissions.
@@ -83,13 +83,14 @@ Names below omit `robot_`. An unsupported call returns an MCP error containing *
 
 |Tools|Behavior|
 |---|---|
-|`state`, `events`, `wait_for`|Read [topics](../reference/topics.md) in kit field names. State groups are presence, light, mood, lamp, air, device, volume and body. Events contain `ev`, `seq`, `topic` and `data`. Read after `since` or wait up to 120 seconds. The 200-event buffer starts with the first event request or subscription. Missing producer data stays unknown. Phrase matches and time-zone events need new producers.|
+|`state`, `events`, `wait_for`|Read [topics](../reference/topics.md) in kit field names. State groups are presence, light, mood, lamp, air, device, volume, body, health, software, privacy and agents. Software adds the bridge’s own version. Of `voice/privacy` the robot group keeps the hardware switch (`physical_muted`) and `permitted`. A group with only private topics is listed with `--allow-private`. Events contain `ev`, `seq`, `topic` and `data`. Read after `since` or wait up to 120 seconds. The 200-event buffer starts with the first event request or subscription. Missing producer data stays unknown. Phrase matches and time-zone events need new producers.|
 |`gesture`, `move`, `move_poses`|Wait for the body’s outcome. Move frames are five encoder offsets, converted to degrees for the kit. Poses use degrees.|
 |`express`|Dispatch glad, lively or low using the shipped feelings skill’s moves and relative light. The reply reports dispatch. An off light stays off.|
 |`play`|Play a recorded move from one of the last 16 skill packages with moves pushed in this session. The installed SHA-256 must still match. Specify `skill` when lookup is ambiguous. The bridge cannot fetch files from earlier sessions.|
 |`light`, `ring`|Ask at skill priority for a named colour, pattern or 32 RGB pixels. A null `shown` means display was unconfirmed.|
 |`stop`|Release this session’s light and report success. Speech and motion continue.|
-|`say`, `sound`, `volume`|Exact or rephrased speech and the built-in hum use `voice/say`. The bridge waits for a terminal outcome even with `wait=false`. Change volume by level, step or mute.|
+|`say`, `sound`, `volume`|Exact or rephrased speech and the built-in hum use `voice/say`. `voice` says one exact line in another of the robot’s voices, such as Rachel. The bridge waits for a terminal outcome even with `wait=false`. Change volume by level, step or mute.|
+|`timers`, `set_timer`, `set_reminder`, `cancel_reminder`|The robot’s own `list_reminders`, `set_timer`, `set_reminder` and `cancel_reminder` through `actions/call`, with their argument names. The answer is the robot’s; a refusal is an error with its `code`. The bridge sees the room’s items and counts the ones someone keeps as their own.|
 |`camera_snapshot`|One marked JPEG via `camera/jpeg`.|
 |`skills`, `skill_push`, `skill_remove`|Manage kit skills only. Pass a direct child folder of the configured root.|
 |`agent_task`|Submit via `think/slow` with speech disabled. Match progress and results by store and task ID. Only jobs submitted here appear in `task.progress` and `task.done`. Check the reported state and completion.|

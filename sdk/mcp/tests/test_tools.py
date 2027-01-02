@@ -81,6 +81,10 @@ WORKING = [
     "sound",
     "say",
     "volume",
+    "timers",
+    "set_timer",
+    "set_reminder",
+    "cancel_reminder",
     "stop",
     "camera_snapshot",
     "skills",
@@ -119,6 +123,11 @@ async def test_read_only_by_default(bridge, lamp):
         assert not (await client.call_tool("robot_state", {"which": ["air"]})).isError
         assert "--allow-private" in await refusal(client, "camera_snapshot")
         assert "--allow-actions" in await refusal(client, "say", text="hello")
+        assert "--allow-actions" in await refusal(client, "say", text="hello", voice="Rachel")
+        assert "--allow-private" in await refusal(client, "timers")
+        assert "--allow-actions" in await refusal(client, "set_timer", text="tea", seconds=240)
+        assert "--allow-actions" in await refusal(client, "set_reminder", text="call", time="18:30")
+        assert "--allow-actions and --allow-private" in await refusal(client, "cancel_reminder", id=3)
         assert "--allow-jobs" in await refusal(client, "agent_task", text="do work")
         assert "unexpected" in await refusal(client, "state", extra="x")
         await refusal(client, "wait_for", events=["lamp.said"])
@@ -147,6 +156,7 @@ async def test_voice_and_volume(bridge):
     with pai.connect("127.0.0.1", bridge.port) as robot:
         async with session(build(robot, actions=True)) as client:
             await call(client, "say", text="hello", rephrase=True, wait=True)
+            await call(client, "say", text="hello", voice="Rachel")
             await call(client, "sound", name="hum")
             await call(client, "volume", to=0)
             await call(client, "volume", step="down")
@@ -156,10 +166,59 @@ async def test_voice_and_volume(bridge):
             await refusal(client, "say", text="é" * 451)
     assert bridge.calls == [
         ("voice/say", {"text": "hello", "exact": False}),
+        ("voice/say", {"text": "hello", "exact": True, "voice": "Rachel"}),
         ("voice/say", {"cue": "hum"}),
         ("actions/call", {"name": "volume_to", "args": {"volume": 0}}),
         ("actions/call", {"name": "volume_step", "args": {"step": "down"}}),
         ("actions/call", {"name": "volume_muted", "args": {"muted": False}}),
+    ]
+
+
+async def test_a_voice_goes_to_the_lamp_and_its_refusal_comes_back(bridge):
+    # The voice takes `voice` with exact text alone, and only one of its names (say.rs): its word, not ours.
+    why = "voice goes only with exact text"
+    bridge.add_service("voice/say", lambda request: {"outcome": "refused", "why": why})
+    with pai.connect("127.0.0.1", bridge.port) as robot:
+        async with session(build(robot, actions=True)) as client:
+            assert why in await refusal(client, "say", text="hello", rephrase=True, voice="Rachel")
+    assert bridge.calls == [("voice/say", {"text": "hello", "exact": False, "voice": "Rachel"})]
+
+
+async def test_timers_and_reminders_are_the_lamps_schedule_tools(bridge):
+    # pai-actions' own tools on actions/call (crates/actions/src/schedule.rs), by their names and arguments.
+    answers = {
+        "list_reminders": {"ok": True, "result": {"items": [{"id": 3, "kind": "timer", "text": "tea"}]}},
+        "set_timer": {"ok": True, "result": {"status": "committed", "id": 4, "clock": "10:04"}},
+        "set_reminder": {"ok": True, "result": {"status": "committed", "id": 5, "clock": "18:30"}},
+        "cancel_reminder": {"ok": False, "code": "not_found", "error": "That reminder or timer is no longer active."},
+    }
+    bridge.add_service("actions/call", lambda request: answers[request["name"]])
+    with pai.connect("127.0.0.1", bridge.port) as robot:
+        async with session(build(robot, actions=True)) as client:
+            assert json.loads(await call(client, "set_timer", text="tea", seconds=240)) == answers["set_timer"]
+            reminder = await call(client, "set_reminder", text="call mum", time="18:30", day="tomorrow")
+            assert json.loads(reminder) == answers["set_reminder"]
+            assert "--allow-private" in await refusal(client, "timers")
+            assert "--allow-private" in await refusal(client, "cancel_reminder", id=3)
+            await refusal(client, "set_timer", text="tea", seconds="soon")
+        async with session(build(robot, private=True)) as client:
+            assert json.loads(await call(client, "timers")) == answers["list_reminders"]
+            assert "--allow-actions" in await refusal(client, "cancel_reminder", id=3)
+            assert "--allow-actions" in await refusal(client, "set_timer", text="tea", seconds=240)
+        async with session(build(robot, actions=True, private=True)) as client:
+            await call(client, "timers", pending_only=False, after_id=3)
+            refused = await refusal(client, "cancel_reminder", id=3)
+            assert "not_found" in refused and "no longer active" in refused, refused
+            answers["cancel_reminder"] = {"ok": True, "result": {"status": "committed", "id": 5}}
+            old = await client.call_tool("lamp_cancel_reminder", {"text": "call mum"})
+            assert not old.isError and json.loads(old.content[0].text) == answers["cancel_reminder"]
+    assert bridge.calls == [
+        ("actions/call", {"name": "set_timer", "args": {"text": "tea", "seconds": 240}}),
+        ("actions/call", {"name": "set_reminder", "args": {"text": "call mum", "time": "18:30", "day": "tomorrow"}}),
+        ("actions/call", {"name": "list_reminders", "args": {}}),
+        ("actions/call", {"name": "list_reminders", "args": {"pending_only": False, "after_id": 3}}),
+        ("actions/call", {"name": "cancel_reminder", "args": {"id": 3}}),
+        ("actions/call", {"name": "cancel_reminder", "args": {"text": "call mum"}}),
     ]
 
 
@@ -224,7 +283,7 @@ async def test_stdio_entrypoint(bridge):
         init = await client.initialize()
         assert init.serverInfo.name == "lamp-mcp"
         assert init.capabilities.resources.subscribe
-        assert len((await client.list_tools()).tools) == 37
+        assert len((await client.list_tools()).tools) == 41
         assert "612" in await call(client, "state", which=["air"])
 
 

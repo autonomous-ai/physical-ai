@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lamp-mcp"
-version = "0.3.0"
+version = "0.4.0"
 description = "Lamp tools for MCP agents over the PhysicalAI developer bridge"
 readme = "README.md"
 requires-python = ">=3.10"
