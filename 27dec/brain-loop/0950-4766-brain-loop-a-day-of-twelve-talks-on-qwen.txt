@@ -1,0 +1,49 @@
+A day of 12 talks and 1357 lines, 120 questions at 20:30.
+the hour known, 10 minutes to each side: a line the answer rests on is brought in 92 of 96.
+no hour, the whole day: a line the answer rests on is brought in 65 of 96.
+
+**hour**
+
+| | of | |
+|---|---:|---:|
+| it named a time at all | 120 | 120 |
+| the whole talk is in it | 120 | 100 |
+| a line the answer rests on is brought | 96 | 80 |
+| lines brought out of another talk | 6306 | 558 |
+
+The stretch it names, the middle: 60 minutes, the widest 720.
+
+the hour: MISSED · the lines: HELD
+
+**MISSED**
+
+**part**
+
+| | of | |
+|---|---:|---:|
+| it named a time at all | 96 | 96 |
+| the whole talk is in it | 96 | 95 |
+| a line the answer rests on is brought | 96 | 68 |
+| lines brought out of another talk | 5760 | 3433 |
+
+The stretch it names, the middle: 360 minutes, the widest 1230.
+
+the hour: HELD · the lines: MISSED
+
+**MISSED**
+
+**nothing**
+
+| | of | |
+|---|---:|---:|
+| it named a time at all | 96 | 96 |
+| the whole talk is in it | 96 | 96 |
+| a line the answer rests on is brought | 96 | 54 |
+| lines brought out of another talk | 5760 | 4830 |
+
+The stretch it names, the middle: 1230 minutes, the widest 1230.
+
+the hour: HELD · the lines: MISSED
+
+**MISSED**
+The sheet: 312 rows, for two readers who each get a copy and the talks beside it, and not the key.
