@@ -89,7 +89,7 @@ def make(path):
                         break
                 size = len(fit) / wanted
                 assert size >= 1, (group, person, kind, len(fit))
-                picked = [fit[int(size * n + draw.random() * size)] for n in range(wanted)]
+                picked = [fit[draw.randrange(int(size * n), int(size * (n + 1)))] for n in range(wanted)]
                 draw.shuffle(picked)
                 for n, (begins, ends) in enumerate(picked):
                     table = group if n < many else beside[draw.randrange(len(beside))]
