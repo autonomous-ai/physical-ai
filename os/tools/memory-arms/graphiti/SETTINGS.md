@@ -10,7 +10,7 @@
 | how | one episode after the other | "each episode is added sequentially and awaited". Several at once is a mode one has to turn on |
 | search | by words and by meaning: 20 facts put in order by its cross-encoder, 20 things by RRF | as in their own measurement over long talks, `getzep/zep-papers`, `locomo_eval/zep_locomo_search.py`. *Its plain default would be ten facts and no things* |
 | told to the model | each fact with the days it was true from and until, each thing with its summary | both in their `search_results_to_context_string` and in that measurement |
-| reports to its maker | off, and no way out of the machine | |
+| reports to its maker | off, and no way out of the machine, not even to look up a name | |
 
 **What isn't as it comes, and why**
 - Not Relate, the database inside it, which would need no server: with it the search by words wants the question's first word and lets the rest count for nothing.

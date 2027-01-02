@@ -35,6 +35,9 @@ def shut():
     with contextlib.suppress(OSError):
         socket.create_connection(("1.1.1.1", 443), 4)
         raise SystemExit("graphiti: the sandbox lets it reach the outside")
+    with contextlib.suppress(OSError):  # a name that is looked up goes out as well, and can hold words
+        socket.getaddrinfo("example.com", 443)
+        raise SystemExit("graphiti: the sandbox lets it look up names outside")
 
 
 def day(at):
