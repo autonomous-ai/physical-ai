@@ -93,6 +93,8 @@ jobs:
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
             /home/runner/.p/**/sim.log
+            /home/runner/.p/**/skills.log
+            /home/runner/.p/**/skills-state/*
             /home/runner/.p/**/rec.jsonl
             /home/runner/.p/**/brain/*.asked.jsonl
             /home/runner/.p/**/memory/Record/day.*.jsonl
