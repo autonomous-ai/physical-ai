@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""A desk's day: somebody comes, sits down, gets up, goes (`desk-…`), things are put on a table (`thing-…`), and films in which nothing happens. Cut by `../look-up/films.py`; here is only where each lies, its checksum and the part that plays.
+
+    python3 films.py FOLDER [NAME ...]     NAME.mp4 for each, 25 pictures a second, without sound; needs `ffmpeg`. One source after the other, as the university's server refuses more at once: `desk` 870 MB, `thing` 0.3 GB
+    python3 films.py --test                needs the sheets beside it
+
+`desk`: all of the AMI Meeting Corpus (https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0: volunteers who signed for being filmed, by a fixed camera low on the table and close or, in `desk-02`, `-08`, `-28`, `-34` and `-38`, one that sees the whole room.
+`thing`: all of the Perception Test (https://github.com/google-deepmind/perception_test), CC BY 4.0: people who filmed this for it at home. Each lies in one archive of 28 GB, of which only its own bytes are fetched. Some lie on their side or upside down in the room, as they were filmed.
+The names tell nothing on purpose: whoever writes the second sheet mustn't know which are the quiet ones.
+What none of them is: the lamp's own lens and light. `desk` is 352 points wide and from 2004 and 2005, so coarser than what the lamp sees; and hardly a thing is seen being put on the table, as the table lies below the picture."""
+import bz2
+import hashlib
+import pathlib
+import sys
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "look-up"))
+import films  # noqa: E402
+
+films.HERE = HERE
+
+
+def fetched(one, folder):
+    """One film out of an archive by its own bytes, where the line says at which it begins; else the whole file, as the other films."""
+    if "first_byte" not in one:
+        return films.fetched(one, folder)
+    kept = folder / one["sha256"]
+    if not kept.exists():
+        first = one["first_byte"]
+        asked = urllib.request.Request(one["url"], headers={"User-Agent": "lamp-count/1", "Range": f"bytes={first}-{first + one['bytes'] - 1}"})
+        with urllib.request.urlopen(asked, timeout=60) as answer:
+            if answer.status != 206:
+                raise ValueError(f"{one['film']}: the source gives the whole archive, not the part")
+            film = bz2.decompress(answer.read(one["bytes"]))
+        if hashlib.sha256(film).hexdigest() != one["sha256"]:
+            raise ValueError(f"{one['film']}: the source gives another file")
+        kept.write_bytes(film)
+    return kept
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--test"]:
+        films.test()
+    elif len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+        sys.exit("usage: films.py FOLDER [NAME ...]")
+    else:
+        to = pathlib.Path(sys.argv[1])
+        (to / "sources").mkdir(parents=True, exist_ok=True)
+        for film in films.films():
+            if len(sys.argv) == 2 or film["film"] in sys.argv[2:]:
+                films.cut(film, fetched(film, to / "sources"), to / f"{film['film']}.mp4")
+                print(film["film"], flush=True)

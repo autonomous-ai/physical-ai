@@ -500,6 +500,43 @@ fn on_a_scene_clock_a_turn_waits_the_scenes_time_not_real_time() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A turn with a time answers only in its part of the scene, counted from where its clock stood as it was followed; the one after it from that second on. With no
+/// clock neither fits.
+#[test]
+fn a_turn_with_a_time_answers_in_its_part_of_the_scene() {
+    let dir = clock_folder("film");
+    let clock = dir.join("scene-clock");
+    set_clock(&clock, 7_000_000, 0);
+    let film = r#"{"turns": [
+        {"until_s": 2.5, "again": true, "first_ms": 0, "say": "An empty table."},
+        {"from_s": 2.5, "until_s": 4, "again": true, "first_ms": 0, "say": "Somebody came."},
+        {"again": true, "first_ms": 0, "say": "No film."}
+    ]}"#;
+    let standin = Standin::start(script(film)).unwrap();
+    let says = || {
+        post(
+            &standin,
+            "/v1/chat/completions",
+            Some(standin.token()),
+            &user("what do you see", false),
+        )
+        .1
+    };
+    assert!(says().contains("No film."));
+    standin.follow_clock(clock.clone()).unwrap();
+    for (at_us, said) in [
+        (7_000_000, "An empty table."),
+        (9_499_999, "An empty table."),
+        (9_500_000, "Somebody came."),
+        (11_000_000, "No film."),
+    ] {
+        set_clock(&clock, at_us, 0);
+        let answer = says();
+        assert!(answer.contains(said), "{at_us}: {answer}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// On a scene played at ten times, whose clock moves a look (200 ms) every
 /// 20 ms of real time, a streamed sentence takes its script's time in the
 /// scene to within a look: each word waits until its own time from the
