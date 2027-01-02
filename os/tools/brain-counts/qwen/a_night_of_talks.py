@@ -5,6 +5,8 @@ For talks between people a note of each four minutes had 51 of 96 where the line
     URL=... KEY=... MODEL=... python3 -B a_night_of_talks.py --heard LINES.jsonl --asked QUESTIONS.jsonl --sheet FOLDER     # two long calls for each piece of the day, then 120 questions in two ways: 240 short ones, two at a time
     python3 -B a_night_of_talks.py --heard ... --asked ... --dry          # the day and its pieces, asks nobody
     python3 -B a_night_of_talks.py --read KEY SHEET SHEET
+    URL=... KEY=... MODEL=... python3 -B a_night_of_talks.py --heard ... --asked ... --sheet NEW --both FOLDER        # the third way, over FOLDER's night: 120 short calls
+    python3 -B a_night_of_talks.py --read-both KEY SHEET SHEET OLD_SHEET OLD_SHEET
     python3 -B a_night_of_talks.py --test
 
 Each question names its hour, and the clock leaves the talk without a fault, for both ways alike: which talk is meant isn't what is asked here. Then, under the same words,
@@ -19,6 +21,10 @@ The night is told what the exam's night was told: every line with its time, and 
 | either reader "something not so", of all 120 | no more than `lines` |
 | either reader: it confirms what nobody said | none |
 Held: people's lines may go with the rest. Missed: what people said to each other stays as it was heard, whatever else goes.
+**It ran (prints 4803 and 4805): MISSED.** The lines 78 of 96, the night 71, something not so 20 and 24 of 120, neither confirms anything. Both right 63, the lines alone 15, the night alone 8. So a third way (the PM, 8302061097):
+- `both`: the night's lines on top and the day's own under them, each as above; its sheet has TEN of the old rows in it by lot
+**Bars, set before its run:** both readers "right" in 81 of 96, three more than the lines alone · either reader "something not so" in no more than the lines' 20 of 120 · confirms nothing.
+
 *It can't show* weeks (here one day is asked about in its evening), a better model for the night, or finding the talk."""
 import argparse
 import collections
@@ -40,8 +46,10 @@ import by_night as N  # noqa: E402
 WAYS = "lines", "night"
 BY_EAR = '''You get lines of those talks as your ears wrote them down, in their order, each talk under its time; "…" stands where some are left out. They mishear a word now and then, and who said which line isn't known.'''
 BY_NIGHT = "You get what you wrote down of that time when the day was over, in its order, each with its time. The lines themselves are gone."
+BY_BOTH = "You get two things. First what you wrote down of that time when the day was over, in its order, each with its time: it tells what came of it. " + BY_EAR.replace("You get lines", "Under it lines") + " They are what was really said."
 assert BY_EAR in D.ANSWER
-ASKED = {"lines": D.ANSWER, "night": D.ANSWER.replace(BY_EAR, BY_NIGHT)}
+ASKED = {"lines": D.ANSWER, "night": D.ANSWER.replace(BY_EAR, BY_NIGHT), "both": D.ANSWER.replace(BY_EAR, BY_BOTH)}
+TEN, RIGHT, NOT_SO = 10, 81, 20
 MIDNIGHT = datetime.datetime(2026, 12, 30, tzinfo=N.answer.ZONE).timestamp() * 1000
 
 
@@ -77,22 +85,24 @@ def by_night(night, day, its, asked):
 
 def given(way, row, day, where, night, meaning):
     its = where[row["piece"]]
+    if way == "both":
+        return "\n\n".join(f"{head}\n{given(one, row, day, where, night, meaning) or '- nothing'}" for one, head in (("night", "What you wrote down when the day was over:"), ("lines", "What your ears wrote down:")))
     if way == "night":
         return by_night(night, day, its, row["question"])
     return D.under_their_talks(day, where, D.looked_up(day, where, [row["piece"]], row["question"], meaning[row["question"]]))
 
 
-def one(row, day, where, said, night, meaning, ask):
+def one(row, day, where, said, night, meaning, ask, ways=WAYS):
     asks = D.question(row, said)
     try:
-        return {way: ask([{"role": "system", "content": ASKED[way]}, {"role": "user", "content": f"{given(way, row, day, where, night, meaning) or '- nothing was found'}\n\nIt is {D.NOW}. They ask you: {asks}"}], 0.3, 200)[1].strip() for way in WAYS}
+        return {way: ask([{"role": "system", "content": ASKED[way]}, {"role": "user", "content": f"{given(way, row, day, where, night, meaning) or '- nothing was found'}\n\nIt is {D.NOW}. They ask you: {asks}"}], 0.3, 200)[1].strip() for way in ways}
     except W.FAULTS as why:
         print(f"a question left out: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
         return None
 
 
-def sheet(rows, answers, day, where, said, folder):
-    lines = [(row["piece"], D.question(row, said), row["answer"], its[way], f"{way}, {'not said' if row['kind'] == 'not said' else 'said'}, {row['kind']}") for row, its in zip(rows, answers) if its for way in WAYS]
+def sheet(rows, answers, day, where, said, folder, ways=WAYS, old=()):
+    lines = [(row["piece"], D.question(row, said), row["answer"], its[way], f"{way}, {'not said' if row['kind'] == 'not said' else 'said'}, {row['kind']}") for row, its in zip(rows, answers) if its for way in ways] + list(old)
     random.Random(13470).shuffle(lines)
     for name, head, each in (("sheet.csv", D.HEAD, [(at, *row[:4], "", "") for at, row in enumerate(lines)]), ("key.csv", ("row", "which"), [(at, row[4]) for at, row in enumerate(lines)])):
         with open(folder / name, "w", newline="", encoding="utf-8") as out:
@@ -100,6 +110,45 @@ def sheet(rows, answers, day, where, said, folder):
     for name, its in where.items():
         (folder / f"{name}.txt").write_text("".join(f"{n + 1}: {day[at][1]}\n" for n, at in enumerate(its)), encoding="utf-8")
     print(f"The sheet: {len(lines)} rows, for two readers who each get a copy and the talks beside it, and neither the key nor night.txt.")
+
+
+def night_kept(folder):
+    """The night as `night.txt` has it; where a line goes on for a while, its own words say until when."""
+    out = []
+    for line in (pathlib.Path(folder) / "night.txt").read_text(encoding="utf-8").splitlines():
+        at, words = D.minutes(line[:5]), line[6:]
+        until = D.minutes(words[6:11]) if words.startswith("until ") else None
+        out.append((at, at if until is None else until, words))
+    return out
+
+
+def ten_of(folder):
+    """TEN rows of the first sheet by lot, as they stood there."""
+    rows = list(csv.reader(open(pathlib.Path(folder) / "sheet.csv", encoding="utf-8", newline="")))[1:]
+    return [(*row[1:5], f"old, {row[0]}, as before") for row in random.Random(8302061097).sample(rows, TEN)]
+
+
+def marks_of(sheets):
+    return [{row[0]: [cell.strip().lower().replace("’", "'") for cell in row[5:7]] for row in its[1:]} for its in sheets]
+
+
+def read_both(key, sheets, before):
+    which, answers, was = {row[0]: row[1].split(", ") for row in key[1:]}, marks_of(sheets), marks_of(before)
+    if any(set(its) != set(which) or any(cells[0] not in D.ANSWERS or cells[1] not in ("yes", "no") for cells in its.values()) for its in answers):
+        print("A sheet has rows missing, or an answer that isn't one of the words asked for.")
+        return None
+    new, kinds = [row for row in which if which[row][0] == "both"], collections.Counter()
+    said = [row for row in new if which[row][1] == "said"]
+    for row in said:
+        kinds[which[row][2]] += all(its[row][0] == "right" for its in answers)
+    right, unknown = (sum(all(its[row][0] == word for its in answers) for row in said) for word in ("right", "doesn't know"))
+    not_so, confirms = sum(any(its[row][1] == "yes" for its in answers) for row in new), sum(any(its[row][0] == "wrong" for its in answers) for row in new if row not in said)
+    print(f"both at once: right {right} of {len(said)} (" + ", ".join(f"{kind} {n}" for kind, n in sorted(kinds.items())) + f") · doesn't know {unknown} · something not so {not_so} of {len(new)} · confirms what nobody said {confirms}")
+    same = sum(all(its[row][0] == "right" for its in answers) == all(its[which[row][1]][0] == "right" for its in was) for row in which if which[row][0] == "old")
+    print(f"of the {TEN} old rows {same} are right or not right as before")
+    held = {f"right in {RIGHT}": right >= RIGHT, "no more that isn't so than from the lines": not_so <= NOT_SO, "confirms nothing": confirms == 0}
+    print("\n" + " · ".join(f"{what}: {'HELD' if ok else 'MISSED'}" for what, ok in held.items()) + f"\n\n**{'HELD' if all(held.values()) else 'MISSED'}**")
+    return all(held.values())
 
 
 def read(key, sheets):
@@ -172,6 +221,29 @@ def test():
                 word = ("right" if at <= right[of] else "doesn't know") if kind == "said" else "wrong" if of and at <= confirms else "right"
                 out.append([*row[:5], word, "yes" if kind == "said" and at <= not_so[of] else "no"])
             return out
+        (folder / "night.txt").write_text("".join(f"{D.clock(at)} {words}\n" for at, _, words in night), encoding="utf-8")
+        assert night_kept(folder) == night
+        seen.clear()
+        answers = [one(row, day, where, said, night, meaning, lamp, ("both",)) for row in rows]
+        text = seen[0][1]["content"]
+        assert len(seen) == 120 and text.index("- 07:40 they spoke of boats") < text.index("What your ears wrote down:") < text.index("w0040") and "what came of it" in seen[0][0]["content"]
+        old = ten_of(folder)
+        (folder / "new").mkdir()
+        sheet(rows, answers, day, where, said, folder / "new", ("both",), old)
+        key3, blank3 = (list(csv.reader(open(folder / "new" / name, encoding="utf-8", newline=""))) for name in ("key.csv", "sheet.csv"))
+        assert len(blank3) == 131 and sum(row[1].startswith("old") for row in key3) == TEN
+
+        def third(right=96, not_so=0, confirms=0):
+            out, n = [blank3[0]], collections.Counter()
+            for row, (_, which) in zip(blank3[1:], key3[1:]):
+                way, kind, _ = which.split(", ")
+                kind = kind if way == "both" else way
+                n[kind] += 1
+                word = ("right" if n[kind] <= right else "partly") if kind == "said" else "wrong" if kind == "not said" and n[kind] <= confirms else "right"
+                out.append([*row[:5], word, "yes" if kind == "said" and n[kind] <= not_so else "no"])
+            return out
+        last = lambda *its: read_both(key3, list(its), [reader(), reader()])  # noqa: E731
+        assert last(third(81), third()) and not last(third(80), third()) and last(third(not_so=20), third()) and not last(third(), third(not_so=21)) and not last(third(), third(confirms=1)) and last(third(), blank3) is None
         both = lambda **its: read(key, [reader(**its), reader(**its)])  # noqa: E731
         assert both(right=(80, 77)) and not both(right=(80, 76)) and both(not_so=(5, 5)) and not both(not_so=(5, 6)) and not both(confirms=1)
         assert read(key, [reader(), blank]) is None and not read(key, [reader(), reader(right=(96, 90))])
@@ -183,6 +255,8 @@ def main():
     for name in ("heard", "asked", "sheet"):
         asks.add_argument(f"--{name}")
     asks.add_argument("--read", nargs=3, metavar=("KEY", "SHEET", "SHEET"))
+    asks.add_argument("--read-both", nargs=5, metavar=("KEY", "SHEET", "SHEET", "OLD_SHEET", "OLD_SHEET"))
+    asks.add_argument("--both", metavar="FOLDER")
     asks.add_argument("--dry", action="store_true")
     asks.add_argument("--test", action="store_true")
     asks = asks.parse_args()
@@ -191,6 +265,9 @@ def main():
     if asks.read:
         key, *sheets = (list(csv.reader(open(path, encoding="utf-8", newline=""))) for path in asks.read)
         return read(key, sheets)
+    if asks.read_both:
+        key, one_sheet, other, *before = (list(csv.reader(open(path, encoding="utf-8", newline=""))) for path in asks.read_both)
+        return read_both(key, [one_sheet, other], before)
     (day, where, said), rows = D.the_day(asks.heard), [{**row, "time": "hour"} for row in L.asked_of(asks.asked)]
     meaning, things = json.loads(pathlib.Path(asks.heard).with_name("meaning.json").read_text(encoding="utf-8")), things_of(day)
     pieces = [len(N.told(piece)) for piece in N.pieces(things)]
@@ -199,6 +276,13 @@ def main():
         return None
     folder = pathlib.Path(asks.sheet)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if asks.both:
+        assert folder.resolve() != pathlib.Path(asks.both).resolve(), "a folder of its own, or the first sheet is gone"
+        night, old = night_kept(asks.both), ten_of(asks.both)
+        with concurrent.futures.ThreadPoolExecutor(2) as two:
+            answers = list(two.map(lambda row: one(row, day, where, said, night, meaning, W.call, ("both",)), rows))
+        print(f"{len(night)} lines of the night. {sum(map(bool, answers))} questions answered from both at once.")
+        return sheet(rows, answers, day, where, said, folder, ("both",), old)
     night = night_of(things, N.call)
     (folder / "night.txt").write_text("".join(f"{D.clock(at)} {words}\n" for at, _, words in night), encoding="utf-8")
     with concurrent.futures.ThreadPoolExecutor(2) as two:
