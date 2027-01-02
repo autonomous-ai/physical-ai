@@ -9123,6 +9123,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut slump_again: Option<(Joint, u16)> = None;
     let mut left_as_is = false;
     let mut slumped = false;
+    // Under `slumped`: a hand let go of the head and the base only, and the arm stands where it was held.
+    let mut arm_stands = false;
+    // How far up it was last to be, whoever or whatever asked for that: where it is, or is on its way to.
+    let mut stand_asked = 0.0f32;
+    // A posture asked while a hand's rest had the head and base let go, with whose it is, and whether it was woken or
+    // spoken to there: taken up with the posture it was in or on its way to, which it may end.
+    let mut asked_limp: Option<(&'static Clip, Priority, Option<Source>)> = None;
+    let (mut woken_limp, mut addressed_limp) = (false, false);
     // How far into its lean a speaking lamp is, 0 to 1 (`LEAN`).
     let mut lean = 0.0f32;
     // What the lean is toward, counts of the shoulder and the elbow: `LEAN`
@@ -9176,7 +9184,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             heard = Some((mood, level, now));
         }
         // What its eyes saw and a gesture asked of it, since the last step.
-        let (mut asked_now, asked_by, mut asked_source) = asked();
+        let (mut asked_now, mut asked_by, mut asked_source) = asked();
+        asked_now.woken |= std::mem::take(&mut woken_limp);
+        asked_now.addressed |= std::mem::take(&mut addressed_limp);
+        if let Some((clip, by, source)) = asked_limp.take() {
+            if asked_now.gesture.is_none() {
+                asked_now.gesture = Some(clip);
+                (asked_by, asked_source) = (by, source);
+            } else {
+                gesture_fates.push_told(
+                    (clip.name, "dropped: another was asked after it"),
+                    Told {
+                        source,
+                        by: asked_source,
+                    },
+                );
+            }
+        }
         // While an app holds the body, a change of height waits: by
         // `pai-control`'s lease, or with its own move playing through
         // `pai-bridge`, which takes no lease and ends by itself. The share
@@ -9676,6 +9700,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if slumped && leaving.is_none() && (mood != Mood::Resting || company || asked_now.woken) {
             slumped = false;
         }
+        // One a hand had let go stands where it was held until it is asked for a posture, down as well as up.
+        let posture = asked_now.gesture.is_some_and(clips::is_posture);
+        if slumped && arm_stands && leaving.is_none() && (asked_now.asleep || posture) {
+            slumped = false;
+            awake_until = standing.map(|up| now + up.awake);
+        }
         // A hand holds a joint where it gave way: a gesture is not begun.
         // Or the test input says a hand holds the head (`--hold-from`).
         // Not a head that stopped short of its goal by itself: on the test
@@ -10092,6 +10122,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 0.0
             };
+            stand_asked = wanted;
             // A fold under a head held far down waits for the head first (`far_head_holds_fold`).
             fold_waits_for_head = far_head_holds_fold(
                 commanded[0],
@@ -14651,9 +14682,24 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
             let mut by_hand = true;
+            // A hand lets go of the head and the base only. The arm is still held, so a lamp on its way up or down goes on
+            // to the posture it was asked for.
+            let held_up = stand > 0.0 && (!slumped || arm_stands);
+            let goes_on = held_up && !slumped && (stand_asked != stand || chosen == Some(false));
+            let stays_up = standing.filter(|_| goes_on && chosen.unwrap_or(stand_asked > 0.0));
             let mut during_rest = || {
-                let next = asked();
+                let mut next = asked();
                 unplug_latched |= next.0.unplug;
+                if held_up {
+                    woken_limp |= next.0.woken;
+                    addressed_limp |= next.0.addressed;
+                    // The last one asked is kept; `let_go` says that the one before it is dropped.
+                    if let Some(clip) = next.0.gesture.take_if(|clip| clips::is_posture(clip))
+                        && let Some((old, _, source)) = asked_limp.replace((clip, next.1, next.2))
+                    {
+                        (next.0.gesture, next.2) = (Some(old), source);
+                    }
+                }
                 next
             };
             // A hand's rest that strains the held arm past its cut-off ends
@@ -14872,7 +14918,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
             stand_velocity = 0.0;
-            slumped = true;
+            // An arm let go lies where it slumped until something asks it to stand.
+            slumped = !(by_hand && goes_on);
+            arm_stands = by_hand && held_up;
+            let stays_up = stays_up.filter(|_| !slumped);
+            awake_until = stays_up.map(|up| bus.runtime.now() + up.awake);
             home_now = home_with(home, standing, stand);
             (low, high) = bounds(home_now, stand, limits.stand_roll);
             // The head, its roll and the base brought home as a lamp wakes
@@ -14999,8 +15049,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (face_target, face_look_waits) = (crate::gaze::FaceTarget::default(), false);
             thing_looked = None;
             (gaze, look, faces_running) = (looking.map(Gaze::new), [0.0; 2], 0);
-            (heard, awake_until) = (None, None);
+            heard = None;
             started = bus.runtime.now();
+            awake_until = stays_up.map(|up| started + up.awake);
             first_step = report.steps;
             continue;
         }

@@ -4799,7 +4799,16 @@ degrees), but the cut itself dropped them with the rest. The body handles contac
   `stand 0.00`, read as broken; V1 dropped the arm too). Nothing is
   written for 5 s, then the head and the base are held where they lie
   and brought home slowly, as after an overload; the arm, which never
-  moved, is not lowered and its stand is kept. The arm held through
+  moved, is not lowered and its stand is kept. The posture it was
+  asked for is kept too: a fold or a rise the hand stopped goes on the rest of
+  the way once the head and the base are held again. A lamp that stood stands
+  on until it is asked for a posture, down as well as up. Of what is asked in those 5 s, a sleep, a wake, a `stand` or a
+  `fold` is taken up then; any other move is dropped as before
+  (`a_fold_a_hand_stopped_goes_on_once_the_hand_has_gone`,
+  `a_rise_a_hand_stopped_goes_on_once_the_hand_has_gone`,
+  `a_sleep_asked_while_a_pushed_lamp_is_let_go_folds_it`). After an overload,
+  the arm let go, it lies there until something asks it to stand
+  (`a_rise_that_ends_in_an_overload_stays_down`). The arm held through
   those 5 s keeps the overload rule (the main loop's `trip_at` level for
   `OVERLOAD_STEPS` steps in a row). A person pressing the limp head down into a standing lamp strains
   the shoulder or the elbow, and one that trips lets go of the elbow, and
