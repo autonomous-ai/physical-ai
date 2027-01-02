@@ -26,6 +26,7 @@ skills/lines.rs NOT_READY_WITHIN_MS	plumbing	Same startup diagnostic window for 
 skills/lines.rs Please do not unplug yet.	safety	Existing power-down instruction to keep the lamp plugged in until safe.
 skills/lines.rs fixed::FIXED	safety	Only the exact built-in lines qualify for the quiet-hours exception. No arbitrary text from a saved skill.
 skills/main.rs LOOK	plumbing	how often a line's start and end are looked for on the bus
+skills/main.rs MEMORY_AGAIN	plumbing	How long until `pai-memory` is asked again when it wasn't there at the start. It ends with its first answer, and nothing the lamp does hangs on it.
 skills/main.rs TAKEN_WITHIN	plumbing	how long pai-act may take to answer the ask of a line, the voice's own answer in it
 skills/main.rs first_told::LINES_KEPT	plumbing	the ids of finished lines, so that one read a second time is told to a skill once; it bounds memory, and more lines than this are never being read at once
 skills/main.rs its end was never told	plumbing	a line in the journal and in the run's own report; no person hears it
@@ -40,6 +41,12 @@ skills/package/speech.rs HAND_TOPICS	safety	Distinguish a physical request from 
 skills/package/speech.rs Make its [[do]] a task step (task = { task, run }), never a run step;	safety	Package validation error explaining how to return results without speaking from an unattended script.
 skills/package/speech.rs and end the agent's answer with the short spoken summary, never a dash.	safety	Package validation error explaining how to return results without speaking from an unattended script.
 skills/package/speech.rs have its scripts print what they found and never call lamp.say, lamp.sound, the speaker or control.sock;	safety	Package validation error explaining how to return results without speaking from an unattended script.
+skills/was_off.rs ASKS	plumbing	What a person had switched off, said as the wish it now is: their own choice in the place that Brain v3 has for it. Kept only where the skill's name stands in their list of skills turned off; nothing is matched against it.
+skills/was_off.rs Don't be the first to say hello when somebody comes back.	plumbing	What a person had switched off, said as the wish it now is: their own choice in the place that Brain v3 has for it. Kept only where the skill's name stands in their list of skills turned off; nothing is matched against it.
+skills/was_off.rs Don't respond when somebody strokes your head.	plumbing	What a person had switched off, said as the wish it now is: their own choice in the place that Brain v3 has for it. Kept only where the skill's name stands in their list of skills turned off; nothing is matched against it.
+skills/was_off.rs Don't sway to music that plays in the room, unless somebody asks you to dance.	plumbing	What a person had switched off, said as the wish it now is: their own choice in the place that Brain v3 has for it. Kept only where the skill's name stands in their list of skills turned off; nothing is matched against it.
+skills/was_off.rs Don't turn after somebody who gets up and leaves.	plumbing	What a person had switched off, said as the wish it now is: their own choice in the place that Brain v3 has for it. Kept only where the skill's name stands in their list of skills turned off; nothing is matched against it.
+skills/was_off.rs Don't wiggle when a hand lets go of your head.	plumbing	What a person had switched off, said as the wish it now is: their own choice in the place that Brain v3 has for it. Kept only where the skill's name stands in their list of skills turned off; nothing is matched against it.
 skills/watch.rs LINES_KEPT	plumbing	how many ids of lines said aloud are kept in memory: a call names the line it answers, one or two back, and 64 is minutes of talk
 skills/wav.rs MOST_BYTES	safety	Existing size ceiling for a requested recording before reading the asset.
 skills/wav.rs MOST_FRAMES	safety	Existing size ceiling for a requested recording before decoding the PCM samples.
