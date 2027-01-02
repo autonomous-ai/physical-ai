@@ -6,7 +6,7 @@
     python3 -B desk_alone.py --test
 
 `--desk` is the day record of S+B over the quiet desk's film, SINCE and UNTIL as "2027-01-02 04:05"; it goes to that lamp's own model and nowhere else, and **it prints numbers and the names of acts alone.** `--began`: when the film began. `--events`: the list for Moves' `looks/a_find_waits.py`, which says when a thought would
-begin if finds wait: what asks for the lamp at once (NOW), every seventh of what somebody does (one draw, the middle one of 200 by its number of thoughts), twelve finds that wait, or its own "again in". At each of these times the recorded thought that lies nearest is asked anew, without its picture, four times: today's page twice, and twice with
+begin if finds wait: what asks for the lamp at once (NOW), every seventh of what somebody does (one draw of 200, the middle one by its number of thoughts and by its longest stretch without one), twelve finds that wait, or its own "again in". At each of these times the recorded thought that lies nearest is asked anew, without its picture, four times: today's page twice, and twice with
 the line "by myself" of `later_acts.py`'s second try, one sentence of it put right, and with six small acts more on its list (Peter-actor, 8299349968). *They are drawn, and no lamp has played them.*
 
 **Bars, set on 2 January, 12:37, before any run.** The mean of both askings each:
@@ -62,7 +62,7 @@ def fits(messages):
 
 
 def times(film):
-    """The seconds at which a thought would begin: of 200 draws the middle one."""
+    """The seconds at which a thought would begin: of 200 draws those with the middle number of thoughts, and of these the one whose longest stretch without one is the middle one too (Moves, 8300026151). And the kindest and the hardest of these stretches, in minutes."""
     again = F.ways(film)["as said before"]
     draws = []
     for seed in range(200):
@@ -70,7 +70,10 @@ def times(film):
         drawn = {id(find) for find in film["finds"] if find["kind"] == "doing" and find.get("began", True) and by_lot.random() < 1 / 7}
         begun, _ = F.replay(film, lambda find, drawn=drawn: F.by_kind(NOW)(find) or id(find) in drawn, again, FULL)
         draws.append(begun)
-    return sorted(draws, key=len)[len(draws) // 2]
+    number = sorted(map(len, draws))[len(draws) // 2]
+    still = lambda begun: max(b - a for a, b in zip([0, *begun], [*begun, film["seconds"]])) / 60  # noqa: E731
+    same = sorted((begun for begun in draws if len(begun) == number), key=still)
+    return same[len(same) // 2], still(same[0]), still(same[len(same) // 2]), still(same[-1])
 
 
 def moments(thoughts, began_s, at):
@@ -151,8 +154,8 @@ def test():
     thoughts = [{"at": 28.0 * n, "long": 1.3, "again_min": 10} for n in range(80)]
     finds = [{"at": 10.0 * n, "kind": "doing", "began": n % 3 == 0} for n in range(228)]
     film = {"seconds": 2280, "thoughts": thoughts, "finds": finds}
-    at = times(film)
-    assert 18 <= len(at) <= 32 and max(b - a for a, b in zip(at, at[1:])) <= 125 and at == times(film), (len(at), "twelve that wait begin one")
+    at, kindest, taken, hardest = times(film)
+    assert kindest <= taken <= hardest and 18 <= len(at) <= 32 and max(b - a for a, b in zip(at, at[1:])) <= 125 and at == times(film)[0], (len(at), "twelve that wait begin one")
     some = [(1_000 + one["at"], system + [{"role": "user", "content": f"moment ({n})\n  - 1 min ago, your act: act nod{n % 5} (did)\n"}], f"actions:\n- act: nod{n}") for n, one in enumerate(thoughts)]
     given = moments(some, 1_000, at)
     assert all(abs(when - one[0]) <= 14.1 for when, one in given[:-1])
@@ -197,9 +200,10 @@ def main():
     print(f"{len(thoughts)} thoughts in the record for {len(film['thoughts'])} in the list, {len(fit)} with the page the new words belong into.")
     if not fit:
         return None
-    some = moments(fit, began_s, times(film))
+    begun, kindest, taken, hardest = times(film)
+    some = moments(fit, began_s, begun)
     off = sorted(abs(when - one[0]) for when, one in some)
-    print(f"It would think {len(some)} times; the recorded thought that stands for one lies {off[len(off) // 2]:.0f} s off in the middle, {off[-1]:.0f} at most.\n")
+    print(f"It would think {len(some)} times; the recorded thought that stands for one lies {off[len(off) // 2]:.0f} s off in the middle, {off[-1]:.0f} at most. {len(some) - len({one[0] for _, one in some})} of them are asked with a thought that stands for another one too.\nThe longest stretch without a thought: {taken:.1f} minutes; of the draws with as many thoughts the kindest has {kindest:.1f}, the hardest {hardest:.1f}.\n")
     if given.check:
         return None
     with concurrent.futures.ThreadPoolExecutor(2) as two:
