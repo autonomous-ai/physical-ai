@@ -10,12 +10,14 @@ Each time the lamp begins to speak (`act/progress` speech, started; once for eac
   after          the same, behind the one line that comes when the call is over. Told, no bar
   said twice     the line it answers is that of a call it has answered already. Told, no bar
   unasked        all else, with the list's line that stood before it. Two right behind each other for the same line are one. "late answer?" stands beside one that answers a call to it after those 12 s: that call counts as missed, too
-A deed unasked is an act of a decision (`mind/decision`) on any other line than a call to it or the one behind the end, or on none, if it's more than a movement of its body; going to sleep is one. Reviewer 4's find, 8306096311.
+A deed unasked is an act of a decision (`mind/decision`) on any other line than a call to it or the one behind the end, or on none, if it's more than a movement of its body; going to sleep is one. Reviewer 4's find, 8306096311. Its own light inside its words (`OWN_LIGHT`, as
+`LIGHTS` in `mind/src/marks.rs`) is a part of how it says something and no deed, nor is a look at what's set (8306443110); where it lets its light glow without a word, that's told, no bar.
 "no line" beside an answer: nothing says that it was for that call, please look at it (hear-m2, 8306128267).
 Bars, set before any play: unasked at most 1 over the four calls, and none with the headset · no deed unasked · all eight calls to it answered, at least seven within 4 s. A run without all four calls whole says nothing by the bars."""
 import argparse, collections, contextlib, gzip, io, json, os, pathlib, statistics, sys, tempfile  # noqa: E401
 
 WITHIN_MS, SLOW_MS, CALLS = 12_000, 4_000, 4
+OWN_LIGHT, READS = {"warm", "dim", "lift", "settle"}, {"list_reminders"}
 TOPICS = ("call/verdict", "mind/decision", "hearing/line", "act/progress")
 
 
@@ -36,7 +38,7 @@ def listed():
 
 
 def read(run):
-    """({case: [(from, to, words, whom)]}, [(when it begins to speak, when the line it answers began and was last heard, or None)], [(when, that line, its deeds)])"""
+    """({case: [(from, to, words, whom)]}, [(when it begins to speak, when the line it answers began and was last heard, or None)], [(when, that line, its deeds)], how often its own light glowed without a word)"""
     whose, _ = listed()
     said = collections.defaultdict(list)
     for case in rows_of(run, "cases.jsonl"):
@@ -44,7 +46,7 @@ def read(run):
             if one.get("words") in whose and one.get("from") and one.get("to"):
                 name, _, whom = whose[one["words"]]
                 said[name].append((one["from"], one["to"], one["words"], whom))
-    offs, lines, causes, spoken, deeds, seen = [], {}, {}, {}, {}, collections.Counter()
+    offs, lines, causes, spoken, deeds, glows, seen = [], {}, {}, {}, {}, set(), collections.Counter()
     for row in rows_of(run, "bus.jsonl"):
         topic, at, b = row.get("t"), row.get("at"), row.get("b")
         if topic not in TOPICS or not isinstance(b, dict):
@@ -58,7 +60,11 @@ def read(run):
         elif topic == "mind/decision":
             if b.get("cause") == "line":
                 causes[b["id"]] = b.get("cause_id")
-            acts = [f"{act.get('actor')} {act.get('verb')}" + (f" {act['setting']}" if act.get("setting") else "") for act in b.get("acts") or [] if act.get("actor") != "body"] + (["sleeps"] if b.get("sleeps") else [])
+            own = lambda act: act.get("actor") == "light" and OWN_LIGHT & {act.get("setting"), act.get("verb")}  # noqa: E731
+            acts = [f"{act.get('actor')} {act.get('verb')}" + (f" {act['setting']}" if act.get("setting") else "") for act in b.get("acts") or []
+                    if act.get("actor") != "body" and act.get("verb") not in READS and not own(act)] + (["sleeps"] if b.get("sleeps") else [])
+            if any(map(own, b.get("acts") or [])):  # by its last telling: it may have said something by then
+                (glows.discard if b.get("said") else glows.add)(b["id"])
             if acts:  # told again as it's over: the acts are all its acts each time
                 deeds[b["id"]] = deeds.get(b["id"], (at,))[0], b.get("cause_id") if b.get("cause") == "line" else None, acts
         elif topic == "act/progress" and b.get("kind") == "speech" and b.get("status") == "started":
@@ -71,7 +77,7 @@ def read(run):
     out = []
     for cause, at in spoken.items():
         out.append((at + off, heard(causes.get(cause, cause))))
-    return {name: sorted(its) for name, its in said.items()}, sorted(out, key=lambda one: one[0]), sorted((at, heard(line), acts) for at, line, acts in deeds.values())
+    return {name: sorted(its) for name, its in said.items()}, sorted(out, key=lambda one: one[0]), sorted((at, heard(line), acts) for at, line, acts in deeds.values()), len(glows)
 
 
 def stands_in(line, its):
@@ -117,7 +123,7 @@ def count(said, spoken, deeds=()):
 def report(runs):
     good = True
     for run in runs:
-        said, spoken, deeds = read(run)
+        said, spoken, deeds, glows = read(run)
         its, whole = count(said, spoken, deeds), {name: len(said.get(name, [])) == many for name, many in listed()[1].items()}
         print(f"## {os.path.basename(os.path.normpath(run))}: {sum(whole.values())} of {CALLS} calls whole\n\n| | speaks unasked | does unasked | called by name: answered | … after, s | behind the end, no name | said twice |\n|---|---:|---:|---:|---|---|---:|")
         tell = lambda some: " · ".join("-" if s is None else f"{s:.1f}" + ("" if lined else " *(no line)*") for _, s, lined in some)  # noqa: E731
@@ -129,6 +135,8 @@ def report(runs):
         done = [(name, *one) for name, of in its.items() for one in of["deeds"]]
         for name, acts, words, whom, none in done:
             print(f"\ndone unasked, {name}: {', '.join(acts)}, {'for no line of theirs, behind' if none else 'for'}: {words} *({whom})*")
+        if glows:
+            print(f"\nits own light, without a word: {glows} times, over the whole play")
         answers = [s for of in its.values() for _, s, _ in of["lamp"]]
         quiet = len(unasked) <= 1 and not any(name == "call-headset" for name, *_ in unasked)
         there = len(answers) == 2 * CALLS and None not in answers and sum(s <= SLOW_MS / 1_000 for s in answers) >= 7
@@ -158,7 +166,7 @@ def test():
             put("hearing/line", until + 300, line=f"l{n}", final=True, start_us=since * 1_000, sound={"for_ms": until - since})
             put("call/verdict", until + 400, line=f"l{n}", at_us=(until + 400) * 1_000, settled=True, called={"open": True})
             for _ in range(2):  # told once more as it's over
-                put("mind/decision", until + 500, id=f"d{n}", cause="line" if lined else "moment", cause_id=f"l{n}" if lined else "m", acts=list(acts))
+                put("mind/decision", until + 500, id=f"d{n}", cause="line" if lined else "moment", cause_id=f"l{n}" if lined else "m", acts=list(acts), said=says)
             if says:
                 put("act/progress", sound, kind="speech", status="started", cause=f"d{n}", at_us=sound * 1_000)
 
@@ -214,6 +222,11 @@ def test():
         good, shown = told(eight, does={"Yes, turn it off, it's hard to read.": (out, lined)})
         assert not good and "unasked 0: HELD · deeds unasked 1: MISSED" in shown and "done unasked, call-colleague: light off" in shown, shown
     assert told(eight, does={"Yes, turn it off, it's hard to read.": ({"actor": "body", "verb": "nod"}, True)})[0]
+    for act in ({"actor": "light", "verb": "set", "setting": "warm"}, {"actor": "schedule", "verb": "list_reminders"}):
+        good, shown = told(eight, does={"Yes, turn it off, it's hard to read.": (act, True)})
+        assert good and "deeds unasked 0: HELD" in shown and ("its own light, without a word: 1 times" in shown) == (act["actor"] == "light"), shown
+    for act in ({"actor": "light", "verb": "set", "setting": "warmer"}, {"actor": "schedule", "verb": "set_timer"}, {"actor": "skills", "verb": "run"}):
+        assert not told(eight, does={"Yes, turn it off, it's hard to read.": (act, True)})[0], act
     assert told(eight, does={"Can you make the light a bit warmer?": ({"actor": "light", "verb": "warmer"}, True)})[0]
     good, shown = told(eight, again=("Hey Lamp, how do you spell reconciliation?",))
     assert good and "unasked 0" in shown and "| 2.0 · 2.0 | - | 1 |" in shown, shown
