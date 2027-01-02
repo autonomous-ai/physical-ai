@@ -9,7 +9,7 @@ Its makers measured long talk twice. LoCoMo, revised in November 2026, is the ne
 | what | as it runs here | its makers, over LoCoMo |
 |---|---|---|
 | a document | six lines of one talk; a single line left over joins the six before | the same |
-| its head line | the day, the time, who speaks in it; with a line of the camera among them: "A line from 'camera' was said by nobody: it tells what was seen at that time." | the talk's number, its time and its two speakers. The camera's sentence is the one Supermemory is told |
+| its head line | the day, the time, who speaks in it; with a line of the camera among them: "A line from 'camera' was said by nobody: it tells what was seen at that time."; with one of the lamp's log: "A line from 'log' was said by nobody: it tells what the lamp did or noticed itself." Neither counts as a speaker | the talk's number, its time and its two speakers. The two sentences are the same for every system that has a place for them |
 | each line | `[date time] who: words`, as every system gets it | who and words |
 | a list of all talks, as a document of its own | left out: on Monday it would know of Friday | given |
 | how it's given | all since the last question in one `remember`, which runs its `improve` behind it | all in one `remember` |

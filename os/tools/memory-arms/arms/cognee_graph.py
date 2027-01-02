@@ -20,7 +20,8 @@ CACHE = os.environ.get("BENCH_CACHE", os.path.expanduser("~/.cache/memory-arms")
 EMBED, RECORD = "perplexity-ai/pplx-embed-v1-0.6b", "record"
 SEARCH = {"chunks_top_k": 20, "entities_top_k": 20, "facts_top_k": 20, "max_edges_per_entity": 10}
 WINDOW = 6  # lines to a document; a last one of a single line joins the one before
-CAMERA = " A line from 'camera' was said by nobody: it tells what was seen at that time."
+NOBODY = {"camera": " A line from 'camera' was said by nobody: it tells what was seen at that time.",
+          "log": " A line from 'log' was said by nobody: it tells what the lamp did or noticed itself."}
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 
 
@@ -50,8 +51,8 @@ def windows(lines):
 
 def document(lines):
     who = list(dict.fromkeys(line["who"].split(" / ")[0] for line in lines))
-    speak = ", ".join(name for name in who if name != "camera")
-    head = f"Part of a talk on {clock(lines[0])}" + (f", with {speak}." if speak else ".") + (CAMERA if "camera" in who else "")
+    speak = ", ".join(name for name in who if name not in NOBODY)
+    head = f"Part of a talk on {clock(lines[0])}" + (f", with {speak}." if speak else ".") + "".join(told for name, told in NOBODY.items() if name in who)
     return "\n".join([head, *(f"[{clock(line)}] {line['who']}: {line['text']}" for line in lines)])
 
 
