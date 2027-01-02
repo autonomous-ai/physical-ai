@@ -2,7 +2,8 @@
 
 Same actions in the same order; numbers in a pose within 3 degrees; words a model made compared by
 shape (spoke, length band, script), fixed words exactly; gaps between actions within max(0.5 s,
-20 %); a move's step within 20 ms or 2 %; the same exit; joints within 3 degrees and the same light at the end.
+20 %); a move's step within 20 ms or 2 %; the same exit; joints within 3 degrees and the same light at the end
+(the arm of a lamp that settles at rest: within its lowest seat as well).
 """
 
 from __future__ import annotations
@@ -12,6 +13,9 @@ import re
 from typing import Any
 
 DEGREES = 3.0
+# How much lower than standing a lamp at rest may have its arm, in degrees: the lowest posture
+# (os/crates/body/src/rest.rs) at the bottom of a calm breath (breath.rs), as the virtual lamp measures it.
+SEATED = {"shoulder": 22.0, "elbow": 23.0}
 VOLATILE = {"id", "stamp", "stamp_ns", "time", "time_ns", "at_ns", "at_us", "until_us",
             "clock_id"}  # the lamp's boot id  # differ by run, say nothing
 # A run's own ids, in a name or a value; a light claim's source ends `#<6 hex>-<n>`, the kit's per-run mark.
@@ -79,13 +83,17 @@ def _one_repeat_less(a: list, b: list, edge: str) -> tuple[list, list]:
 
 
 def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
-            link: float = 0.0, commands: tuple[int, ...] = (), edge: str = "") -> list[str]:
+            link: float = 0.0, commands: tuple[int, ...] = (), edge: str = "",
+            settles: bool = False) -> list[str]:
     """``tick``: how often the program looks at the world, so a gap may be one look longer or shorter.
     ``link`` and ``commands``: a program that is a list of `pai` commands pays, for each command, what it costs to
     reach a real lamp over a network and does not on a container on the same computer: ``commands[i]`` pai commands
     run in the gap before action ``i``, and the real gap may be longer than the virtual one by ``link`` seconds each
     (never the other way: a real gap shorter than the virtual one gets no allowance).
-    ``edge``: an action the program repeats while something lasts, so one side may have said it once more in a row."""
+    ``edge``: an action the program repeats while something lasts, so one side may have said it once more in a row.
+    ``settles``: the lamp sits down a little once a program is over, in a posture it draws itself, and breathes. Where
+    its arm is then says nothing of the program, so the shoulder and the elbow may differ by that seat (`SEATED`), in
+    either direction: a recording may come from a lamp that settles too. The base and the head stay as strict."""
     found: list[str] = []
     a, b = virtual["actions"], real["actions"]
     names = lambda actions: [f"{x['kind']} {x['name']}" for x in actions]  # noqa: E731
@@ -113,9 +121,10 @@ def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
         found.append(f"joints: said only by the {'virtual' if jb is None else 'real'} lamp")
     elif ja is not None:
         for name in sorted(set(ja) | set(jb)):
-            if name not in ja or name not in jb or abs(math.degrees(ja[name] - jb[name])) > DEGREES:
+            allowed = DEGREES + (SEATED.get(name, 0.0) if settles else 0.0)
+            if name not in ja or name not in jb or abs(math.degrees(ja[name] - jb[name])) > allowed:
                 found.append(f"joint {name} at the end: {ja.get(name)} virtual, {jb.get(name)} real radians"
-                             f" (allowed {DEGREES} degrees)")
+                             f" (allowed {allowed} degrees)")
     seen = lambda light: light and {k: light.get(k) for k in ("on", "colour")}  # noqa: E731 (level is the person's)
     _same(seen(end_a.get("light")), seen(end_b.get("light")), "light", "light at the end", found)
     return found
