@@ -70,9 +70,8 @@ pub(crate) fn is_a_fact(words: &str) -> bool {
 }
 
 /// What a look back is shown: what it said and didn't call anything beside, `own`, where it did so last, and what was
-/// done.
-pub(crate) fn shown(own: Option<&str>, called: bool, in_doubt: bool) -> Vec<Value> {
-    let doubt = if in_doubt { crate::unheard::DOUBT } else { "" };
+/// done. `ears` is what it is told of its ears ([`crate::unheard::of_its_ears`]).
+pub(crate) fn shown(own: Option<&str>, called: bool, ears: &str) -> Vec<Value> {
     // One that said nothing at all is shown that too.
     let own = own.map(|said| match said.trim() {
         "" => "[quiet]",
@@ -80,7 +79,7 @@ pub(crate) fn shown(own: Option<&str>, called: bool, in_doubt: bool) -> Vec<Valu
     });
     (own.map(|said| json!({"role": "assistant", "content": said}))
         .into_iter())
-    .chain([json!({"role": "user", "content": fact(called) + doubt + LOOK})])
+    .chain([json!({"role": "user", "content": fact(called) + ears + LOOK})])
     .collect()
 }
 
@@ -362,19 +361,28 @@ mod tests {
         let own = json!({"role": "assistant", "content": "Okay, at nine."});
         let look = |called| json!({"role": "user", "content": fact(called) + LOOK});
         assert_eq!(
-            shown(Some(" Okay, at nine. "), false, false),
+            shown(Some(" Okay, at nine. "), false, ""),
             [own, look(false)]
         );
-        assert_eq!(shown(Some(""), false, false)[0]["content"], "[quiet]");
-        // In doubt whether they want to be heard, that stands before what a look is for.
-        let told = shown(None, false, true).remove(0);
-        let told = told["content"].as_str().unwrap();
-        assert!(
-            told.contains("call go_to_sleep now") && told.ends_with(LOOK),
-            "{told}"
-        );
+        assert_eq!(shown(Some(""), false, "")[0]["content"], "[quiet]");
+        // What it is told of its ears stands before what a look is for: that the wish it slept for is over, and where nobody knows
+        // whether they want to be heard, that they are open.
+        use crate::unheard::{Wants, of_its_ears};
+        for (woken, wants, sleeps) in [
+            (false, None, false),
+            (false, Some(Wants::No), false),
+            (true, Some(Wants::No), false),
+            (false, Some(Wants::Unknown), true),
+            (true, Some(Wants::Doubt), true),
+        ] {
+            let told = shown(None, false, &of_its_ears(woken, wants)).remove(0);
+            let told = told["content"].as_str().unwrap();
+            assert!(told.ends_with(LOOK), "{told}");
+            assert_eq!(told.contains("that wish is over"), woken, "{told}");
+            assert_eq!(told.contains("call go_to_sleep now"), sleeps, "{told}");
+        }
         // Words that went with a call are in the talk already, with it.
-        assert_eq!(shown(None, true, false), [look(true)]);
+        assert_eq!(shown(None, true, ""), [look(true)]);
         assert!(!fact(true).contains("so far: nothing"));
     }
 

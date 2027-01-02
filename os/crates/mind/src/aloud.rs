@@ -1669,6 +1669,7 @@ impl Mind {
         };
         let Err(why) = slept else {
             self.held.done(&sleep.line, &sleep.call);
+            self.held.slept(&sleep.line);
             // The gate's file and the journal alone had it: a lamp that slept on "give me fifteen seconds" was found in no list.
             // Of words that were said, it is told only with how they ended: without, a reader takes them for begun anew.
             if let Some(decision) =

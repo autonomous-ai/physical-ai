@@ -485,6 +485,9 @@ const PICTURED_KEPT: usize = 128;
 /// Before a skill's name, as `pai-skills` writes whose a line is, and as it stands among what a line was said for.
 pub(crate) const A_SKILLS: &str = "skill:";
 
+/// What came of a sleep, for whoever is asked once the lamp is awake again.
+const SLEPT: &str = "you slept, and somebody has woken you since: that wish is over";
+
 /// One thing an answer set, changed or ended.
 #[derive(Clone, Debug)]
 pub(crate) struct Deed {
@@ -776,6 +779,27 @@ impl Held {
         let its = asked.iter().filter(|asked| asked.line == line);
         its.flat_map(|asked| asked.acts.iter().filter_map(|act| act.not_done.clone()))
             .collect()
+    }
+
+    /// The sleep that `line` asked for came. Nobody asks the mind anything before the lamp is woken, so from here on it is told as over.
+    /// Its call said "you sleep once your answer is said" for good: behind "Hey Lamp, wake up" the look back put the lamp to
+    /// sleep again, 4 times of 17, as they had asked for it before (2 Jan, #13470).
+    pub(crate) fn slept(&self, line: &str) {
+        if let Ok(mut did) = self.did.lock() {
+            let sleeps =
+                |deed: &&mut Deed| deed.line == line && deed.call.name == crate::acts::GO_TO_SLEEP;
+            for deed in did.iter_mut().filter(sleeps) {
+                deed.result = serde_json::json!({"ok": true, "state": SLEPT});
+            }
+        }
+    }
+
+    /// Whether the last sleep somebody asked for is over.
+    pub(crate) fn is_woken(&self) -> bool {
+        let deeds = self.deeds();
+        let mut sleeps = deeds.iter().rev();
+        let last = sleeps.find(|deed| deed.call.name == crate::acts::GO_TO_SLEEP);
+        last.is_some_and(|deed| deed.result["state"] == SLEPT)
     }
 
     /// What was told as not done yet ([`Held::not_done`]) is done now.

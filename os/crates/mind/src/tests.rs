@@ -8783,7 +8783,7 @@ async fn a_missed_job_gets_the_same_look_behind_its_words() {
             claim.contains(if dim { "dimmed it now" } else { "Shall I dim" }),
             "{claim}"
         );
-        assert_eq!(shown.last(), undone::shown(None, false, false).last());
+        assert_eq!(shown.last(), undone::shown(None, false, "").last());
         assert!(asks[1].tools.iter().any(|tool| tool == "light"));
         let calls = stage.asked();
         let ack = calls
@@ -23389,6 +23389,8 @@ async fn in_doubt_whether_they_want_to_be_heard_the_look_back_decides() {
         ("yes", "no", "no", false, false),
         ("yes", "perhaps", "no", true, true),
         ("no", "", "yes", false, false),
+        // Nobody can tell, and it has said that it doesn't hear: the look is told that its ears are open.
+        ("perhaps", "", "yes", true, true),
     ] {
         let what = format!("{first}, {sure}, {counts}, {calls}");
         let mute = json!({"name": "volume", "value": "mute"});
@@ -23430,7 +23432,7 @@ async fn in_doubt_whether_they_want_to_be_heard_the_look_back_decides() {
         assert_eq!(asks(ACT_CALL.name), calls && counts == "yes", "{what}");
         let asked = model.asked();
         let told = asked[1].words.contains("call go_to_sleep now");
-        assert_eq!(told, first == "yes", "{what}: {}", asked[1].words);
+        assert_eq!(told, first != "no", "{what}: {}", asked[1].words);
         // Asked by the talk's model then, and not by the mind.
         let why = sleeps.then_some(pai_msgs::Sleeps::Asked);
         assert_eq!(
@@ -23439,6 +23441,32 @@ async fn in_doubt_whether_they_want_to_be_heard_the_look_back_decides() {
             "{what}"
         );
     }
+}
+
+/// "Hey Lamp, wake up", and the look back put it to sleep again, 4 times of 17, as they had asked for that before (the lamp, 2 Jan, #13470). Once
+/// it has slept, the talk and the look back are told that somebody has woken it and the wish is over, and before that neither is.
+#[tokio::test]
+async fn once_it_is_woken_the_wish_to_sleep_is_told_as_over() {
+    let turns = vec![
+        Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+        Turn::says(&["Okay. Say my name when you want me back."]),
+        Turn::says(&["nothing"]).undone(),
+        Turn::says(&["Mm. I'm up."]),
+        Turn::says(&["nothing"]).undone(),
+    ];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+    mind.thinks_first_with(Scripted::new(Vec::new()));
+    mind.hear_aloud(said_ago("h-1.2-3", "don't listen for a while", 1))
+        .await;
+    mind.sleep_seen_to().await;
+    mind.hear_aloud(said_ago("h-1.2-4", "wake up", 0)).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 5);
+    let over = |at: usize| format!("{:?}", asked[at].messages).contains("that wish is over");
+    let told: Vec<bool> = (0..asked.len()).map(over).collect();
+    assert_eq!(told, [false, false, false, true, true]);
+    assert!(asked[4].words.contains("have been woken since"));
 }
 
 /// The talk is held back by nothing: with a question that never ends, the first or the second, its answer is as quick as without
@@ -27051,7 +27079,7 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         assert_eq!(asked.len(), asks);
         let shown = &asked[1].messages[asked[1].messages.len() - 2..];
         assert_eq!(shown[0]["content"], "Okay, no nuts.");
-        assert_eq!(shown[1], undone::shown(None, false, false)[0]);
+        assert_eq!(shown[1], undone::shown(None, false, "")[0]);
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }
@@ -27526,7 +27554,7 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
         assert_eq!(names, [ACT_CALL.name, acts::MEMORY_REMEMBER.name]);
         let asked = model.asked();
         let last = |at: usize| asked[at].messages.last().unwrap().clone();
-        let fact = undone::shown(None, true, false)[0].clone();
+        let fact = undone::shown(None, true, "")[0].clone();
         assert_eq!((asked.len(), last(1)), (3, fact.clone()));
         assert_eq!(last(2) == fact, !fails);
         // Each call stands once in the talk, and the look's own fact only at its end.

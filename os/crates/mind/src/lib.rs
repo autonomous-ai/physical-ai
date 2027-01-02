@@ -2901,7 +2901,7 @@ impl Mind {
         // Whether somebody was asked if the answer is counted on, once for all its looks.
         let (mut counted, mut counts) = (false, true);
         // Whether they may not want to be heard ([`unheard`]): each look of this answer is told.
-        let mut in_doubt = false;
+        let mut wants = None;
         // Whether it was asked what they said of a skill ([`a_no`]), once.
         let (mut asked_a_no, mut failed) = (false, false);
         // Its words are out, and nobody waits: the next ask is a look back at what they left undone ([`undone`]). One
@@ -2943,9 +2943,9 @@ impl Mind {
                     }
                     // In doubt whether they want to be heard there is a look, also where nobody counts on what it said. Asked
                     // since before the answer, it is known by now or not at all: whoever speaks next waits behind this one.
-                    in_doubt =
-                        (answer.may_be_unheard.take()).is_some_and(|told| unheard::in_doubt(&told));
+                    wants = (answer.may_be_unheard.take()).and_then(|told| unheard::by_now(&told));
                 }
+                let in_doubt = wants == Some(unheard::Wants::Doubt);
                 if in_doubt {
                     eprintln!(
                         "pai-mind: line {}: the look back is told that they may not want to be heard",
@@ -2957,7 +2957,7 @@ impl Mind {
                         let mut again = false;
                         loop {
                             let ended = self
-                                .left_undone(turn, line, &ask, (own.as_deref(), in_doubt), answer)
+                                .left_undone(turn, line, &ask, (own.as_deref(), wants), answer)
                                 .await;
                             // As they are called from here on: a skill's own function is "run_skill".
                             let how = undone::told(&ended, &ask.tools, |call| {
@@ -3599,7 +3599,7 @@ impl Mind {
         turn: u64,
         line: &Line,
         ask: &Ask,
-        (own, in_doubt): (Option<&str>, bool),
+        (own, wants): (Option<&str>, Option<unheard::Wants>),
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
         // Again at each look, with what it has called by now.
@@ -3612,8 +3612,9 @@ impl Mind {
         if let Some(system) = ask.messages.first_mut() {
             lately::renew(system, &self.deeds(&now, world.as_ref()));
         }
+        let ears = unheard::of_its_ears(self.held.is_woken(), wants);
         ask.messages
-            .extend(undone::shown(own, answer.called > 0, in_doubt));
+            .extend(undone::shown(own, answer.called > 0, &ears));
         let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         answer.telling.goes_on_from(talk);

@@ -32,9 +32,27 @@ const QUESTION: &str = include_str!("unheard.md");
 const SURE: &str = include_str!("unheard_sure.md");
 
 /// What the look back at the answer is told where nobody can tell.
-pub(crate) const DOUBT: &str = " By their words it may be that they don't want you to hear them from now on. It isn't sure, and your \
+const DOUBT: &str = " By their words it may be that they don't want you to hear them from now on. It isn't sure, and your \
 ears are open. If that is what they mean, or you have just told them that you don't hear them, call go_to_sleep now. If they want \
 silence, some time, or it at a later moment, leave your ears as they are.";
+
+/// The same where the questions had no answer in time. "I won't listen in here any more" was said then, and its ears stayed open, as
+/// the look back found nothing left to do (the lamp, 2 Jan, #13470).
+const OPEN: &str = " Your ears are open. If you have just told them that you don't hear them, call go_to_sleep now.";
+
+/// What a look back is told where somebody has woken the lamp since it was last sent to sleep: what they asked of it before still
+/// stands, it says there, and the last of that was the sleep.
+const WOKEN: &str = " You slept as somebody asked, and have been woken since: that wish is over, and doesn't stand any more.";
+
+/// What a look back is told of the lamp's ears: whether it was `woken` since its last sleep, and what the questions came to.
+pub(crate) fn of_its_ears(woken: bool, wants: Option<Wants>) -> String {
+    let now = match wants {
+        Some(Wants::Doubt) => DOUBT,
+        Some(Wants::Unknown) => OPEN,
+        Some(Wants::Yes | Wants::No) | None => "",
+    };
+    format!("{}{now}", if woken { WOKEN } else { "" })
+}
 
 /// What those questions came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,9 +68,9 @@ pub(crate) enum Wants {
 /// Nothing until the questions are over.
 pub(crate) type Told = watch::Receiver<Option<Wants>>;
 
-/// Whether they have ended in a doubt by now. Nobody waits for it.
-pub(crate) fn in_doubt(told: &Told) -> bool {
-    *told.borrow() == Some(Wants::Doubt)
+/// What they have come to by now. Nobody waits for it.
+pub(crate) fn by_now(told: &Told) -> Option<Wants> {
+    *told.borrow()
 }
 
 /// That question on its way. Dropped, it is closed at the model too.

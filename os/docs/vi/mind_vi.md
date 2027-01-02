@@ -209,6 +209,8 @@ Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết c
   họ từ lúc này không (`unheard.md`), và nếu có thì hỏi thêm: có phải nói với đèn, về tai của chính nó, và cho ngay bây giờ không
   (`unheard_sure.md`). Cả hai đều có thì đèn đi ngủ. Chỉ câu đầu có thì là còn ngờ: không làm gì, và lượt nhìn lại câu trả lời được
   cho biết điều đó, rồi tự gọi `go_to_sleep` hoặc để tai mở. Nếu câu trả lời không được ai trông cậy vào thì lượt ấy chỉ được làm một việc đó. Không ai phải chờ: lúc đó chưa biết là còn ngờ thì bỏ qua.
+  Khi các câu hỏi không có trả lời kịp, lượt nhìn lại được cho biết là tai đèn đang mở. Đèn đã ngủ rồi thì ý muốn đó xong:
+  lời gọi `go_to_sleep` và mỗi lượt nhìn lại sau đó được cho biết là có người đã đánh thức đèn (`held.rs`, `slept`).
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
   giờ có lời. Mọi câu nói với đèn đều có một quyết định, kể cả câu bảo dừng, câu bảo chờ và câu bị bỏ qua
