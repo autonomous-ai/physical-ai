@@ -557,6 +557,9 @@ struct Counted {
     a_question_ms: u64,
     /// Looks at which there was no `world/state` to go by.
     blind_ms: u64,
+    /// How long it slept by itself, and when it fell asleep.
+    asleep_ms: u64,
+    fell_asleep: Vec<u64>,
     run: String,
     clock: bool,
 }
@@ -754,6 +757,7 @@ fn print(counted: &Counted) {
         },
         "topics": took,
         "seconds_without_a_world": counted.blind_ms / 1_000,
+        "asleep": {"seconds": counted.asleep_ms / 1_000, "fell_asleep_ms": counted.fell_asleep},
         "its_own_asks_begin_with": counted.run,
         "knows_the_time_of_day": counted.clock,
     });
@@ -959,6 +963,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         .any(|line| line.topic == pai_msgs::GateSenses::TOPIC);
     let mut permit = Permit::default();
     let mut eyes_were_open = false;
+    let mut slept = false;
     let mut world = None::<(u64, Value)>;
     let mut arm_moves = pai_thought::turning::ArmMoves::default();
     // A line, whom it was for, what became of it, the lamp's words and what others did come from the world's list, as in the program's loop.
@@ -1248,6 +1253,15 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             view.timers = stream::timers_told_since(&view.world, false, wall, now, 0);
             view.clock = stream::clock(wall, zone).map(|(minute, weekday, _)| (minute, weekday));
         }
+        // As the program has it, but that nobody has asked anything of it from then on: which of such wishes keeps it awake is a model's to say.
+        let asleep = stream.sleeps(now, &view, Some(""));
+        if asleep && !slept {
+            counted.fell_asleep.push(now_ms);
+        }
+        slept = asleep;
+        counted.asleep_ms += if asleep { tick_ms } else { 0 };
+        view.asleep = asleep;
+        view.awake &= !asleep || stream.takes_in_asleep(now);
         if view.world.is_null() {
             describer.knows_nobody();
             for (_, sight) in &mut sights {
