@@ -360,7 +360,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("3bfe75b2ff9964d972442d3127982b0a57ec2a21363139f76f5e16c367b673e9")
+            Some("941fd0cbb0e2a4396674076ba9579c41dab2e3c3a1a71a02c4f4e67926f09e9f")
         }
         "product/pai-attention.service" => {
             Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")

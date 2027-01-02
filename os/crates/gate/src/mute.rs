@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::Path,
 };
 
@@ -314,7 +314,8 @@ fn blank(bytes: &[u8]) -> bool {
     bytes.iter().all(u8::is_ascii_whitespace)
 }
 
-/// What the voice's record says now, if that isn't what was carried over: an older build ran in between. None with nothing new in it, and where an older gate's mark doesn't say what it carried over.
+/// What the voice's record says now, if that isn't what was carried over: an older build ran in between, or this gate handed
+/// its own mute back. None with nothing new in it, and where an older gate's mark doesn't say what it carried over.
 fn said_since(dir: &Path, voice_record: &Path) -> io::Result<Option<Vec<u8>>> {
     let Some(carried) = bytes_of(&dir.join(CARRIED))?.filter(|carried| !carried.is_empty()) else {
         return Ok(None);
@@ -330,7 +331,7 @@ fn said_since(dir: &Path, voice_record: &Path) -> io::Result<Option<Vec<u8>>> {
 /// ([`said_since`]): then the voice of an older build had the lamp in between, and what it kept is the newer word. A muted
 /// voice record becomes the gate's, a sleep a sleep; one that can't be read becomes a mute (`muted_by:
 /// unreadable`); one that is only the restart guard's ([`only_the_guards`]) is no mute; none, or an empty one, changes
-/// nothing. One that says what the gate has already is noted and the gate's own stays. Nothing
+/// nothing. One that says what the gate has already, as [`hand_back`] leaves it, is noted and the gate's own stays. Nothing
 /// where [`CARRIED`] is a link, and never through one. `Ok(true)` when it carried over now.
 pub fn carry_over(dir: &Path, voice_record: &Path) -> io::Result<bool> {
     let said = match fs::symlink_metadata(dir.join(CARRIED)) {
@@ -383,6 +384,48 @@ fn carried(mute: Mute, said: &[u8]) -> Record {
         by: "carried_over".into(),
         ..Record::open()
     }
+}
+
+/// The person's mute as the gate kept it in `dir`, written into the voice's own record at `voice_record`, as an older build's
+/// voice reads it (`pai_controls::mute::MuteRecord`): gone back to, that build would else go by what was there before this one
+/// came, and listen although somebody muted the lamp. As root, whose record it is, each time the gate has ended; `boot_id` and
+/// `now_us` are this boot's, as the voice lifts a mute of an earlier one. Nothing where no gate ever kept anything.
+pub fn hand_back(
+    dir: &Path,
+    voice_record: &Path,
+    boot_id: &str,
+    now_us: u64,
+) -> io::Result<Option<Mute>> {
+    if !dir.join(FILE).exists() && !dir.join(CARRIED).exists() {
+        return Ok(None);
+    }
+    let (Some(folder), Some(name)) = (
+        voice_record.parent(),
+        voice_record.file_name().and_then(|name| name.to_str()),
+    ) else {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "no file"));
+    };
+    let mute = load(dir, voice_record).in_the_voices();
+    let mut record = serde_json::json!({
+        "version": 1, "clock_id": boot_id, "muted": mute != Mute::Open, "through_us": now_us,
+    });
+    if mute == Mute::PutToSleep {
+        record["reason"] = "sleep".into();
+    }
+    if !folder.exists() {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(folder)?;
+    }
+    // The guard's mark first: a mute without it is a person's.
+    gone(&folder.join(format!("{name}{GUARD_MARK}")))?;
+    write_whole(folder, name, format!("{record}\n").as_bytes())?;
+    // What a save of the voice's own left that was cut off: beside them it would take this record for an unfinished one.
+    for left in ["pending", "replacement"] {
+        gone(&folder.join(format!(".{name}.{left}")))?;
+    }
+    Ok(Some(mute))
 }
 
 /// A record that couldn't be read: a mute, said so.
