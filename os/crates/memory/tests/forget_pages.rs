@@ -384,3 +384,67 @@ fn a_forget_about_a_thing_goes_on_past_a_page_that_is_not_text() {
         .unwrap();
     none_left_after_the_damaged_page(&store_dir, "about");
 }
+
+/// Every heard line begins with the lamp's call ("Hey Lamp, ..."): a forgotten exchange's words are what
+/// was said past it. Its "hey" and "lamp" once took every page line with either word, that day and every
+/// later one; now only the coat's line goes. A line that was only the call carries no word, and takes
+/// nothing: never the whole day's page (#8031's rule for a record with no word at all).
+#[test]
+fn a_forgotten_exchange_takes_no_page_line_by_the_lamps_call() {
+    const NEXT: u64 = NOON + 86_400_000;
+    let scratch = Scratch::new("c");
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    pages_now.note(NOON, "Orla's coat is blue").unwrap();
+    pages_now.note(NOON, "Likes the desk lamp dim").unwrap();
+    pages_now
+        .note(NOON, "Bram said hey to the neighbours")
+        .unwrap();
+    pages_now
+        .note(NEXT, "Moved the lamp by the window")
+        .unwrap();
+    pages_now.note(NEXT, "Hey, the kettle is fixed").unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "likes the desk lamp dim")
+        .unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "her coat is blue")
+        .unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
+    let append = |heard: &str, said: &str, at: u64| {
+        ask(
+            &socket,
+            &json!({"op":"append","person":ORLA,"at_unix_ms":at,"heard":heard,"said":said}),
+        )["id"]
+            .clone()
+    };
+    let coat = append("Hey Lamp, my coat is blue.", "Okay.", NOON);
+    let call = append("Hey Lamp.", "Hi!", NOON + 1000);
+    for id in [coat, call] {
+        let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":id}));
+        assert_eq!(answer["removed"], 1, "{answer}");
+    }
+    let left = pages(&store_dir);
+    stop();
+    let page = |file: &str| {
+        left.iter()
+            .find(|(at, _)| at == file)
+            .map_or("", |(_, text)| text.as_str())
+    };
+    let today = page("days/2026-10-13.md");
+    let next = page("days/2026-10-14.md");
+    let orla = page(&format!("people/{ORLA}.md"));
+    assert!(
+        !today.contains("coat") && !orla.contains("coat"),
+        "{left:?}"
+    );
+    for (text, line) in [
+        (today, "Likes the desk lamp dim"),
+        (today, "Bram said hey to the neighbours"),
+        (next, "Moved the lamp by the window"),
+        (next, "Hey, the kettle is fixed"),
+        (orla, "likes the desk lamp dim"),
+    ] {
+        assert!(text.contains(line), "{line}: {left:?}");
+    }
+}
