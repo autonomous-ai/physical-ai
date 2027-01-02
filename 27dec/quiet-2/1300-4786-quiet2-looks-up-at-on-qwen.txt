@@ -1,0 +1,4 @@
+| way | says yes, of 160 | otherwise in the second round, of 80 | not to be read | failed | seconds, middle | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|
+| alone | 10 | 4 | 0 | 0 | 0.4 | 0.99 |
+| before | 22 | 4 | 0 | 0 | 0.36 | 0.86 |
