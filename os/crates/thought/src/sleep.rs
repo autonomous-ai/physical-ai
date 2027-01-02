@@ -10,8 +10,8 @@ use pai_mind::model::Ask;
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// How long nobody has to have been around: the product owner's number, 23 December.
-pub const NOBODY_FOR: Duration = Duration::from_secs(15 * 60);
+/// FOR ONE TEST ON OUR OWN LAMP, NEVER TO BE JOINED: half a minute in place of the product owner's fifteen, so that it can be called asleep 24 times in one morning.
+pub const NOBODY_FOR: Duration = Duration::from_secs(30);
 
 /// What it is asked, ASKED being what they asked of it.
 const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/sleep.md");
