@@ -24,13 +24,11 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: |
           mkdir -p -m 700 /tmp/t /tmp/w; export TMPDIR=/tmp/t WAY_BACK=/tmp/w CARGO_TARGET_DIR=/tmp/target
-          k="^test result: .* [1-9][0-9]* passed\|FAILED\|^error\|panicked\|^  *left\|^  *right\|^  *--> \|^test zz_\|^test today\|^test mended\|^Diff\|^warning"
-          (cd new/os && cargo fmt -p pai-schedule -- --check 2>&1 | head -20; cargo clippy -p pai-schedule --all-targets -- -D warnings 2>&1 | grep -a "$k" ) | sed 's/^/TWO lint /'
-          (cd new/os && cargo test --no-fail-fast -p pai-schedule 2>&1 | grep -a "$k") | sed 's/^/TWO new /'
-          ls -la /tmp/w | sed 's/^/TWO /'
-          cp new/os/crates/schedule/tests/forward.rs before/os/crates/schedule/tests/forward.rs
-          (cd before/os && env -u WAY_BACK cargo test --no-fail-fast -p pai-schedule --test forward 2>&1 | grep -a "$k") | sed 's/^/TWO before /'
-          P=$(ls -d old/os/crates/*schedule); N=$(sed -n 's/^name = "\(.*\)"/\1/p' $P/Cargo.toml | head -1); cp new/zz_way_back.rs $P/tests/; sed -i "s/pai_schedule/${N//-/_}/" $P/tests/zz_way_back.rs
-          (cd old/os && CARGO_TARGET_DIR=/tmp/target-old cargo test --no-fail-fast -p $N --test zz_way_back 2>&1 | grep -a "$k") | sed 's/^/TWO old /'
-          (cd new/os && CAME_BACK=/tmp/w cargo test -p pai-schedule --test forward zz_ 2>&1 | grep -a "$k") | sed 's/^/TWO back /'
+          k="^test result: .* [1-9][0-9]* passed\|FAILED\|^error\|panicked\|^  *left\|^  *right\|^  *--> \|^test zz_\|^test the_\|^Diff\|^warning"
+          F=crates/schedule/tests/forward.rs; git -C before status --short | head -3; cat new/writes2.rs >> before/os/$F
+          (cd before/os && cargo test -p pai-schedule --test forward zz_ 2>&1 | grep -a "$k") | sed 's/^/TWO tonight /'
+          ls /tmp/w | wc -l | sed 's/^/TWO stores /'
+          cp new/zz_way_back.rs old/os/crates/schedule/tests/
+          (cd old/os && CARGO_TARGET_DIR=/tmp/target-old cargo test --no-fail-fast -p pai-schedule --test zz_way_back 2>&1 | grep -a "$k") | sed 's/^/TWO old /'
+          (cd before/os && env -u WAY_BACK CAME_BACK=/tmp/w cargo test -p pai-schedule --test forward zz_ 2>&1 | grep -a "$k") | sed 's/^/TWO back /'
         shell: bash {0}

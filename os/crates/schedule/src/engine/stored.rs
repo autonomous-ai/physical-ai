@@ -2,7 +2,7 @@
 //! types stay strict for live messages and delivery-ledger validation.
 use super::{Error, Item, Receipt, SCHEMA, State, Unread, storage};
 use crate::time::{Deadline, Elapsed, Repeat, Weekday};
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de::IgnoredAny, ser::Error as _};
+use serde::{Deserialize, Deserializer, de::IgnoredAny};
 use serde_json::{Value, value::RawValue};
 
 pub(super) enum Read {
@@ -164,8 +164,6 @@ enum SavedRepeat {
         zone: String,
         date: String,
     },
-    /// Under [`WIDER_EVERY`] too.
-    #[serde(alias = "every_wider")]
     Every {
         minutes: u32,
         #[serde(default)]
@@ -176,21 +174,6 @@ enum SavedRepeat {
         zone: String,
         date: String,
     },
-}
-
-/// The stored `kind` of an `every` that the build in people's homes would read and find wrong ([`Repeat::wrong_in_30872`]).
-/// It doesn't know this one, so it keeps that reminder as it is and sounds the others; under `every` it refused the whole
-/// store, and no alarm of that lamp sounded any more.
-pub(super) const WIDER_EVERY: &str = "every_wider";
-
-/// A deadline as it is stored.
-pub(super) fn write_deadline<S: Serializer>(deadline: &Deadline, to: S) -> Result<S::Ok, S::Error> {
-    if !(deadline.repeat.as_ref()).is_some_and(Repeat::wrong_in_30872) {
-        return deadline.serialize(to);
-    }
-    let mut stored = serde_json::to_value(deadline).map_err(S::Error::custom)?;
-    stored["repeat"]["kind"] = WIDER_EVERY.into();
-    stored.serialize(to)
 }
 
 impl From<SavedDeadline> for Deadline {

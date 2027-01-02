@@ -278,22 +278,6 @@ impl Deadline {
 }
 
 impl Repeat {
-    /// Whether the build in people's homes (30872) reads this one and then finds it wrong, and with it the whole store:
-    /// an `every` of fewer than 15 minutes, or one that is at its window's end, which isn't in the window there.
-    pub(crate) fn wrong_in_30872(&self) -> bool {
-        let Self::Every {
-            minutes,
-            from,
-            to,
-            time,
-            ..
-        } = self
-        else {
-            return false;
-        };
-        *minutes < 15 || (from != to && to.as_ref() == Some(time))
-    }
-
     fn parts(&self) -> (&str, &str, &str, Option<Weekday>) {
         match self {
             Self::Daily { time, zone, date }
