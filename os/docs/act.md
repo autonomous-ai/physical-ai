@@ -220,7 +220,8 @@ before that.
   `withdraw`. `off` keeps the `level` it says.
 - **`body/move` says who asks** (`from`).
 - **A computer's newer move takes the place of its last,** and never another
-  computer's: that one is passed over as `busy`.
+  computer's: that one is passed over as `busy`. Its next line or clip takes
+  nobody's place: it waits for the last one's end, and each is told its own.
 
 - **One turn per device:** the head, the voice and the skills. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
