@@ -1370,6 +1370,11 @@ pub struct HearingLine {
     pub faced: bool,
     /// When the person began it.
     pub start_us: u64,
+    /// Where the sound begins that its words were read from, when that is further back than for any other line: somebody had
+    /// spoken beside the lamp's own voice before the line was noticed (contract 0.623). So what the lamp said from then on may
+    /// be in the words too. Never later than `start_us`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_from_us: Option<u64>,
     /// What was said. On a line not final yet, what speech to text has settled
     /// of it so far, while it is still being said (contract 0.158): more may
     /// follow, and the final line has the words that count. Absent when no
@@ -1667,6 +1672,9 @@ impl HearingLine {
         }
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        if (self.read_from_us).is_some_and(|from_us| from_us == 0 || from_us > self.start_us) {
+            return invalid("read_from_us is a moment before start_us".into());
         }
         if self.words_unknown && (!self.r#final || self.words.is_some()) {
             return invalid("words_unknown is a final line's, with no words".into());

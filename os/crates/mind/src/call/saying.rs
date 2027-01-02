@@ -54,16 +54,17 @@ impl Saying {
         self.own.between(from_us, until_us)
     }
 
-    /// Its words that sounded in a line from its start to its end, `until_us`: the line is read from all of that. None where
-    /// somebody's words had been read (`read_us`) and had ended (`spoke_us`) before the lamp said anything in it.
+    /// Its words that sounded in a line from where it was read (`from_us`) to its end, `until_us`. None where somebody's words
+    /// had been read (`read_us`) and had ended (`spoke_us`) before the lamp said anything since they began (`began_us`).
     pub(super) fn until_its_end(
         &self,
         from_us: u64,
+        began_us: u64,
         spoke_us: u64,
         read_us: Option<u64>,
         until_us: u64,
     ) -> Option<String> {
-        self.own.until_its_end(from_us, spoke_us, read_us, until_us)
+        (self.own).until_its_end(from_us, began_us, spoke_us, read_us, until_us)
     }
 
     /// Whether the last of them stand in a question, also when the rest of it wasn't said yet.
@@ -142,12 +143,13 @@ impl Own {
     fn until_its_end(
         &self,
         from_us: u64,
+        began_us: u64,
         spoke_us: u64,
         read_us: Option<u64>,
         until_us: u64,
     ) -> Option<String> {
         let theirs_us = read_us.map(|read_us| read_us.max(spoke_us));
-        if theirs_us.is_some_and(|theirs_us| self.between(from_us, theirs_us).is_none()) {
+        if theirs_us.is_some_and(|theirs_us| self.between(began_us, theirs_us).is_none()) {
             return None;
         }
         self.between(from_us, until_us)
@@ -329,7 +331,8 @@ mod tests {
         let mut own = Own::default();
         own.says(piece(0, "Good night!", 0, Some(24_000)));
         sounds(&mut own, 0, 1, 102 * S);
-        let own_in = |spoke_us, read_us| own.until_its_end(100 * S, spoke_us, read_us, 103 * S);
+        let own_in =
+            |spoke_us, read_us| own.until_its_end(100 * S, 100 * S, spoke_us, read_us, 103 * S);
         assert_eq!(own_in(101 * S, Some(101 * S + S / 2)), None);
         // Nothing read, read with its voice in it, or somebody spoke on over its voice.
         for (spoke_us, read_us) in [
@@ -339,7 +342,34 @@ mod tests {
         ] {
             assert_eq!(own_in(spoke_us, read_us).as_deref(), Some("Good night!"));
         }
-        assert_eq!(own.until_its_end(100 * S, 101 * S, None, 102 * S), None);
+        assert_eq!(
+            own.until_its_end(100 * S, 100 * S, 101 * S, None, 102 * S),
+            None
+        );
+    }
+
+    /// "Once there was a fox" was read from before the line began, as its ear says: all of it is what the lamp was saying then, and
+    /// without that only its end.
+    #[test]
+    fn a_line_read_from_before_its_start_is_told_what_was_said_from_there() {
+        let mut own = Own::default();
+        own.says(piece(0, "Once there was a fox", 0, Some(4 * 24_000)));
+        sounds(&mut own, 0, 4, 100 * S);
+        let mut line = crate::typed::line_of("once there was a fox".into(), 103 * S);
+        line.until_us = Some(104 * S);
+        for (read_from_us, saying) in [(None, "a fox"), (Some(100 * S), "Once there was a fox")] {
+            line.read_from_us = read_from_us;
+            let (from_us, until_us) = crate::call::run::said_from(&line, 105 * S);
+            assert_eq!(own.between(from_us, until_us).as_deref(), Some(saying));
+        }
+        // Their "Good night." just behind it, read before the lamp says it back in the same line: read from the fox on too, it is theirs.
+        own.says(piece(1, "Good night!", 5 * 24_000, Some(6 * 24_000)));
+        sounds(&mut own, 5, 1, 107 * S);
+        for from_us in [102 * S, 104 * S] {
+            let read_us = Some(106 * S + S / 2);
+            let to_its_end = own.until_its_end(from_us, 104 * S, 106 * S, read_us, 108 * S);
+            assert_eq!(to_its_end, None);
+        }
     }
 
     /// "Your mail:", the mail, "Shall I answer it?": the lamp asks nothing before its question, and is told of the mail

@@ -144,6 +144,7 @@ impl Told {
             other_reading: None,
             first_words: None,
             again: None,
+            read_from_us: None,
         }
     }
 

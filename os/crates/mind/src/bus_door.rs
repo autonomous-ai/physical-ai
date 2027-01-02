@@ -327,7 +327,7 @@ impl SaidLately {
         let mut said = Vec::new();
         for one in news.into_iter().flatten() {
             match one {
-                Told::Heard(at_us, line) => self.heard(at_us, line),
+                Told::Heard(at_us, line) => self.heard(at_us, *line),
                 // The voice's own line of care has its words at the voice alone.
                 Told::Said(_, line) if line.text.is_empty() => {}
                 // The list goes further back than this program does: that was another's to answer.

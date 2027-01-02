@@ -476,6 +476,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         language: None,
         other_reading: None,
         first_words: None,
+        read_from_us: None,
     }
 }
 
@@ -497,12 +498,19 @@ fn never_read(id: String, start_us: u64) -> HearingLine {
     }
 }
 
-/// When `line` was said, as far as it is told by `now_us`: from its start to its last speech.
+/// When the sound of `line` was, as far as it is told by `now_us`: from where its words were read to its last speech. Beside the
+/// lamp's voice that can be 3 s before its start: told "a fox" alone as what the lamp was saying, the model knew "Once there
+/// was a fox" for its own in 2 of 10 lines, and told all of it in 8 (2 Jan, #13470).
 pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
     let until_us = (line.until_us)
         .or_else(|| Some(line.start_us + u64::from(line.sound.as_ref()?.for_ms) * 1_000))
         .unwrap_or(now_us);
-    (line.start_us, until_us)
+    (line.read_from_us.unwrap_or(line.start_us), until_us)
+}
+
+/// Whether the lamp said nothing in `line` from when they began to `until_us`.
+fn said_before(own: &Saying, line: &HearingLine, until_us: u64) -> bool {
+    own.between(line.start_us, until_us).is_none()
 }
 
 /// `line`, over, as the judge is told it, whether it is asked about it or not.
@@ -511,7 +519,8 @@ fn as_judged(bus: &Bus, line: &HearingLine, own: &Saying, now_us: u64) -> Option
     let (from_us, until_us) = said_from(&line, now_us);
     let heard = Heard {
         saying: own.between(from_us, until_us),
-        so_far: own.so_far(world.happened.as_ref(), now_us, line.start_us),
+        said_before: said_before(own, &line, until_us),
+        so_far: own.so_far(world.happened.as_ref(), now_us, from_us),
         ..Heard::of(&line, now_us, &world)?
     };
     Some(for_me::told(&heard))
@@ -562,21 +571,26 @@ impl Asking {
         let world = room_now(bus)?;
         let heard = Heard::of(line, now_us, &world)?;
         let better = beside.better;
-        let so_far = (beside.own).so_far(world.happened.as_ref(), now_us, line.start_us);
         let (from_us, spoke_us) = said_from(line, now_us);
+        let so_far = |until_us| (beside.own).so_far(world.happened.as_ref(), now_us, until_us);
+        // Up to where they began: that is what somebody may go on with.
+        let waits = for_me::waits(line, now_us, &world, so_far(line.start_us).as_deref());
         let (read_us, ended_us) = beside.read_and_ended_us;
         let heard = Heard {
             sounds: beside.sounds,
             until_its_end: (beside.own).until_its_end(
                 from_us,
+                line.start_us,
                 spoke_us,
                 read_us,
                 ended_us.unwrap_or(now_us),
             ),
             saying: beside.saying,
+            said_before: said_before(beside.own, line, spoke_us),
             asking: beside.asking,
-            waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
-            so_far,
+            waits,
+            // `saying` has its words from there on.
+            so_far: so_far(from_us),
             ..heard
         };
         let room = heard.room(&world);
@@ -714,7 +728,7 @@ impl Asking {
         (line, number): (&HearingLine, u32),
         now_us: u64,
         questions: &Questions,
-        (sounds, saying): (Sounds, Option<String>),
+        (sounds, saying, said_before): (Sounds, Option<String>, bool),
     ) -> bool {
         let (Some(mind), Some(heard)) = (&self.talk, heard_in_the_room(bus, line, now_us)) else {
             return false;
@@ -722,6 +736,7 @@ impl Asking {
         let heard = Heard {
             sounds,
             saying,
+            said_before,
             ..heard
         };
         let (model, told) = (Arc::clone(&mind.model), questions.told.clone());
@@ -1287,6 +1302,7 @@ pub fn serve(
                 let mut heard = Heard::of(&seen, now_us, &world)?;
                 let (from, to) = said_from(&seen, now_us);
                 heard.saying = own.between(from, to);
+                heard.said_before = said_before(&own, &seen, to);
                 heard.sounds = sounds;
                 // As it was asked at the pause, or what was said there counts for nothing.
                 let so_far = own.so_far(world.happened.as_ref(), now_us, seen.start_us);
@@ -1593,7 +1609,9 @@ pub fn serve(
         for line in call.so_far_to_ask() {
             let line = as_seen(bus, line);
             let (from_us, until_us) = said_from(&line, now_us);
-            let told_with = (call.sounds(&line.line), own.between(from_us, until_us));
+            let saying = own.between(from_us, until_us);
+            let before = said_before(&own, &line, until_us);
+            let told_with = (call.sounds(&line.line), saying, before);
             let of = (&line, call.so_far_number(&line.line));
             let asked = asking
                 .is_some_and(|asking| asking.ask_so_far(bus, of, now_us, &questions, told_with));

@@ -152,12 +152,15 @@ pub struct Heard {
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
+    /// It had said all of that before they began: their words were read from sound further back (`hearing/line`'s `read_from_us`).
+    /// Whose the words are hangs on that sound; whether somebody answers it, or speaks over it, on when they began.
+    pub said_before: bool,
     /// What it said from the line's start to its end, also behind their last sound: all of that is in the sound its words were
     /// read from. Only for the question whether they are its own ([`own_words`]).
     pub until_its_end: Option<String>,
     /// Whether the sentence it was in then is a question.
     pub asking: bool,
-    /// What the lamp has said that isn't among those before yet, up to where the line began: an answer is in the room's list
+    /// What the lamp has said that isn't among those before yet, up to where [`Self::saying`] begins: an answer is in the room's list
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
     pub so_far: Option<String>,
@@ -252,7 +255,12 @@ impl Room {
 
 impl Heard {
     fn stop_while_speaking(&self) -> bool {
-        self.sounds.stop && (self.sounds.over_words || self.saying.is_some())
+        self.sounds.stop && (self.sounds.over_words || self.over_its_voice())
+    }
+
+    /// The lamp said something from when they began on.
+    fn over_its_voice(&self) -> bool {
+        self.saying.is_some() && !self.said_before
     }
 
     /// Compare exactly what the judge saw, including rounding. A duration
@@ -380,6 +388,7 @@ impl Heard {
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
+            said_before: false,
             until_its_end: None,
             asking: false,
             so_far: None,
@@ -1119,7 +1128,7 @@ fn in_one_go(first: &str, then: &str) -> String {
 /// What the lamp had asked, or answered, that this line may be the answer to: only then is [`answers_it`] asked at all.
 pub(crate) fn may_answer(heard: &Heard) -> Option<&Waits> {
     let waits = heard.waits.as_ref();
-    waits.filter(|_| heard.saying.is_none() && !heard.sounds.stop)
+    waits.filter(|_| !heard.over_its_voice() && !heard.sounds.stop)
 }
 
 /// For the journal, behind whom a line was said to: what [`answers_it`] had to do with it. `judged` is the judge's word by itself,
@@ -1539,6 +1548,7 @@ mod tests {
             sounded_finished: None,
             speech_ms: None,
             saying: None,
+            said_before: false,
             until_its_end: None,
             asking: false,
             so_far: None,
@@ -2021,6 +2031,13 @@ mod tests {
             assert!(!answers_it(&*quiet, &heard).await);
         }
         assert!(quiet.asked().is_empty());
+        // "Yes." right behind it, read from sound that has its question in it too: they answer it all the same.
+        let behind = Heard {
+            saying: Some("Which one?".into()),
+            said_before: true,
+            ..heard(true)
+        };
+        assert!(may_answer(&behind).is_some());
         assert!(may_answer(&heard(true)).is_some() && may_answer(&heard(false)).is_none());
 
         // The journal tells which of the two it was, and says nothing of it where the judge's own word stands or nothing was asked.
@@ -2324,6 +2341,7 @@ mod tests {
             sounded_finished: None,
             speech_ms: None,
             saying: None,
+            said_before: false,
             until_its_end: None,
             asking: false,
             so_far: None,
