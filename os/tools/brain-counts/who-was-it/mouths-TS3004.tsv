@@ -1,0 +1,48 @@
+# how much more the mouth moves than the eyes' half, at each camera; written by mouths.py
+turn	camera1	moves1	camera2	moves2	camera3	moves3	camera4	moves4
+t162	Closeup1	0.0240	Closeup2		Closeup3	0.0165	Closeup4	0.0117
+t163	Closeup1	0.0226	Closeup2		Closeup3	0.0192	Closeup4	0.0174
+t164	Closeup1	-0.0093	Closeup2		Closeup3	0.0330	Closeup4	0.0268
+t165	Closeup1	-0.0030	Closeup2	-0.0009	Closeup3	-0.0076	Closeup4	-0.0087
+t166	Closeup1	0.0284	Closeup2		Closeup3	0.0081	Closeup4	0.0068
+t167	Closeup1	0.0278	Closeup2		Closeup3	0.0119	Closeup4	0.0090
+t168	Closeup1		Closeup2		Closeup3	0.0659	Closeup4	
+t169	Closeup1		Closeup2		Closeup3	0.0367	Closeup4	
+t170	Closeup1		Closeup2		Closeup3	0.0158	Closeup4	
+t171	Closeup1		Closeup2		Closeup3	0.0063	Closeup4	
+t172	Closeup1		Closeup2		Closeup3	0.0089	Closeup4	
+t173	Closeup1		Closeup2	0.0022	Closeup3	-0.0113	Closeup4	
+t174	Closeup1	0.0796	Closeup2	0.0286	Closeup3		Closeup4	0.0194
+t175	Closeup1	0.0819	Closeup2	0.0155	Closeup3	0.0183	Closeup4	
+t176	Closeup1	0.0043	Closeup2		Closeup3	0.0034	Closeup4	0.0572
+t177	Closeup1	0.0271	Closeup2	-0.0322	Closeup3	0.0368	Closeup4	0.0071
+t178	Closeup1	0.0210	Closeup2	-0.0186	Closeup3	-0.0052	Closeup4	0.0370
+t179	Closeup1	0.0359	Closeup2	-0.0042	Closeup3	0.0102	Closeup4	0.0272
+t180	Closeup1	0.0099	Closeup2	0.0008	Closeup3	0.0077	Closeup4	0.0098
+t181	Closeup1	0.0188	Closeup2	-0.0013	Closeup3	0.0209	Closeup4	0.0091
+t182	Closeup1	0.0266	Closeup2	-0.0002	Closeup3	0.0453	Closeup4	0.0203
+t183	Closeup1	0.0284	Closeup2	-0.0008	Closeup3	0.0168	Closeup4	0.0138
+t184	Closeup1	-0.0057	Closeup2	-0.0095	Closeup3	0.0095	Closeup4	0.0017
+t185	Closeup1	0.0019	Closeup2	-0.0036	Closeup3	0.0029	Closeup4	0.0064
+t186	Closeup1	0.0073	Closeup2	-0.0215	Closeup3	-0.0043	Closeup4	0.0118
+t187	Closeup1	-0.0121	Closeup2	0.0136	Closeup3	0.0011	Closeup4	0.0403
+t188	Closeup1	0.0156	Closeup2	-0.0086	Closeup3	0.0080	Closeup4	0.0131
+t189	Closeup1	0.0074	Closeup2	-0.0036	Closeup3	0.0289	Closeup4	0.0065
+t190	Closeup1	0.0197	Closeup2	-0.0110	Closeup3	0.0021	Closeup4	0.0170
+t191	Closeup1	0.0217	Closeup2	-0.0054	Closeup3	0.0047	Closeup4	0.0020
+t192	Closeup1	0.0320	Closeup2	-0.0040	Closeup3	0.0133	Closeup4	0.0049
+t193	Closeup1	0.0070	Closeup2	-0.0135	Closeup3	0.0196	Closeup4	0.0109
+t194	Closeup1	0.0997	Closeup2	-0.0225	Closeup3	0.0014	Closeup4	0.0216
+t195	Closeup1	0.0027	Closeup2	-0.0059	Closeup3	0.0101	Closeup4	-0.0123
+t196	Closeup1	0.0198	Closeup2	0.0010	Closeup3	0.0368	Closeup4	-0.0103
+t197	Closeup1	0.0012	Closeup2	-0.0050	Closeup3	0.0162	Closeup4	0.0057
+t198	Closeup1	-0.0108	Closeup2	-0.0103	Closeup3	0.0340	Closeup4	0.0521
+t199	Closeup1	0.0170	Closeup2	-0.0161	Closeup3	0.0562	Closeup4	0.0282
+t200	Closeup1	0.0874	Closeup2	-0.0217	Closeup3	0.0014	Closeup4	-0.0002
+t201	Closeup1	-0.0024	Closeup2	-0.0039	Closeup3	0.0315	Closeup4	0.0175
+t202	Closeup1	0.0043	Closeup2	-0.0190	Closeup3	0.0139	Closeup4	0.0123
+t203	Closeup1	0.0455	Closeup2		Closeup3	0.0051	Closeup4	0.0124
+t204	Closeup1	0.0154	Closeup2		Closeup3	0.0074	Closeup4	0.0052
+t205	Closeup1	0.0284	Closeup2		Closeup3	-0.0007	Closeup4	0.0240
+t206	Closeup1		Closeup2		Closeup3	0.0222	Closeup4	0.0090
+t207	Closeup1		Closeup2		Closeup3		Closeup4	

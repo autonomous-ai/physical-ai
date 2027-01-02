@@ -1,0 +1,10 @@
+
+**who talks by the corpus' notes**
+
+| group | turns used | single turns, the speaker's face seen | … and it moves most | tied to their own face | ahead of the next way by |
+|---|---:|---:|---:|---|---:|
+| ES2011 | 37 | 28 | 15 | 2 of 4 · wrong: FEE042, FEE044 | 0.55 |
+| IS1008 | 40 | 40 | 33 | 4 of 4 | 1.81 |
+| TS3004 | 46 | 34 | 14 | 4 of 4 | 0.18 |
+
+**10 of 12 tied to their own face: HELD**
