@@ -4,6 +4,8 @@
 (deny network-outbound)
 (allow network-outbound (remote ip "localhost:*"))
 (allow network-outbound (remote unix-socket))
+; macOS looks names up over this socket, and a name that is asked for can carry words out.
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))
 (deny network-inbound)
 (allow network-inbound (local ip "localhost:*"))
 (deny file-write*)

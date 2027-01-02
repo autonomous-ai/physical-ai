@@ -6,7 +6,7 @@
 | model | our Qwen, by `OPENAI_BASE_URL` and `OPENAI_MODEL` | their way for any server of OpenAI's form |
 | embedding | `Xenova/bge-base-en-v1.5`, 768 numbers, inside it, by its sum | its default at home |
 | what goes in | a talk is a document: `DATE:`, `CONVERSATION:`, then the lines; its `date` is the hour on the wall marked `Z` | the same in their measurement over long talks, `supermemoryai/memorybench` at `c43fa5dcd4`, `benchmarks/locomo/adapter.py`. *There a line is `who: text`; here its day and time stand before it, as every arm is told them* |
-| what it is told of the record | `supportingContext`, their own words for LoCoMo turned from "two people" to "the people there" | there |
+| what it is told of the record | `supportingContext`, their own words for LoCoMo turned from "two people" to "the people there"; where a talk has lines of `camera`, one sentence more: nobody said them, they tell what was seen | there |
 | when memories are made | `dreaming: instant` | there, `configs/locomo.toml`. *Its plain default, `dynamic`, writes them some minutes later* |
 | how | one talk after the other, the next once the last one's memories are written | there: "a later session can then be recorded as the older version of a fact" otherwise |
 | search | `hybrid`, 30, with what each is linked to; least likeness 0.3, its default | there. *Its plain default is 10* |
@@ -21,7 +21,7 @@
 - The end of a talk's memories is read in the server's log: at home `dreamingStatus` isn't told.
 
 **What to know of it**
-- **Its source isn't public.** So it runs behind `shut.sb`: this machine's ports alone, nothing read of home folders, other disks or `/tmp` but its own, nothing written elsewhere. The arm tries the wall before it starts.
+- **Its source isn't public.** So it runs behind `shut.sb`: this machine's ports alone, no name looked up outside, nothing read of home folders, other disks or `/tmp` but its own, nothing written elsewhere. The arm tries a name, a connection and a file beside it before it starts, and each has to be told as refused.
 - Free up to 10,000 documents, for a single developer. Each run has its own store; the longest has 2,369.
 - Its store is encrypted, so what is left of a word can't be counted in it; a talk can be taken out whole, a line can't.
 - It says which talk something came from and not which line, so `ids` stays empty.

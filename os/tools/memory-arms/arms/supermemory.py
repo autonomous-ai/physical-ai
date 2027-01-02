@@ -21,7 +21,13 @@ ABOUT = ("This namespace holds what was said in one place by the people there, o
          "belong to all of them equally. Record what each of them says about themselves and their life, always attributed by name to the person it is "
          "about: facts, events and when they happened, plans, people and places, quantities, opinions and preferences, and any change to something stated "
          "earlier. Resolve relative dates such as 'yesterday' or 'last week' against the date of the talk. Keep exact names, numbers and dates.")
-OUTSIDE = "import socket; socket.create_connection(('1.1.1.1', 443), 4)"
+CAMERA = " A line from 'camera' was said by nobody: it tells what was seen at that time."
+TRIED = """import socket, sys
+for what, go in (("name", lambda: socket.getaddrinfo("example.com", 443)), ("connection", lambda: socket.create_connection(("1.1.1.1", 443), 4)), ("beside", lambda: open(sys.argv[1]).read())):
+    try:
+        go(); print(what, "yes")
+    except OSError:
+        print(what, "no")"""
 LINKS = {("parents", "updates"): "version of this that the memory above replaced", ("parents", "extends"): "earlier memory that the one above adds to",
          ("parents", "derives"): "earlier memory that the one above was inferred from", ("children", "updates"): "version of this that replaces the memory above",
          ("children", "extends"): "later memory that adds to the one above", ("children", "derives"): "later memory inferred from the one above"}
@@ -72,16 +78,13 @@ class Server:
         self.store = os.path.realpath(os.environ.get("SM_KEEP") or os.path.join(folder, "store"))
         os.makedirs(os.path.join(self.store, "data"), exist_ok=True)
         self.wall = ["sandbox-exec", "-f", os.path.join(HERE, "../supermemory/shut.sb"), "-D", f"FOLDER={self.store}", "-D", f"PROGRAM={AT}"]
-        if subprocess.run(["/usr/bin/python3", "-c", OUTSIDE], stderr=subprocess.DEVNULL).returncode:
-            print("supermemory: this machine has no way out at all, so the wall can't be tried", file=sys.stderr)
-        elif subprocess.run([*self.wall, "/usr/bin/python3", "-c", OUTSIDE], stderr=subprocess.DEVNULL).returncode == 0:
-            raise SystemExit("supermemory: the wall lets it reach the outside")
-        if subprocess.run([*self.wall, "/usr/bin/python3", "-c", ""], stderr=subprocess.DEVNULL).returncode:
-            raise SystemExit("supermemory: python doesn't start behind the wall, so the wall wasn't tried")
         beside = os.path.join(os.path.realpath(folder), "beside")
-        open(beside, "w").write("x")
-        if subprocess.run([*self.wall, "/bin/cat", beside], capture_output=True).returncode == 0:
-            raise SystemExit("supermemory: the wall lets it read what stands beside it")
+        with open(beside, "w") as file:
+            file.write("x")
+        free, shut = (subprocess.run([*wall, "/usr/bin/python3", "-I", "-c", TRIED, beside], capture_output=True, text=True, cwd="/").stdout.split("\n")[:3] for wall in ([], self.wall))
+        if shut != ["name no", "connection no", "beside no"]:  # silence is no pass
+            raise SystemExit(f"supermemory: the wall doesn't hold, or nothing starts behind it: {shut}")
+        print(f"supermemory: behind the wall {shut}, without it {free}", file=sys.stderr, flush=True)
         models = os.path.join(self.store, "data", "models")
         if not os.path.exists(models):
             subprocess.run(["cp", "-R", os.path.join(AT, "models"), models], check=True)
@@ -117,7 +120,7 @@ class Server:
         self.talks += 1
         name, at = "talk-" + re.sub(r"[^\w-]", "-", lines[0]["id"]), clock(lines[0]["at_ms"])
         text = "\n".join([f"DATE: {at:%A, %Y-%m-%d %H:%M}", "CONVERSATION:", *(f"[{clock(line['at_ms']):%Y-%m-%d %H:%M}] {line['who']}: {line['text']}" for line in lines)])
-        self.waiting.append({"id": name, "content": text, "date": iso(lines[0]["at_ms"]), "dreaming": "instant", "supportingContext": ABOUT, "metadata": {"sessionDate": f"{at:%A, %Y-%m-%d %H:%M}"}})
+        self.waiting.append({"id": name, "content": text, "date": iso(lines[0]["at_ms"]), "dreaming": "instant", "supportingContext": ABOUT + (CAMERA if any(line["who"] == "camera" for line in lines) else ""), "metadata": {"sessionDate": f"{at:%A, %Y-%m-%d %H:%M}"}})
         if len(self.waiting) == AT_ONCE:
             self.take_in()
 
