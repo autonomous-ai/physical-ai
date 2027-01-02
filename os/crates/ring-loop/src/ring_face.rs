@@ -7,7 +7,9 @@
 //! they counted clockwise as a person facing the lamp sees them (pixels 8,
 //! 16 and 24 at three, six and nine o'clock), and every angle here is
 //! counted that way.
+mod mouth;
 mod opening;
+use mouth::Mouth;
 use opening::Opening;
 use pai_msgs::{Comes, Dials, LightPattern, PatternKind};
 use pai_ring::{PIXEL_COUNT, Rgb};
@@ -22,7 +24,7 @@ pub enum Mood {
     Listening,
     /// They have finished and nothing has been said back yet.
     Thinking,
-    /// The lamp is speaking: the glow follows its own voice.
+    /// The lamp is speaking: a mouth at the foot of the ring opens with its own voice.
     Speaking,
     /// Someone is speaking to it while it cannot reach the internet
     /// (#830): one slow, dim, warm breath, so they see they were heard.
@@ -235,32 +237,6 @@ impl Lit {
     }
 }
 
-/// The quietest and the loudest block that move the face, in dBFS.
-const LEVEL_FLOOR_DB: f32 = -48.0;
-const LEVEL_FULL_DB: f32 = -14.0;
-
-/// How loud a block of speech is on the face's scale: 0 at or under
-/// -48 dBFS, 255 at or over -14 dBFS, by its root mean square.
-pub fn level_of(samples: &[i16]) -> u8 {
-    if samples.is_empty() {
-        return 0;
-    }
-    let power = samples
-        .iter()
-        .map(|sample| {
-            let value = f32::from(*sample) / 32_768.0;
-            value * value
-        })
-        .sum::<f32>()
-        / samples.len() as f32;
-    if power <= 0.0 {
-        return 0;
-    }
-    let db = 10.0 * power.log10();
-    let scaled = (db - LEVEL_FLOOR_DB) / (LEVEL_FULL_DB - LEVEL_FLOOR_DB);
-    (scaled.clamp(0.0, 1.0) * 255.0).round() as u8
-}
-
 /// A step longer than this between two frames is treated as this long: the
 /// face eases on from where it was instead of jumping after a pause.
 const LONGEST_STEP_US: u64 = 100_000;
@@ -415,6 +391,8 @@ pub struct Face {
     feeling: bool,
     /// The level the lamp chose for the light that has this feeling in it ([`Face::chosen`]).
     chosen: Option<u8>,
+    /// How loud somebody is whom it listens to ([`Face::voice`]).
+    voice: Option<u8>,
     warmth: f32,
     shape: Shape,
     /// The moving light shown now, as it came.
@@ -424,6 +402,9 @@ pub struct Face {
     /// The speaking face's colour and least glow now, eased toward the
     /// feeling's ([`speaking`]).
     speaking: ([f32; 3], f32),
+    /// The mouth as it moves with the lamp's voice ([`mouth`]), and when the last line ended.
+    mouth: Mouth,
+    spoke_us: Option<u64>,
     /// Whether the lamp turned its light down in its words ([`Face::dims_words`]), and the share of the speaking face's
     /// light shown for it, easing.
     dims: bool,
@@ -499,11 +480,14 @@ impl Face {
             depth: 1.0,
             feeling: false,
             chosen: None,
+            voice: None,
             warmth: 0.0,
             shape: Shape::BREATH,
             came: None,
             drawn: None,
             speaking: (SPEAKING_TINT, SPEAKING_LEAST),
+            mouth: Mouth::CLOSED,
+            spoke_us: None,
             dims: false,
             dimmed: 1.0,
             pixels: None,
@@ -612,14 +596,14 @@ impl Face {
     /// photosensitive limit, else the one already shown (the local leader's
     /// one physical bound on a computer's pixels, 2 Nov): at most
     /// [`FLASHES_A_SECOND`] flashes in any second, a flash being two swings
-    /// of the ring at rest or speaking with a feeling. A swing is its mean brightness turning
+    /// of the ring at rest or speaking. A swing is its mean brightness turning
     /// back by [`SWING_SHARE`] of the ceiling or more from its last peak or
     /// trough, however small each step, or going into or out of a saturated
-    /// red ([`saturated_red`]), whatever its brightness. Resting frames and speech with a feeling
+    /// red ([`saturated_red`]), whatever its brightness. Resting and speaking frames
     /// share this bound, so a computer's pixels
     /// alternating with a named light are held too (Thirteen's P2s on #4943).
-    /// The lamp's own light never swings three times a second, so only a
-    /// computer's blink is ever held. It comes out at that pace at most,
+    /// Of the lamp's own light only the sign that goes with a voice swings three
+    /// times a second; that and a computer's blink are held. They come out at that pace at most,
     /// never faster; a change too small to be a swing is drawn at once, and
     /// so is a fade that only goes one way.
     fn flash_safe(
@@ -761,6 +745,12 @@ impl Face {
         self.chosen = level;
     }
 
+    /// How loud somebody is who is being listened to, while the light shown is the sign of that
+    /// ([`crate::ring_light::RingLight::voice`]): the light then goes with their voice.
+    pub fn voice(&mut self, level: Option<u8>) {
+        self.voice = level;
+    }
+
     /// How slowly the face rests into the lamp's own light, from `now_us`
     /// (#1677, [`crate::ring_light::RingLight::fade`]): over `fade_ms` while
     /// the light shown asks it, as something falling asleep, and its own
@@ -778,7 +768,7 @@ impl Face {
     }
 
     /// The frame for `now_us`. `level` is the voice in play on the scale of
-    /// [`level_of`]: the person's while listening, the lamp's own while
+    /// [`pai_msgs::VoiceLevel`]: the person's while listening, the lamp's own while
     /// speaking. No channel of the result exceeds `ceiling`.
     pub fn render(
         &mut self,
@@ -788,10 +778,10 @@ impl Face {
         ceiling: u8,
     ) -> [Rgb; PIXEL_COUNT] {
         let frame = self.render_face(mood, level, now_us, ceiling);
-        if mood != Mood::Resting && !(mood == Mood::Speaking && self.felt.is_some()) {
+        if !matches!(mood, Mood::Resting | Mood::Speaking) {
             return frame;
         }
-        // A moving feeling shares the flash bound across speaking and resting.
+        // The mouth and a moving feeling share the flash bound across speaking and resting.
         self.flash_safe(frame, now_us, ceiling)
     }
 
@@ -808,7 +798,8 @@ impl Face {
             now_us.saturating_sub(last).min(LONGEST_STEP_US)
         }) as f32;
         self.last_us = Some(now_us);
-        let wanted_level = f32::from(level) / 255.0;
+        let heard = self.voice.filter(|_| mood == Mood::Resting);
+        let wanted_level = f32::from(heard.unwrap_or(level)) / 255.0;
         let pace = if wanted_level > self.level {
             LEVEL_RISE_US
         } else {
@@ -832,10 +823,19 @@ impl Face {
         if self.mood == Some(Mood::Thinking) && mood == Mood::Resting {
             self.let_go_us = Some(now_us);
         }
+        // The end of a line closes the mouth into the light at rest, as softly as a light wakes.
+        if mood == Mood::Speaking {
+            self.spoke_us = None;
+        } else if self.mood == Some(Mood::Speaking) {
+            self.spoke_us = Some(now_us);
+        }
         self.mood = Some(mood);
         let last = self.drawn.take();
-        if mood != Mood::Speaking {
+        if mood == Mood::Speaking {
+            self.mouth.follows(wanted_level, step_us);
+        } else {
             self.opening_us = None;
+            self.mouth = Mouth::CLOSED;
         }
         if mood == Mood::Resting
             && !settling
@@ -978,7 +978,7 @@ impl Face {
         let comes_in = 1.0 - (-(since_us as f32) / SETTLE_EASE_US).exp();
         let opening = voiced.map(|felt| {
             let seconds = since_us as f32 * 1e-6;
-            Opening::new(felt, seconds, self.level, self.dimmed, comes_in)
+            Opening::new(felt, seconds, self.dimmed, comes_in)
         });
         let voice_shape = voiced.map(|felt| {
             let breath = self.breath.map_or_else(
@@ -991,7 +991,9 @@ impl Face {
         let spoken = Spoken {
             tint: self.speaking.0.map(|c| c * self.dimmed),
             least: self.speaking.1,
+            mouth: self.mouth,
             motion: voice_shape,
+            opening,
         };
         let depth = self.depth;
         // At rest on its own light: slowly into a light asked to fade in
@@ -1000,9 +1002,13 @@ impl Face {
         let waking = self
             .woke_us
             .is_some_and(|at| own && now_us.saturating_sub(at) < SETTLE_US);
+        let closing = self
+            .spoke_us
+            .is_some_and(|at| own && now_us.saturating_sub(at) < SETTLE_US);
         let pace = match self.fade_us.filter(|_| own) {
             Some(fade_us) => fade_us as f32 / FADE_EASES,
-            None if settling || waking => SETTLE_EASE_US,
+            None if settling || waking || closing => SETTLE_EASE_US,
+            None if mood == Mood::Speaking => mouth::EASE_US,
             None => EASE_US,
         };
         let ease = follow(step_us, pace);
@@ -1070,7 +1076,8 @@ impl Face {
                     mood, self.level, seconds, breath, depth, angle, lit, spoken, ceiling, look_to,
                 ),
             };
-            let wanted = opening.map_or(wanted, |gesture| gesture.over(angle, wanted));
+            let voice = heard.map_or(1.0, |_| listens(angle, self.level));
+            let wanted = wanted.map(|channel| channel * voice);
             let wanted: [f32; 3] = std::array::from_fn(|channel| {
                 let left = before.map_or(0.0, |drawn| {
                     if turned {
@@ -1112,7 +1119,18 @@ impl Face {
                 let value = (share.clamp(0.0, 1.0) * f32::from(ceiling) + dither).floor();
                 value.min(f32::from(ceiling)) as u8
             };
-            *out = Rgb::new(step(shown[0], 0), step(shown[1], 11), step(shown[2], 21));
+            // The dim ring around the mouth is two or three steps: there one step of one colour is another colour, so its
+            // colours round together.
+            let [red, green, blue] = if mood == Mood::Speaking {
+                [0; 3]
+            } else {
+                [0, 11, 21]
+            };
+            *out = Rgb::new(
+                step(shown[0], red),
+                step(shown[1], green),
+                step(shown[2], blue),
+            );
         }
         self.drawn = Some(drawn);
         frame
@@ -1475,8 +1493,21 @@ fn speaking(felt: Option<Dials>) -> ([f32; 3], f32) {
 struct Spoken {
     tint: [f32; 3],
     least: f32,
+    mouth: Mouth,
     /// The feeling's shape, where the breath is, and how far it has come over the plain voice.
     motion: Option<(Shape, f32, f32)>,
+    /// The gesture a feeling's words begin with.
+    opening: Option<Opening>,
+}
+
+/// How much of its light the pixel at `angle` from the top gives for somebody the ring listens to, by how loud they are,
+/// from 0 to 1. The light stands at the bottom and goes up both sides with the voice, to the whole ring at its loudest.
+/// How much of the ring is lit is seen over any light, where more light than a bright one is not.
+/// The rest of the ring is out: on the real ring a tenth of a light looks as lit as the whole of it.
+fn listens(angle: f32, level: f32) -> f32 {
+    let from_bottom = (angle - PI).abs() / PI;
+    let edge = 0.2 + 1.0 * level - from_bottom;
+    (edge / 0.12 + 0.5).clamp(0.0, 1.0)
 }
 
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
@@ -1551,16 +1582,25 @@ fn look(
         }
         Mood::Speaking => {
             // Keep the slow two-lobed turn unchanged when no feeling is held.
-            let plain = 0.90 + 0.10 * wave(seconds, 3.1, 2.0, angle);
-            // Motion can only lower the voice's own peak.
-            let motion = spoken.motion.map_or(plain, |(shape, cycles, comes)| {
-                let rise = shape.rise(cycles, angle);
-                plain + (spoken.least + (1.0 - spoken.least) * rise - plain) * comes
-            });
-            (
-                spoken.tint,
-                (spoken.least + (1.0 - spoken.least) * level.powf(0.8)) * motion,
-            )
+            let motion = |angle: f32| {
+                let plain = 0.90 + 0.10 * wave(seconds, 3.1, 2.0, angle);
+                spoken.motion.map_or(plain, |(shape, cycles, comes)| {
+                    let rise = shape.rise(cycles, angle);
+                    plain + (spoken.least + (1.0 - spoken.least) * rise - plain) * comes
+                })
+            };
+            // The face around the mouth has the feeling's motion; the mouth has that of its middle, whole.
+            let Spoken { mouth, least, .. } = spoken;
+            let glow = mouth.glow(angle, least, motion(angle), motion(PI));
+            // A feeling's gesture tints the mouth, and plays on the ring around it.
+            let Some(gesture) = spoken.opening else {
+                return spoken.tint.map(|channel| channel * glow);
+            };
+            let mut light = gesture.at(angle, mouth.gesture(angle, least, motion(PI)));
+            for (light, tint) in light.iter_mut().zip(gesture.tints(spoken.tint)) {
+                *light += tint * glow;
+            }
+            return light;
         }
     };
     tint.map(|channel| channel * glow)
@@ -1815,6 +1855,95 @@ mod tests {
         assert!((1..30).all(|frame| left(frame) <= left(frame - 1) + 0.01));
     }
 
+    /// Somebody calls the lamp whose own light is `level`, and is as loud as `says`: each pixel's light then.
+    fn heard(level: u8, says: Option<u8>) -> Vec<u32> {
+        let light = pai_msgs::Light::new(true, "warm", level).unwrap();
+        let sign = light.answering_call(false);
+        let mut face = Face::new();
+        face.light(Lit::of(true, &sign.colour, sign.level).unwrap());
+        face.voice(says);
+        let drawn = play(&mut face, Mood::Resting, 0, 4_000_000_000, 50);
+        let last = drawn.last().unwrap();
+        (last.iter())
+            .map(|pixel| u32::from(pixel.red) + u32::from(pixel.green) + u32::from(pixel.blue))
+            .collect()
+    }
+
+    #[test]
+    fn the_sign_of_a_call_goes_up_the_ring_with_the_voice_over_every_light() {
+        for level in 1..=5 {
+            let still = heard(level, None);
+            let lit = |says| {
+                let ring = heard(level, Some(says));
+                (ring.iter().zip(&still))
+                    .filter(|(now, still)| *now * 2 > **still)
+                    .count()
+            };
+            let [quiet, half, loud] = [0, 110, 255].map(lit);
+            assert!(quiet > 0 && quiet * 3 < PIXEL_COUNT, "{level}: {quiet}");
+            assert!(
+                half * 2 > PIXEL_COUNT && half * 4 < PIXEL_COUNT * 3 + 4,
+                "{level}: {half}"
+            );
+            assert_eq!(loud, PIXEL_COUNT, "{level}");
+            // The loudest is the sign as it is with nobody's voice, and no pixel gives more than that.
+            let most = heard(level, Some(255));
+            assert!((most.iter().zip(&still)).all(|(now, still)| now.abs_diff(*still) <= 3));
+            // It stands at the bottom: pixel 0 is at the top.
+            let ring = heard(level, Some(0));
+            assert!(
+                ring[PIXEL_COUNT / 2] > 0 && ring[0] == 0,
+                "{level}: {ring:?}"
+            );
+        }
+    }
+
+    /// Somebody's syllables, from two to eight a second and as loud as can be: the ring goes with them and never flashes
+    /// more than three times in a second, two swings to a flash.
+    #[test]
+    fn a_voice_never_makes_the_sign_of_a_call_flash_faster_than_the_bound() {
+        for (level, a_second) in (1..=5).flat_map(|level| (2..=8).map(move |hz| (level, hz))) {
+            let sign = (pai_msgs::Light::new(true, "warm", level).unwrap()).answering_call(false);
+            let mut face = Face::new();
+            face.light(Lit::of(true, &sign.colour, sign.level).unwrap());
+            let (mut turn, mut extreme) = (None, 0.0f32);
+            let mut swings = Vec::new();
+            for frame in 0..200u64 {
+                face.voice(Some(if frame * a_second / 25 % 2 == 0 {
+                    255
+                } else {
+                    0
+                }));
+                let drawn = face.render(Mood::Resting, 0, 4_000_000_000 + frame * 20_000, 48);
+                let share = brightness_share(&drawn, 48);
+                let from = *turn.get_or_insert(share);
+                let onward = if extreme >= from {
+                    share >= extreme
+                } else {
+                    share <= extreme
+                };
+                if frame == 0 || onward {
+                    extreme = share;
+                } else if (share - extreme).abs() >= SWING_SHARE {
+                    (turn, extreme) = (Some(extreme), share);
+                    swings.push(frame);
+                }
+            }
+            let most = (swings.iter())
+                .map(|at| {
+                    swings
+                        .iter()
+                        .filter(|other| (*at..at + 50).contains(*other))
+                        .count()
+                })
+                .max();
+            assert!(
+                most.unwrap_or(0) <= usize::from(FLASHES_A_SECOND) * 2,
+                "light {level}, {a_second} a second: {most:?}"
+            );
+        }
+    }
+
     /// First on #705, 17 Oct 07:26: the face only with the hum (that a
     /// refused tap sends no hum frame is the coordinator's test,
     /// `only_the_hums_own_ring_frames_are_marked_listening`). A hum keeps
@@ -1834,21 +1963,6 @@ mod tests {
         // The next hum, 30 s on, is a new window.
         hummed.hum_frame(9, at(33.0));
         assert!(!hummed.rests_on_its_light(at(33.0) + TAP_LISTENS_US));
-    }
-
-    #[test]
-    fn a_block_of_speech_is_scored_by_its_loudness() {
-        assert_eq!(level_of(&[]), 0);
-        assert_eq!(level_of(&[0; 240]), 0);
-        // About -60 dBFS: under the floor.
-        assert_eq!(level_of(&[33; 240]), 0);
-        // Full scale: over the top.
-        assert_eq!(level_of(&[i16::MAX; 240]), 255);
-        // About -30 dBFS sits near the middle and louder is higher.
-        let quiet = level_of(&[1_036; 240]);
-        let loud = level_of(&[3_277; 240]);
-        assert!((100..160).contains(&quiet), "{quiet}");
-        assert!(loud > quiet);
     }
 
     #[test]
@@ -2125,6 +2239,13 @@ mod tests {
     /// whatever moment of the breath that is (Stage's find, 28 Dec: up to four times the beat's own).
     #[test]
     fn the_light_goes_over_to_the_beat_without_a_jump() {
+        // Beside the mouth the beat's own steps are small: under the full ceiling the ring's rounding is smaller still.
+        let play = |face: &mut Face, mood: Mood, from_us: u64, frames: u64| {
+            let ceiling = if mood == Mood::Speaking { 255 } else { 48 };
+            (0..frames)
+                .map(|frame| face.render(mood, 128, from_us + frame * 20_000, ceiling))
+                .collect::<Vec<_>>()
+        };
         for mood in [Mood::Speaking, Mood::Resting] {
             for kind in [FeltKind::Happy, FeltKind::Surprised, FeltKind::Scared] {
                 let (mut in_the_beat, mut over) = (0, 0);
@@ -2142,13 +2263,13 @@ mod tests {
                     };
                     let begins = 200 + moment * 6;
                     face.pattern(Some((pattern(None), 0)));
-                    let mut film = play(&mut face, mood, 128, 0, begins);
+                    let mut film = play(&mut face, mood, 0, begins);
                     let at = |frame: u64| frame * 20_000;
                     face.pattern(Some((pattern(Some(1_300)), at(begins))));
-                    film.extend(play(&mut face, mood, 128, at(begins), 150));
+                    film.extend(play(&mut face, mood, at(begins), 150));
                     let ends = begins + 150;
                     face.pattern(Some((pattern(None), at(ends))));
-                    film.extend(play(&mut face, mood, 128, at(ends), 50));
+                    film.extend(play(&mut face, mood, at(ends), 50));
                     let light: Vec<u32> = film.iter().map(brightness).collect();
                     let most = |from: u64, to: u64| {
                         let steps = light[from as usize - 1..to as usize].windows(2);
@@ -3585,9 +3706,15 @@ mod tests {
         let bottom = PIXEL_COUNT / 2;
         assert!(shy[180][bottom].red > shy[180][0].red);
         assert!(sleepy[180][0].red > shy[180][0].red);
-        assert!(sleepy[180][0].red.abs_diff(sleepy[180][bottom].red) <= 1);
+        // The mouth is at the foot of both ([`mouth`]). Under it the one's motion is even all around, the other's is not.
+        let uneven = |kind: FeltKind| {
+            let shape = Shape::of(kind.dials());
+            (shape.rise(0.5, 0.0) - shape.rise(0.5, PI)).abs()
+        };
+        assert!(uneven(FeltKind::Sleepy) < 0.01 && uneven(FeltKind::Shy) > 0.2);
         let curious = film(FeltKind::Curious);
-        let (right, left) = (PIXEL_COUNT / 4, PIXEL_COUNT * 3 / 4);
+        // Just above the corners of a wide mouth.
+        let (right, left) = (PIXEL_COUNT / 4 - 2, PIXEL_COUNT * 3 / 4 + 2);
         // The mint point crosses the crown, then the breath carries on.
         assert!(curious[6][left].green > curious[6][right].green);
         assert!(curious[45][right].green > curious[45][left].green);
@@ -3646,19 +3773,18 @@ mod tests {
             assert!(low[50..] == film(5, kind)[50..], "{name}");
             assert!(low.iter().all(|p| !saturated_red(p, 30)), "{name}");
         }
-        let smile = film(2, FeltKind::Happy);
+        // The four lively warm ones share the smile. Their mouths are each their own.
+        let smile = |kind: FeltKind| {
+            (0..100).flat_map(move |i| {
+                let gesture = Opening::new(kind.dials(), i as f32 * 0.02, 1.0, 1.0);
+                (0..PIXEL_COUNT)
+                    .flat_map(move |p| gesture.at(TAU * p as f32 / PIXEL_COUNT as f32, 1.0))
+            })
+        };
         for other in [FeltKind::Excited, FeltKind::Amused, FeltKind::Playful] {
-            // Once it has come over the plain voice, to a step of the ring.
-            let other = film(2, other);
-            let pairs = smile[50..]
-                .iter()
-                .flatten()
-                .zip(other[50..].iter().flatten());
-            let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
-            let same = |(a, b): (&Rgb, &Rgb)| {
-                near(a.red, b.red) && near(a.green, b.green) && near(a.blue, b.blue)
-            };
-            assert!({ pairs }.all(same));
+            assert!(
+                { smile(FeltKind::Happy).zip(smile(other)) }.all(|(a, b)| (a - b).abs() < 0.03)
+            );
         }
     }
 

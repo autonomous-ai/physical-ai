@@ -66,6 +66,8 @@ msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a c
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
 msgs/computers.rs PLACE_MOST	plumbing	the longest a place for work can be named, from the 64 bytes pai-tasks keeps of an agent's and of a computer's name: longer names none of them
+msgs/expression.rs VoiceLevel::FLOOR_DB	signal	the scale of a measured loudness: the quietest sound that moves the ring, moved here from the ring's own face
+msgs/expression.rs VoiceLevel::FULL_DB	signal	the scale of a measured loudness: the loudest it tells apart, moved here from the ring's own face
 msgs/eyes_light.rs EyesLight::LASTS	plumbing	the lifespan `eyes/light` has always been declared with, by name, so that the reader and the writer have one
 msgs/faced.rs FACED_BEFORE_US	plumbing	looks are 250 to 600 ms apart, so a short line still has one; moved from pai-world's view.rs
 msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from pai-world's view.rs

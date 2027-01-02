@@ -39,7 +39,7 @@ What it draws (`crates/light/src/ring.rs`):
 |---|---|---|
 | rests, listens or thinks | its own light, as settled below | `light/show`, read by the loop |
 | is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
-| speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
+| speaks | the speaking face, a mouth at the foot of the ring that opens as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
 | was put to sleep | the person's light, at most one level down while the body is folded, else the asleep face. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state`; `world/state`'s `self.posture` |
 | has started and isn't ready: it doesn't hear, understand or speak yet | the waking face, which `pai-light` leaves on the ring until it has had the ring once; a light that somebody asks for since the start (`light/command`) takes the ring all the same; a closed slide, a mute and sleep show at once, dark too: the waking face is asked to go | `world/state`'s `self.ready`, `gate/senses` |
@@ -115,6 +115,15 @@ The lift and the circling point (`expression-called`) use that colour.
 The colour keeps its owner, order and expiry. A mark in an answer can
 supply the colour only while it would itself be showing. A safety light,
 a paired computer and the app's preview still have the ring to themselves.
+
+While somebody speaks, that sign goes with their voice: the light stands at
+the bottom of the ring and goes up both sides, to the whole ring at their
+loudest (`voice/level`, from `pai-hear`). One level up alone can't be seen
+over a light that is already bright; how much of the ring is lit can, with
+the rest of it out: a tenth of a light looks lit on the real ring. It is so only in the sign of a call or of a touch, so a line that may
+be for somebody else moves nothing. Once it has gone with a voice, the ring
+stays at its lowest as they fall silent, until the sign ends: it would else
+light up whole just as nobody speaks any more.
 
 The sign carries its own ID on `light/show`. The ring confirms the
 colour and level it drew on `light/reached`. Neither the sign nor the
