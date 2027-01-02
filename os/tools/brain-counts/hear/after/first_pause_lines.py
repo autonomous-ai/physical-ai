@@ -4,7 +4,7 @@ person: our own played sentence, by the played lists (WHOSE), nobody of the room
 OUT holds words: made readable for its owner alone, stays here. Printed are numbers."""
 import sys,os,re,json,bisect,collections; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from who_was_it_for import rows
-BACK=4_000_000; os.umask(0o077); D,WH,OUT=sys.argv[1:4]; f=lambda n:next(D+'/'+n+x for x in('.jsonl','.jsonl.gz','.jsonl.xz') if os.path.exists(D+'/'+n+x))
+BACK=int(float(os.environ.get('BACK_S','4'))*1e6); os.umask(0o077); D,WH,OUT=sys.argv[1:4]; f=lambda n:next(D+'/'+n+x for x in('.jsonl','.jsonl.gz','.jsonl.xz') if os.path.exists(D+'/'+n+x))
 W={r['line']:r['whose'] for r in map(json.loads,open(WH))}; w=lambda s:re.findall(r"[a-z0-9']+",str(s).lower())
 S=collections.defaultdict(dict); P=[]; L={}; FIN={}; V={}
 for h,b in rows(f('voice_saying')): S[b['of']].setdefault(b['at'],[]).append((h['at_us'],b))   # said again after a stop, a piece is told anew: the one known at the time counts

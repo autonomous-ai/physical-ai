@@ -2,6 +2,7 @@
 """Told more of what it was itself saying, whom does the judge take a line over its voice to be said to? The same lines as the mind is given them today (its words from `start_us` on) and from up to 3 s in front, as far as the ear keeps the sound a line may be read from ("back").
 
     whom_from_further.py build DAY WHOSE.jsonl WORLD.jsonl.xz[,WORLD…] QUESTION.md ASKS.json     our own played lines alone, over its voice, at their end; the question rebuilt as for_me.rs tells it
+    (a third way, `once`: the same, and "just now, you said" ends where that stretch begins, so no word is told twice)
     whom_from_further.py ASKS.json --test                                               no model
     whom_from_further.py ASKS.json OUT.jsonl                                            names of the relay as in word_or_look.py, one call at a time, begun again it goes on
 
@@ -10,7 +11,7 @@ Bars, before any call: of the lines the judge gives the lamp as it's told today 
 Left out of the rebuilding: a line that sounded like "stop", a second reading, which way the speaker was turned. 3 s is the most there can be, the new build will often take less."""
 import sys,os,re,json,bisect,collections
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE)
-WAYS,TURNS=('today','further'),(0,1); FAR=3_030_000
+WAYS,TURNS=('today','further','once'),(0,1); FAR=3_030_000
 quoted=lambda w:'"'+' '.join(w.split()).replace('"',"'")+'"'
 def load(day,whose):
     """first_pause_lines' own reading of the record, its output thrown away"""
@@ -63,9 +64,9 @@ def build(day,whose,world,question,out):
             elif e.get('said') is not None: B.append((ago,None,e['said'].get('text') or "(your words aren't told here)"))
         x+='Said before, oldest first:\n'+''.join(f"- {n} s ago, {'you' if h is None else who(h)} said: {quoted(o)}\n" for n,h,o in sorted(B,key=lambda b:-b[0]))
         told=max([e['at_us'] for e in E if e.get('said') is not None]+[every[0]['at_us'] if every else 0]); so=said(max(told,a-60_000_000),a,t)
-        x+=f'- just now, you said: {quoted(so)}\n' if so else '' if B else '- nothing\n'; who_=who(b)
+        cut=said(max(told,a-60_000_000),a-FAR,t) if far!=near and told<a-FAR else '' if far!=near else so; just=lambda o:f'- just now, you said: {quoted(o)}\n' if o else '' if B else '- nothing\n'; once=x+just(cut); x+=just(so); who_=who(b)
         end=lambda own:(f"Just now, {who_} said: " if not own else f"Just now, while you yourself were saying {quoted(own)}, "+("your microphone heard: " if who_=='somebody' else f'{who_} said: '))+quoted(b['words'])
-        return dict(line=l,system=q,head=x,today=end(near),further=end(far),lamp=(v.get('called') or {}).get('open') is True,said_to=v.get('said_to'))
+        return dict(line=l,system=q,head=x,today=end(near),further=end(far),head_once=once,lamp=(v.get('called') or {}).get('open') is True,said_to=v.get('said_to'))
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(3) as e: G=list(e.map(rooms,world.split(','),[[j[0] for j in J]]*9))
     for i,j in enumerate(J):
@@ -74,20 +75,20 @@ def build(day,whose,world,question,out):
         else: N['no room known']+=1
     with os.fdopen(os.open(out,os.O_CREAT|os.O_WRONLY|os.O_TRUNC,0o600),'w') as o: json.dump(X,o,ensure_ascii=False)
     print(len(X),'lines,',sum(x['today']!=x['further'] for x in X),'told otherwise from further in front; taken on the lamp',sum(x['lamp'] for x in X),dict(collections.Counter(str(x['said_to']) for x in X)),dict(N))
-def ask(x,w): return [dict(role='system',content=x['system']),dict(role='user',content=x['head']+x[w])]
+def ask(x,w): return [dict(role='system',content=x['system']),dict(role='user',content=x['head_once']+x['further'] if w=='once' else x['head']+x[w])]
 def word(t):
     m=re.search(r'[a-z]+',t.lower()); return m[0] if m else ''
 def verdict(X,R):
     I=[i for i in range(len(X)) if all((i,w,t) in R for w in WAYS for t in TURNS)]; L=lambda i,w:all(word(R[i,w,t])=='lamp' for t in TURNS)
-    yes=[i for i in I if L(i,'today')]; no=[i for i in I if not L(i,'today')]; lost=[i for i in yes if not L(i,'further')]; more=[i for i in no if L(i,'further')]; wob=lambda w:sum(word(R[i,w,0])!=word(R[i,w,1]) for i in I)
-    say=lambda n,of:'no verdict, too few' if of<20 else 'HELD' if 30*n<=of else 'MISSED'
-    return ['| | lines | changed from further in front | |','|---|---:|---:|---|',f'| given to the lamp as told today | {len(yes)} | {len(lost)} lost | {say(len(lost),len(yes))} |',f'| given to somebody else, or not surely | {len(no)} | {len(more)} now the lamp\'s | {say(len(more),len(no))} |',
-        f"its two answers differ: today {wob('today')}, further {wob('further')} | other words than asked for {sum(word(R[i,w,t]) not in('lamp','person','phone','self','pet','radio') for i in I for w in WAYS for t in TURNS)}"]
+    yes=[i for i in I if L(i,'today')]; no=[i for i in I if not L(i,'today')]; wob=lambda w:sum(word(R[i,w,0])!=word(R[i,w,1]) for i in I); say=lambda n,of:'no verdict, too few' if of<20 else 'HELD' if 30*n<=of else 'MISSED'; out=['| | lines | further, some words twice | | further, each word once | |','|---|---:|---:|---|---:|---|']
+    def row(name,I,f): out.append(f'| {name} | {len(I)} | '+' | '.join(f"{n} | {say(n,len(I))}" for w in WAYS[1:] for n in [sum(f(i,w) for i in I)])+' |')
+    row('given to the lamp as told today: lost',yes,lambda i,w:not L(i,w)); row("given to somebody else, or not surely: now the lamp's",no,L)
+    return out+[f"its two answers differ: {', '.join(w+' '+str(wob(w)) for w in WAYS)} (a change no bigger than that is none) | other words than asked for {sum(word(R[i,w,t]) not in('lamp','person','phone','self','pet','radio') for i in I for w in WAYS for t in TURNS)}"]
 def test(X):
     assert all(x['system'] and 'Said before, oldest first:\n- ' in x['head'] and x['further'].startswith('Just now, while you yourself were saying') for x in X)
-    R={(i,w,t):'lamp' if i<30 else 'person' for i in range(len(X)) for w in WAYS for t in TURNS}; v=verdict(X,R); assert v[2].count('HELD')==1 and '| 30 | 0 lost' in v[2]
-    R[0,'further',1]='person'; R[1,'further',0]='Radio.'; assert '2 lost | MISSED' in verdict(X,R)[2]; R[40,'further',0]=R[40,'further',1]='Lamp'; assert "1 now the lamp's" in verdict(X,R)[3]
-    n=sorted(len(x['head']) for x in X); print('test: all as it should be;',len(X),'lines,',4*len(X),'calls, characters before the line: middle',n[len(n)//2],'most',n[-1])
+    R={(i,w,t):'lamp' if i<30 else 'person' for i in range(len(X)) for w in WAYS for t in TURNS}; v=verdict(X,R); assert '| 30 | 0 | HELD | 0 | HELD |' in v[2]
+    R[0,'further',1]='person'; R[1,'further',0]='Radio.'; assert '| 30 | 2 | MISSED | 0 | HELD |' in verdict(X,R)[2]; R[40,'once',0]=R[40,'once',1]='Lamp'; assert '| 0 | HELD | 1 | HELD |' in verdict(X,R)[3]
+    n=sorted(len(x['head']) for x in X); print('test: all as it should be;',len(X),'lines,',2*len(WAYS)*len(X),'calls, characters before the line: middle',n[len(n)//2],'most',n[-1])
 def main():
     if sys.argv[1]=='build': return build(*sys.argv[2:7])
     X=json.load(open(sys.argv[1]))
