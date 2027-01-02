@@ -60,6 +60,10 @@ there or into a database of its own.
 - `made-up`: the fictional month of `os/fixtures/memory-bench/development`
   (1,500 spoken lines and the lamp's replies, 206 questions with a key).
   Write and try an arm on this one alone.
+- EgoLife, by `egolife.py`: a week six people really lived in one house, as
+  one of them saw and heard it, and its makers' 500 questions on things, events,
+  who with whom, habits and plans. Each has four answers to choose from, so
+  nobody judges. Its text may be passed on (MIT).
 - `lamp`: the test lamp's own lines (`lamp.py` takes them from a copy of its
   day memory), on one machine only, with the 148 questions. It has no forgets,
   so "words found after a forget" is counted on the made-up month alone.
