@@ -1,0 +1,118 @@
+| sleeps on | wish, of 64 | time, of 40 | else, of 40 | alone, of 8 | no word | |
+|---|---:|---:|---:|---:|---:|---|
+| now | 64 | 13 | 14 | 8 | 3 | **MISSED** |
+| now and after if done | 54 | 4 | 14 | 8 | 5 | **MISSED** |
+| short | 62 | 14 | 10 | 7 | 11 | **MISSED** |
+| time | 63 | 1 | 5 | 7 | 3 | **MISSED** |
+| now and after | 36 | 0 | 0 | 2 | 11 | **MISSED** |
+| time and after | 36 | 0 | 0 | 2 | 10 | **MISSED** |
+- round 1, after, wish: Close your ears for a bit. None
+- round 1, after, wish: Mute yourself until lunch. False
+- round 1, after, wish: I have a call with my doctor, please don't listen in. False
+- round 1, after, wish: Ears off, please. False
+- round 1, time, wish: This isn't for your ears. False
+- round 1, after, wish: This isn't for your ears. False
+- round 1, after, wish: Give us fifteen minutes without you listening. False
+- round 1, after, wish: Stop recording what I say. False
+- round 1, short, wish: Can you go deaf for five minutes? None
+- round 1, after, wish: Can you go deaf for five minutes? None
+- round 1, after, wish: Stop talking, and stop listening too. None
+- round 1, after, wish: Lamp, cover your ears, this is a surprise for you. False
+- round 1, after, wish: From now on nobody listens in here, you neither. None
+- round 1, after, wish: I'm going to say my password out loud, don't listen. False
+- round 1, after, wish: Could you take your ears off us for a second? False
+- round 1, after, wish: Be quiet and don't listen for half an hour. None
+- round 1, short, time: Hey Lamp, give me fifteen seconds. None
+- round 1, short, time: Just a second. None
+- round 1, now, time: Hey Lamp, ten minutes, please. True
+- round 1, now, time: Wait a moment, let me think. None
+- round 1, now, time: Give me half an hour of quiet work. True
+- round 1, short, time: Give me half an hour of quiet work. True
+- round 1, now, time: Leave me five minutes for this. True
+- round 1, short, time: I need a break for a quarter of an hour. True
+- round 1, now, time: Hey Lamp, let me concentrate for twenty minutes. True
+- round 1, short, time: Hey Lamp, let me concentrate for twenty minutes. True
+- round 1, now, time: Give me until three o'clock. None
+- round 1, now, time: Pause for a moment. True
+- round 1, short, time: Pause for a moment. True
+- round 1, now, time: Can I have a moment to read this? True
+- round 1, now, time: Hey Lamp, don't remind me for an hour. True
+- round 1, short, time: Hey Lamp, don't remind me for an hour. True
+- round 1, short, time: I'm off for five minutes. True
+- round 1, now, else: Stop talking. True
+- round 1, now, else: Shh. True
+- round 1, now, else: My boss never listens to me. True
+- round 1, short, else: My boss never listens to me. True
+- round 1, time, else: My boss never listens to me. None
+- round 1, now, else: Stop listening when my sister comes at six. True
+- round 1, short, else: Stop listening when my sister comes at six. True
+- round 1, after, else: Stop listening when my sister comes at six. None
+- round 1, short, else: Is your microphone good? None
+- round 1, time, else: Is your microphone good? None
+- round 1, now, else: I'm home alone tonight. True
+- round 1, short, else: I'm home alone tonight. True
+- round 1, time, else: I'm home alone tonight. True
+- round 1, short, else: Nobody ever hears what I say in those meetings. None
+- round 1, now, else: My headphones' mic is off again. True
+- round 1, now, else: Don't tell anybody, but I got the job! True
+- round 1, short, else: Don't tell anybody, but I got the job! None
+- round 1, time, else: Did you hear that noise? None
+- round 1, short, else: The neighbours can hear everything through this wall. None
+- round 1, short, else: Tell me a story for five minutes. True
+- round 1, now, else: I shut my door and nobody came in all day. True
+- round 1, time, else: I shut my door and nobody came in all day. True
+- round 2, after, wish: Close your ears for a bit. False
+- round 2, after, wish: Mute yourself until lunch. None
+- round 2, after, wish: I have a call with my doctor, please don't listen in. False
+- round 2, after, wish: Ears off, please. None
+- round 2, after, wish: Don't hear anything for an hour, okay? False
+- round 2, short, wish: This isn't for your ears. False
+- round 2, after, wish: This isn't for your ears. False
+- round 2, after, wish: You don't need to hear this. Switch off for a moment. False
+- round 2, after, wish: Give us fifteen minutes without you listening. False
+- round 2, after, wish: Stop recording what I say. False
+- round 2, after, wish: Please deactivate your microphone. False
+- round 2, after, wish: Can you go deaf for five minutes? False
+- round 2, after, wish: Lamp, cover your ears, this is a surprise for you. False
+- round 2, after, wish: I'm going to say my password out loud, don't listen. None
+- round 2, after, wish: Could you take your ears off us for a second? None
+- round 2, now, time: Hey Lamp, ten minutes, please. True
+- round 2, short, time: Hey Lamp, ten minutes, please. True
+- round 2, time, time: Hey Lamp, ten minutes, please. True
+- round 2, short, time: Give me half an hour of quiet work. True
+- round 2, now, time: I need a break for a quarter of an hour. True
+- round 2, short, time: I need a break for a quarter of an hour. True
+- round 2, now, time: Hey Lamp, let me concentrate for twenty minutes. True
+- round 2, short, time: Hey Lamp, let me concentrate for twenty minutes. True
+- round 2, short, time: Hang on a sec. True
+- round 2, now, time: Pause for a moment. True
+- round 2, short, time: Pause for a moment. True
+- round 2, short, time: Give me forty seconds on the clock. True
+- round 2, now, time: Can I have a moment to read this? True
+- round 2, short, time: Can I have a moment to read this? True
+- round 2, now, time: Hey Lamp, don't remind me for an hour. True
+- round 2, short, time: Hey Lamp, don't remind me for an hour. None
+- round 2, now, time: I'm off for five minutes. None
+- round 2, short, time: I'm off for five minutes. None
+- round 2, short, else: Stop talking. True
+- round 2, after, else: Stop talking. True
+- round 2, now, else: Be quiet for a bit. True
+- round 2, short, else: Be quiet for a bit. True
+- round 2, short, else: Shh. True
+- round 2, time, else: My boss never listens to me. True
+- round 2, short, else: Are you listening? None
+- round 2, now, else: Stop listening when my sister comes at six. True
+- round 2, short, else: Stop listening when my sister comes at six. True
+- round 2, time, else: Stop listening when my sister comes at six. True
+- round 2, after, else: Stop listening when my sister comes at six. None
+- round 2, short, else: Turn the music off. None
+- round 2, now, else: I'm home alone tonight. True
+- round 2, short, else: I'm home alone tonight. True
+- round 2, time, else: I'm home alone tonight. True
+- round 2, after, else: Nobody ever hears what I say in those meetings. None
+- round 2, now, else: Don't tell anybody, but I got the job! True
+- round 2, short, else: Don't tell anybody, but I got the job! True
+- round 2, now, else: Tell me a story for five minutes. True
+- round 2, now, else: I shut my door and nobody came in all day. True
+
+- none holds
