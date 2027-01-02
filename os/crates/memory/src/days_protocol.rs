@@ -836,7 +836,9 @@ pub(crate) const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
 /// the order by time no longer says. `id` is the line's number in the whole store, which `correct`
 /// takes; `speaker` is `this` for the one asked for, `other` for another one
 /// memory knows, and absent when nobody knows. `kept_that_day` stands with a kept one: how many were
-/// kept that day in all, as a question finds the ones that fit it. `said_those_days`, when days are
+/// kept that day in all, as a question finds the ones that fit it; `said_that_day` with a said one,
+/// how many exchanges that day has in all, theirs and the room's, here or not (#13091).
+/// `said_those_days`, when days are
 /// asked, is how many exchanges they have in all, found by the words or not, and here or not: none for a
 /// request that leaves some out by itself (`guest`, `not_ids`).
 fn with_the_room(
@@ -861,11 +863,27 @@ fn with_the_room(
     let asked_of: BTreeSet<String> = days.iter().flatten().cloned().collect();
     let mut kept_on: BTreeMap<String, u64> = BTreeMap::new();
     let of_all = !wider.guest && wider.not_ids.is_empty();
+    // The days of the said ones here, at most one a line: what a question finds of a day can be a
+    // part of it, and the talk took the part for the whole (#13091).
+    let said_day = |entry: &Entry| match entry {
+        Entry::Exchange(said) if of_all => {
+            Day::at(said.at_unix_ms, &store.local).map(|day| day.to_string())
+        }
+        _ => None,
+    };
+    let said_days: Vec<Option<String>> = found.iter().map(|line| said_day(&line.entry)).collect();
+    let said_of: BTreeSet<String> = said_days.iter().flatten().cloned().collect();
+    let mut said_on: BTreeMap<String, u64> = BTreeMap::new();
     let mut said_those_days = None;
     for scope in std::iter::once(person).chain((person != &room).then_some(&room)) {
         if !asked_of.is_empty() {
             for (day, many) in store.how_many_kept(scope, &asked_of)? {
                 *kept_on.entry(day).or_default() += many;
+            }
+        }
+        if !said_of.is_empty() {
+            for (day, many) in store.how_many_said_on(scope, &said_of)? {
+                *said_on.entry(day).or_default() += many;
             }
         }
         if of_all && let Some(many) = store.how_many_said(scope, asked, wider)? {
@@ -886,11 +904,14 @@ fn with_the_room(
     let (mut words, mut bytes) = (0, 0);
     let mut told = Vec::new();
     let mut ranked = 0;
-    for (line, day) in found.into_iter().zip(days) {
+    for ((line, day), said) in found.into_iter().zip(days).zip(said_days) {
         let mut entry = dressed.remove(&line.number).unwrap_or_default();
         entry["id"] = json!(line.number);
         if let Some(many) = day.and_then(|day| kept_on.get(&day)) {
             entry["kept_that_day"] = json!(many);
+        }
+        if let Some(many) = said.and_then(|day| said_on.get(&day)) {
+            entry["said_that_day"] = json!(many);
         }
         let whose = if line.scope.as_str() != Person::EVERYONE {
             Some("this")
@@ -3872,6 +3893,70 @@ mod tests {
                     (&json!("water the fern"), &json!(told), &Value::Null),
                 ],
                 "{query} {from} {to}"
+            );
+        }
+    }
+
+    /// What a question finds of a day can be a part of it, said ones too: each says how many were said
+    /// that day, theirs and the room's. As on Alex (M5, 2 Jan, #13091): asked "who came by on the
+    /// 26th?", the words found 200 lines and a few of that day, not its visitor, and the talk took the
+    /// few for the day.
+    #[test]
+    fn a_said_line_says_how_many_were_said_that_day() {
+        const DAY: u64 = 86_400_000;
+        let (_scratch, mut store) = Scratch::new("said-that-day");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let sam = "p-0123456789abcdef";
+        let that_day = NOW - 7 * DAY;
+        let mut say = |person: Option<&str>, at: u64, heard: &str| {
+            let mut ask = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":"Ok."});
+            if let Some(person) = person {
+                ask["person"] = person.into();
+            }
+            send(&mut store, ask);
+        };
+        // 210 lines that share the question's word, one a day before, and two of them on that day.
+        for n in 0..210 {
+            say(
+                Some(sam),
+                NOW - (30 + n) * DAY,
+                &format!("the bus came late again {n}"),
+            );
+        }
+        say(Some(sam), that_day, "the bus came early for once");
+        say(None, that_day + 60_000, "the bus came with a new driver");
+        // That day's visitor shares no word with it.
+        say(
+            Some(sam),
+            that_day + 120_000,
+            "a friend dropped off a tin of cookies",
+        );
+        let ask = json!({"op":"recall","query":"Who came by?","person":sam,"with_room":true,
+            "fused":true,"limit":200,"max_bytes":32768,"recall_v2":true,"stem":true,"told_first":true});
+        let found = send(&mut store, ask);
+        let entries = found["entries"].as_array().unwrap();
+        assert!(entries.len() <= 200);
+        let heard = |words: &str| entries.iter().find(|one| one["heard"] == words);
+        assert!(
+            heard("a friend dropped off a tin of cookies").is_none(),
+            "{found}"
+        );
+        for words in [
+            "the bus came early for once",
+            "the bus came with a new driver",
+        ] {
+            let one = heard(words).unwrap_or_else(|| panic!("{words}: {found}"));
+            assert_eq!(one["said_that_day"], 3, "{words}");
+        }
+        for one in entries.iter().filter(|one| one["kind"] == "exchange") {
+            assert!(
+                one["said_that_day"].as_u64().is_some_and(|many| many >= 1),
+                "{one}"
             );
         }
     }

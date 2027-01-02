@@ -1707,6 +1707,23 @@ impl Days {
         Ok(counted.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// How many exchanges `person`'s scope has on each of `days`, by the same rules as
+    /// [`Self::how_many_said`]: one grouped count over the days a recall shows, at most one a line.
+    pub(crate) fn how_many_said_on(
+        &self,
+        person: &Person,
+        days: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, u64>> {
+        let mut counted = self.db.prepare_cached(
+            "SELECT day,count(*) FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND day IN (SELECT value FROM json_each(?2)) GROUP BY day",
+        )?;
+        let days = serde_json::to_string(days).expect("days are JSON");
+        let counted = counted.query_map(params![person.as_str(), days], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        Ok(counted.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// How many exchanges `person`'s scope has on the days `ask` names, whatever its words: by the same
     /// rules as the read of those days with no question. None when it names no day.
     pub(crate) fn how_many_said(
