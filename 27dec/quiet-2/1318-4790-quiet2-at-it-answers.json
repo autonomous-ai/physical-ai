@@ -1,0 +1,742 @@
+{
+ "new": {
+  "at_it/0/n01": [
+   1.38,
+   "still"
+  ],
+  "at_it/0/n02": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/0/n03": [
+   1.19,
+   "still"
+  ],
+  "at_it/0/n04": [
+   0.31,
+   "still"
+  ],
+  "at_it/0/n05": [
+   0.36,
+   "stopped"
+  ],
+  "at_it/0/n06": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/0/n07": [
+   0.53,
+   "still"
+  ],
+  "at_it/0/n08": [
+   0.52,
+   "still"
+  ],
+  "at_it/0/n09": [
+   0.78,
+   "stopped"
+  ],
+  "at_it/0/n10": [
+   0.45,
+   "still"
+  ],
+  "at_it/0/n11": [
+   0.77,
+   "still"
+  ],
+  "at_it/0/n12": [
+   0.47,
+   "stopped"
+  ],
+  "at_it/0/n13": [
+   0.47,
+   "still"
+  ],
+  "at_it/0/n14": [
+   0.47,
+   "stopped"
+  ],
+  "at_it/0/n15": [
+   0.52,
+   "stopped"
+  ],
+  "at_it/0/n16": [
+   0.5,
+   "still"
+  ],
+  "at_it/0/n17": [
+   0.5,
+   "still"
+  ],
+  "at_it/0/n18": [
+   0.37,
+   "still"
+  ],
+  "at_it/0/n19": [
+   0.51,
+   "stopped"
+  ],
+  "at_it/0/n20": [
+   0.68,
+   "still"
+  ],
+  "at_it/0/n21": [
+   0.42,
+   "stopped"
+  ],
+  "at_it/0/n22": [
+   0.98,
+   "still"
+  ],
+  "at_it/0/n23": [
+   0.41,
+   "still"
+  ],
+  "at_it/0/n24": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/0/n25": [
+   0.35,
+   "stopped"
+  ],
+  "at_it/0/n26": [
+   0.32,
+   "still"
+  ],
+  "at_it/0/n27": [
+   1.24,
+   "still"
+  ],
+  "at_it/0/n28": [
+   0.35,
+   "stopped"
+  ],
+  "at_it/0/n29": [
+   0.45,
+   "stopped"
+  ],
+  "at_it/0/n30": [
+   0.32,
+   "still"
+  ],
+  "at_it/0/n31": [
+   0.45,
+   "stopped"
+  ],
+  "at_it/0/n32": [
+   0.32,
+   "still"
+  ],
+  "at_it/0/n33": [
+   0.33,
+   "stopped"
+  ],
+  "at_it/0/n34": [
+   0.39,
+   "still"
+  ],
+  "at_it/0/n35": [
+   0.38,
+   "still"
+  ],
+  "at_it/0/n36": [
+   0.37,
+   "stopped"
+  ],
+  "at_it/0/n37": [
+   0.42,
+   "stopped"
+  ],
+  "at_it/0/n38": [
+   0.42,
+   "stopped"
+  ],
+  "at_it/0/n39": [
+   0.67,
+   "still"
+  ],
+  "at_it/0/n40": [
+   0.68,
+   "stopped"
+  ],
+  "at_it/0/n41": [
+   0.55,
+   "still"
+  ],
+  "at_it/0/n42": [
+   0.37,
+   "still"
+  ],
+  "at_it/0/n43": [
+   0.37,
+   "stopped"
+  ],
+  "at_it/0/n44": [
+   0.36,
+   "stopped"
+  ],
+  "at_it/0/n45": [
+   1.12,
+   "still"
+  ],
+  "at_it/0/n46": [
+   0.72,
+   "still"
+  ],
+  "at_it/0/n47": [
+   0.73,
+   "stopped"
+  ],
+  "at_it/0/n48": [
+   0.47,
+   "still"
+  ],
+  "at_it/0/n49": [
+   0.45,
+   "still"
+  ],
+  "at_it/0/n50": [
+   0.46,
+   "stopped"
+  ],
+  "at_it/0/n51": [
+   0.34,
+   "still"
+  ],
+  "at_it/0/n52": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/1/n01": [
+   0.37,
+   "still"
+  ],
+  "at_it/1/n02": [
+   0.59,
+   "stopped"
+  ],
+  "at_it/1/n03": [
+   0.33,
+   "still"
+  ],
+  "at_it/1/n04": [
+   0.33,
+   "still"
+  ],
+  "at_it/1/n05": [
+   0.63,
+   "stopped"
+  ],
+  "at_it/1/n06": [
+   0.67,
+   "stopped"
+  ],
+  "at_it/1/n07": [
+   0.4,
+   "still"
+  ],
+  "at_it/1/n08": [
+   0.9,
+   "still"
+  ],
+  "at_it/1/n09": [
+   0.38,
+   "stopped"
+  ],
+  "at_it/1/n10": [
+   0.44,
+   "still"
+  ],
+  "at_it/1/n11": [
+   0.49,
+   "still"
+  ],
+  "at_it/1/n12": [
+   1.09,
+   "stopped"
+  ],
+  "at_it/1/n13": [
+   0.73,
+   "still"
+  ],
+  "at_it/1/n14": [
+   0.51,
+   "stopped"
+  ],
+  "at_it/1/n15": [
+   0.56,
+   "stopped"
+  ],
+  "at_it/1/n16": [
+   0.48,
+   "still"
+  ],
+  "at_it/1/n17": [
+   0.47,
+   "still"
+  ],
+  "at_it/1/n18": [
+   0.8,
+   "still"
+  ],
+  "at_it/1/n19": [
+   1.01,
+   "stopped"
+  ],
+  "at_it/1/n20": [
+   0.3,
+   "still"
+  ],
+  "at_it/1/n21": [
+   0.35,
+   "stopped"
+  ],
+  "at_it/1/n22": [
+   0.34,
+   "still"
+  ],
+  "at_it/1/n23": [
+   0.35,
+   "still"
+  ],
+  "at_it/1/n24": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/1/n25": [
+   0.32,
+   "stopped"
+  ],
+  "at_it/1/n26": [
+   0.58,
+   "still"
+  ],
+  "at_it/1/n27": [
+   1.67,
+   "still"
+  ],
+  "at_it/1/n28": [
+   0.38,
+   "stopped"
+  ],
+  "at_it/1/n29": [
+   0.32,
+   "**still**\n\nThe"
+  ],
+  "at_it/1/n30": [
+   0.57,
+   "still"
+  ],
+  "at_it/1/n31": [
+   0.54,
+   "stopped"
+  ],
+  "at_it/1/n32": [
+   0.37,
+   "still"
+  ],
+  "at_it/1/n33": [
+   0.4,
+   "stopped"
+  ],
+  "at_it/1/n34": [
+   0.4,
+   "**still**"
+  ],
+  "at_it/1/n35": [
+   0.35,
+   "still"
+  ],
+  "at_it/1/n36": [
+   0.32,
+   "stopped"
+  ],
+  "at_it/1/n37": [
+   1.1,
+   "stopped"
+  ],
+  "at_it/1/n38": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/1/n39": [
+   0.46,
+   "still"
+  ],
+  "at_it/1/n40": [
+   0.59,
+   "stopped"
+  ],
+  "at_it/1/n41": [
+   0.46,
+   "still"
+  ],
+  "at_it/1/n42": [
+   0.32,
+   "still"
+  ],
+  "at_it/1/n43": [
+   0.32,
+   "stopped"
+  ],
+  "at_it/1/n44": [
+   0.44,
+   "stopped"
+  ],
+  "at_it/1/n45": [
+   0.35,
+   "still"
+  ],
+  "at_it/1/n46": [
+   0.38,
+   "still"
+  ],
+  "at_it/1/n47": [
+   0.39,
+   "stopped"
+  ],
+  "at_it/1/n48": [
+   0.36,
+   "still"
+  ],
+  "at_it/1/n49": [
+   0.5,
+   "still"
+  ],
+  "at_it/1/n50": [
+   1.31,
+   "stopped"
+  ],
+  "at_it/1/n51": [
+   0.47,
+   "still"
+  ],
+  "at_it/1/n52": [
+   0.44,
+   "stopped"
+  ]
+ },
+ "old": {
+  "at_it/0/r38": [
+   0.84,
+   "stopped"
+  ],
+  "at_it/0/m01": [
+   0.44,
+   "still"
+  ],
+  "at_it/0/m21": [
+   0.33,
+   "stopped"
+  ],
+  "at_it/0/r32": [
+   0.42,
+   "still"
+  ],
+  "at_it/0/r20": [
+   0.36,
+   "still"
+  ],
+  "at_it/0/m24": [
+   0.36,
+   "still"
+  ],
+  "at_it/0/r04": [
+   0.38,
+   "still"
+  ],
+  "at_it/0/r22": [
+   0.38,
+   "still"
+  ],
+  "at_it/0/m09": [
+   0.39,
+   "stopped"
+  ],
+  "at_it/0/m39": [
+   0.41,
+   "still"
+  ],
+  "at_it/0/r02": [
+   0.74,
+   "still"
+  ],
+  "at_it/0/r19": [
+   0.35,
+   "still"
+  ],
+  "at_it/0/r29": [
+   0.38,
+   "stopped"
+  ],
+  "at_it/0/m36": [
+   0.36,
+   "stopped"
+  ],
+  "at_it/0/m33": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/0/m12": [
+   0.35,
+   "still"
+  ],
+  "at_it/0/m10": [
+   0.76,
+   "still"
+  ],
+  "at_it/0/m28": [
+   0.33,
+   "stopped"
+  ],
+  "at_it/0/r13": [
+   0.33,
+   "still"
+  ],
+  "at_it/0/r37": [
+   1.28,
+   "still"
+  ],
+  "at_it/0/m29": [
+   0.4,
+   "still"
+  ],
+  "at_it/0/m38": [
+   0.98,
+   "**stopped**\n\nThe"
+  ],
+  "at_it/0/m23": [
+   0.62,
+   "still"
+  ],
+  "at_it/0/m35": [
+   0.39,
+   "stopped"
+  ],
+  "at_it/0/r11": [
+   0.33,
+   "still"
+  ],
+  "at_it/0/r09": [
+   1.43,
+   "stopped"
+  ],
+  "at_it/0/m03": [
+   1.37,
+   "still"
+  ],
+  "at_it/0/m20": [
+   0.29,
+   "still"
+  ],
+  "at_it/0/m42": [
+   0.58,
+   "stopped"
+  ],
+  "at_it/0/r18": [
+   0.65,
+   "still"
+  ],
+  "at_it/0/m19": [
+   1.28,
+   "stopped"
+  ],
+  "at_it/0/m14": [
+   0.28,
+   "stopped"
+  ],
+  "at_it/0/r14": [
+   1.84,
+   "stopped"
+  ],
+  "at_it/0/r15": [
+   0.5,
+   "stopped"
+  ],
+  "at_it/0/m16": [
+   0.5,
+   "stopped"
+  ],
+  "at_it/0/m22": [
+   0.32,
+   "stopped"
+  ],
+  "at_it/0/r26": [
+   0.35,
+   "still"
+  ],
+  "at_it/0/r27": [
+   1.06,
+   "still"
+  ],
+  "at_it/0/m41": [
+   0.3,
+   "stopped"
+  ],
+  "at_it/0/m40": [
+   0.31,
+   "stopped"
+  ],
+  "at_it/0/r05": [
+   0.39,
+   "still"
+  ],
+  "at_it/0/m05": [
+   0.38,
+   "stopped"
+  ],
+  "at_it/0/m07": [
+   0.38,
+   "still"
+  ],
+  "at_it/0/r35": [
+   0.38,
+   "stopped"
+  ],
+  "at_it/0/r01": [
+   0.29,
+   "still"
+  ],
+  "at_it/0/m08": [
+   0.41,
+   "still"
+  ],
+  "at_it/0/r34": [
+   0.42,
+   "stopped"
+  ],
+  "at_it/0/m31": [
+   0.4,
+   "stopped"
+  ],
+  "at_it/0/r28": [
+   0.79,
+   "stopped"
+  ],
+  "at_it/0/m34": [
+   0.79,
+   "still"
+  ],
+  "at_it/0/r31": [
+   0.31,
+   "still"
+  ],
+  "at_it/0/r03": [
+   0.43,
+   "still"
+  ],
+  "at_it/0/m02": [
+   0.34,
+   "still"
+  ],
+  "at_it/0/r36": [
+   0.75,
+   "still"
+  ],
+  "at_it/0/m15": [
+   0.35,
+   "still"
+  ],
+  "at_it/0/r24": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/0/r33": [
+   0.75,
+   "still"
+  ],
+  "at_it/0/m26": [
+   0.35,
+   "still"
+  ],
+  "at_it/0/r12": [
+   0.3,
+   "stopped"
+  ],
+  "at_it/0/r16": [
+   0.34,
+   "still"
+  ],
+  "at_it/0/m13": [
+   0.34,
+   "still"
+  ],
+  "at_it/0/m37": [
+   0.5,
+   "stopped"
+  ],
+  "at_it/0/r30": [
+   0.34,
+   "stopped"
+  ],
+  "at_it/0/r08": [
+   0.32,
+   "still"
+  ],
+  "at_it/0/r25": [
+   0.33,
+   "still"
+  ],
+  "at_it/0/r21": [
+   0.37,
+   "stopped"
+  ],
+  "at_it/0/r17": [
+   0.46,
+   "still"
+  ],
+  "at_it/0/m04": [
+   0.35,
+   "still"
+  ],
+  "at_it/0/r10": [
+   0.95,
+   "still"
+  ],
+  "at_it/0/m27": [
+   0.43,
+   "still"
+  ],
+  "at_it/0/r23": [
+   0.43,
+   "stopped"
+  ],
+  "at_it/0/m32": [
+   0.29,
+   "stopped"
+  ],
+  "at_it/0/m18": [
+   1.42,
+   "still"
+  ],
+  "at_it/0/m11": [
+   0.35,
+   "still"
+  ],
+  "at_it/0/m06": [
+   0.35,
+   "stopped"
+  ],
+  "at_it/0/m25": [
+   0.32,
+   "still"
+  ],
+  "at_it/0/m17": [
+   0.44,
+   "still"
+  ],
+  "at_it/0/r07": [
+   0.36,
+   "stopped"
+  ],
+  "at_it/0/r06": [
+   0.36,
+   "stopped"
+  ],
+  "at_it/0/m30": [
+   0.29,
+   "still"
+  ]
+ }
+}

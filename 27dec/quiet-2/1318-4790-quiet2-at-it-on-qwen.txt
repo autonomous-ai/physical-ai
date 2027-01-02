@@ -1,0 +1,11 @@
+The new lines:
+
+| way | says yes, of 104 | otherwise in the second round, of 52 | not to be read | failed | seconds, middle | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|
+| at_it | 47 | 1 | 0 | 0 | 0.45 | 0.9 |
+
+The first round's 80, told only:
+
+| way | says yes, of 80 | otherwise in the second round, of 80 | not to be read | failed | seconds, middle | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|
+| at_it | 34 | - | 0 | 0 | 0.38 | 0.98 |

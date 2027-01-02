@@ -1,0 +1,28 @@
+
+round 1, invented
+
+| | lines | taken for its own |
+|---|---:|---:|
+| its own | 20 | 18 |
+| somebody begins | 20 | 0 |
+| its own first, then somebody | 10 | 0 |
+| somebody says it after it | 10 | 0 |
+
+wrong: 'Good.' (its own) · 'Under the bridge.' (its own)
+
+a person's taken for its own: 0 of 40 | its own known: 18 of 20 | HELD
+
+round 2, invented
+
+| | lines | taken for its own |
+|---|---:|---:|
+| its own | 20 | 19 |
+| somebody begins | 20 | 0 |
+| its own first, then somebody | 10 | 1 |
+| somebody says it after it | 10 | 1 |
+
+wrong: 'Good.' (its own) · 'counted his crew. How many' (its own first, then somebody) · 'Twice?' (somebody says it after it)
+
+a person's taken for its own: 2 of 40 | its own known: 19 of 20 | MISSED
+
+**MISSED**
