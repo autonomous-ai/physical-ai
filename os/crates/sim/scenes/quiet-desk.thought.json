@@ -1,0 +1,71 @@
+{
+ "model": "lamp-stream",
+ "turns": [
+  {
+   "first": "Are they still at what they were at before?",
+   "when": "Now: somebody shuts the laptop",
+   "again": true,
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "stopped"
+  },
+  {
+   "first": "Are they still at what they were at before?",
+   "again": true,
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "still"
+  },
+  {
+   "first": "Small things you can do by yourself",
+   "again": true,
+   "first_ms": 300,
+   "every_ms": 5,
+   "say": "look_lazily"
+  },
+  {
+   "first": "the one you last wrote down, and the one you see now",
+   "first_ms": 500,
+   "every_ms": 5,
+   "say": "changed: yes\nthing: no\nwho: no\ndoing: somebody types on the laptop\nseen: a desk with a laptop"
+  },
+  {
+   "first": "the one you last wrote down, and the one you see now",
+   "first_ms": 500,
+   "every_ms": 5,
+   "say": "changed: yes\nthing: no\nwho: no\ndoing: somebody types and looks down at the keys\nseen: a desk with a laptop"
+  },
+  {
+   "first": "the one you last wrote down, and the one you see now",
+   "first_ms": 500,
+   "every_ms": 5,
+   "say": "changed: yes\nthing: no\nwho: no\ndoing: somebody rests the chin on a hand and reads\nseen: a desk with a laptop"
+  },
+  {
+   "first": "the one you last wrote down, and the one you see now",
+   "first_ms": 500,
+   "every_ms": 5,
+   "say": "changed: yes\nthing: no\nwho: no\ndoing: somebody shuts the laptop\nseen: a desk with a laptop"
+  },
+  {
+   "first": "the one you last wrote down, and the one you see now",
+   "again": true,
+   "first_ms": 500,
+   "every_ms": 5,
+   "say": "changed: no\nthing:\nwho:\ndoing:\nseen:"
+  },
+  {
+   "first": "this picture is what you see now",
+   "again": true,
+   "first_ms": 500,
+   "every_ms": 5,
+   "say": "seen: A desk with a laptop on it."
+  },
+  {
+   "again": true,
+   "first_ms": 800,
+   "every_ms": 5,
+   "say": "seeing: somebody at the desk\nlistening: nothing\nthe people: one, busy\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nwaits for: nothing; again in 60\nactions: none"
+  }
+ ]
+}

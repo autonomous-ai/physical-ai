@@ -61,6 +61,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
+SCENES += ("quiet-desk",)
 SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-off", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
@@ -6849,6 +6850,24 @@ def scene_once_thing(messages, report, args, requests):
     report.check(bool(sees) and bool(line) and sees[0].at_us >= lies, "looked",
                  f"{len(sees)} thought(s) saw the book" + (f", the first {(sees[0].at_us - lies) / 1e6:.1f} s from when it lay there" if sees and line else ""))
     told_once_it_happened(messages, report, args, "a book beside you", "anna's", lies)
+
+
+def scene_quiet_desk(messages, report, args, requests):
+    """Somebody works beside the lamp without a word: one small thing of its own between two thoughts at most, and a thought once they have left off."""
+    small = [m for m in on(messages, "act/request") if re.search(r"-small-\d+$", m.payload.get("id") or "")]
+    report.check(bool(small) and all(m.payload["action"]["kind"] == "act" for m in small), "small-thing", f"{len(small)} small thing(s) asked of `pai-act`")
+    did = {m.payload.get("ask") for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "did"}
+    report.check(bool(small) and all(m.payload["id"] in did for m in small), "small-thing-done", f"{sum(m.payload['id'] in did for m in small)} of {len(small)} done")
+    thinks = [m.at_us for m in steps(messages)]
+    between = [b for a, b in zip(small, small[1:]) if not any(a.at_us < at < b.at_us for at in thinks)]
+    report.check(not between, "one-between-two-thoughts", f"{len(between)} small thing(s) with no thought since the last")
+    asked = [r for r in args.thought_requests or [] if any("still at what they were at before" in t for t in texts(r))]
+    shut = [request_us(r) for r in asked if any("now: somebody shuts the laptop" in t for t in texts(r))]
+    report.check(len(asked) >= 2 and len(shut) == 1, "asked-whether-still", f"asked {len(asked)} time(s), of the shut laptop {len(shut)}")
+    then = [at for at in thinks if shut and shut[0] < at <= shut[0] + 10_000_000]
+    report.check(bool(then), "thought-once-they-left-off", f"a thought {(then[0] - shut[0]) / 1e6:.1f} s behind the question" if then else "no thought within 10 s of it")
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    report.check(not said, "nothing-said", f"{len(said)} line(s) of its own")
 
 
 # `once-thing.scene` lays the thing in the camera's picture at 1:15; their line is over at 0:20.

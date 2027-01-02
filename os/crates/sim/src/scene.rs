@@ -89,7 +89,7 @@
 //!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
 //!   life is the host's.
-//! - `camera thing`: from then on something new lies in that picture, low on its right.
+//! - `camera thing`: from then on something new lies in that picture, low on its right; each further one lies left of the last, up to four.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
 //!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
@@ -1637,7 +1637,7 @@ impl Camera {
     }
 }
 
-/// The picture with a red thing in it, low on its right, an eighth of it wide and high.
+/// The picture with one red thing more in it, low on its right, an eighth of it wide and high, or left of those that lie there. None once four do.
 fn with_a_thing(jpeg: &[u8]) -> Option<Vec<u8>> {
     use zune_jpeg::{
         JpegDecoder,
@@ -1647,14 +1647,16 @@ fn with_a_thing(jpeg: &[u8]) -> Option<Vec<u8>> {
     let mut decoder = JpegDecoder::new_with_options(jpeg, options);
     let mut rgb = decoder.decode().ok()?;
     let (width, height) = decoder.dimensions()?;
+    let middle = |left: usize| (height * 13 / 16 * width + left + width / 16) * 3;
+    let left = (0..4).rev().map(|n| width * n / 4).find(|left| {
+        let at = middle(*left);
+        rgb[at] < 150 || rgb[at + 1] > 80
+    })?;
     for row in (rgb.chunks_exact_mut(width * 3))
         .skip(height * 3 / 4)
         .take(height / 8)
     {
-        for point in (row.chunks_exact_mut(3))
-            .skip(width * 3 / 4)
-            .take(width / 8)
-        {
+        for point in (row.chunks_exact_mut(3)).skip(left).take(width / 8) {
             point.copy_from_slice(&[200, 20, 20]);
         }
     }
@@ -3965,6 +3967,15 @@ mod tests {
         };
         assert!(apart(width * 3 / 4, height * 3 / 4) > 16);
         assert!(apart(width / 4, height / 4) < 4);
+        // Each further one lies left of the last, and the fifth finds no place.
+        let mut laid = card;
+        for n in (0..4).rev() {
+            laid = with_a_thing(&laid).unwrap();
+            let ((is, _), at) = (grey(&laid), width * n / 4);
+            let middle = height * 13 / 16 * width + at + width / 16;
+            assert!(is[middle].abs_diff(was[middle]) > 16, "{n}");
+        }
+        assert!(with_a_thing(&laid).is_none());
     }
 
     /// A face that comes in at a side is there for a second, wholly in the picture, then in the middle; a plain `arrive`

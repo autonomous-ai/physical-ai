@@ -5082,6 +5082,28 @@ def once_back_test():
     expect("once-back: still asking", run(asked=(23, 350, 505)), 1, "FAIL asked-only-while-it-waits")
 
 
+def quiet_desk_test():
+    def run(small=(80,), done=True, still=(155, 230, 305), shut=305, thinks=(10, 306), says=()):
+        rows = [(at, "thought/step", {"id": f"s-{at}", "answers": {"seeing": "somebody at the desk"}, "actions": []}, "thought") for at in thinks]
+        rows += [(at, "act/request", {"id": f"s-{at}-small-0", "action": {"kind": "act", "what": "look_lazily"}}, "thought") for at in small]
+        rows += [(at + 16, "robot/outcome", {"ask": f"s-{at}-small-0", "who": "body", "outcome": "did" if done else "failed"}, "act") for at in small]
+        rows += [(at, "voice/line", {"text": "Hello!", "by": "lamp", "source": "say"}, "voice") for at in says]
+        r = Recording()
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, source=source)
+        page = "Are they still at what they were at before? Now: somebody {}"
+        r.files = {"thought.jsonl": stream_asked([ask(at, page.format("shuts the laptop" if at == shut else "types")) for at in still])}
+        return r.run("quiet-desk", "--thought-asked", "{dir}/thought.jsonl")
+    expect("quiet-desk: one small thing, and a thought once they left off", run(), 0, "PASS thought-once-they-left-off")
+    expect("quiet-desk: nothing small fails", run(small=()), 1, "FAIL small-thing")
+    expect("quiet-desk: a small thing that failed fails", run(done=False), 1, "FAIL small-thing-done")
+    expect("quiet-desk: two with no thought between them fails", run(small=(80, 155)), 1, "FAIL one-between-two-thoughts")
+    expect("quiet-desk: one on each side of a thought passes", run(small=(80, 320)), 0, "PASS one-between-two-thoughts")
+    expect("quiet-desk: never asked of the laptop fails", run(shut=None), 1, "FAIL asked-whether-still")
+    expect("quiet-desk: no thought once they left off fails", run(thinks=(10,)), 1, "FAIL thought-once-they-left-off")
+    expect("quiet-desk: words of its own fail", run(says=(100,)), 1, "FAIL nothing-said")
+
+
 def once_told_test():
     def run(scene, said=None, kept=True, gone=True, asked=(22, 62), ends=(75, 135), looked=True, saw=78):
         """They ask it at 20 s. The music is told to have ended at `ends`; the book lies there from 75 s."""
@@ -6375,6 +6397,7 @@ def main():
     come_back_off_test()
     come_back_told_test()
     once_back_test()
+    quiet_desk_test()
     once_told_test()
     once_away_test()
     seam_wish_left_test()

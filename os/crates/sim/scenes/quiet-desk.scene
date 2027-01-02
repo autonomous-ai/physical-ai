@@ -1,0 +1,13 @@
+# A quiet desk (#13470, 2 January): somebody works beside the lamp, says nothing and doesn't look at it. Four times its picture changes (`camera thing`), and
+# the script's look says each time only what they do. None of that begins a thought by itself. The lamp does one small thing of its own meanwhile,
+# at most one between two thoughts, and where a look finds that they have shut the laptop it thinks of that at once. It says nothing. Run it with
+# `pai-sim run DIR --kit --full --brain --thought-script quiet-desk.thought.json`.
+0:00 camera open
+0:03 arrive
+0:06 sit
+0:09 look away
+1:15 camera thing
+2:30 camera thing
+3:45 camera thing
+5:00 camera thing
+6:00 end

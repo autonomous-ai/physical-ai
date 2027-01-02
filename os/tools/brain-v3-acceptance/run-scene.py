@@ -179,6 +179,7 @@ ONCE_AWAY = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-away.model.
                     "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
 ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.model.json"),
                      "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
+QUIET_DESK = LOOP + ("--thought-script", os.path.join(SCENE_FILES, "quiet-desk.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
                   "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
@@ -367,6 +368,7 @@ SCENES = {
                             run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_QUIET_THOUGHT)),
     "idle-sitting": dict(file="idle-sitting.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "quiet-desk": dict(file="quiet-desk.scene", at="10:00", speed=1, run=QUIET_DESK),
     "idle-feeling": dict(file="idle-feeling.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", IDLE_FEELING_THOUGHT)),
     "idle-shift": dict(file="idle-shift.scene", at="10:00", speed=1, run=LOOP + ("--thought-script", IDLE_SHIFT_THOUGHT)),
