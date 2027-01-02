@@ -12,7 +12,7 @@ from, not which line, so `ids` is empty. A forget takes the talk's document away
 It runs in the Docker network `memory-arms`, which must let it reach the broker and nothing else: in the machine Docker runs
 on, `iptables` on DOCKER-USER lets that network's answers and the broker's address and port through and refuses the rest.
 The arm looks before it takes a line, and won't start if the outside answers."""
-import contextlib, glob, json, os, signal, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import contextlib, glob, json, os, re, signal, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -68,7 +68,8 @@ class Hindsight:
         call("PUT", "", {})
 
     def start_here(self, folder, settings):
-        shut = ["sandbox-exec", "-f", os.environ["SANDBOX"]]
+        shut = ["sandbox-exec", "-f", os.path.abspath(os.environ["SANDBOX"])]
+        subprocess.run([*shut, "/usr/bin/true"], check=True)  # a lock that isn't there would look like one that holds
         if subprocess.run([*shut, sys.executable, "-c", OUTSIDE], stderr=subprocess.DEVNULL).returncode == 0:
             raise SystemExit("hindsight: the sandbox lets it reach the outside")
         for path in (ONNX["EMBEDDINGS_ONNX_MODEL_PATH"], ONNX["RERANKER_ONNX_MODEL_PATH"]):
@@ -76,6 +77,15 @@ class Hindsight:
                 raise SystemExit("hindsight: HINDSIGHT_MODELS lacks a model; ../hindsight/fetch.sh first")
         env = {"PATH": os.path.dirname(PROGRAM) + ":/usr/bin:/bin:/usr/sbin:/sbin", "HOME": folder, "TZ": str(ZONE), "LANG": "en_US.UTF-8", **settings,
                **{f"HINDSIGHT_API_{key}": value for key, value in ONNX.items()}, "HINDSIGHT_API_HOST": "127.0.0.1", "HINDSIGHT_API_PORT": str(PORT)}
+        # Under the lock its own start of the database never ends: `pg0 info` can't see the one it has just started. So it's started here, under the same lock.
+        base = glob.glob(os.path.join(os.path.dirname(os.path.dirname(PROGRAM)), "lib/python*/site-packages/pg0/bin/pg0"))[0]
+        told = subprocess.run([*shut, base, "start", *(f"--{key}=hindsight" for key in ("name", "username", "password", "database"))],
+                              env=env, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+        found = re.search(r"Connection URI: (\S+)", told)
+        if not found:
+            self.stop()
+            raise SystemExit("hindsight: its database doesn't start: " + told[-600:])
+        env["HINDSIGHT_API_DATABASE_URL"] = found[1]
         with open(os.path.join(folder, "hindsight.log"), "w") as log:
             self.program = subprocess.Popen([*shut, PROGRAM], env=env, cwd=folder, stdout=log, stderr=log)
 
