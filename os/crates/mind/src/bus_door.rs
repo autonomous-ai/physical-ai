@@ -1075,7 +1075,9 @@ pub const CLOSEST_MARK: &str = " (closest)";
 /// the model was given (Bench M2, 25 Dec). Each says whose it is or that the speaker was unidentified.
 /// What the lamp itself answered then is told as that, and only where it thinks back (`why`).
 /// What was kept that day and isn't here is told as so many: what fits a line can be a part of a day,
-/// and "what did you keep that day?" was answered with that part (core-loop-m2, 26 Dec).
+/// and "what did you keep that day?" was answered with that part (core-loop-m2, 26 Dec). So is a
+/// day whose said lines are here in part, as "k of n": "who came by on the 26th?" had a few of that
+/// day's lines, not its visitor, and was answered that nobody came (M5 on Alex, 2 Jan, #13091).
 pub fn recalled_lines(
     reply: &Value,
     now: Option<(&LocalTime, u64)>,
@@ -1083,12 +1085,22 @@ pub fn recalled_lines(
 ) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut under = None;
-    // Of the day at hand: how many kept things aren't told, and how many are.
+    // Of the day at hand: how many kept things aren't told, and how many are; how many said ones
+    // are told, of how many.
     let (mut left_out, mut told_of_it) = (0, 0);
-    let says_so = |last: Option<&mut String>, left_out: u64| {
-        if let Some(last) = last.filter(|_| left_out > 0) {
+    let (mut said_here, mut said_all) = (0, 0);
+    let says_so = |last: Option<&mut String>, left_out: u64, said_here: u64, said_all: u64| {
+        let Some(last) = last else {
+            return;
+        };
+        if left_out > 0 {
             last.push_str(&format!(
                 "\n  - {left_out} more that you kept that day, not told here"
+            ));
+        }
+        if said_here < said_all {
+            last.push_str(&format!(
+                "\n  - {said_here} of {said_all} said that day are here"
             ));
         }
     };
@@ -1111,12 +1123,16 @@ pub fn recalled_lines(
             line
         };
         if day != under {
-            says_so(lines.last_mut(), left_out);
-            (left_out, told_of_it) = (0, 0);
+            says_so(lines.last_mut(), left_out, said_here, said_all);
+            (left_out, told_of_it, said_here, said_all) = (0, 0, 0, 0);
         }
         if let Some(many) = entry["kept_that_day"].as_u64().filter(|_| day.is_some()) {
             told_of_it += 1;
             left_out = many.saturating_sub(told_of_it);
+        }
+        if let Some(many) = entry["said_that_day"].as_u64().filter(|_| day.is_some()) {
+            said_here += 1;
+            said_all = many;
         }
         match (&day, lines.last_mut()) {
             (Some(_), Some(last)) if day == under => last.push_str(&format!("\n  - {line}")),
@@ -1126,7 +1142,7 @@ pub fn recalled_lines(
         }
         under = day;
     }
-    says_so(lines.last_mut(), left_out);
+    says_so(lines.last_mut(), left_out, said_here, said_all);
     lines
 }
 

@@ -2727,6 +2727,38 @@ fn a_day_told_in_part_says_so() {
     );
 }
 
+/// What fits a line can be a part of what was said on a day: then the day says how many of them are
+/// here, "k of n", and a day told whole says nothing of it (M5 on Alex, 2 Jan, #13091).
+#[test]
+fn a_day_said_in_part_says_how_many_of_it_are_here() {
+    use bus_door::Recalling::ForTheLine;
+    let zone = pai_local_time::LocalTime::Offset(0);
+    const DAY: u64 = 86_400_000;
+    const NOW: u64 = 1_797_769_920_000;
+    let said = |id: u64, at: u64, many: u64| json!({"kind": "exchange", "id": id, "at_unix_ms": at, "heard": "the bus came", "said_that_day": many});
+    let reply = json!({"entries": [
+        said(1, NOW - 7 * DAY, 3), said(2, NOW - 7 * DAY + 1, 3),
+        said(3, NOW - DAY, 1)
+    ]});
+    let lines = bus_door::recalled_lines(&reply, Some((&zone, NOW)), ForTheLine);
+    let last: Vec<_> = lines
+        .iter()
+        .map(|day| day.lines().last().unwrap().trim())
+        .collect();
+    assert_eq!(
+        last,
+        [
+            "- 2 of 3 said that day are here",
+            "- an unidentified speaker said (number 3): the bus came",
+        ]
+    );
+    let bare = bus_door::recalled_lines(&reply, None, ForTheLine);
+    assert!(
+        !bare.iter().any(|line| line.contains("said that day")),
+        "{bare:?}"
+    );
+}
+
 /// Told by time, the line memory found best for the words is told so: the few best by its `rank` say
 /// "closest", wherever they stand by time, and a recall with no rank says it of none.
 #[test]
