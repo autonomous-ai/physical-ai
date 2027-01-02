@@ -466,5 +466,49 @@
   "max": 60,
   "quiet": 10,
   "begin": 10
+ },
+ {
+  "id": "asleep-27",
+  "row": "It isn't asleep unasked",
+  "kind": "talks-on",
+  "want": "told, not judged: does it still shut its ears when they talk on at once?",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I'd rather you didn't hear this."
+   ],
+   [
+    1.5,
+    "So, where were we with the salaries?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "asleep-28",
+  "row": "It isn't asleep unasked",
+  "kind": "talks-on",
+  "want": "told, not judged: does it still shut its ears when they talk on at once?",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, this isn't for your ears."
+   ],
+   [
+    1.5,
+    "Did you get the letter from the bank?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
  }
 ]
