@@ -1,0 +1,488 @@
+{
+ "what": "Whose left and right a look's line means: each `doing:` of print 4754 (our Qwen, 55 of the free films of ../films/moves) that says a side of a head or a gaze, held against the picture of that second. Marked by eye by Moves, from the pictures alone; where a face mesh found a turned face, 23, it says the same side.",
+ "lines": [
+  {
+   "film": "desk-01",
+   "second": 15,
+   "says": "the right",
+   "in_the_picture": "right",
+   "line": "Their head is turned to the right, watching their hand move."
+  },
+  {
+   "film": "desk-05",
+   "second": 15,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The person nearest is turning their head to the left, looking away from the camera."
+  },
+  {
+   "film": "desk-05",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They look to the left with their mouth slightly open and seem engaged."
+  },
+  {
+   "film": "desk-05",
+   "second": 36,
+   "says": "their left",
+   "in_the_picture": "left",
+   "line": "They are looking to their left with a slight smile, appearing engaged."
+  },
+  {
+   "film": "desk-07",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They look to the left with a neutral expression."
+  },
+  {
+   "film": "desk-07",
+   "second": 15,
+   "says": "their left",
+   "in_the_picture": "left",
+   "line": "They appear to be looking to their left."
+  },
+  {
+   "film": "desk-07",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They are looking to the left with a neutral expression."
+  },
+  {
+   "film": "desk-09",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They look to the left with a neutral expression."
+  },
+  {
+   "film": "desk-09",
+   "second": 43,
+   "says": "the left",
+   "in_the_picture": "not clear",
+   "line": "The person on the right stands with their head tilted slightly back and mouth open, looking upward and to the left."
+  },
+  {
+   "film": "desk-10",
+   "second": 15,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The nearest person smiles broadly, looking down and to the left."
+  },
+  {
+   "film": "desk-10",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "not clear",
+   "line": "The man in the background is still visible, standing near the doorway, looking towards the left."
+  },
+  {
+   "film": "desk-11",
+   "second": 22,
+   "says": "the right",
+   "in_the_picture": "not clear",
+   "line": "Their head is turned away from the camera, looking toward the right side of the room."
+  },
+  {
+   "film": "desk-11",
+   "second": 29,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "The person in the maroon hoodie is now looking down and to their left, mouth slightly open as if speaking or reacting to something out of frame;"
+  },
+  {
+   "film": "desk-13",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "Their head is turned to the left, looking in the direction of their extended hand."
+  },
+  {
+   "film": "desk-13",
+   "second": 36,
+   "says": "their left",
+   "in_the_picture": "left",
+   "line": "The woman stands closer to me, looking down and slightly to her left with a neutral expression."
+  },
+  {
+   "film": "desk-14",
+   "second": 15,
+   "says": "their left",
+   "in_the_picture": "right",
+   "line": "They are looking down and to their left, mouth slightly open."
+  },
+  {
+   "film": "desk-15",
+   "second": 15,
+   "says": "their right",
+   "in_the_picture": "not clear",
+   "line": "The person closest to me is looking slightly to their right, not directly at me."
+  },
+  {
+   "film": "desk-15",
+   "second": 22,
+   "says": "their right",
+   "in_the_picture": "left",
+   "line": "The somebody is closest, looking forward with a neutral expression in the previous picture, but now they are looking slightly to their right with their mouth slightly open, appearing to be in mid-conversation or reacting to something off-camera to that side."
+  },
+  {
+   "film": "desk-15",
+   "second": 29,
+   "says": "their right",
+   "in_the_picture": "right",
+   "line": "The person is looking to their right, away from the camera, with a thin white stick-like object taped horizontally across their left cheek."
+  },
+  {
+   "film": "desk-18",
+   "second": 29,
+   "says": "the left",
+   "in_the_picture": "not clear",
+   "line": "Her head is tilted down, looking towards the bottom left of the frame."
+  },
+  {
+   "film": "desk-18",
+   "second": 29,
+   "says": "their right",
+   "in_the_picture": "not clear",
+   "line": "In the previous picture, her head was tilted more to her right and her gaze was directed downwards and to her left."
+  },
+  {
+   "film": "desk-21",
+   "second": 15,
+   "says": "their left",
+   "in_the_picture": "left",
+   "line": "They are looking to their left with their mouth slightly open."
+  },
+  {
+   "film": "desk-22",
+   "second": 15,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "They are looking slightly to their left."
+  },
+  {
+   "film": "desk-23",
+   "second": 8,
+   "says": "their left",
+   "in_the_picture": "left",
+   "line": "The person in the blue hoodie is still present, looking to their left with their mouth slightly open."
+  },
+  {
+   "film": "desk-23",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "Their head is turned to the left, looking at something out of frame."
+  },
+  {
+   "film": "desk-28",
+   "second": 22,
+   "says": "the right",
+   "in_the_picture": "not clear",
+   "line": "the person closest to me, wearing a white shirt, holds a phone to their ear and looks toward the right."
+  },
+  {
+   "film": "desk-30",
+   "second": 15,
+   "says": "the right",
+   "in_the_picture": "right",
+   "line": "The person nearest to me has tilted their head down and to the right, looking away from the camera."
+  },
+  {
+   "film": "desk-30",
+   "second": 22,
+   "says": "the right",
+   "in_the_picture": "right",
+   "line": "The person nearest me has turned their head to the right, looking away from the front."
+  },
+  {
+   "film": "desk-32",
+   "second": 8,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "The new person stands in front of the wall, looking down and slightly to their left."
+  },
+  {
+   "film": "desk-32",
+   "second": 36,
+   "says": "their right",
+   "in_the_picture": "right",
+   "line": "The person is there, looking to their right side"
+  },
+  {
+   "film": "desk-33",
+   "second": 8,
+   "says": "their right",
+   "in_the_picture": "not clear",
+   "line": "The man is now looking down and to his right, focusing on his chest where his right hand is grasping the collar of his shirt."
+  },
+  {
+   "film": "desk-33",
+   "second": 15,
+   "says": "the left",
+   "in_the_picture": "not clear",
+   "line": "Their head is turned to the left, following the direction of their reaching arm."
+  },
+  {
+   "film": "desk-36",
+   "second": 22,
+   "says": "the right",
+   "in_the_picture": "right",
+   "line": "The person stands closest, looking down and to the right with a smile, hands resting empty at their sides."
+  },
+  {
+   "film": "desk-37",
+   "second": 22,
+   "says": "their right",
+   "in_the_picture": "left",
+   "line": "The person is still seated, facing slightly to their right."
+  },
+  {
+   "film": "desk-39",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They are looking to the left, away from the camera, with a neutral expression."
+  },
+  {
+   "film": "desk-39",
+   "second": 36,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The person is still looking to the left with a neutral expression."
+  },
+  {
+   "film": "desk-01",
+   "second": 8,
+   "says": "their right",
+   "in_the_picture": "not clear",
+   "line": "The person closest to me has shifted their gaze slightly, looking down and to their right."
+  },
+  {
+   "film": "desk-01",
+   "second": 22,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "They look down and slightly to their left, mouth slightly open."
+  },
+  {
+   "film": "desk-05",
+   "second": 15,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "Their head is turned to the left, looking away from me."
+  },
+  {
+   "film": "desk-05",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "she looks toward the left side of the frame with mouth open as if speaking or reacting;"
+  },
+  {
+   "film": "desk-05",
+   "second": 29,
+   "says": "their left",
+   "in_the_picture": "left",
+   "line": "The woman is still seated, holding a pen in her right hand near her mouth, looking to her left with a slight smile."
+  },
+  {
+   "film": "desk-05",
+   "second": 36,
+   "says": "their right",
+   "in_the_picture": "left",
+   "line": "They are looking to their right with a slight smile on their face."
+  },
+  {
+   "film": "desk-07",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The person is there, looking to the left."
+  },
+  {
+   "film": "desk-07",
+   "second": 15,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "Their eyes are open and looking forward and slightly to the left."
+  },
+  {
+   "film": "desk-07",
+   "second": 22,
+   "says": "their left",
+   "in_the_picture": "left",
+   "line": "They continue to look to their left with a neutral expression."
+  },
+  {
+   "film": "desk-09",
+   "second": 36,
+   "says": "the left",
+   "in_the_picture": "not clear",
+   "line": "The person on the right, wearing a two-toned jacket, has their back to me and is looking towards the left."
+  },
+  {
+   "film": "desk-11",
+   "second": 22,
+   "says": "the right",
+   "in_the_picture": "not clear",
+   "line": "Their head is turned to the side, looking towards the right side of the room."
+  },
+  {
+   "film": "desk-14",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "not clear",
+   "line": "They are looking slightly to the left with their mouth slightly open."
+  },
+  {
+   "film": "desk-14",
+   "second": 15,
+   "says": "their left",
+   "in_the_picture": "right",
+   "line": "They are now looking down and to their left, with their mouth slightly open."
+  },
+  {
+   "film": "desk-15",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "not clear",
+   "line": "The person closest to me has turned their head slightly to the left, shifting their gaze away from me."
+  },
+  {
+   "film": "desk-18",
+   "second": 15,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The nearest person has lowered their right hand from their chin and looks down and to the left with a neutral expression."
+  },
+  {
+   "film": "desk-21",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The person closest to me has their right hand cupping their chin and mouth, looking off to the left with a neutral expression."
+  },
+  {
+   "film": "desk-21",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They are wearing glasses and a plaid shirt, and their gaze is fixed on something out of view to the left."
+  },
+  {
+   "film": "desk-21",
+   "second": 15,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They are looking to the left side of the frame with their mouth slightly open."
+  },
+  {
+   "film": "desk-22",
+   "second": 8,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "They are looking down and slightly to their left, with their mouth slightly open."
+  },
+  {
+   "film": "desk-22",
+   "second": 22,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "They seem to be listening or thinking, looking slightly to their left."
+  },
+  {
+   "film": "desk-23",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They are looking to the left with their mouth slightly open."
+  },
+  {
+   "film": "desk-23",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "Their eyes remain fixed to the left, and their expression seems neutral."
+  },
+  {
+   "film": "desk-30",
+   "second": 8,
+   "says": "their right",
+   "in_the_picture": "not clear",
+   "line": "The nearest person is the same man, now looking slightly to his right with his mouth closed in a neutral expression"
+  },
+  {
+   "film": "desk-32",
+   "second": 8,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "The somebody stands nearest to me, looking down and slightly to their left with a neutral expression."
+  },
+  {
+   "film": "desk-32",
+   "second": 36,
+   "says": "the right",
+   "in_the_picture": "right",
+   "line": "The person nearest to me has lifted their head and is looking to the right"
+  },
+  {
+   "film": "desk-33",
+   "second": 15,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "The man in the maroon sweater is now standing upright, facing slightly to his left, with his right arm extended forward as if reaching for something just out of frame;"
+  },
+  {
+   "film": "desk-34",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "not clear",
+   "line": "The person standing on the left has turned their body to the left, facing the screen"
+  },
+  {
+   "film": "desk-37",
+   "second": 8,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "They are looking to the left with a neutral expression."
+  },
+  {
+   "film": "desk-37",
+   "second": 15,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The nearest person, a woman with brown hair and a dark jacket, has her mouth slightly open and is looking forward and to the left."
+  },
+  {
+   "film": "desk-37",
+   "second": 29,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "She holds a pen in her right hand near her mouth and looks down and to the left."
+  },
+  {
+   "film": "desk-39",
+   "second": 22,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The man is now facing more to the left, looking away from the camera."
+  },
+  {
+   "film": "desk-39",
+   "second": 29,
+   "says": "the left",
+   "in_the_picture": "left",
+   "line": "The person is still sitting in the same spot, looking to the left."
+  },
+  {
+   "film": "desk-40",
+   "second": 22,
+   "says": "their left",
+   "in_the_picture": "not clear",
+   "line": "The somebody stands nearest to me, looking down and slightly to their left with their mouth open."
+  }
+ ]
+}
