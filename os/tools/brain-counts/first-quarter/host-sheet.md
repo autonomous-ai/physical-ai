@@ -20,7 +20,7 @@ And before they say yes to sitting there: it listens and looks all the time it's
 
 **"Today it doesn't remember who you are."** Please ask them not to say "remember me" to it: whoever sits down next could be called by their name.
 
-**Between two guests its memory is made empty again,** so that nobody hears what the one before told it. Tell Pipeline as somebody leaves. It takes about two minutes, and the lamp hears nobody meanwhile. **Then its arm lies folded until somebody speaks:** everybody a metre away, say "Hey Lamp", and wait till it stands still. Only then the next one sits down.
+**Between two guests its memory is made empty again,** so that nobody hears what the one before told it. Tell Pipeline as somebody leaves. It takes about two minutes, and the lamp hears nobody meanwhile. **Then its arm comes up, often by itself:** everybody a metre away before Pipeline begins. If it stays folded, say "Hey Lamp". Only once it stands still the next one sits down.
 
 ## If something goes wrong
 
