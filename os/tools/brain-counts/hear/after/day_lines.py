@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """day_lines.py FOLDER…     day_lines.py --test
 From a record of a day: one row for each heard line, numbers, codes and the line's id. No word of anybody's, no clock time, no id of a face or a person.
+A voice's number on the lamp is the host's clock at the moment the voice was first told apart, so it isn't printed: voices are numbered 1, 2, 3 in each FOLDER, in the order they come, and a number means nothing outside it.
+Only heard lines are printed (an id of 16 random hex, "-line-" and a count, which holds no time). Typed lines are left out, as their id holds the clock; so is any id of another shape.
 FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with payload_b64), or a bus.jsonl; each may be .gz. Rows go to stdout, tab-separated:
   line    the line's id
   db      loudest over the room's own quiet (`sound.over_room_db`)
   faced   somebody was turned to the lamp as it was said, not surely the speaker
   seen    the eyes saw who said it (a face is named on the line)
-  voice   the voice's number
+  voice   which voice of that folder
   open    the line was for the lamp, by the judge's settled verdict; why: what opened it
   said_to whom it was said to, where it wasn't for the lamp
 "-" is a gap. The reader's mark, right or wrong, is laid beside by line id; it isn't made here."""
 import base64, gzip, json, os, re, sys
 TOPICS = ("hearing/line", "call/verdict")
+HEARD = re.compile(r"[0-9a-f]{16}-line-[0-9]{1,12}")
 HEAD = ("line", "db", "faced", "seen", "voice", "open", "why", "said_to")
 def lines_of(p):
     with (gzip.open if p.endswith(".gz") else open)(p, "rt") as f:
@@ -45,26 +48,31 @@ def table(M):
     gap = lambda x: "-" if x is None else str(x)
     def number(x): return str(x) if isinstance(x, int) else "-"
     def code(x): return x if isinstance(x, str) and re.fullmatch(r"[a-z_]{1,24}", x) else "-"
-    rows = []
+    rows, voices = [], {}
+    def nth(x): return str(voices.setdefault(x, len(voices) + 1)) if isinstance(x, int) else "-"
     for line, b in L.items():
-        if not b.get("words") and not b.get("words_unknown"): continue
+        if not HEARD.fullmatch(line) or not (b.get("words") or b.get("words_unknown")): continue
         s, v = b.get("sound") or {}, V.get(line)
         called = (v or {}).get("called") or {}
-        rows.append((line if re.fullmatch(r"[\w-]{1,80}", line) else "?", number(s.get("over_room_db")), yes(b.get("faced")), yes(b.get("face")), number(s.get("voice")),
+        rows.append((line, number(s.get("over_room_db")), yes(b.get("faced")), yes(b.get("face")), nth(s.get("voice")),
                      gap(None if v is None else yes(called.get("open"))), code(called.get("why")), code((v or {}).get("said_to"))))
     return rows
 def test():
-    said = "a secret sentence"
-    line = lambda n, **b: ("hearing/line", dict(line=n, final=True, words=said, start_us=1767300000000000, **b), n)
-    verdict = lambda n, **b: ("call/verdict", dict(line=n, settled=True, at_us=1767300001000000, **b), n)
-    M = [line("ab-line-1", faced=True, face="f7", sound=dict(over_room_db=21, voice=3)), verdict("ab-line-1", called=dict(open=True, why="name")),
-         line("ab-line-2", sound={}), verdict("ab-line-2", called=dict(open=False), said_to="person"), line("ab-line-3"),
-         ("hearing/line", dict(line="ab-line-4", final=True), "ab-line-4"), ("hearing/line", dict(line="ab-line-5", final=False, words=said), "ab-line-5")]
+    said, clock = "a secret sentence", 86400123456
+    n = lambda k: f"0123456789abcdef-line-{k}"
+    line = lambda i, **b: ("hearing/line", dict(line=i, final=True, words=said, start_us=1767300000000000, **b), i)
+    verdict = lambda i, **b: ("call/verdict", dict(line=i, settled=True, at_us=1767300001000000, **b), i)
+    typed = "typed-712-6a1f3c09b2e40"
+    M = [line(n(1), faced=True, face="f7", sound=dict(over_room_db=21, voice=clock)), verdict(n(1), called=dict(open=True, why="name")),
+         line(typed, sound=dict(voice=clock + 1)), verdict(typed, called=dict(open=True, why="typed")),
+         line(n(2), sound=dict(voice=clock + 9000000)), verdict(n(2), called=dict(open=False), said_to="person"), line(n(3), sound=dict(voice=clock)), line(n(4)),
+         ("hearing/line", dict(line=n(5), final=True), n(5)), ("hearing/line", dict(line=n(6), final=False, words=said), n(6))]
     R = table(M)
-    assert R == [("ab-line-1", "21", "yes", "yes", "3", "yes", "name", "-"), ("ab-line-2", "-", "no", "no", "-", "no", "-", "person"), ("ab-line-3", "-", "no", "no", "-", "-", "-", "-")], R
+    assert R == [(n(1), "21", "yes", "yes", "1", "yes", "name", "-"), (n(2), "-", "no", "no", "2", "no", "-", "person"),
+                 (n(3), "-", "no", "no", "1", "-", "-", "-"), (n(4), "-", "no", "no", "-", "-", "-", "-")], R
     text = "\n".join("\t".join(r) for r in R)
-    assert said not in text and "1767" not in text and "f7" not in text
-    assert table([line("ab-line-6"), verdict("ab-line-6", called=dict(open=False, why=said), said_to=said)])[0][5:] == ("no", "-", "-")
+    assert all(x not in text for x in (said, "1767", str(clock)[:6], "f7", "typed", "6a1f"))
+    assert table([line(n(7)), verdict(n(7), called=dict(open=False, why=said), said_to=said)])[0][5:] == ("no", "-", "-")
     print("test: all as it should be")
 def main():
     if "--test" in sys.argv: return test()
