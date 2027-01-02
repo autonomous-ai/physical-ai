@@ -3,7 +3,7 @@
 From a record of a day: one row for each heard line, numbers, codes and the line's id. No word of anybody's, no clock time, no id of a face or a person.
 A voice's number on the lamp is the host's clock at the moment the voice was first told apart, so it isn't printed: voices are numbered 1, 2, 3 in each FOLDER, in the order they come, and a number means nothing outside it. Where a later line puts an earlier one's voice right, that one is printed.
 Only heard lines are printed (an id of 16 random hex, "-line-" and a count, which holds no time). Typed lines are left out, as their id holds the clock; so is any id of another shape.
-FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with header and payload_b64), or a bus.jsonl; each may be .gz. For the face's size and the seconds, also humans_faces_tracked.jsonl and speaker_played.jsonl; without them, or without a row's header, those columns are gaps. Rows go to stdout, tab-separated:
+FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with header and payload_b64), or a bus.jsonl; each may be .gz or .xz. For the face's size and the seconds, also humans_faces_tracked.jsonl and speaker_played.jsonl; without them, or without a row's header, those columns are gaps. Rows go to stdout, tab-separated:
   line    the line's id
   db      loudest over the room's own quiet (`sound.over_room_db`)
   faced   somebody was turned to the lamp as it was said, not surely the speaker
@@ -16,16 +16,16 @@ FOLDER has hearing_line.jsonl and call_verdict.jsonl (rows with header and paylo
   big_h   the same of the largest face in view during the line, whoever spoke
   since_lamp_s  seconds from the last sound that left the lamp's speaker to the line's beginning; 0 if it sounded as the line began or after; "-" if none before in the folder
 "-" is a gap. The reader's mark, right or wrong, is laid beside by line id; it isn't made here."""
-import base64, gzip, json, os, re, sys
+import base64, gzip, json, lzma, os, re, sys
 TOPICS = ("hearing/line", "call/verdict")
 ALSO = ("humans/faces/tracked", "speaker/played")   # wanted, not needed
 HEARD = re.compile(r"[0-9a-f]{16}-line-[0-9]{1,12}")
 HEAD = ("line", "db", "faced", "seen", "voice", "put_right", "open", "why", "said_to", "face_h", "big_h", "since_lamp_s")
 def lines_of(p):
-    with (gzip.open if p.endswith(".gz") else open)(p, "rt") as f:
+    with (gzip.open if p.endswith(".gz") else lzma.open if p.endswith(".xz") else open)(p, "rt") as f:
         yield from f
 def one(d, n):
-    return next((os.path.join(d, n + e) for e in ("", ".gz") if os.path.exists(os.path.join(d, n + e))), None)
+    return next((os.path.join(d, n + e) for e in ("", ".gz", ".xz") if os.path.exists(os.path.join(d, n + e))), None)
 def read(d):
     """(topic, body, line or None, the row's own time in the lamp's µs or None) in the order recorded, and how many rows couldn't be read"""
     out, bad = [], 0
