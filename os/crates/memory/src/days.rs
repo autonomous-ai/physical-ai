@@ -6094,8 +6094,10 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
         // person's content) reach every later day, a number of three digits or more among them; those
         // only the lamp's reply has, and a number of one or two digits the person said ("Hey Lamp,
         // 42."), only the time of the record (`pages::Gone::near`, `numbers`): a reply's "rồi" or "set"
-        // took every later line of everyone's, and "set 7 alarms" a later "bus 7". A record with none of them ("Hey Lamp, no." / "OK.", "Hey Lamp." / "OK, 42.") is
-        // written wordless: the day's page lines of its time go, and its person's notes of those days
+        // took every later line of everyone's, and "set 7 alarms" a later "bus 7". A record with no word
+        // or number of the person's ("Hey Lamp, no." / "Okay.", "Hey Lamp." / "OK, 42."; a reply's own
+        // words don't stop it) is wordless: the day's page lines of its time go, and its person's notes
+        // of those days
         // (#8031, `Pages::forget_records`). Only an exchange that was nothing but the call, with no word
         // and no digit in the reply ("Hey Lamp." / "Hi!"), writes nothing: no page could hold it.
         let past = search::past_call(&heard);

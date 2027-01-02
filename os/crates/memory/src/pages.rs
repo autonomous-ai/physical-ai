@@ -1168,7 +1168,7 @@ impl Pages {
     /// reply has ([`Gone::near`]) takes a day's page line only of the record's time (as
     /// below) and a person's note only of the days of it (ten minutes before, its own, the next); a number of
     /// one or two digits the person said ([`Gone::numbers`]) a day's page line of the days its time reaches and
-    /// such a note. A record with none of them ("OK.") can't be
+    /// such a note. A record with no word or number of the person's ("OK.", whatever its reply said) can't be
     /// told by its words (#8031): a day's page loses the lines whose time touches [`NOTE_LEAD_MS`] before it to
     /// [`NOTE_LAG_MS`] after (the day before or the next too, across midnight; a line with no time on such a day
     /// goes), never the whole page, which holds other people's notes too; its person's page, whose notes have
@@ -1266,7 +1266,8 @@ impl Pages {
                 {
                     return true;
                 }
-                if !(gone.words.is_empty() && gone.near.is_empty() && gone.numbers.is_empty()) {
+                // No word or number of the person's: the lines of its time, whatever the reply said.
+                if !(gone.words.is_empty() && gone.numbers.is_empty()) {
                     return false;
                 }
                 match who {

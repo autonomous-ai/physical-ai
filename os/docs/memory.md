@@ -281,8 +281,9 @@ They start with `--bus-root`.
   42." / "OK." takes the lines with 42 that day, a note written later too,
   and "set 7 alarms" never takes a later day's "bus 7". A reply's "42"
   ("Hey Lamp." / "OK, 42.") is no word: the time rule below covers it. A
-  record with none of these ("OK.", "Hey Lamp, no." / "OK.", "Hey Lamp, I
-  like it.") can't be told by its words (#8031): a day's page loses the
+  record with no word or number of the person's ("OK.", "Hey Lamp, no." /
+  "Okay.", "Hey Lamp, I like it." / "Great!": a reply's own words don't stop
+  the window) can't be told by its words (#8031): a day's page loses the
   lines whose time ("- HH:MM", or "- HH:MM to HH:MM, N times:") touches
   ten minutes before it to five after, read minute by minute (a clock put
   back an hour reads both hours), on the day before or the next too across

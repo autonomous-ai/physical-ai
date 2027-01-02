@@ -799,3 +799,23 @@ fn a_forgotten_kept_things_words_take_a_later_days_line_naming_it() {
         "{left:?}"
     );
 }
+
+/// A reply's own words don't stop the wordless window: with no word or number of the person's past the
+/// call, the lines of its time go whatever the lamp said, the 10:01 "Orla nodded" among them. The second case
+/// is a Vietnamese fixture on purpose ("Lamp, no." / "Yes."; "không" is a common word).
+#[test]
+fn a_forgotten_exchange_with_only_reply_words_takes_the_lines_of_its_time() {
+    for (name, heard, said) in [
+        ("r1", "Hey Lamp, no.", "Okay."),
+        ("r2", "Lamp ơi, không.", "Dạ vâng."),
+        ("r3", "Hey Lamp, I like it.", "Great!"),
+    ] {
+        let left = forgets_at_ten(name, heard, said, "Orla nodded", "The cat came in");
+        assert_eq!(
+            left[0].1,
+            "# 2026-10-13\n\n- 09:00 Watered the roses\n- 09:49 Opened the window\n- 10:06 The kettle \
+             boiled\n- 10:07 The cat came in\n- 15:00 Bram fixed his bike\n",
+            "{name}: {left:?}"
+        );
+    }
+}

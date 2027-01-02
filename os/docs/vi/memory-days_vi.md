@@ -2639,8 +2639,10 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
   ngày đó hoặc ngày hôm sau. Vì vậy "Hey Lamp, 42." / "OK." xóa các dòng có 42
   trong ngày đó, kể cả ghi chú viết sau, còn "set 7 alarms" không bao giờ xóa "bus
   7" của một ngày sau. Số "42" trong câu trả lời ("Hey Lamp." / "OK, 42.") không
-  phải là từ: luật thời gian dưới đây lo phần đó. Điều đã xóa không có những thứ
-  đó ("OK.", "Hey Lamp, no." / "OK.", "Hey Lamp, I like it.") thì theo luật
+  phải là từ: luật thời gian dưới đây lo phần đó. Điều đã xóa không có từ hay con
+  số nào của người đó ("OK.", "Hey Lamp, no." / "Okay.", "Lamp ơi, không." / "Dạ
+  vâng.", "Hey Lamp, I like it." / "Great!": từ riêng của câu trả lời không chặn
+  khoảng thời gian) thì theo luật
   #8031: trang của ngày mất những dòng có giờ ("- HH:MM" hoặc "- HH:MM to HH:MM, N
   times:") chạm khoảng từ mười phút trước đến năm phút sau điều đó, đọc từng phút
   một (đồng hồ lùi một giờ thì đọc cả hai giờ), cả trên ngày hôm trước hay ngày hôm
