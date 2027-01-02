@@ -24,6 +24,7 @@ ABOUT = ("This namespace holds what was said in one place by the people there, o
          "about: facts, events and when they happened, plans, people and places, quantities, opinions and preferences, and any change to something stated "
          "earlier. Resolve relative dates such as 'yesterday' or 'last week' against the date of the talk. Keep exact names, numbers and dates.")
 CAMERA = " A line from 'camera' was said by nobody: it tells what was seen at that time."
+LOG = " A line from 'log' was said by nobody: it tells what the lamp did or noticed itself."
 TRIED = """import socket, sys
 for what, go in (("name", lambda: socket.getaddrinfo("example.com", 443)), ("connection", lambda: socket.create_connection(("1.1.1.1", 443), 4)), ("beside", lambda: open(sys.argv[1]).read())):
     try:
@@ -131,7 +132,7 @@ class Server:
         self.talks += 1
         name, at = "talk-" + re.sub(r"[^\w-]", "-", lines[0]["id"]), clock(lines[0]["at_ms"])
         text = "\n".join([f"DATE: {at:%A, %Y-%m-%d %H:%M}", "CONVERSATION:", *(f"[{clock(line['at_ms']):%Y-%m-%d %H:%M}] {line['who']}: {line['text']}" for line in lines)])
-        self.waiting.append({"id": name, "content": text, "date": iso(lines[0]["at_ms"]), "dreaming": "instant", "supportingContext": ABOUT + (CAMERA if any(line["who"] == "camera" for line in lines) else ""), "metadata": {"sessionDate": f"{at:%A, %Y-%m-%d %H:%M}"}})
+        self.waiting.append({"id": name, "content": text, "date": iso(lines[0]["at_ms"]), "dreaming": "instant", "supportingContext": ABOUT + "".join(told for who, told in (("camera", CAMERA), ("log", LOG)) if any(line["who"] == who for line in lines)), "metadata": {"sessionDate": f"{at:%A, %Y-%m-%d %H:%M}"}})
         if len(self.waiting) == AT_ONCE:
             self.take_in()
 

@@ -6,7 +6,7 @@
 | model | our Qwen, by `OPENAI_BASE_URL` and `OPENAI_MODEL` | their way for any server of OpenAI's form |
 | embedding | `Xenova/bge-base-en-v1.5`, 768 numbers, inside it, by its sum | its default at home |
 | what goes in | a talk is a document: `DATE:`, `CONVERSATION:`, then the lines; its `date` is the hour on the wall marked `Z` | the same in their measurement over long talks, `supermemoryai/memorybench` at `c43fa5dcd4`, `benchmarks/locomo/adapter.py`. *There a line is `who: text`; here its day and time stand before it, as every arm is told them* |
-| what it is told of the record | `supportingContext`, their own words for LoCoMo turned from "two people" to "the people there"; where a talk has lines of `camera`, one sentence more: nobody said them, they tell what was seen | there |
+| what it is told of the record | `supportingContext`, their own words for LoCoMo turned from "two people" to "the people there"; where a talk has lines of `camera`, one sentence more: nobody said them, they tell what was seen; and with lines of `log` one that they tell what the lamp did or noticed itself | there |
 | when memories are made | `dreaming: instant` | there, `configs/locomo.toml`. *Its plain default, `dynamic`, writes them some minutes later* |
 | how | one talk after the other, the next once the last one's memories are written | there: "a later session can then be recorded as the older version of a fact" otherwise |
 | search | `hybrid`, 30, with what each is linked to; least likeness 0.3, its default | there. *Its plain default is 10* |
