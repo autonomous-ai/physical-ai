@@ -58,8 +58,9 @@ def test_run_ends_a_program_quietly_with_130_on_ctrl_c(bridge):
         assert run.stdout.readline().strip() == "listening"
         time.sleep(0.2)
         run.send_signal(signal.SIGINT)
-        assert run.wait(10) == 130
-        assert run.stderr.read() == ""  # no traceback
+        _, said = run.communicate(timeout=10)
+        assert run.returncode == 130, said  # what the program said tells why it ended otherwise
+        assert said == ""  # no traceback
     finally:
         if run.poll() is None:
             run.kill()
