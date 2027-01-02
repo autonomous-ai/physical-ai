@@ -26,6 +26,8 @@
 
 `small.md` isn't either: it is the question for one small thing of its own between two thoughts, ACTS being those of the small acts that the lamp's library has, each with its line ([thought.md](../../../../docs/thought.md), `small.rs`). It is word for word the page that was counted (print 4801).
 
+`still.md` isn't either: it is the question whether somebody is still at what they were at, by what the looks wrote of them (`still.rs`). Word for word the page that was counted (print 4790).
+
 `page.md` isn't either: it is how the page of what was is written from the page before and what happened since. What happened belongs on it, and how things are now doesn't: each moment tells that itself (28 December, #13038).
 
 `describe.md` and `describe-again.md` aren't part of the opening. They're what a second call beside the steps is asked: to write down fully what a picture shows, for the day. The first goes with a picture alone, the second with the picture last written down and the one of now ([thought.md](../../../../docs/thought.md#what-it-saw-today)).

@@ -2109,8 +2109,13 @@ fn run(args: Args) -> Result<(), String> {
                 if between != Default::default() {
                     eprintln!(
                         "pai-thought: between its thoughts in the last minute: {} looks at it began none, {} times somebody looked on and got none, \
-                         {} times asked for a small thing of its own, {} done",
-                        between.glances, between.looked_on, between.asked, between.did
+                         {} times asked for a small thing of its own, {} done, {} times whether somebody is still at it, {} times no longer",
+                        between.glances,
+                        between.looked_on,
+                        between.asked,
+                        between.did,
+                        between.still_asked,
+                        between.stopped
                     );
                 }
                 let cost = faces.take_cost();

@@ -82,6 +82,7 @@ thought/room_memory.rs TILTS	plumbing	how far the arm's joints move the picture 
 thought/room_memory.rs TOP	plumbing	how many of the views that fit best are compared spot by spot: time on the lamp's processor
 thought/room_memory.rs TRUST	signal	how much of what both show must be alike for a view to lie right
 thought/room_memory.rs TURNS	plumbing	how far the base and the head's roll move the picture sideways, measured on the lamp's own pictures
+thought/small.rs ACTS	plumbing	which acts of the library are small enough beside somebody at work, by whoever draws them (Peter-actor, #13392 and #13470); which of them it does, and whether any, the model says
 thought/stream.rs BESIDE_THEIR_WORDS	plumbing	which of the reasons a thought begins for are no words of theirs, so that what it says itself it says of what came isn't dropped as a second answer; it chooses nothing, the model still says whose the line was and whether to speak
 thought/stream.rs Began::DAY_S	plumbing	the seconds of a day, to work out at which minute something was
 thought/stream.rs HAPPENED	plumbing	the program's own reasons for a thought that are something that happened, to tell it so: they choose nothing of what it does (Echo and Reviewer 1, 30 December)
@@ -93,6 +94,7 @@ thought/stream.rs THOUGHT_TEMPERATURE	signal	how freely the model words a step: 
 thought/stream.rs TOGETHER_US	plumbing	how long a face may be out of sight and still count among who is around, to tell another person from a head that turned: over ten minutes none came back in 140 recorded minutes (30 December, Reviewer 1); it chooses nothing, a real event still has to come
 thought/stream.rs WRITES_MOST	safety	the most tokens of a thought, of what it sees, a moment kept and the page of the day: it ends an answer that has no end and nothing else, as the other questions' lengths do; the longest thought of a day had 1,400 letters. Before it a clock ended those that were only slow
 thought/stream.rs Write what was in at most 150 words:	plumbing	The page's length, so that it fits the request. As before: only its name and its days changed.
+thought/stream.rs did_lately::LATELY_US	plumbing	how far back it is told what it did itself: no act is kept from it by that, the model weighs it
 thought/stream.rs whole_minute::MINUTE	plumbing	The unit in which how long somebody has sat, and how long ago something was, is told to the question whether a skill fits, so the facts change with the minute and not at each look. Nothing is decided by it.
 thought/stream.rs you don't know what was in between	signal	a sentence the thinking is told: how long its eyes and ears were shut on purpose; it decides nothing and holds nothing back
 thought/taken.rs MOST	plumbing	Room in the question: the most of the skills done that are told, the newest. It decides nothing about whether one is picked.

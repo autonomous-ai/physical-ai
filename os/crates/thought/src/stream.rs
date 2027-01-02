@@ -694,6 +694,8 @@ pub struct Fresh {
     pub model_answered: bool,
     /// Who looks at it, and neither smiles nor laughs who didn't before ([`crate::face::New::glance`]).
     pub glances: Vec<Glance>,
+    /// What a look wrote that found nobody come or go and no other thing, so what somebody does, and when its picture was taken.
+    pub doing: Vec<(u64, String)>,
     /// The model that the steps ask answered a look, or what somebody's face shows. A look that had just seen a fire waited up to a minute for the thought (Radio on #13270, 31 December). It
     /// ends the wait of a step that failed before it. One that came while the step was under way ends none: looks go on beside each step, and a slow model would be asked without a pause.
     pub look_answered: bool,
@@ -730,6 +732,9 @@ impl Fresh {
         self.passes |= who && new.known;
         self.things |= thing;
         self.perhaps |= new.near || new.who && new.anybody;
+        if !thing && !who {
+            self.doing.push((new.at_us, new.what.clone()));
+        }
         self.firsts |= thing && new.first;
         if thing && !new.first {
             self.came.push(On::Thing);
@@ -2756,6 +2761,10 @@ pub struct Stream {
     has_done: bool,
     small_n: u64,
     in_between: InBetween,
+    /// What the last looks wrote of what somebody does, and the question whether they are still at it ([`crate::still`]).
+    doing: Vec<(u64, String)>,
+    still_asking: Option<StillAsking>,
+    still_n: u64,
     /// The last thought began because it got dark or light. Until something else has begun one, the next turn is told with the next: a film in a dark room turns it every few seconds, and
     /// each had begun one, 47 in ten minutes (Quiet on #13392, 1 January).
     by_the_light: bool,
@@ -2939,6 +2948,16 @@ pub struct InBetween {
     /// It was asked for a small thing of its own, and did one.
     pub asked: u32,
     pub did: u32,
+    /// Whether they are still at what they were at was asked, and was no longer so.
+    pub still_asked: u32,
+    pub stopped: u32,
+}
+
+/// The question whether somebody is still at it, under way.
+struct StillAsking {
+    call: Call,
+    began: Instant,
+    about: Option<About>,
 }
 
 /// The question for one small thing of its own, under way.
@@ -3184,6 +3203,9 @@ impl Stream {
             has_done: true,
             small_n: 0,
             in_between: InBetween::default(),
+            doing: Vec::new(),
+            still_asking: None,
+            still_n: 0,
             talk_waits: false,
             deed_waits: None,
             by_the_light: false,
@@ -3600,6 +3622,9 @@ impl Stream {
         self.turned_told.clear();
         self.turned_waits.clear();
         (self.glance_waits, self.looks_on, self.glances) = (false, false, None);
+        // What they were at, and what was asked by it.
+        self.doing.clear();
+        (self.still_asking, self.small_asking, self.small_waits) = (None, None, false);
         self.went_on = 0;
         (self.glancing, self.glanced) = (Turned::new(), Turned::new());
         (self.waited_before, self.look_began) = (Vec::new(), Vec::new());
@@ -6553,6 +6578,64 @@ impl Stream {
         });
     }
 
+    /// Asks whether somebody is still at what they were at, at each look that wrote only what they do ([`crate::still`]): where nobody talks, as amid a talk whoever looks at it begins a thought.
+    fn asks_whether_still(&mut self, now_us: u64, view: &View, doing: Vec<(u64, String)>) {
+        // Whoever sits down next goes on with nothing of theirs.
+        if view.nobody_here {
+            self.doing.clear();
+        }
+        let Some((at_us, now)) = doing.last().cloned() else {
+            return;
+        };
+        let before = self.doing.clone();
+        for (at_us, what) in doing {
+            self.doing.retain(|(_, had)| *had != what);
+            self.doing.push((at_us, what));
+        }
+        keep_newest(&mut self.doing, crate::still::BEFORE);
+        let known = before.iter().any(|(_, had)| *had == now);
+        let quiet = self.has_time_for_something_small(view);
+        if before.is_empty() || known || !quiet || self.find_waits || self.still_asking.is_some() {
+            return;
+        }
+        self.still_n += 1;
+        self.in_between.still_asked += 1;
+        let id = format!("{}-still", step_id(&self.run, self.still_n));
+        let ask = crate::still::ask(&before, &now, at_us);
+        self.still_asking = Some(StillAsking {
+            about: self.given(&id, "still", view, now_us, (&ask, &[], &[])),
+            call: Call::start(&self.model, ask, STEP_WITHIN),
+            began: Instant::now(),
+        });
+    }
+
+    /// The answer of [`Self::asks_whether_still`], once it has come: have they left off, a thought begins as by any other find. It is told with that what the look wrote.
+    fn still_found(&mut self, now_us: u64, view: &View) {
+        let Some(asking) = self.still_asking.as_mut() else {
+            return;
+        };
+        let Some(answer) = asking.call.taken() else {
+            return;
+        };
+        let Some(asking) = self.still_asking.take() else {
+            return;
+        };
+        if let Some(about) = &asking.about {
+            let took_ms = asking.began.elapsed().as_millis() as u64;
+            let (how, text, why) = match &answer {
+                Ok(text) => ("whole", Some(text.as_str()), None),
+                Err(why) => ("failed", None, Some(why.as_str())),
+            };
+            let took = (took_ms, asking.call.came());
+            crate::day_rows::came_back(about, now_us, took, how, text, why);
+        }
+        let stopped = answer.ok().and_then(|text| crate::still::stopped(&text));
+        if stopped == Some(true) && !view.closed && !view.nobody_here {
+            self.in_between.stopped += 1;
+            self.find_waits = true;
+        }
+    }
+
     /// The small acts the lamp has, as its library says.
     pub fn has_small_acts(&mut self, library: &pai_msgs::ActLibrary) {
         self.small = crate::small::Small::of(library);
@@ -7527,8 +7610,11 @@ impl Stream {
         self.air_over.seen(starts, &view.world, now_us);
         self.numbers_met(view, now_us);
         self.sees_who_came(view);
+        let mut fresh = fresh;
+        let doing = std::mem::take(&mut fresh.doing);
         let mut out = self.step(now_us, view, fresh);
         if view.awake && !view.pages_out {
+            self.asks_whether_still(now_us, view, doing);
             self.fit_passed();
             out.extend(self.fit_found(now_us, view));
             let rested = (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
@@ -7539,6 +7625,7 @@ impl Stream {
             self.fits(now_us, view);
             out.extend(self.once_found(now_us, view));
             self.once(now_us, view);
+            self.still_found(now_us, view);
             out.extend(self.small_found(now_us, view));
             self.asks_for_something_small(now_us, view);
         }

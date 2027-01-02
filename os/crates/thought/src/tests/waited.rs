@@ -3608,7 +3608,10 @@ struct Lives {
 impl Model for Lives {
     fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
         let page = ask.messages[0]["content"].as_str().unwrap_or_default();
-        let answer = if page.contains("Small things you can do by yourself") {
+        let answer = if page.contains("Are they still at what they were at before?") {
+            self.asked.lock().unwrap().push(page.to_owned());
+            (*self.small.lock().unwrap()).to_owned()
+        } else if page.contains("Small things you can do by yourself") {
             let moment = ask.messages[1]["content"].as_str().unwrap_or_default();
             self.asked.lock().unwrap().push(moment.to_owned());
             (*self.small.lock().unwrap()).to_owned()
@@ -3878,4 +3881,76 @@ async fn it_does_one_small_thing_of_its_own_between_two_thoughts() {
         "{}",
         asked[2]
     );
+}
+
+/// Whoever has left off what they were at is thought of at once, and whoever only sits otherwise waits for the next thought. Nobody asks amid a talk, nor of the first line of a visit, and a forget ends what was known.
+#[tokio::test]
+async fn who_has_left_off_begins_a_thought() {
+    let record = RECORD.replace("actions:", "waits for: the air; again in 600\nactions:");
+    let model = std::sync::Arc::new(Lives {
+        record: std::sync::Mutex::new(record),
+        small: std::sync::Mutex::new("still"),
+        thoughts: std::sync::Mutex::new(0),
+        asked: std::sync::Mutex::new(Vec::new()),
+    });
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let works = desk(json!({"voices_recent": 0}));
+    let talks = desk(json!({"voices_recent": 1}));
+    let gone = View {
+        nobody_here: true,
+        people: 0,
+        ..desk(json!({"voices_recent": 0, "people": [], "here": {"someone": false}}))
+    };
+    let does = |what: &str, at_s: u64| Fresh {
+        doing: vec![(at_s * 1_000_000, what.to_owned())],
+        ..Default::default()
+    };
+    for (at_s, view, what, says, thoughts, asked) in [
+        (10, &works, "", "stopped", 1, 0),
+        (20, &works, "types", "stopped", 0, 0),
+        (30, &works, "types, looks down", "still", 0, 1),
+        (40, &works, "types", "stopped", 0, 0),
+        (50, &works, "shuts the laptop", "stopped", 1, 1),
+        (60, &works, "gets up", "what?", 0, 1),
+        (70, &talks, "puts on a coat", "stopped", 0, 0),
+        (80, &gone, "", "stopped", 0, 0),
+        (90, &works, "reads", "stopped", 0, 0),
+    ] {
+        *model.small.lock().unwrap() = says;
+        let before = (
+            *model.thoughts.lock().unwrap(),
+            model.asked.lock().unwrap().len(),
+        );
+        let mut fresh = match what {
+            "" => Fresh::default(),
+            what => does(what, at_s),
+        };
+        for s in at_s..at_s + 5 {
+            fresh.frames = vec![a_desk(s * 1_000_000, s as usize % 4, false)];
+            for later in 0..4 {
+                stream.poll(s * 1_000_000 + later, view, std::mem::take(&mut fresh));
+                tokio::time::sleep(Duration::from_millis(3)).await;
+            }
+        }
+        let now = (
+            *model.thoughts.lock().unwrap(),
+            model.asked.lock().unwrap().len(),
+        );
+        assert_eq!(
+            (now.0 - before.0, now.1 - before.1),
+            (thoughts, asked),
+            "{at_s}, {what}: {:?}",
+            stream.take_news()
+        );
+    }
+    let asked = model.asked.lock().unwrap();
+    assert!(
+        asked[1].contains(": types\n") && asked[1].contains("\nNow: shuts the laptop\n"),
+        "{}",
+        asked[1]
+    );
+    let between = stream.take_in_between();
+    assert_eq!((between.still_asked, between.stopped), (3, 1));
 }
