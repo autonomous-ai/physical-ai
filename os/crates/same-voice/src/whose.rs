@@ -5,7 +5,7 @@ use pai_bus::{
     Bus, Subscriber, Writer, monotonic_us,
     service::{Request, Server},
 };
-use pai_msgs::{BesideOf, Diagnostic, GateSenses, Level, VoiceOf, WhoseVoice};
+use pai_msgs::{BesideOf, Diagnostic, GateSenses, Level, SameUnknown, VoiceOf, WhoseVoice};
 use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
@@ -79,7 +79,19 @@ pub fn serve(
             asked += 1;
             let held = lately.voices();
             let made = made_of(&mut request, &mut print);
-            let printed = made.is_some();
+            let printed = made.is_ok();
+            let short = made.as_ref().is_err_and(|short| *short);
+            let made = made.ok();
+            let against = request.body["against"].as_str().map(str::to_owned);
+            // Held against what was heard before this sound, which may be kept itself just below.
+            let mut same = match (&against, &made) {
+                (None, _) => None,
+                (Some(_), None) => short.then_some(Err(SameUnknown::TooShort)),
+                (Some(against), Some((print, seconds))) => Some(match senses.open()? {
+                    true => lately.same(print.clone(), *seconds, against),
+                    false => Err(SameUnknown::NothingToCompare),
+                }),
+            };
             // A mute while the print was made lets go of it, too.
             let whose = match made {
                 // Too short to begin a voice by, or to change one.
@@ -93,11 +105,21 @@ pub fn serve(
                 }
                 Some(_) => {
                     lately.forget();
+                    // Nor is a likeness told of what has just been let go.
+                    same = same.map(|_| Err(SameUnknown::NothingToCompare));
                     Whose::default()
                 }
                 None => Whose::default(),
             };
             told += u64::from(whose.voice.is_some());
+            // Two at once in the sound itself: seen only once it has been held against the voices.
+            if same.is_some()
+                && whose.beside.iter().any(|(of, voices)| {
+                    Some(of.as_str()) == request.body["of"].as_str() && !voices.is_empty()
+                })
+            {
+                same = Some(Err(SameUnknown::TwoVoices));
+            }
             // In the journal and not in the diagnostics, which an installed program may be given: how many people were
             // heard is for nobody but whoever looks after the lamp.
             eprintln!(
@@ -118,6 +140,8 @@ pub fn serve(
                     })
                     .collect(),
                 beside: beside.map(|(of, voices)| BesideOf { of, voices }).collect(),
+                same: same.and_then(Result::ok),
+                same_unknown: same.and_then(Result::err),
             });
             // Whoever asked may be gone.
             if let Err(error) = asks.reply(request, Ok(answer)) {
@@ -153,21 +177,23 @@ fn why(whose: &Whose, printed: bool, held: usize) -> String {
 }
 
 /// The print of the sound that came with `request`, and how many seconds that is, if it is long enough to tell voices apart.
+/// Where there is none, whether that is for being too short.
 fn made_of(
     request: &mut Request,
     print: &mut impl FnMut(&[f32]) -> Result<Vec<f32>, String>,
-) -> Option<(Vec<f32>, f64)> {
-    let bytes = request.attachment(WhoseVoice::ASKED_SAMPLES * 2).ok()??;
+) -> Result<(Vec<f32>, f64), bool> {
+    let bytes = request.attachment(WhoseVoice::ASKED_SAMPLES * 2);
+    let bytes = bytes.ok().flatten().ok_or(false)?;
     let samples: Vec<f32> = (bytes.chunks_exact(2))
         .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0)
         .collect();
     if samples.len() < WhoseVoice::LIKE_SAMPLES {
-        return None;
+        return Err(true);
     }
     print(&samples)
         .inspect_err(|why| eprintln!("pai-same-voice: no print: {why}"))
-        .ok()
         .map(|print| (print, seconds(samples.len())))
+        .map_err(|_| false)
 }
 
 #[cfg(test)]
@@ -246,6 +272,7 @@ mod tests {
             .unwrap();
         };
         let mut hears = Client::new_private(&bus, service, of, "hear").unwrap();
+        let mut hears_too = Client::new_private(&bus, service, of, "hear").unwrap();
         let mut count = 0;
         let mut whose = |voice: i16, samples: usize| {
             count += 1;
@@ -270,6 +297,11 @@ mod tests {
                 "one voice alone is told as that"
             );
             assert!(answer.sure.is_none() || answer.voice.is_some());
+            assert_eq!(
+                (answer.same, answer.same_unknown),
+                (None, None),
+                "not asked"
+            );
             let changed = answer.changed.into_iter().map(|one| (one.of, one.voice));
             (answer.voice, changed.collect::<Vec<_>>())
         };
@@ -310,6 +342,45 @@ mod tests {
         );
         let (again, _) = whose(1, long);
         assert!(again > ben);
+        let mut asks = 0;
+        let mut against = |voice: i16, samples: usize, against: &str| {
+            let mut sound = vec![0; samples];
+            (sound[0], sound[1]) = (voice, 90);
+            let sound: Vec<u8> = sound
+                .iter()
+                .flat_map(|one: &i16| one.to_le_bytes())
+                .collect();
+            let body = serde_json::json!({"of": "asked", "against": against});
+            asks += 1;
+            let id = format!("against-{asks}");
+            let answer =
+                hears_too.call_attached(&id, &body, Some(&sound), 0, Duration::from_secs(5));
+            let answer: WhoseVoice = serde_json::from_value(answer.unwrap().0).unwrap();
+            (answer.same, answer.same_unknown)
+        };
+        let short = WhoseVoice::LIKE_SAMPLES - 1;
+        let gone = (None, Some(SameUnknown::NothingToCompare));
+        // "l-13" was heard after the mute.
+        let (same, why) = against(1, WhoseVoice::LIKE_SAMPLES, "l-13");
+        assert!(
+            same.is_some_and(|same| same > 50) && why.is_none(),
+            "{same:?} {why:?}"
+        );
+        let too_short = (None, Some(SameUnknown::TooShort));
+        assert_eq!(against(1, short, "l-13"), too_short);
+        assert_eq!(against(1, long, "l-1"), gone, "from before the mute");
+        says(false);
+        assert_eq!(
+            against(1, WhoseVoice::LIKE_SAMPLES, "l-13"),
+            gone,
+            "at mute"
+        );
+        says(true);
+        assert_eq!(
+            against(1, WhoseVoice::LIKE_SAMPLES, "l-13"),
+            gone,
+            "after it"
+        );
         stop.store(true, Ordering::Relaxed);
         serves.join().unwrap();
         std::fs::remove_dir_all(&root).unwrap();

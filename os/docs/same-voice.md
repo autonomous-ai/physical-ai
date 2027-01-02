@@ -98,6 +98,29 @@ without a number. One person alone never got a second number (60 lines a
 round). **Not measured:** people's own voices, and a lamp's microphone in a
 room.
 
+### Is this the voice that called (`against`)
+
+A voice heard once has no number, so whoever calls the lamp for the first time can't be told apart from who speaks next.
+An ask may therefore name something asked about before, `{of, against}`. The answer has `same`: how likely the two are one
+voice, in hundredths, rounded down, against all other voices held and somebody new. It is a likeness and nothing else. Nothing
+is kept for it: `against` names a print that is held as every line's is, and at mute all of them go.
+
+Without `same`, `same_unknown` says why, and it never means that they are two:
+
+| `same_unknown` | |
+|---|---|
+| `too_short` | under 0.5 s of sound was asked about |
+| `nothing_to_compare` | no print held under `against`: under 1.2 s, or no longer held |
+| `two_voices` | a second voice in one of the two, seen only where both voices have numbers |
+
+**It is for a line behind a call, not for a call among others.** With two at once in either piece a low `same` is often
+wrong: in a made room, the caller was "under 5" in 24 to 54 of 100 with another as loud beside them, against 0 to 1 alone
+(1 Jan 2027). The two halves of a piece held against each other saw 60 of 100 such mixtures at 1.8 s near the lamp, 24 of
+100 at 1.2 s across the room: not enough to leave them out. A new voice mixed in, or a muffled piece, goes unseen.
+
+With one voice in the piece, "under 5" was the caller's in at most 3.5 of 100, and a new voice's in 65 to 92 of 100 from
+0.8 s on (made room, the lamp silent). No real room has been tried.
+
 ### Software V3 grouping
 
 The number comes from `pai-same-voice` as a program of its own, `pai-same-voice
