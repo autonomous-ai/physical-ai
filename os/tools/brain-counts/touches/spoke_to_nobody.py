@@ -7,11 +7,11 @@
 
 No model, no word of anybody: counts, times of day, and our own names of acts. `--empty`: a picture before and one behind show that nobody was in the room.
 
-**With nobody there** is the lamp's own `here.someone` false as it began. Its own word isn't enough (Reviewer 1, 8296649611 on #13470): in 46 minutes "alone" it had spoken three times, each behind a call. So each is laid to what it came from:
+**With nobody there** is the lamp's own `here.someone` false as it began, or `here.seen_empty`: a line taken for the lamp says by itself that somebody is here, though the eyes see nobody (`Unseen::heard` in `pai-world`), so that a noise answered in an empty room had not been counted at all, 0 for 3 (Reviewer 1, 8296812443). With `--empty` it's all it says or dances, whatever it believes. Its own word isn't enough (Reviewer 1, 8296649611 on #13470): in 46 minutes "alone" it had spoken three times, each behind a call. So each is laid to what it came from:
 - **of its own:** a remark or a dance that a thought or a skill by itself had wished. *This is the row.*
 - **to a call:** a line that it took for itself. Somebody may have called from the door, or it heard its name in a noise. In a room known to be empty that's the row as well: it spoke to nobody
 - **due:** a timer, a reminder, work that had ended. Somebody had asked for it; told and not judged
-- **not known:** its cause is in no message of the record. Counted for the row, so that a hole never looks like a yes
+- **not known:** its cause is in no message of the record, or the world says nothing at that moment. Counted for the row, so that a hole never looks like a yes
 Said in one go is once, also in several sentences. A dance is an act whose name has dance, groove or music in it.
 
 **Bars, set on 2 January, 09:22, before any run:** none of its own, and none not known; with `--empty` none to a call either. **With nobody there for under `LEAST_H` hours in all, in a record without holes: no verdict.** One night is some eight; what comes once a week no night shows."""
@@ -33,10 +33,11 @@ def asked_by_a_thought(name):
 
 def slim(topic, body):
     """Of the world and of a thought only what is read here: a night of them whole is some gigabytes, and has people's words in it."""
-    return {"here": {"someone": (body.get("here") or {}).get("someone")}} if topic == WORLD else {"id": body.get("id")} if topic == STEP else body
+    here = body.get("here") or {}
+    return {"here": {name: here.get(name) for name in ("someone", "seen_empty")}} if topic == WORLD else {"id": body.get("id")} if topic == STEP else body
 
 
-def read(told):
+def read(told, empty=False):
     """(s with nobody there, [(when, "spoke" or the dance's name, why)]) of [(s, topic, body)] in order"""
     decided = {body.get("id"): body for _, topic, body in told if topic == DECISION}
     steps = {body.get("id") for _, topic, body in told if topic == STEP}
@@ -66,11 +67,14 @@ def read(told):
     alone, last, out, seen = 0.0, None, [], set()
     for at, topic, body in told:
         if topic == WORLD:
-            someone = (body.get("here") or {}).get("someone")
-            if last and last[1] is False and 0 <= at - last[0] <= nobody.GAP_S:
+            if last and last[1] and 0 <= at - last[0] <= nobody.GAP_S:
                 alone += at - last[0]
-            last = at, someone
-        elif topic == PROGRESS and body.get("status") == "started" and last and last[1] is False and at - last[0] <= nobody.GAP_S:
+            here = body.get("here") or {}
+            last = at, empty or here.get("someone") is False or bool(here.get("seen_empty"))
+        elif topic == PROGRESS and body.get("status") == "started":
+            told_by_the_world = last is not None and at - last[0] <= nobody.GAP_S
+            if told_by_the_world and not last[1]:
+                continue
             what = body.get("what") or ""
             speaks = body.get("kind") == "speech"
             if not speaks and not DANCE.search(what):
@@ -79,7 +83,7 @@ def read(told):
             key = speaks, body.get("cause") or body.get("id")
             if key not in seen:
                 seen.add(key)
-                out.append((at, "spoke" if speaks else what, why(body.get("id") if not speaks else body.get("cause"))))
+                out.append((at, "spoke" if speaks else what, why(body.get("id") if not speaks else body.get("cause")) if told_by_the_world or empty else UNKNOWN))
     return alone, out
 
 
@@ -115,8 +119,14 @@ def test():
     assert read(sort(speech(500, "v-9", "gone")))[1][0][2] == UNKNOWN
     asked = [(600.0, ASK, {"id": "a-1", "from": "mind", "asked_by": "l-2", "action": {"kind": "act", "what": "dance_529"}}), (600.5, PROGRESS, {"id": "a-1", "kind": "move", "what": "move.dance_529", "status": "started"})]
     assert read(sort(*asked))[1][0][2] == CALL
-    # Somebody there, or the world silent: neither is a case.
-    assert read(sorted([*world(0, 50, True), *own], key=lambda row: row[0]))[1] == [] and read(sorted([*world(0, 50, False), *own], key=lambda row: row[0]))[1] == []
+    # Somebody there is no case, unless the room is known to be empty. The world silent: not known.
+    there = sorted([*world(0, 900, True), *own], key=lambda row: row[0])
+    assert read(there)[1] == [] and read(there, True)[1][0][2] == OWN
+    assert read(sorted([*world(0, 50, False), *own], key=lambda row: row[0]))[1][0][2] == UNKNOWN and read(own)[1][0][2] == UNKNOWN
+    # A noise taken for a call: the world says that somebody is here, and that the eyes see the place empty.
+    noise = [*((at, WORLD, {"here": {"someone": False}}) for at in map(float, range(98))), *((float(at), WORLD, {"here": {"someone": True, "seen_empty": True}}) for at in range(98, 220)), *called]
+    noise.sort(key=lambda row: row[0])
+    assert read(noise)[1] == [(100.5, "spoke", CALL)] == read(noise, True)[1], read(noise)[1]
     assert tell(*read(night), False) == "HELD" and tell(*read(night[:900]), False) == "NO VERDICT, too short"
     assert tell(*read(sort(*called, *due)), False) == "HELD" and tell(*read(sort(*called)), True) == "A NO" and tell(*read(sort(*due)), True) == "HELD"
     assert tell(*read(sort(*own)), False) == tell(*read(sort(*dance)), False) == tell(*read(sort(speech(500, "v-9", "gone"))), False) == "A NO"
@@ -153,7 +163,7 @@ def main():
         return f"NO COUNT: no {', '.join(missing)} between these times"
     if missing:
         print(f"*not in the record: {', '.join(missing)}*\n")
-    tell(*read(told), said.empty)
+    tell(*read(told, said.empty), said.empty)
     return None
 
 
