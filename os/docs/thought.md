@@ -615,7 +615,7 @@ That somebody is speaking or has paused is a state its moment tells and no event
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). Where somebody is, a moment says it in up to three facts, each with its time (`View::with_it_told`, contract 0.624):
 "Somebody is talking with you now.", "Somebody's face is turned your way, for 12 min now." and "Nobody has said anything to you for at least 38 min."
 or "Somebody last said something to you 5 min ago.". Until 2 January it was one sentence, "Somebody is turned to you or talking with you now.": a
-face that looks past it at a screen got the words of somebody who speaks to it, and at a desk where nobody did, ten of thirteen acts in ten minutes
+face that looks past it at a screen got the words of somebody who speaks to it, and at a desk where nobody did, eight of thirteen acts in ten minutes
 were a listener's (#13470). Else it says
 "You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
 you or talking with you" (where the eyes can't tell which way somebody is turned, in the dark, out of the picture or with the slide shut, "nobody here is

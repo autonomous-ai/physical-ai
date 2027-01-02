@@ -346,7 +346,7 @@ impl View {
     }
 
     /// Who is turned to it and who talks with it, each by itself and with its time. Both stood in one sentence, and at a desk where nobody said
-    /// a word to it ten of its thirteen acts in ten minutes were a listener's: a face that looks past it at a screen got the words of
+    /// a word to it eight of its thirteen acts in ten minutes were a listener's: a face that looks past it at a screen got the words of
     /// somebody who speaks to it (the PM on #13470, 2 January). `first_us`: since when it would know of words.
     pub(crate) fn with_it_told(&self, first_us: u64, now_us: u64) -> String {
         let long = |at_us: u64| for_how_long(now_us.saturating_sub(at_us));
