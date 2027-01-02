@@ -72,9 +72,9 @@ pub const MOST_MOMENTS_BYTES: u64 = 512 * 1024 * 1024;
 /// A note may be written a little before memory keeps what it was of: a forgotten record's pages are
 /// looked through from this long before it ([`Pages::forget_records`]).
 const NOTE_LEAD_MS: u64 = 10 * 60 * 1000;
-/// How long after a record with no distinctive word and no number its pages' lines still may be of it
-/// ([`Pages::forget_records`]): a day's page loses only the lines from [`NOTE_LEAD_MS`] before it to this long
-/// after. A trade-off, not a measure: a note written later (a brain's `Note` may come at any time) stays,
+/// How long after a record its day's page lines still may be of it, for a word only its reply or text has and
+/// for a record with no word or number ([`Pages::forget_records`]): such a line goes only from [`NOTE_LEAD_MS`]
+/// before it to this long after. A trade-off, not a measure: a note written later (a brain's `Note` may come at any time) stays,
 /// and a longer time takes more of other people's notes from the shared day's page.
 const NOTE_LAG_MS: u64 = 5 * 60 * 1000;
 /// Before this time (2025-01-01) the lamp's clock isn't set: no note is
@@ -120,13 +120,15 @@ pub struct Pages {
 /// One record the store forgot, for the pages ([`Pages::forget_records`]): whose (for a room's line, who was seen
 /// saying it), when it was said, and its
 /// distinctive words ([`crate::search::content_words`], a heard line's past the lamp's call,
-/// [`crate::search::past_call`]), none for a record without one ("OK."), and the numbers of one or two digits
-/// the person said past the call ("42", [`crate::search::digit_runs`]), matched only on the days of its time.
+/// [`crate::search::past_call`]), which reach every later day; the words only the lamp's reply or the record's
+/// text has (`near`) and the numbers of one or two digits the person said past the call ("42",
+/// [`crate::search::digit_runs`]), matched only at the time of it; none of them for a record without ("OK.").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gone {
     pub person: String,
     pub at_unix_ms: u64,
     pub words: Vec<String>,
+    pub near: Vec<String>,
     pub numbers: Vec<String>,
 }
 
@@ -1162,9 +1164,11 @@ impl Pages {
     /// go. A line carries a record when it shares one of the record's distinctive words
     /// ([`crate::search::content_words`], as [`Gone::words`] has them), on a day's page of the record's day or later,
     /// and on its person's page (a room's line: who was seen saying it, every person's when nobody was) in a note of
-    /// that day or later or in a line with no day, read past the line's own day or time. A number of one or two
-    /// digits the person said ([`Gone::numbers`]) takes a line with it only on the days of its time: a day's page
-    /// of the days it reaches, a person's note of its day or the next. A record with neither ("OK.") can't be
+    /// that day or later or in a line with no day, read past the line's own day or time. A word only the lamp's
+    /// reply or the record's text has ([`Gone::near`]) takes a day's page line only of the record's time (as
+    /// below) and a person's note only of the days of it (ten minutes before, its own, the next); a number of
+    /// one or two digits the person said ([`Gone::numbers`]) a day's page line of the days its time reaches and
+    /// such a note. A record with none of them ("OK.") can't be
     /// told by its words (#8031): a day's page loses the lines whose time touches [`NOTE_LEAD_MS`] before it to
     /// [`NOTE_LAG_MS`] after (the day before or the next too, across midnight; a line with no time on such a day
     /// goes), never the whole page, which holds other people's notes too; its person's page, whose notes have
@@ -1205,11 +1209,11 @@ impl Pages {
             .map(|gone| {
                 let from = gone.at_unix_ms.saturating_sub(NOTE_LEAD_MS);
                 let to = gone.at_unix_ms.saturating_add(NOTE_LAG_MS);
-                // A day's page lines of a record with neither a word nor a number: for each day its time
-                // reaches, its first and last minute there, read minute by minute (a clock put back an hour
-                // reads 01:55 then 01:00).
+                // A day's page lines of the record's time, for the words only its reply or text has or a
+                // record with no word or number at all: for each day its time reaches, its first and last
+                // minute there, read minute by minute (a clock put back an hour reads 01:55 then 01:00).
                 let mut window: Vec<(String, u16, u16)> = Vec::new();
-                if gone.words.is_empty() && gone.numbers.is_empty() {
+                if !gone.near.is_empty() || (gone.words.is_empty() && gone.numbers.is_empty()) {
                     for step in 0..=(NOTE_LEAD_MS + NOTE_LAG_MS) / 60_000 {
                         let at = from.saturating_add(step * 60_000);
                         let (day, minute) = (day_of(at), local.minute_of_day(at));
@@ -1243,18 +1247,26 @@ impl Pages {
                 if !theirs || day.is_some_and(|day| day < reach.from.as_str()) {
                     return false;
                 }
-                // A short number only on the days of its time: a day's page of the days it reaches, a person's
-                // note of its day or the next.
-                let number_day = day.is_some_and(|day| match who {
-                    None => day == reach.from || day == reach.to,
-                    Some(_) => day == reach.own || day == reach.next,
-                });
+                // A person's note of the days of its time: of ten minutes before it, its own day or the next.
+                let near_day = day
+                    .is_some_and(|day| day == reach.from || day == reach.own || day == reach.next);
+                // A short number the person said: a day's page of the days its time reaches, or such a note.
+                let number_day = match who {
+                    None => day.is_some_and(|day| day == reach.from || day == reach.to),
+                    Some(_) => near_day,
+                };
+                // A word only the reply or the text has: a day's page line of its time, or such a note.
+                let near = match who {
+                    None => day.is_some_and(|day| touches(line, day, &reach.window)),
+                    Some(_) => near_day,
+                };
                 if gone.words.iter().any(|word| words.contains(word))
                     || (number_day && gone.numbers.iter().any(|number| numbers.contains(number)))
+                    || (near && gone.near.iter().any(|word| words.contains(word)))
                 {
                     return true;
                 }
-                if !(gone.words.is_empty() && gone.numbers.is_empty()) {
+                if !(gone.words.is_empty() && gone.near.is_empty() && gone.numbers.is_empty()) {
                     return false;
                 }
                 match who {

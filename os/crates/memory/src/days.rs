@@ -3160,7 +3160,7 @@ impl Days {
     pub fn take_erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
         let records = self
             .db
-            .prepare("SELECT person,at_unix_ms,words,numbers FROM erased")
+            .prepare("SELECT person,at_unix_ms,words,near,numbers FROM erased")
             .and_then(|mut statement| {
                 statement
                     .query_map([], |r| {
@@ -3172,8 +3172,13 @@ impl Days {
                                 .split_whitespace()
                                 .map(str::to_owned)
                                 .collect(),
-                            numbers: r
+                            near: r
                                 .get::<_, String>(3)?
+                                .split_whitespace()
+                                .map(str::to_owned)
+                                .collect(),
+                            numbers: r
+                                .get::<_, String>(4)?
                                 .split_whitespace()
                                 .map(str::to_owned)
                                 .collect(),
@@ -6082,24 +6087,33 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
     for (person, at, heard, rest) in records {
         // Past the lamp's call: its "hey" and "lamp" took every page line with either word, on that
         // day's page and every later one and on the person's page. Without the observation writer's
-        // openers and no fallback to them: "I like it." would take every "Likes ..." line. A number of
-        // three digits or more is a word already; one of one or two digits the person said past the call
-        // ("Hey Lamp, 42.") is kept apart, for the days of its time only (`pages::Gone::numbers`): "set 7
-        // alarms" never takes a later "bus 7". The lamp's reply and a kept thing give none. A record with
-        // neither a word nor such a number ("Hey Lamp, no." / "OK.", "Hey Lamp." / "OK, 42.") is written
-        // wordless: the day's page lines of its time go, and its person's notes of that day (#8031,
-        // `Pages::forget_records`). Only an exchange that was nothing but the call, with no word and no
-        // digit in the reply ("Hey Lamp." / "Hi!"), writes nothing: no page could hold it.
+        // openers and no fallback to them: "I like it." would take every "Likes ..." line. The words the
+        // person said past the call reach every later day (a number of three digits or more among them);
+        // those only the lamp's reply or the record's text has, and a number of one or two digits the
+        // person said ("Hey Lamp, 42."), only the time of the record (`pages::Gone::near`, `numbers`):
+        // a reply's "rồi" or "set" took every later line of everyone's, and "set 7 alarms" a later
+        // "bus 7". A record with none of them ("Hey Lamp, no." / "OK.", "Hey Lamp." / "OK, 42.") is
+        // written wordless: the day's page lines of its time go, and its person's notes of those days
+        // (#8031, `Pages::forget_records`). Only an exchange that was nothing but the call, with no word
+        // and no digit in the reply ("Hey Lamp." / "Hi!"), writes nothing: no page could hold it.
         let past = search::past_call(&heard);
-        let words: Vec<String> = search::content_words(&format!("{past} {rest}"))
+        let distinct = |text: &str| -> Vec<String> {
+            search::content_words(text)
+                .into_iter()
+                .filter(|word| !openers.contains(word))
+                .collect()
+        };
+        let words = distinct(past);
+        let near: Vec<String> = distinct(&rest)
             .into_iter()
-            .filter(|word| !openers.contains(word))
+            .filter(|word| !words.contains(word))
             .collect();
         let numbers: Vec<String> = search::digit_runs(past)
             .into_iter()
             .filter(|run| run.chars().count() <= 2)
             .collect();
         if words.is_empty()
+            && near.is_empty()
             && numbers.is_empty()
             && past.is_empty()
             && !heard.trim().is_empty()
@@ -6108,8 +6122,14 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
             continue;
         }
         tx.execute(
-            "INSERT INTO erased(person,at_unix_ms,words,numbers) VALUES(?1,?2,?3,?4)",
-            params![person, at, words.join(" "), numbers.join(" ")],
+            "INSERT INTO erased(person,at_unix_ms,words,near,numbers) VALUES(?1,?2,?3,?4,?5)",
+            params![
+                person,
+                at,
+                words.join(" "),
+                near.join(" "),
+                numbers.join(" ")
+            ],
         )?;
     }
     let people: Vec<String> = tx

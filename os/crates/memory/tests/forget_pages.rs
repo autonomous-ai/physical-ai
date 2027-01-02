@@ -379,6 +379,7 @@ fn a_forget_of_records_goes_on_past_a_page_that_is_not_text() {
         person: ORLA.to_owned(),
         at_unix_ms: NOON - 86_400_000,
         words: vec![MARK.to_lowercase()],
+        near: Vec::new(),
         numbers: Vec::new(),
     };
     pages_now.forget_records(Some(&[gone])).unwrap();
@@ -693,6 +694,74 @@ fn a_forgotten_exchange_keeps_the_lines_it_shares_only_a_number_date_or_time_wit
     assert!(
         left.iter()
             .any(|(_, text)| text.contains("- 12:04 to 12:05, 2 times: Orla sat down")),
+        "{left:?}"
+    );
+}
+
+/// What the person said past the call reaches every later day; what only the lamp's reply has, the time of
+/// the exchange alone. "Lamp ơi, bật đèn" / "Dạ, em bật đèn rồi nhé.": "bật" and "đèn" are heard, so Bram's
+/// "bật đèn" three days on goes; "rồi" is only the reply's, so "Bram về nhà rồi" that afternoon stays.
+#[test]
+fn a_forgotten_replys_own_words_take_only_lines_of_its_time() {
+    const DAY: u64 = 86_400_000;
+    let left = forgets_one_exchange(
+        "pe",
+        TEN,
+        &[
+            (TEN + 2 * MINUTE, "Orla said rồi"),
+            (TEN + 5 * 60 * MINUTE, "Bram về nhà rồi"),
+            (TEN + 3 * DAY, "Bram bật đèn phòng khách"),
+            (TEN + 3 * DAY + MINUTE, "Bram về rồi"),
+        ],
+        &[(TEN + 3 * DAY, "về nhà rồi")],
+        "Lamp ơi, bật đèn",
+        "Dạ, em bật đèn rồi nhé.",
+    );
+    assert_eq!(
+        left,
+        [
+            (
+                "days/2026-10-13.md".to_owned(),
+                "# 2026-10-13\n\n- 15:00 Bram về nhà rồi\n".to_owned()
+            ),
+            (
+                "days/2026-10-16.md".to_owned(),
+                "# 2026-10-16\n\n- 10:01 Bram về rồi\n".to_owned()
+            ),
+            (format!("people/{ORLA}.md"), left[2].1.clone()),
+        ],
+        "{left:?}"
+    );
+    assert!(left[2].1.contains("về nhà rồi"), "{left:?}");
+}
+
+/// "Hey Lamp, set a timer for 100 seconds." / "OK, off it goes.": "set", "timer", "second" and 100 (three
+/// digits, a word) are heard and reach every later day; "off" and "goes" are only the reply's, and a later
+/// day's line with them stays.
+#[test]
+fn a_forgotten_timer_takes_its_heard_words_every_day_and_the_replys_only_at_its_time() {
+    const DAY: u64 = 86_400_000;
+    let left = forgets_one_exchange(
+        "pd",
+        TEN,
+        &[
+            (TEN + 3 * DAY, "Bram set the table"),
+            (TEN + 3 * DAY + MINUTE, "The timer rang"),
+            (TEN + 3 * DAY + 2 * MINUTE, "Room 100 is cold"),
+            (TEN + 3 * DAY + 3 * MINUTE, "Bram turned off the fan"),
+            (TEN + 3 * DAY + 4 * MINUTE, "The bus goes at noon"),
+        ],
+        &[],
+        "Hey Lamp, set a timer for 100 seconds.",
+        "OK, off it goes.",
+    );
+    assert_eq!(
+        left,
+        [(
+            "days/2026-10-16.md".to_owned(),
+            "# 2026-10-16\n\n- 10:03 Bram turned off the fan\n- 10:04 The bus goes at noon\n"
+                .to_owned()
+        )],
         "{left:?}"
     );
 }

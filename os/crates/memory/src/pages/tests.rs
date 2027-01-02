@@ -1143,6 +1143,7 @@ fn a_wordless_record_after_midnight_takes_the_lines_of_its_time_on_both_days() {
         person: "p-0123456789abcdef".into(),
         at_unix_ms: at,
         words: Vec::new(),
+        near: Vec::new(),
         numbers: Vec::new(),
     };
     pages.forget_records(Some(&[gone])).unwrap();
@@ -1173,6 +1174,7 @@ fn a_wordless_record_before_midnight_reaches_the_next_days_pages() {
         person: who.into(),
         at_unix_ms: at,
         words: Vec::new(),
+        near: Vec::new(),
         numbers: Vec::new(),
     };
     pages.forget_records(Some(&[gone])).unwrap();
@@ -1213,6 +1215,7 @@ fn a_wordless_record_reads_its_time_across_a_clock_put_back() {
         person: "p-0123456789abcdef".into(),
         at_unix_ms: at,
         words: Vec::new(),
+        near: Vec::new(),
         numbers: Vec::new(),
     };
     pages.forget_records(Some(&[gone])).unwrap();
@@ -1232,6 +1235,7 @@ fn a_forgotten_number_is_read_past_a_lines_time() {
         person: "p-0123456789abcdef".into(),
         at_unix_ms: MORNING,
         words: Vec::new(),
+        near: Vec::new(),
         numbers: vec!["10".into()],
     };
     pages.forget_records(Some(&[gone])).unwrap();
@@ -1260,6 +1264,7 @@ fn a_line_whose_clock_went_back_runs_to_the_days_end() {
         person: "p-0123456789abcdef".into(),
         at_unix_ms: at,
         words: Vec::new(),
+        near: Vec::new(),
         numbers: Vec::new(),
     };
     pages.forget_records(Some(&[gone])).unwrap();
@@ -1285,6 +1290,7 @@ fn a_short_number_before_midnight_reaches_the_next_days_page() {
         person: "p-0123456789abcdef".into(),
         at_unix_ms: at,
         words: Vec::new(),
+        near: Vec::new(),
         numbers: vec!["42".into()],
     };
     pages.forget_records(Some(&[gone])).unwrap();
@@ -1294,5 +1300,35 @@ fn a_short_number_before_midnight_reaches_the_next_days_page() {
         fs::read_to_string(days.join("2026-12-24.md"))
             .unwrap()
             .contains("Locker 42 again")
+    );
+}
+
+/// A short number the person said just after midnight reaches a note of the day before, dated from ten
+/// minutes before it: "Locker code 42" at 23:58 on the person's page goes with 00:02's "42".
+#[test]
+fn a_short_number_after_midnight_reaches_the_persons_note_of_the_day_before() {
+    let scratch = Scratch::new("number-before");
+    let pages = scratch.pages();
+    let who = "p-0123456789abcdef";
+    // 2026-12-23 00:02 at UTC+7.
+    let at = MORNING + (14 * 60 + 57) * 60_000;
+    pages
+        .note_about(who, at - 4 * 60_000, "Locker code 42")
+        .unwrap();
+    pages
+        .note_about(who, at - 2 * DAY_MS, "drinks green tea")
+        .unwrap();
+    let gone = Gone {
+        person: who.into(),
+        at_unix_ms: at,
+        words: Vec::new(),
+        near: Vec::new(),
+        numbers: vec!["42".into()],
+    };
+    pages.forget_records(Some(&[gone])).unwrap();
+    let person = fs::read_to_string(scratch.0.join(format!("Pages/people/{who}.md"))).unwrap();
+    assert!(
+        !person.contains("Locker code 42") && person.contains("drinks green tea"),
+        "{person}"
     );
 }
