@@ -19,6 +19,7 @@ What every arm gets, and why so:
   comes behind it. No line's time is earlier than the one before.
 - Each day begins with a line that says which day it is, as some questions say "on day 3". The week is laid on Monday to Sunday, 7 to 13 December
   2026, at the hours it had: the dataset tells no date.
+- Four of the 500 have their right answer twice in English and are left out of the sums, for all arms (`twice`).
 - An arm is given the question alone, asked by Jake at its own time. The four answers go only to the model that answers, the same page for all arms.
   The makers' `trigger`, `keywords`, `reason` and the place of the answer go to no arm and no model; the place is kept as `evidence`, to count by."""
 import collections, concurrent.futures, hashlib, json, os, re, sys, threading, urllib.request
@@ -243,17 +244,25 @@ def choose(record, *outs):
         write(os.path.join(out, "chosen.jsonl"), each(one, found))
 
 
+def twice(row):
+    """Whether the right answer stands there twice in English, as in 73, 118, 373 and 395: whoever picks the other one isn't wrong."""
+    plain = ["".join(re.findall(r"\w", text.lower())) for text in row["answers"]]
+    return plain.count(plain["ABCD".index(row["right"])]) > 1
+
+
 def score(record, *outs):
-    key = {row["id"]: row for row in rows(record, "choices.jsonl")}
+    every = {row["id"] for row in rows(record, "choices.jsonl")}
+    key = {row["id"]: row for row in rows(record, "choices.jsonl") if not twice(row)}
     kinds = ("EntityLog", "EventRecall", "RelationMap", "HabitInsight", "TaskMaster")
     ages = (("under 2 h ago", 0, 2), ("2 to 24 h", 2, 24), ("over a day", 24, 1e9))
-    print("| arm | of 500 | " + " | ".join((*kinds, *(name for name, *_ in ages), "the place was found", "no letter")) + " |")
+    print(f"| arm | of {len(key)} | " + " | ".join((*kinds, *(name for name, *_ in ages), "the place was found", "no letter")) + " |")
     print("|---" * (5 + len(kinds) + len(ages)) + "|")
     for out in outs:
         chosen = {row["id"]: row["chosen"] for row in rows(out, "chosen.jsonl")}
-        if set(chosen) != set(key):
-            print(f"| {os.path.basename(out.rstrip('/'))} | not whole: {len(chosen)} of {len(key)} |")
+        if set(chosen) != every:
+            print(f"| {os.path.basename(out.rstrip('/'))} | not whole: {len(chosen)} of {len(every)} |")
             continue
+        chosen = {name: letter for name, letter in chosen.items() if name in key}
         right = {name for name, letter in chosen.items() if letter == key[name]["right"]}
         part = lambda names: f"{len(right & set(names))} of {len(names)}"  # noqa: E731
         place = "-"
