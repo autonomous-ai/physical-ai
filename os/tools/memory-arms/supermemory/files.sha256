@@ -1,0 +1,8 @@
+c1e6f60ddcee243dece33d8888f49c3daf3401429e89f16b9d1b0cdd2bf403a3  supermemory-server-darwin-x64
+b908080270df6d2eb5712637cb833ebd4fc99a6ee15771d38a555084961332e8  supermemory-server-darwin-arm64
+d83c21fa7366994560727112ef0a31d8a2ec1c280c2a3e66326fdb877f64c91e  models/Xenova/bge-base-en-v1.5/config.json
+d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66  models/Xenova/bge-base-en-v1.5/tokenizer.json
+9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3  models/Xenova/bge-base-en-v1.5/tokenizer_config.json
+b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3  models/Xenova/bge-base-en-v1.5/special_tokens_map.json
+c9729cc84cbd0e9fecc759505d2be65916c9fe05222d7ea26c65fcb3382af38d  models/Xenova/bge-base-en-v1.5/onnx/model_quantized.onnx
+9bc579acdba21c253c62a9bf866891355a63ffa3442b52c8a37d75b2ccb91848  models/Xenova/bge-base-en-v1.5/onnx/model.onnx
