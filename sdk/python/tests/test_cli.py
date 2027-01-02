@@ -102,7 +102,7 @@ def test_doctor_checks_address_and_network_for_a_closed_port(capsys):
     code, out, _ = run_cli(capsys, "robot", "doctor", "--robot", registered(f"127.0.0.1:{closed}"))
     assert code == 3
     assert f"  127.0.0.1:{closed} refuses connections: nothing listens there" in out
-    assert "  Check the address and Wi-Fi.\n  If you use a virtual lamp, make sure it is running." in out
+    assert "  On a real robot, turn on Connect SDK in its app (</>), and check the address.\n  If you use a virtual lamp, make sure it is running." in out
 
 
 def test_doctor_says_a_server_that_isnt_the_bridge(capsys):
