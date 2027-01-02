@@ -8,7 +8,7 @@
 
 If it loses its power or sags: everybody a metre away, and let it fall. Never catch it.
 
-**Before the first one comes:** the slide is open · the town is set in the app · you've said "Hey Lamp" and it answered · you've shut the slide once, seen what its light does then, and opened it again.
+**Before the first one comes:** Pipeline has said that the lamp has an empty memory of its own for today · the slide is open · the town is set in the app · you've said "Hey Lamp" and it answered · you've shut the slide once, seen what its light does then, and opened it again.
 
 ## What you say to each of them
 
@@ -17,6 +17,8 @@ If it loses its power or sags: everybody a metre away, and let it fall. Never ca
 3. "It takes two to four seconds to answer. With others talking it may take longer."
 
 And before they say yes to sitting there: it listens and looks all the time it's awake, and **what it hears and sees goes to our AI services.** With the slide shut it does neither.
+
+**Nobody is remembered by their face today.** Please ask them not to say "remember me" to it: whoever sits down next could be called by their name.
 
 ## If something goes wrong
 
@@ -27,6 +29,7 @@ And before they say yes to sitting there: it listens and looks all the time it's
 | **Its light is red** | The slide is shut. Open it. *(Red, unless somebody chose another look for it in the app.)* |
 | **It won't stop talking** | ✋ Touch its head, or press the button briefly: it's silent at once. By voice, "Stop!" often isn't heard while it talks. |
 | **It talks into somebody else's talk** | The same. If it goes on doing it: shut the slide until they've finished. |
+| **It calls somebody by another's name** | Say so to them: it mixes up faces sometimes, and that's known. Write it down without either name, and tell whoever looks after the lamp. |
 | **It still says nothing, or anything looks wrong** | Shut the slide, write it down, call whoever looks after the lamp. With the arm on: pull the plug, from two metres away. |
 
 **The button: press it briefly.** Two seconds put it to sleep, five and more switch it off.
