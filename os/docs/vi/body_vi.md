@@ -101,3 +101,15 @@ nhiệt, bus …) chỉ có tên, không có dòng. Một lần panic thì giữ
 tiếng Anh ([body.md](../body.md), "Why it stopped: its stop note").
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
+
+## Đỡ tay đèn khi gặp lỗi
+
+Với cấu hình đứng, nếu ngắt cả vai và khuỷu cùng lúc khi tay đèn đang giơ,
+tay có thể lật ra sau. Khi gặp lỗi, bộ điều khiển đọc lại các khớp và gập
+tay bằng động cơ nếu có thể. Nếu vai mất lực, động cơ khuỷu đưa khuỷu xuống.
+Nếu khuỷu mất lực, vai tiếp tục đỡ cho đến khi thấy khuỷu đã hạ.
+
+Nếu sau ba giây chờ vẫn chưa xác nhận được khuỷu đã hạ, các khớp còn đỡ
+tay tiếp tục giữ lực (`kept_holding`). Lần khởi động sau sẽ thử gập lại.
+Cách này không bảo vệ được tay khi mất điện toàn bộ. Xem mục
+[Supporting a raised arm on a fault](../body.md#supporting-a-raised-arm-on-a-fault).
