@@ -41,6 +41,21 @@ const COMMON: &[&str] = &[
     "gì", "nào",
 ];
 
+/// What a heard line or a question says past the opening that calls the lamp ("Hey Lamp, ...",
+/// "Okay, hey Lamp, ...", "Lamp ơi, ...": [`pai_msgs::address::past_address`], the hearing's own
+/// rule). Every heard line begins so, and the question asked of memory with it: read as words,
+/// names or a meaning, the opening found every line, counted each word hit twice as a name, and made
+/// the short lines ("Hey, Lamp. Thanks, Lamp.") the closest, so a line found only by meaning came
+/// 65th to 112th of 200 (kit-minilm-share-0101, Nova, 1 Jan 2027). Memory reads past it where the
+/// words are a question ([`crate::days::Days`]'s searches) or a heard line compared with another
+/// (the correction pull, a forget's walk and copies, the night's reads, the tidy's heard side,
+/// where a heard line of only the call says nothing), never a kept thing's or an observation's own
+/// words, nor where a line's words are kept for a forget (its erased words, the pages): "lamp"
+/// anywhere else is a word as any other.
+pub(crate) fn past_address(value: &str) -> &str {
+    pai_msgs::address::past_address(value)
+}
+
 /// Whether this word, in [`text`]'s form, is one of [`COMMON`]. Each is
 /// put in that form once, not again for every word asked about: a forget
 /// checks every word of what it reads (#3871).
@@ -487,16 +502,21 @@ pub fn names_in(names: &[String], line: &str) -> usize {
         .count()
 }
 
-/// Reciprocal-rank fusion (k = 60) of ranked id lists, best first: each id
-/// scores the sum of 1/(60 + its rank) over the lists that hold it. Ties
-/// keep the order first seen, the first list's first.
+/// Reciprocal-rank fusion of ranked id lists, best first: each id scores
+/// the sum of 1/its rank (from 1) over the lists that hold it, so one
+/// list's first is worth two lists' seconds. Ties keep the order first
+/// seen, the first list's first. With the usual 1/(60 + rank), two lists
+/// of 200 that both held a line anywhere in their first 60 put it above the
+/// line one of them ranked first: a line found only by meaning, the closest
+/// of all, came 5th to 15th behind lines sharing a word of the question
+/// ("weeks" in "weekend"; kit-minilm-share-0101's month, replayed).
 pub fn fused(lists: &[&[u64]]) -> Vec<u64> {
     use std::collections::hash_map::Entry;
     let mut scored: Vec<(u64, f64)> = Vec::new();
     let mut at: std::collections::HashMap<u64, usize> = Default::default();
     for list in lists {
         for (rank, id) in list.iter().enumerate() {
-            let score = 1.0 / (60.0 + rank as f64 + 1.0);
+            let score = 1.0 / (rank as f64 + 1.0);
             match at.entry(*id) {
                 Entry::Occupied(at) => scored[*at.get()].1 += score,
                 Entry::Vacant(at) => {
@@ -866,5 +886,54 @@ mod stem_tests {
             "\"photographs\" OR \"phot\"* OR \"of\" OR \"cat\""
         );
         assert_eq!(query_stemmed("the", true), None);
+    }
+}
+
+#[cfg(test)]
+mod wake_tests {
+    use super::*;
+
+    /// Past the opening, a question's names and words are its own in every form of the call; a kept
+    /// thing's words, and what a forget keeps of a line, are read whole (kit-minilm-share-0101).
+    #[test]
+    fn the_opening_is_read_past_only_where_it_is_asked() {
+        for opening in [
+            "Hey Lamp,",
+            "Okay, hey Lamp,",
+            "Hello Lamp,",
+            "Lamp,",
+            "Lamp ơi,",
+        ] {
+            let asked = format!("{opening} who is Martha?");
+            assert_eq!(names(past_address(&asked)), ["Martha"], "{asked}");
+            let words = query_stemmed(past_address(&asked), true).unwrap();
+            assert!(
+                words.contains("martha") && !words.contains("lamp"),
+                "{words}"
+            );
+        }
+        assert_eq!(
+            query_with(past_address("where is my lamp?"), true).unwrap(),
+            "\"lamp\""
+        );
+        // Not heard: a kept thing's own words keep "Lamp".
+        assert_eq!(
+            content_words("Lamp, desk and chair are in the van."),
+            ["lamp", "desk", "chair", "van"]
+        );
+        // A line of only the opening still has words for a forget to go by (#8031: none would take
+        // its whole day's page).
+        assert_eq!(
+            content_words("Hey Lamp, what is it? What?"),
+            ["hey", "lamp"]
+        );
+    }
+
+    /// One list's first is worth two lists' seconds; two lists' thirds come after it.
+    #[test]
+    fn one_list_s_first_comes_before_two_lists_deeper_agreement() {
+        assert_eq!(fused(&[&[1, 2, 3], &[4, 5, 3]]), [1, 4, 3, 2, 5]);
+        assert_eq!(fused(&[&[1, 2], &[2, 1]]), [1, 2]);
+        assert_eq!(fused(&[&[7], &[], &[7]]), [7]);
     }
 }

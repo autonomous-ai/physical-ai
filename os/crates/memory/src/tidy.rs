@@ -610,7 +610,11 @@ pub(crate) fn about_words(text: &str) -> BTreeSet<String> {
 /// night" (the reviewer-lead's HOLD on #3649). Other cited evidence than
 /// an exchange counts as heard.
 pub fn said_by_the_person(input: &Input, proposal: &Proposal) -> bool {
-    let about = about_words(&proposal.text);
+    // The lamp's own name is neither theirs nor the lamp's: "Wants the lamp dimmer at night." from
+    // "Hey Lamp, make it dimmer at night." and the lamp's "I'll keep the lamp dimmer" is theirs,
+    // with the name said or not.
+    let mut about = about_words(&proposal.text);
+    about.remove("lamp");
     let cited = || {
         input
             .records
@@ -619,8 +623,11 @@ pub fn said_by_the_person(input: &Input, proposal: &Proposal) -> bool {
     };
     let heard: BTreeSet<String> = cited()
         .flat_map(|record| {
+            // A heard line past the opening that calls the lamp: "Hey Lamp, yes." and "Hey Lamp."
+            // say nothing.
             about_words(match record.kind.as_str() {
-                "exchange" => &record.heard,
+                "exchange" if pai_msgs::address::address_alone(&record.heard) => "",
+                "exchange" => crate::search::past_address(&record.heard),
                 _ => &record.text,
             })
         })
@@ -800,6 +807,52 @@ impl<M: Model> Drop for Pass<M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A heard line of only the call, or the call and an assent, says nothing of the person's own:
+    /// "Hey Lamp." or "Hey Lamp, yes." to a lamp whose reply holds only plain words ("Okay.") is no
+    /// ground for "Drinks herbal tea at night."
+    #[test]
+    fn a_call_and_an_assent_say_nothing_of_their_own() {
+        for heard in ["Hey Lamp, yes.", "Yes.", "Hey Lamp.", "Hey Lamp. Lamp ơi."] {
+            let input: Input = serde_json::from_value(serde_json::json!({
+                "job": "j", "person": "p", "generation": 0, "source_ids": [1],
+                "records": [{"id": 1, "at_unix_ms": 1, "kind": "exchange", "heard": heard,
+                    "said": "Okay.", "text": ""}],
+                "previous": []
+            }))
+            .unwrap();
+            let proposal: Proposal = serde_json::from_value(serde_json::json!({
+                "text": "Drinks herbal tea at night.", "category": "preference",
+                "source_ids": [1], "supersedes": null
+            }))
+            .unwrap();
+            assert!(!said_by_the_person(&input, &proposal), "{heard}");
+        }
+    }
+
+    /// A wish about the lamp itself is the person's, whether they said its name or not: the name
+    /// is neither their word nor one only the lamp said.
+    #[test]
+    fn a_wish_about_the_lamp_is_the_person_s() {
+        for heard in [
+            "Hey Lamp, make it dimmer at night.",
+            "Make it dimmer at night.",
+        ] {
+            let input: Input = serde_json::from_value(serde_json::json!({
+                "job": "j", "person": "p", "generation": 0, "source_ids": [1],
+                "records": [{"id": 1, "at_unix_ms": 1, "kind": "exchange", "heard": heard,
+                    "said": "Okay, I'll keep the lamp dimmer at night.", "text": ""}],
+                "previous": []
+            }))
+            .unwrap();
+            let proposal: Proposal = serde_json::from_value(serde_json::json!({
+                "text": "Wants the lamp dimmer at night.", "category": "preference",
+                "source_ids": [1], "supersedes": null
+            }))
+            .unwrap();
+            assert!(said_by_the_person(&input, &proposal), "{heard}");
+        }
+    }
 
     /// #1505: a tidy job's input as a later build stores it in `jobs.input`,
     /// with a field this build doesn't know. The same input without it reads;

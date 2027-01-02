@@ -237,6 +237,7 @@ impl Days {
         let Some(backend) = self.semantic.as_mut() else {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };
+        let query = crate::search::past_address(query);
         let found = match within {
             None => backend.find(&self.db, person, query, limit, exchanges)?,
             Some(within) => {
@@ -2163,6 +2164,422 @@ mod tests {
                 line("a guest was cooking", None),
             ]
         );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The mind's recall of a room line by line, `question` asked: the words of each line the
+    /// question found, best first (`rank`), and whether it answered.
+    fn ranked(store: &mut Days, question: &str) -> (bool, Vec<String>) {
+        let found = op(
+            store,
+            json!({"op": "recall", "query": question, "fused": true, "with_room": true,
+                   "limit": 200, "max_bytes": 32768, "recall_v2": true, "stem": true,
+                   "told_first": true}),
+        );
+        let mut entries: Vec<&serde_json::Value> = (found["entries"].as_array().into_iter())
+            .flatten()
+            .filter(|entry| entry["rank"].is_u64())
+            .collect();
+        entries.sort_by_key(|entry| entry["rank"].as_u64());
+        let words = entries
+            .iter()
+            .map(|entry| entry["heard"].as_str().unwrap().to_owned());
+        (found["ok"] == true, words.collect())
+    }
+
+    /// Where `line` is in `ranked`, from 1.
+    fn rank_of(ranked: &[String], line: &str) -> Option<usize> {
+        ranked.iter().position(|one| one == line).map(|at| at + 1)
+    }
+
+    const CAKE: &str = "Hey, Lamp. My sister dropped off a lemon cake.";
+    const MARTHA: &str = "Hey, Lamp. Martha is my cousin from Leeds.";
+
+    /// A room of lines heard as the lamp hears them, each beginning with its name, and
+    /// [`CAKE`], which shares no word with "what sweet thing do I like" but its meaning; other
+    /// lines share "like" and nothing of its meaning, or only the lamp's name.
+    fn heard_room(store: &mut Days) {
+        let lines = [
+            CAKE,
+            MARTHA,
+            "Hey, Lamp. Martha rang about the party.",
+            "Hey, Lamp. I saw Martha at the shops.",
+            "Hey, Lamp. I like the rain.",
+            "Hey, Lamp. I would like a nap.",
+            "Hey, Lamp. We like jazz.",
+            "Hey, Lamp. I like this song.",
+            "Hey, Lamp. Thanks, Lamp.",
+            "Hey, Lamp. Thanks, Lamp.",
+            "Hey, Lamp. Thanks, Lamp.",
+            "Hey, Lamp. Turn it up.",
+        ];
+        for (at, heard) in lines.into_iter().enumerate() {
+            let done = op(
+                store,
+                json!({"op": "append", "at_unix_ms": NOW + at as u64, "heard": heard, "said": "Okay."}),
+            );
+            assert_eq!(done["ok"], true, "{done}");
+        }
+    }
+
+    /// M15 (kit-minilm-share-0101, Nova, 1 Jan): a line found only by meaning, the closest in
+    /// meaning of all, is among the first three (the mind's "(closest)"), before the lines that
+    /// only share a word of the question. It came 65th to 112th of 200: the lamp's name in the
+    /// question found every line as a word and as a name, and made the short lines saying it the
+    /// closest in meaning; and two lists' agreement far down outranked one list's first.
+    #[test]
+    fn a_line_found_only_by_meaning_is_among_the_closest_before_word_look_alikes() {
+        let (mut store, dir) = open("meaning-closest");
+        heard_room(&mut store);
+        on_with_exchanges(&mut store);
+        caught_up(&mut store);
+        let (ok, found) = ranked(&mut store, "Hey Lamp, what sweet thing do I like?");
+        assert!(ok);
+        let cake = rank_of(&found, CAKE);
+        assert!(cake.is_some_and(|rank| rank <= 3), "{found:?}");
+        // Of the four lines sharing only "like", one may come first: a list's first is as good
+        // as another's. The others come after it.
+        let likes = found.iter().filter(|line| line.contains(" like ")).count();
+        let after = found[cake.unwrap()..]
+            .iter()
+            .filter(|line| line.contains(" like "))
+            .count();
+        assert_eq!((likes, after >= 3), (4, true), "{found:?}");
+        assert_eq!(
+            rank_of(&found, "Hey, Lamp. Thanks, Lamp."),
+            None,
+            "{found:?}"
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A question by a name still has the lines naming it first, by words and names, the one that
+    /// is closest in meaning among them.
+    #[test]
+    fn a_question_by_a_name_has_the_lines_naming_it_first() {
+        let (mut store, dir) = open("meaning-by-name");
+        heard_room(&mut store);
+        on_with_exchanges(&mut store);
+        caught_up(&mut store);
+        let (ok, found) = ranked(&mut store, "Hey Lamp, who is Martha?");
+        assert!(ok);
+        assert!(
+            rank_of(&found, MARTHA).is_some_and(|rank| rank <= 3),
+            "{found:?}"
+        );
+        let mut first: Vec<&str> = found.iter().take(3).map(String::as_str).collect();
+        first.sort_unstable();
+        assert_eq!(
+            first,
+            [
+                "Hey, Lamp. I saw Martha at the shops.",
+                "Hey, Lamp. Martha is my cousin from Leeds.",
+                "Hey, Lamp. Martha rang about the party.",
+            ],
+            "{found:?}"
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The opening may be said in any of the hearing's forms: each gives the same lines in the same
+    /// order as "Hey Lamp,".
+    #[test]
+    fn every_opening_that_calls_the_lamp_gives_the_same_ranks() {
+        let (mut store, dir) = open("meaning-openings");
+        heard_room(&mut store);
+        on_with_exchanges(&mut store);
+        caught_up(&mut store);
+        for question in ["what sweet thing do I like?", "who is Martha?"] {
+            let (_, first) = ranked(&mut store, &format!("Hey Lamp, {question}"));
+            assert!(!first.is_empty(), "{question}");
+            for opening in ["Okay, hey Lamp,", "Hello Lamp,", "Lamp,", "Lamp ơi,"] {
+                let (ok, found) = ranked(&mut store, &format!("{opening} {question}"));
+                assert!(ok);
+                assert_eq!(found, first, "{opening} {question}");
+            }
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// "lamp" past the opening is a word as any other: a question about a lamp finds it.
+    #[test]
+    fn a_question_about_a_lamp_finds_the_lamp_line() {
+        const HALL: &str = "Hey, Lamp. The lamp in the hall flickers.";
+        let (mut store, dir) = open("meaning-a-lamp");
+        heard_room(&mut store);
+        let done = op(
+            &mut store,
+            json!({"op": "append", "at_unix_ms": NOW + 100, "heard": HALL, "said": "Okay."}),
+        );
+        assert_eq!(done["ok"], true, "{done}");
+        on_with_exchanges(&mut store);
+        caught_up(&mut store);
+        // A line whose only "Lamp" is its opening. The word index holds each heard line whole, so a
+        // line that says the name again past it ("Hey, Lamp. Thanks, Lamp.") may still come first:
+        // the limit docs/memory.md states.
+        let greeting_only = |line: &str| !crate::search::past_address(line).contains("amp");
+        for question in ["where is my lamp?", "Hey Lamp, which lamp flickers?"] {
+            let (ok, found) = ranked(&mut store, question);
+            assert!(ok);
+            let hall = rank_of(&found, HALL).unwrap_or_else(|| panic!("{question}: {found:?}"));
+            let first_greeting = found.iter().position(|line| greeting_only(line));
+            assert!(
+                first_greeting.is_none_or(|at| hall <= at),
+                "{question}: {found:?}"
+            );
+        }
+        let (_, found) = ranked(&mut store, "Hey Lamp, which lamp flickers?");
+        assert_eq!(rank_of(&found, HALL), Some(1), "{found:?}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A question of only common words past the opening ("what do you remember about me?") is asked
+    /// of meaning alone, and what meaning finds is the answer, by the recall and by the search; with
+    /// no meaning search, nothing.
+    #[test]
+    fn a_question_of_only_common_words_is_answered_by_meaning_alone() {
+        let (mut store, dir) = open("meaning-alone");
+        heard_room(&mut store);
+        let cake = op(
+            &mut store,
+            json!({"op": "append", "at_unix_ms": NOW + 200, "heard": "Hey, Lamp. I told you about my cake.", "said": "Okay."}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let questions = [
+            "Hey Lamp, what do you remember about me?",
+            "Hey Lamp, what did I tell you?",
+            "Hey Lamp, where is it?",
+        ];
+        for question in questions {
+            let (ok, found) = ranked(&mut store, question);
+            assert!(ok && found.is_empty(), "no meaning search: {found:?}");
+        }
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), cake)))
+            .unwrap();
+        for question in questions {
+            let (ok, found) = ranked(&mut store, question);
+            assert!(ok);
+            assert_eq!(
+                found,
+                ["Hey, Lamp. I told you about my cake."],
+                "{question}"
+            );
+        }
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 3);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+        // The search, a known person's own, with the second version's common words.
+        let (mut store, dir) = open("meaning-alone-search");
+        store.enable_recall_fused();
+        store.remember(&olivia(), NOW, "my car is blue").unwrap();
+        let tea = store.remember(&olivia(), NOW, "my tea is jasmine").unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), tea)))
+            .unwrap();
+        let wider = crate::days::Wider {
+            fused: true,
+            second: true,
+            ..Default::default()
+        };
+        for question in questions {
+            let ask = crate::store::Ask {
+                query: Some(question),
+                day: None,
+                limit: 6,
+                max_bytes: 2400,
+            };
+            let found: Vec<String> = (store.search_wider(&olivia(), &ask, false, wider).unwrap())
+                .into_iter()
+                .map(|record| record.text)
+                .collect();
+            assert_eq!(found, ["my tea is jasmine"], "{question}");
+        }
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 3);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A blank question asks nothing, whatever the meaning question says, as before.
+    #[test]
+    fn a_blank_question_asks_nothing_by_meaning() {
+        let (mut store, dir) = open("blank-meaning");
+        store.enable_recall_fused();
+        let tea = store.remember(&olivia(), NOW, "my tea is jasmine").unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), tea)))
+            .unwrap();
+        let wider = crate::days::Wider {
+            fused: true,
+            second: true,
+            meaning_query: Some("which drink do I like?"),
+            ..Default::default()
+        };
+        for blank in ["", "   "] {
+            let ask = crate::store::Ask {
+                query: Some(blank),
+                day: None,
+                limit: 6,
+                max_bytes: 2400,
+            };
+            let found = store.search_wider(&olivia(), &ask, false, wider).unwrap();
+            assert!(found.is_empty(), "{blank:?}: {found:?}");
+        }
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 0);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A blank question with `day_lines` and a day gives that day's lines, as before, and asks
+    /// nothing by meaning.
+    #[test]
+    fn a_blank_question_on_a_day_gives_its_lines() {
+        let (mut store, dir) = open("blank-day-lines");
+        store.enable_recall_fused();
+        let tea = store.remember(&olivia(), NOW, "my tea is jasmine").unwrap();
+        store
+            .append(
+                &olivia(),
+                NOW + 1,
+                "Hey Lamp, the car is blue.",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), tea)))
+            .unwrap();
+        let wider = crate::days::Wider {
+            fused: true,
+            second: true,
+            day_lines: true,
+            meaning_query: Some("which drink do I like?"),
+            ..Default::default()
+        };
+        let ask = crate::store::Ask {
+            query: Some("  "),
+            day: crate::store::Day::parse("2026-10-13"),
+            limit: 6,
+            max_bytes: 2400,
+        };
+        let found = store.search_wider(&olivia(), &ask, false, wider).unwrap();
+        let heard: Vec<&str> = found.iter().map(|record| record.heard.as_str()).collect();
+        assert!(heard.contains(&"Hey Lamp, the car is blue."), "{heard:?}");
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 0);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A recall without the room reads its question past the call, as one with it does.
+    #[test]
+    fn a_recall_of_their_own_lines_reads_past_the_call() {
+        let (mut store, dir) = open("recall-own-call");
+        for (at, heard) in [
+            "Hey, Lamp. My coat is on the hook.",
+            "Hey, Lamp. Thanks, Lamp.",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let done = op(
+                &mut store,
+                json!({"op": "append", "person": "p-b2471d941bf88836",
+                       "at_unix_ms": NOW + at as u64, "heard": heard, "said": "Okay."}),
+            );
+            assert_eq!(done["ok"], true, "{done}");
+        }
+        let found = op(
+            &mut store,
+            json!({"op": "recall", "person": "p-b2471d941bf88836",
+                   "query": "Hey Lamp, where is my coat?", "recall_v2": true, "stem": true,
+                   "limit": 10}),
+        );
+        let heard: Vec<&str> = (found["entries"].as_array().into_iter().flatten())
+            .filter_map(|entry| entry["heard"].as_str())
+            .collect();
+        assert_eq!(heard, ["Hey, Lamp. My coat is on the hook."], "{found}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The correction pull with heard lines, each beginning with the lamp's name: a change is pulled
+    /// to the line it shares a word with, not to every line for "hey" and "lamp".
+    #[test]
+    fn the_correction_pull_reads_heard_lines_past_their_opening() {
+        const DAY: u64 = 86_400_000;
+        let (mut store, dir) = open("pull-opening");
+        store.enable_recall_fused();
+        store.enable_correction_pull();
+        let tea = "Hey, Lamp. My tea is jasmine.";
+        let car = "Hey, Lamp. Actually, the car is red now.";
+        let mint = "Okay, hey Lamp, actually my tea is mint now.";
+        for (at, heard) in [
+            (NOW - 2 * DAY, tea),
+            (NOW - DAY, car),
+            (NOW - DAY + 1, mint),
+        ] {
+            store.append(&olivia(), at, heard, "Okay.", &[]).unwrap();
+        }
+        let ask = crate::store::Ask {
+            query: Some("jasmine"),
+            day: None,
+            limit: 6,
+            max_bytes: 2400,
+        };
+        let wider = crate::days::Wider {
+            fused: true,
+            ..Default::default()
+        };
+        let heard: Vec<String> = (store.search_wider(&olivia(), &ask, false, wider).unwrap())
+            .into_iter()
+            .map(|record| record.heard)
+            .collect();
+        assert!(heard.iter().any(|line| line == mint), "{heard:?}");
+        assert!(heard.iter().any(|line| line == tea), "{heard:?}");
+        assert!(!heard.iter().any(|line| line == car), "{heard:?}");
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The question can't be embedded: the recall answers by words and names, as before, and
+    /// the lamp's name still finds nothing.
+    #[test]
+    fn a_question_that_can_t_be_embedded_is_answered_by_words_and_names() {
+        let (mut store, dir) = open("meaning-fails");
+        heard_room(&mut store);
+        // Every heard line is embedded; no question is (each ends with a question mark).
+        let embed = |text: &str| match text.ends_with('?') {
+            true => Err("no vector".to_owned()),
+            false => fake(text),
+        };
+        let backend = Local::new("fake", Box::new(embed)).with_exchanges(true);
+        store.enable_semantic(Box::new(backend)).unwrap();
+        caught_up(&mut store);
+        let (ok, found) = ranked(&mut store, "Hey Lamp, who is Martha?");
+        assert!(ok);
+        assert!(
+            rank_of(&found, MARTHA).is_some_and(|rank| rank <= 3),
+            "{found:?}"
+        );
+        assert_eq!(found.len(), 3, "only the lines naming her: {found:?}");
+        let (ok, found) = ranked(&mut store, "Hey Lamp, what sweet thing do I like?");
+        assert!(ok);
+        assert_eq!(
+            rank_of(&found, CAKE),
+            None,
+            "words alone can't find it: {found:?}"
+        );
+        assert_eq!(found.len(), 4, "the lines saying like: {found:?}");
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

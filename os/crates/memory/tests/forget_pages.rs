@@ -384,3 +384,30 @@ fn a_forget_about_a_thing_goes_on_past_a_page_that_is_not_text() {
         .unwrap();
     none_left_after_the_damaged_page(&store_dir, "about");
 }
+
+/// A forgotten line of only the lamp's call ("Hey Lamp, what is it?") still has words to go by, the
+/// call's own: its day's page keeps what carries none of them. #8031 takes a whole day's page only for
+/// a thing with no word at all.
+#[test]
+fn a_forgotten_call_alone_leaves_its_days_page() {
+    let scratch = Scratch::new("c");
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    pages_now.note(NOON, "Orla watered the roses").unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
+    let exchange = ask(
+        &socket,
+        &json!({"op":"append","person":ORLA,"at_unix_ms":NOON,
+            "heard":"Hey Lamp, what is it?","said":"What?"}),
+    )["id"]
+        .clone();
+    let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":exchange}));
+    assert_eq!(answer["removed"], 1, "{answer}");
+    let left = pages(&store_dir);
+    stop();
+    assert!(
+        left.iter()
+            .any(|(file, text)| file == "days/2026-10-13.md" && text.contains("watered the roses")),
+        "{left:?}"
+    );
+}

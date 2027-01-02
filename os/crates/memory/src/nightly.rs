@@ -1616,7 +1616,9 @@ impl Days {
         limit: usize,
         max_bytes: usize,
     ) -> Result<Vec<Value>> {
+        // The question past the opening that calls the lamp ([`search::past_address`]).
         let expression = query
+            .map(search::past_address)
             .filter(|q| !q.trim().is_empty())
             .map(|q| search::query_with(q, second));
         if let Some(None) = expression {
@@ -1856,11 +1858,12 @@ fn similar(
     let mut found = vec![];
     let mut bytes = 0;
     for record in records.iter().take(MAX_RECORDS) {
+        // A heard line past the opening that calls the lamp; a kept thing's words whole.
         let words = match record["kind"].as_str() {
-            Some("kept") => &record["text"],
-            _ => &record["heard"],
+            Some("kept") => record["text"].as_str(),
+            _ => record["heard"].as_str().map(search::past_address),
         };
-        let Some(query) = words.as_str().and_then(|w| search::query_with(w, true)) else {
+        let Some(query) = words.and_then(|w| search::query_with(w, true)) else {
             continue;
         };
         let rows = statement

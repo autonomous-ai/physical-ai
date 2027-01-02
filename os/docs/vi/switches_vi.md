@@ -604,10 +604,74 @@ bắt đầu nghe. Nếu nhận nhầm tiếng gọi, đèn có thể liếc dù
 
 Luôn chạy khi bộ nhớ Days đang dùng. Một lần `search` của chính người đã biết có
 `"fused":true` (điều mà truy xuất có từ của giọng nói gửi) xếp ba danh sách
-cùng nhau bằng reciprocal-rank fusion (k = 60): kết quả theo từ, kết quả tìm
+cùng nhau bằng reciprocal-rank fusion: kết quả theo từ, kết quả tìm
 theo nghĩa (`PAI_MEMORY_SEMANTIC`, dưới đây) và các dòng có một từ viết hoa của
 câu hỏi ("Gull and Lantern"; #10672: theo thứ tự của kết quả theo từ, rồi các
-dòng như vậy khác, mới nhất trước, không theo số tên một dòng có). Mỗi danh
+dòng như vậy khác, mới nhất trước, không theo số tên một dòng có). Điểm của
+một dòng là tổng 1/vị trí (từ 1) của nó trong mỗi danh sách, nên dòng đứng
+đầu một danh sách bằng hai dòng đứng thứ hai ở hai danh sách; với công thức
+thường dùng 1/(60 + vị trí), hai danh sách 200 dòng cùng có một dòng ở đâu đó
+trong 60 dòng đầu đã đẩy nó lên trên dòng mà chỉ tìm theo nghĩa thấy đầu tiên.
+Lời mở đầu gọi đèn ("Hey Lamp, ...", "Okay, hey Lamp, ...", "Hello Lamp,
+...", "Lamp ơi, ...", "Lamp, ...", "Lamp: ...", "Lamp - ..."), mà mọi dòng
+nghe được và câu hỏi của mind đều mở đầu bằng nó, được bỏ qua theo một luật
+duy nhất, `pai_msgs::address::past_address`: chính `SOUNDS`, `GREETINGS` (một
+hay nhiều lần: "Hey, hey Lamp, ...") và tên đèn của phần nghe, lần lượt từng
+lời gọi ("Hey Lamp. Hey Lamp, where ..."). "ơi" đứng sau một khoảng trắng, ở
+mọi dạng Unicode (so sánh ở dạng dựng sẵn, NFC) hoặc viết "oi" bằng chữ thường
+không dấu; "ổi" (quả ổi), "ối" và "ới" là từ thường. Các dấu sau một tên đứng
+riêng là `, . ! ? : ; … -` và các gạch ngang. Tên kết thúc ở một khoảng trắng
+hay một dấu câu ("Lamp-post", "Lamp's" là từ thường; trong trí nhớ là
+`search::past_address`). Khi còn đọc cả lời mở đầu,
+"Lamp" khớp mọi dòng, mỗi kết quả theo từ bị tính hai lần như một tên, và các
+dòng ngắn có tên đèn ("Hey, Lamp. Thanks, Lamp.") thành gần nghĩa nhất; một
+dòng chỉ tìm theo nghĩa thấy đứng thứ 65 đến 112 trong 200
+(kit-minilm-share-0101 trên Nova, 1/1/2027). "lamp" ở chỗ khác vẫn là một từ
+("where is my lamp?", "Lamp oil, where ..."), lời gọi ở cuối câu cũng vậy
+("where are my keys, Lamp?"), không được bỏ qua; lời gọi không có gì theo sau
+("Hey Lamp.") được đọc nguyên.
+
+Chỉ bỏ qua lời mở đầu ở chỗ từ là một câu hỏi hay một dòng nghe được đem so
+với dòng khác:
+- câu hỏi, một lần ở nơi nó được đọc đầu tiên: truy xuất cùng căn phòng
+  (`Days::recall_with_room`), truy xuất chỉ các dòng của người đó
+  (`Days::find_more`, qua `recall_wider_more`), tìm kiếm hay gợi ý của lượt
+  (`Days::search_wider_more` cùng `meaning_query`), các mục ban đêm
+  (`Days::nightly_find`) và câu hỏi của ghi chú cuộc nói chuyện
+  (`Days::talk_notes`); nên cả câu truy vấn theo từ, tên, tên theo vai của
+  `find_more_fused` và câu hỏi theo nghĩa, cả `op: semantic` qua
+  `Days::semantic_find_within`;
+- câu hỏi chỉ còn từ thông dụng sau lời mở đầu ("what do you remember about
+  me?") được hỏi riêng theo nghĩa, kết quả được gộp với danh sách theo từ
+  rỗng; không có tìm theo nghĩa thì không thấy gì, như trước đây. Câu hỏi
+  trống không hỏi gì, dù câu hỏi theo nghĩa là gì, trừ một ngày được hỏi với
+  `day_lines`, thì vẫn trả các dòng của ngày đó như trước;
+- tên của các dòng trong danh sách tên (`find_more_fused`);
+- dòng nghe được đem so như lời của người: kéo lời sửa (`Days::pull_scan`,
+  `follows_up`), `newer_first` (`person_lines`, `Days::earlier_entries`,
+  `corrected_by`), các dòng kể tiếp (`Days::changed_by`, `changes_what`), các
+  quan sát liên quan của một việc tidy (tìm kiếm liên quan của
+  `Days::conversation_end_with`), phần đọc ban đêm một dòng nghe được
+  (`nightly.rs`, `query_with` của nó) và phần kiểm tra lời người nói của tidy
+  (`tidy::said_by_the_person`: "Hey Lamp, yes." và một dòng chỉ có lời gọi,
+  "Hey Lamp." (`pai_msgs::address::address_alone`), không nói gì của riêng
+  người đó; tên đèn không phải từ của người cũng không phải từ chỉ đèn nói, cả trong
+  sở thích ban đêm);
+- các dòng mà một lần quên chạm tới, khi so với từ của điều bị quên: đường đi
+  của nó (`days::heard_body`: `selective_rows` của lần quên có chọn lọc và
+  `room_from_citing` của lần quên tất cả) và các bản sao của nó, nên quên một
+  điều về cái đèn không xoá mọi dòng nghe được có liên kết, cũng không xoá dòng
+  không liên kết "Hey Lamp, my coat is blue." khi quên "The lamp is blue." đã
+  giữ; toàn văn của một bản sao vẫn được so nguyên.
+
+Không bao giờ bỏ qua: chính lời của một điều đã giữ hay một quan sát ("Lamp,
+desk and chair are in the van."), và các từ mà một lần quên giữ lại của một
+dòng cho các trang (`walk_words`: dòng chỉ có lời gọi vẫn giữ "hey" và
+"lamp", nên trang của ngày đó không bao giờ bị xoá cả trang, #8031). Chỉ mục
+từ, vốn giữ nguyên mỗi dòng nghe được, và các vector đã lưu không đổi: câu hỏi
+có từ "lamp" thấy dòng về cái đèn trước các dòng mà "Lamp" chỉ ở lời mở đầu,
+nhưng một dòng nói lại tên đèn sau đó ("Hey, Lamp. Thanks, Lamp.") vẫn có thể
+đứng trước. Mỗi danh
 sách chỉ giữ những dòng mà tìm theo từ
 có thể trả: cùng người, ngày, loại, và không bao giờ là cuộc trò chuyện đang
 diễn ra (`not_ids`). Gợi ý của một lượt chỉ gửi `fused` khi có
