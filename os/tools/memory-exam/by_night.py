@@ -15,6 +15,10 @@ thing worth knowing later, as many as it wants; then it holds its lines against 
 model are the third sitting's, and only what is searched differs.** What stands before the talk at every line (`standing`) is as in all sittings.
 A line whose time lies outside its piece is left out and counted. PIECES keeps what was written before and after the second reading. People's words stay in these files, on the machine this runs on, but for the model asked; it prints numbers alone.
 
+`--numbered` (the sixth sitting, #13470 8302191219): every entry has a number in its piece, and each line of the night ends with those it was made of. A forget and the search for the very words stand on them. The line keeps the log's ids of
+these entries, so proofs can be counted. Told as well: lines with no number, numbers that are none of the piece, and how many of a line's words stand in the entries it names, beside the same for entries 40 further on, which is what chance finds.
+`--once`: one sentence more on the page, that what came once counts as much as what came a hundred times. Each of the two by itself, or nobody knows what helped. PIECES and NIGHTS have to be new ones for each.
+
 **Bar, the PM's, set before any run:** as many right as the third sitting, less five; and of what it answers about the week no smaller part right."""
 import concurrent.futures
 import datetime
@@ -51,6 +55,11 @@ What came again and again is one line, with how often. A line of somebody's that
 CHECK = WHAT % "At night you wrote down what your day came to, in a hurry, and now you read it once more." + """
 Behind it stands what you wrote. Hold each of your lines against what happened: is the time right, was it so, was it said as surely as that, and by or to whom it says? Write all your lines once more in the same form, in the same order: \
 what isn't so is put right or left out, and everything else stays word for word. Put nothing new in, and write nothing beside the lines."""
+ONCE = " What you saw or heard only once counts as much as what came a hundred times: somebody who passed, a thing in a hand, a gesture."
+NUMBERED = """
+Each thing below has a number in front. Behind each of your lines stand, in square brackets, the numbers of those it was made of, all of them and no others: HH:MM what it was [12] or [12, 15, 16]. Of what came very often the first, the last and a few between are enough."""
+KEEPS = " The numbers in square brackets belong to the line: put them right too where they name something else."
+MADE_OF = re.compile(r"\s*\[([\d\s,;#–-]+)\]\W*$")
 LINE = re.compile(r"^\W*(\d{1,2}):(\d\d)(?::\d\d)?(?:\s*(?:to|until|-|–)\s*(\d{1,2}):(\d\d)(?::\d\d)?)?[\s:,*–-]*(\S.*)$")
 
 
@@ -77,11 +86,32 @@ def name_of(piece):
     return third.mark(json.dumps([[thing["at"], thing["text"]] for thing in piece]))
 
 
-def told(piece):
-    return f"{of_day(piece[0]['at']):%A, %-d %B %Y, from %H:%M} to {of_day(piece[-1]['at']):%H:%M}:\n" + "\n".join(third.line(thing) for thing in piece)
+def told(piece, numbered=False):
+    lines = (f"{at}. {third.line(thing)}" if numbered else third.line(thing) for at, thing in enumerate(piece, 1))
+    return f"{of_day(piece[0]['at']):%A, %-d %B %Y, from %H:%M} to {of_day(piece[-1]['at']):%H:%M}:\n" + "\n".join(lines)
 
 
-def lines_of(text, piece):
+def made_of(what, piece):
+    """(the line without its numbers, those of them that are in the piece, how many aren't)"""
+    match = MADE_OF.search(what)
+    if not match:
+        return what, [], 0
+    numbers = []
+    for one in re.split(r"[\s,;]+", match[1].replace("#", "").strip(" ,;")):
+        ends = [int(end) for end in re.split(r"[–-]", one) if end]
+        numbers += range(ends[0], ends[-1] + 1) if len(ends) == 2 and ends[0] <= ends[1] < ends[0] + 500 else ends
+    good = sorted({number for number in numbers if 1 <= number <= len(piece)})
+    return what[:match.start()].rstrip(), good, len(set(numbers)) - len(good)
+
+
+def shared(text, piece, numbers):
+    """Of the words of a line, the part that stands in the entries named; none without words or entries."""
+    its = time_of.words(text)
+    there = set().union(*(time_of.words(piece[number - 1]["text"]) for number in numbers)) if numbers else set()
+    return len(its & there) / len(its) if its and numbers else None
+
+
+def lines_of(text, piece, numbered=False):
     """([thing of the night], lines that are none, lines out of their stretch)"""
     day, found, none, outside = of_day(piece[0]["at"]).replace(hour=0, minute=0, second=0, microsecond=0), [], 0, 0
     first, last = piece[0]["at"] - SLACK_MS, max(thing["end"] for thing in piece) + SLACK_MS
@@ -95,8 +125,14 @@ def lines_of(text, piece):
         if not first <= begins <= last or not begins <= ends <= last:
             outside += 1
             continue
-        what = match[5].strip()
-        found.append({"at": round(begins), "end": round(ends), "times": 1, "sort": "night", "text": f"until {of_day(ends):%H:%M}: {what}" if ends > begins else what, "rows": []})
+        what, numbers, wrong = made_of(match[5].strip(), piece) if numbered else (match[5].strip(), [], 0)
+        if not what:
+            none += 1
+            continue
+        found.append({"at": round(begins), "end": round(ends), "times": 1, "sort": "night", "text": f"until {of_day(ends):%H:%M}: {what}" if ends > begins else what, "rows": sorted({row for number in numbers for row in piece[number - 1]["rows"]})})
+        if numbered:
+            far = [(number + 39) % len(piece) + 1 for number in numbers]
+            found[-1]["made"] = {"of": len(numbers), "none of the piece": wrong, "shared": shared(what, piece, numbers), "by chance": shared(what, piece, far) if len(piece) > 80 else None}
     return found, none, outside
 
 
@@ -123,22 +159,23 @@ def call(asked):
     raise RuntimeError(why)
 
 
-def written(piece, ask):
+def written(piece, ask, numbered=False, once=False):
     """[{"wrote", "read", "things"}], in order: one, or one for each half where an answer had no room to end."""
-    happened = told(piece)
-    wrote, ended = ask([{"role": "system", "content": WRITE}, {"role": "user", "content": happened}])
+    happened = told(piece, numbered)
+    page, check = WRITE + ONCE * once + NUMBERED * numbered, CHECK + KEEPS * numbered
+    wrote, ended = ask([{"role": "system", "content": page}, {"role": "user", "content": happened}])
     if ended:
-        read, ended = ask([{"role": "system", "content": CHECK}, {"role": "user", "content": f"{happened}\n\nWhat you wrote of it:\n{wrote}"}])
+        read, ended = ask([{"role": "system", "content": check}, {"role": "user", "content": f"{happened}\n\nWhat you wrote of it:\n{wrote}"}])
     if ended:
         return [{"wrote": wrote, "read": read, "things": len(piece)}]
     if len(piece) < 2:
         raise RuntimeError("no end")
     half = len(piece) // 2
-    return written(piece[:half], ask) + written(piece[half:], ask)
+    return written(piece[:half], ask, numbered, once) + written(piece[half:], ask, numbered, once)
 
 
-def write_one(piece, ask):
-    return {"piece": name_of(piece), "parts": written(piece, ask)}
+def write_one(piece, ask, numbered=False, once=False):
+    return {"piece": name_of(piece), "parts": written(piece, ask, numbered, once)}
 
 
 def parts_of(row, piece):
@@ -149,12 +186,12 @@ def parts_of(row, piece):
         at += part["things"]
 
 
-def write(table, kept, nights, dry=False, ask=call):
+def write(table, kept, nights, dry=False, ask=call, numbered=False, once=False):
     os.umask(0o077)
     things = sorted(time_of.rows_of(table), key=lambda thing: thing["at"])
     every, sizes = pieces(things), []
     for piece in every:
-        sizes.append(len(told(piece)))
+        sizes.append(len(told(piece, numbered)))
     days = sorted({of_day(piece[0]["at"]).date() for piece in every})
     print("things", len(things), "| days", len(days), f"{days[0]:%a %-d %b} to {days[-1]:%a %-d %b}", "| pieces", len(every), "| calls", 2 * len(every), "| letters a piece, middle", sorted(sizes)[len(sizes) // 2], "most", max(sizes), "all", sum(sizes))
     if dry:
@@ -163,7 +200,7 @@ def write(table, kept, nights, dry=False, ask=call):
     missing = [piece for piece in every if name_of(piece) not in have]
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", answer.AT_ONCE))) as pool, open(kept, "a", encoding="utf-8") as to:
-        asked = [pool.submit(write_one, piece, ask) for piece in missing]
+        asked = [pool.submit(write_one, piece, ask, numbered, once) for piece in missing]
         for one in concurrent.futures.as_completed(asked):
             try:
                 row = one.result()
@@ -180,7 +217,7 @@ def write(table, kept, nights, dry=False, ask=call):
     parts = [one for piece in every for one in parts_of(have[name_of(piece)], piece)]
     for part, piece in parts:
         for which in count:
-            found, none, outside = lines_of(part[which], piece)
+            found, none, outside = lines_of(part[which], piece, numbered)
             for at, more in enumerate((len(found), none, outside, sum(len(thing["text"]) for thing in found))):
                 count[which][at] += more
             night += found if which == "read" else []
@@ -190,6 +227,12 @@ def write(table, kept, nights, dry=False, ask=call):
         print(f"{name}: lines {lines} | letters {letters}, {100 * letters / max(1, sum(sizes)):.1f} of 100 of what happened | no line of ours {none} | out of their stretch, left out {outside}")
     empty = sum(not lines_of(part["read"], piece)[0] for part, piece in parts)
     lines, none, *_ = count["read"]
+    if numbered and night:
+        made = [thing["made"] for thing in night]
+        middle = lambda name: (lambda all_: f"{100 * sum(all_) / len(all_):.0f}" if all_ else "-")([one[name] for one in made if one[name] is not None])  # noqa: E731
+        with_, pointed = [one for one in made if one["of"]], sum(one["of"] for one in made)
+        print(f"lines with their numbers {len(with_)} of {len(made)} | numbers a line, middle {sorted(one['of'] for one in with_)[len(with_) // 2] if with_ else '-'} | numbers that are none of the piece {sum(one['none of the piece'] for one in made)} of {pointed + sum(one['none of the piece'] for one in made)}"
+              f" | of a line's words, of 100, in the entries it names {middle('shared')}, by chance {middle('by chance')}")
     print(f"pieces halved, as an answer had no room to end, {sum(len(have[name_of(piece)]['parts']) > 1 for piece in every)}: {len(parts)} in all, none cut off | with no line at all {empty}")
     if empty * 10 > len(parts) or none * 5 > lines:
         print("NOT FIT to be answered from: the form wasn't kept. Please say so before the 200 are asked")
@@ -209,6 +252,14 @@ def test():
     found, none, outside = lines_of("09:00 a green bottle stood by the lamp\n- 09:10 to 09:30: two talked about a boat [played]\nNothing else.\n\n14:00 never was\n09:40 to 09:20 backwards\n**09:45** everyone left\n25:00 no hour", piece)
     assert [one["text"] for one in found] == ["a green bottle stood by the lamp", "until 09:30: two talked about a boat [played]", "everyone left"], found
     assert (none, outside) == (2, 2) and found[1]["end"] - found[1]["at"] == 20 * 60_000
+    assert made_of("two spoke of a boat [2, 3]", piece) == ("two spoke of a boat", [2], 1)
+    assert made_of("it went on [1-2]", piece) == ("it went on", [1, 2], 0) and made_of("a line [played]", piece) == ("a line [played]", [], 0), "a mark is no number"
+    assert made_of("a song [played] [#1; 2].", piece)[:2] == ("a song [played]", [1, 2])
+    named = lambda n: f"{'bdfgklmnpr'[n // 10]}a{'bdfgklmnpr'[n % 10]}ork"  # noqa: E731
+    many = [thing(n / 10, f"{named(n)} stood there", rows=[f"r{n}"]) for n in range(100)]
+    (one,), _, _ = lines_of(f"09:01 {named(9)}, {named(10)} [10, 11, 400]", many, numbered=True)
+    assert one["text"] == f"{named(9)}, {named(10)}" and one["rows"] == ["r10", "r9"] and one["made"]["none of the piece"] == 1 and one["made"]["shared"] > .6 > one["made"]["by chance"], one
+    assert told(many, True).splitlines()[1].startswith("1. 09:00") and told(many).splitlines()[1].startswith("09:00")
     with tempfile.TemporaryDirectory() as folder:
         place = lambda name: str(pathlib.Path(folder) / name)  # noqa: E731
         time_of.write(place("table"), piece)
@@ -243,6 +294,10 @@ def test():
         assert write(place("table"), place("pieces"), place("nights"), ask=short) == 0
         assert [one["text"] for one in time_of.rows_of(place("nights"))] == ["a bottle", "everyone left"], "what had no room is written in halves, and no end is lost"
         os.remove(place("pieces"))
+        pages = []
+        assert write(place("table"), place("pieces"), place("nights"), ask=lambda messages: (pages.append(messages[0]["content"]), ("09:00 a green bottle [1]", True))[1], numbered=True, once=True) == 0
+        assert ONCE in pages[0] and NUMBERED in pages[0] and KEEPS in pages[1] and time_of.rows_of(place("nights"))[0]["text"] == "a green bottle"
+        os.remove(place("pieces"))
         assert write(place("table"), place("pieces"), place("nights"), ask=lambda _: ("09:00 and th", False)) == 1, "a thing that never ends is a failure, not a night"
     print("test ok")
 
@@ -251,7 +306,7 @@ if __name__ == "__main__":
     given = sys.argv[1:]
     if given == ["--test"]:
         test()
-    elif given[:1] == ["write"] and len(given) in (4, 5) and given[4:] in ([], ["--dry"]):
-        sys.exit(write(*given[1:4], dry=len(given) == 5))
+    elif given[:1] == ["write"] and len(given) >= 4 and set(given[4:]) <= {"--dry", "--numbered", "--once"}:
+        sys.exit(write(*given[1:4], dry="--dry" in given, numbered="--numbered" in given, once="--once" in given))
     else:
         sys.exit(__doc__)
