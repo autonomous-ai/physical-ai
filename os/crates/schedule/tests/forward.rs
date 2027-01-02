@@ -658,7 +658,11 @@ fn an_every_that_the_build_in_homes_would_refuse_is_stored_as_one_it_does_not_kn
         (every(60, Some(("08:30", "18:00"))), "every"),
         (every(60, Some(("08:30", "08:30"))), "every"),
     ] {
-        let (disk, request, response) = fixture(when.clone());
+        let disk = Memory::default();
+        let mut engine = Engine::open(disk.clone(), "Etc/UTC", &now(0), STORE).unwrap();
+        engine.allow_every(true);
+        let request = set(&engine, when.clone());
+        let response = engine.answer(request.clone(), &now(0)).unwrap();
         let bytes = disk.load().unwrap();
         let value = snapshot(&disk);
         let repeat = &value["items"][0]["deadline"]["repeat"];
