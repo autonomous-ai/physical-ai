@@ -1,0 +1,4 @@
+trace-id | path=None | memos.api.lifecycle - ERROR - lifecycle.py:26 - shutdown_components - Failed to run mem_scheduler.rabbitmq_close during API shutdown
+Traceback (most recent call last):
+AttributeError: 'OptimizedScheduler' object has no attribute '_io_loop_thread'
+memos: 2034 adds, {"unread": 0, "no_embedding": 0, "searches_failed": 0}

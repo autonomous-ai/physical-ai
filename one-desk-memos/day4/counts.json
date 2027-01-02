@@ -1,0 +1,33 @@
+{
+ "arm": {
+  "name": "memos",
+  "version": "2.0.33",
+  "settings": {
+   "told": 20,
+   "mode": "fast",
+   "lines_an_add": 2,
+   "async_mode": "sync",
+   "embedding": "bge-m3",
+   "reranker": "cosine_local",
+   "graph": "neo4j-community 5.26.6",
+   "vectors": "qdrant 1.15.3"
+  }
+ },
+ "exit": 0,
+ "questions": 90,
+ "answer_in_what_was_found": "0 of 0",
+ "of_them_changed_facts": "0 of 0",
+ "only_the_old_value_found": 0,
+ "a_source_line_found": "0 of 0",
+ "forgotten_words_found": 0,
+ "forgets": [],
+ "talks": 2034,
+ "talks_that_left_no_memory": 109,
+ "ask_ms_median": 1059.8,
+ "ask_ms_p95": 1337.5,
+ "characters_found_median": 3716,
+ "load_s": 1621.0,
+ "lines": 4014,
+ "asked_inside_a_talk": 0,
+ "cannot": {}
+}
