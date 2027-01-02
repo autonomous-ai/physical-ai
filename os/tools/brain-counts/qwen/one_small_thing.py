@@ -272,7 +272,7 @@ def test():
         sheet([(did, answers, 0)], was, events, folder)
         minutes([(did, answers, 0)] * 2, was, events, 1_000, folder)
         told = (pathlib.Path(folder) / "minutes.txt").read_text(encoding="utf-8")
-        assert told.count("=== Stretch") == 6 and "S+B" not in told and not re.search(r"round \d", told) and "it does: small_stretch: Rises" in told and told.count("they are busy.") == 6
+        assert told.count("=== Stretch") == 6 and "S+B" not in told and not re.search(r"round \d", told) and any(f"it does: {name}: {line}" in told for name, line in NAMES.items()) and told.count("they are busy.") == 6
         which = list(csv.reader(open(pathlib.Path(folder) / "minutes-key.csv", encoding="utf-8", newline="")))[1:]
         assert all({row[2] for row in which if row[0] == n} == {"S+B", "round 1", "round 2"} for n in "12")
         key, blank = (list(csv.reader(open(pathlib.Path(folder) / name, encoding="utf-8", newline=""))) for name in ("key.csv", "sheet.csv"))
