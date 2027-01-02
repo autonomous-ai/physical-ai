@@ -256,7 +256,7 @@ pai program logs reflex
 pai program stop reflex
 ```
 
-With a real robot, first find it with `pai robot ls` and choose it with `pai robot use NAME`. Use a network you trust: anyone on it can control the robot.
+With a real robot, first choose it by its network name, such as `pai robot use lamp-1a2b`. That adds it too. Use a network you trust: anyone on it can control the robot.
 
 https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
 

@@ -122,7 +122,7 @@ program and returns its events. Only run code you trust. Preview the files with
 | a gesture the body hasn't, a colour or level the ring hasn't, a move that doesn't begin and end at 0 | `ValueError` at once, nothing sent |
 | a frame that isn't five numbers, a request that isn't a dict | `TypeError` at once, nothing sent |
 | a frame past a joint's reach | a warning, and the joint goes only as far as it reaches; `ValueError` where `body/limits` gives the joint a `reach` |
-| a lamp that says no clock (no `expression/state`) | `light` raises `ServiceError` |
+| a lamp that has said no clock yet (`expression/state`) | `light` raises `ServiceError` |
 | a topic or service this lamp hasn't | `pai.UnknownTopic` or `pai.UnknownService`, with the name near it |
 | no word in time | `pai.Timeout`; no lamp, or a lost connection, `pai.NotConnected` |
 

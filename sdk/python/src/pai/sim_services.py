@@ -45,6 +45,12 @@ SOCKETS = {  # what robot/socket reaches (services.rs Sockets::streams), each th
     "/run/pai-tasks/think.sock": "think/fast",
 }
 
+NO_SKILLS = "this virtual robot can't run skills"
+RUNS_SKILLS = (
+    "To see it run, deploy it to a real robot, or to the full virtual lamp: "
+    "https://github.com/autonomous-ai/physical-ai/blob/main/os/crates/sim/README.md#without-a-build-or-docker"
+)
+
 DANCE = {
     "name": "dance",
     "description": "Dance for a moment.",
@@ -152,7 +158,7 @@ class SimServices:
 
     def _skill_call(self, request: Any) -> dict[str, Any]:
         if request.get("name") != DANCE["name"]:
-            return {"ok": False, "error": "This virtual robot cannot run deployed skills. Choose a real robot."}
+            return {"ok": False, "error": f"{NO_SKILLS}. {RUNS_SKILLS}"}
         return {"ok": True, "result": {"next": "Say one short line."}}
 
     def _schedule(self, request: Any) -> dict[str, Any]:
@@ -217,14 +223,14 @@ class SimServices:
         skill = {"name": name, "version": _version(files), "sha256": digest.hexdigest()}
         with self._lock:
             self._pushed[name] = {
-                **skill, "tool": None, "on": True, "loads": None,
+                **skill, "tool": None, "on": False, "loads": NO_SKILLS,
                 "pushed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
                 "pushed_at_unix_ms": int(now * 1000),
             }
         return {
             "ok": True,
-            "skill": {**skill, "on": True, "held": None, "asks": [], "shown": []},
-            "said": "The virtual robot saved the skill. To run it, deploy it to a real robot.",
+            "skill": {**skill, "on": False, "held": NO_SKILLS, "asks": [], "shown": []},
+            "said": f"It is saved here, and nothing will happen. {RUNS_SKILLS}",
         }
 
     def _list(self, request: Any) -> dict[str, Any]:
