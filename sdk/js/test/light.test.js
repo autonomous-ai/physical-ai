@@ -70,6 +70,24 @@ test("a renewal waiting for the clock cannot reclaim a released light", async ()
   assert.equal(glow._timer, null);
 });
 
+test("a light asked for while the robot is silent counts on from the clock it said", async () => {
+  const { robot, requests } = recordingRobot();
+  robot._clockIn("expression/state", { stamp: { clock_id: "test", at_us: 5_000_000 } }, performance.now() - 3000);
+  robot.latest = async () => null; // silent
+  await robot.light("blue", 4, 1);
+  assert.equal(requests[0].clock_id, "test");
+  assert.ok(Math.abs(requests[0].until_us - 9_000_000) < 500_000, String(requests[0].until_us));
+});
+
+test("a computer that slept asks by the robot's clock now, never by the one kept", async () => {
+  const { robot, requests } = recordingRobot();
+  robot._clockIn("expression/state", { stamp: { clock_id: "test", at_us: 5_000_000 } }, performance.now());
+  const night = 8 * 3600 * 1_000_000; // eight hours on the robot, a moment here
+  robot.latest = async () => robot._clockIn("expression/state", { stamp: { clock_id: "test", at_us: night } }, performance.now());
+  await robot.light("blue", 4, 1);
+  assert.ok(requests[0].until_us >= night);
+});
+
 test("two robots in one process do not reuse the same light claim", async () => {
   const first = recordingRobot();
   const second = recordingRobot();
