@@ -115,7 +115,11 @@ Work its agent has and hasn't begun waits for its `turn` too, for as long as oth
 (`Direct::waits`): OpenClaw, Codex and Claude Code do one at a time.
 The thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
 or with no line, is the lamp's own, refused while `gate/hold` or the world
-holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
+holds its moves (`held`, `world_holds`), and while work a person asked of the
+same agent, not a skill, isn't over (`persons_work_under_way`): begun, it was a
+second turn in their session beside their job, and repeated it (task 339 on
+lamp-74ff, 29 Dec). Their work that waits for their answer to a question holds
+it too. That it began is on `tasks/progress`,
 where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
 on `act/progress` as a goal's is.
 

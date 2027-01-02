@@ -161,6 +161,19 @@ impl Door {
                 return self.tell(&ask, Went::Dropped, Some(why));
             }
         };
+        // Nor does the lamp's own begin while a person's job holds that agent (its engine's
+        // `persons_work_under_way`).
+        let persons_under_way = asked.cause.is_none()
+            && (store.lock().expect("store").started.values()).any(|work| {
+                work.going()
+                    && work.cause.is_some()
+                    && work.skill.is_none()
+                    && work.on.as_deref() == Some(on.as_str())
+            });
+        if persons_under_way {
+            eprintln!("pai-sim: --tasks: {topic} answered: a person's work holds that agent");
+            return self.tell(&ask, Went::Dropped, Some("persons_work_under_way"));
+        }
         let mut start = json!(asked);
         start["op"] = json!("prepare");
         start["text"] = start["words"].take();

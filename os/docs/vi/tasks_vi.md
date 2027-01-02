@@ -89,7 +89,10 @@ việc kết thúc ([0.363](../contract/0.363.md)): nó được giữ cùng vi�
 `tasks/progress`. Yêu cầu của luồng suy nghĩ
 chờ `call/verdict` về câu nói của nó; câu không nói với đèn, hoặc không có câu
 nào, thì đó là việc của chính đèn, và bị từ chối khi `gate/hold` hoặc world
-đang giữ chuyển động (`held`, `world_holds`). Việc đã bắt đầu có trên
+đang giữ chuyển động (`held`, `world_holds`), và khi việc một người đã nhờ chính
+agent đó, không phải một skill, chưa xong (`persons_work_under_way`): nếu bắt đầu, nó
+là lượt thứ hai trong phiên của họ, bên cạnh việc của họ, và đã làm lại việc đó (task 339
+trên lamp-74ff, 29/12). Việc của họ còn đợi họ trả lời một câu hỏi cũng vẫn giữ. Việc đã bắt đầu có trên
 `tasks/progress`, với `ask` là id của yêu cầu; kết thúc duy nhất của nó, hoặc
 lý do nó không bắt đầu, có trên `act/progress` như của một yêu cầu `tasks/run`.
 
