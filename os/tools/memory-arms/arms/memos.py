@@ -12,9 +12,11 @@ Its settings are docker/.env.example's, but for the model and the embedding; ../
   as `/scheduler/wait` then says "idle" at once. So each add is through when it answers.
 - One cube for the whole room: a question may be about anybody.
 - It tells each memory's words, as its makers' benchmarks do. It says which add a memory came from, not which line, so `ids` is empty.
-- An add that left no memory is counted in `empty`. A search that fails ends the run: nothing found always means it found nothing.
-- When its model doesn't answer, MemOS keeps the bare words as a memory and reports no error. The arm counts that in its log and says it at the end:
-  more than a few, and the number belongs in no table.
+- An add that left no memory is counted in `empty`. A search that fails is answered as if nothing were found, so the arm looks into the log, asks
+  again, and ends the run at the third time: nothing found always means it found nothing.
+- When its model doesn't answer, MemOS keeps the bare words as a memory and reports no error. When the
+  embedding doesn't, it keeps a memory that no search by meaning finds, and reports none either; by itself it waits 5 s for it, here 900. The arm
+  counts both in its log and says them at the end: more than a few, and the number belongs in no table.
 - Forget: each memory of an add that held such a line goes by its own `delete_memory`, and the other line is added again."""
 import concurrent.futures, contextlib, json, os, signal, socket, subprocess, sys, time, urllib.error, urllib.request
 from datetime import datetime
@@ -25,8 +27,8 @@ PORT = int(os.environ.get("MEMOS_PORT", "18960"))  # its server; then Neo4j's tw
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 TOLD, AT_ONCE, WORKERS = 20, 2, 10  # TOPK, batch_size and WORKERS of evaluation/scripts/run_locomo_eval.sh and its ingestion
 ROOM, WORD = "room", "only-on-this-machine"
-OUTSIDE = "import socket; socket.create_connection(('1.1.1.1', 443), 4)"
-NAME = "import socket; socket.getaddrinfo('example.com', 443)"
+TRY = "import socket\ntry: {}\nexcept OSError: print('refused')"  # silence is no pass: a Python that can't start behind the lock has tried nothing
+WAYS = {"reach the outside": "socket.create_connection(('1.1.1.1', 443), 4)", "look up a name outside": "socket.getaddrinfo('example.com', 443)"}
 
 
 def call(path, body, timeout=1800):
@@ -60,9 +62,9 @@ class MemOS:
                 if door.connect_ex(("127.0.0.1", port)) == 0:
                     raise SystemExit(f"memos: port {port} is another program's; MEMOS_PORT takes the first of five others")
         self.shut = ["sandbox-exec", "-f", os.path.abspath(os.environ["SANDBOX"])]
-        for way, what in ((OUTSIDE, "reach the outside"), (NAME, "look up a name outside")):
-            if subprocess.run([*self.shut, sys.executable, "-c", way], stderr=subprocess.DEVNULL).returncode == 0:
-                raise SystemExit(f"memos: the sandbox lets it {what}; ../memos/shut.sb doesn't")
+        for what, way in WAYS.items():
+            if subprocess.run([*self.shut, sys.executable, "-c", TRY.format(way)], capture_output=True, text=True).stdout != "refused\n":
+                raise SystemExit(f"memos: it isn't shown that the sandbox won't let it {what}; ../memos/shut.sb is the one")
         self.embedding_answers()
         api, bolt, web, rest, grpc = range(PORT, PORT + 5)
         home = os.path.abspath(HOME)
@@ -90,7 +92,7 @@ class MemOS:
             **{f"{kind}_MODEL": model for kind in kinds},
             **{f"{whose}_API_{what}": value for whose in ("OPENAI", "QWEN", "MEMRADER") for what, value in (("KEY", "none"), ("BASE", broker))},
             "MOS_EMBEDDER_BACKEND": "universal_api", "MOS_EMBEDDER_MODEL": os.environ["EMBED_MODEL"], "MOS_EMBEDDER_API_BASE": os.environ["EMBED_URL"],
-            "MOS_EMBEDDER_API_KEY": "none", "EMBEDDING_DIMENSION": "1024", "MOS_RERANKER_BACKEND": "cosine_local",
+            "MOS_EMBEDDER_API_KEY": "none", "MOS_EMBEDDER_TIMEOUT": "900", "EMBEDDING_DIMENSION": "1024", "MOS_RERANKER_BACKEND": "cosine_local",
             "NEO4J_BACKEND": "neo4j-community", "NEO4J_URI": f"bolt://127.0.0.1:{bolt}", "NEO4J_USER": "neo4j", "NEO4J_PASSWORD": WORD, "NEO4J_DB_NAME": "neo4j",
             "MOS_NEO4J_SHARED_DB": "false", "QDRANT_HOST": "127.0.0.1", "QDRANT_PORT": str(rest), "MEMSCHEDULER_USE_REDIS_QUEUE": "false", "ENABLE_CHAT_API": "false"},
             f"http://127.0.0.1:{api}/health", 600)
@@ -133,9 +135,14 @@ class MemOS:
             self.adds += side_by_side.map(self.add, pairs)
 
     def ask(self, asked):
-        found = call("search", {"query": asked["text"], "user_id": ROOM, "readable_cube_ids": [ROOM], "top_k": TOLD, "mode": "fast",
-                                "reference_time": local(asked["at_ms"]).isoformat()})["data"]
-        return "\n".join(memory["memory"] for kind in ("text_mem", "pref_mem") for cube in found.get(kind) or [] for memory in cube["memories"])
+        for _ in range(3):
+            before = self.broken()["searches_failed"]
+            found = call("search", {"query": asked["text"], "user_id": ROOM, "readable_cube_ids": [ROOM], "top_k": TOLD, "mode": "fast",
+                                    "reference_time": local(asked["at_ms"]).isoformat()})["data"]
+            told = "\n".join(memory["memory"] for kind in ("text_mem", "pref_mem") for cube in found.get(kind) or [] for memory in cube["memories"])
+            if told or self.broken()["searches_failed"] == before:
+                return told
+        raise SystemExit("memos: a search failed three times; it tells that in memos.log alone, and answers as if it had found nothing")
 
     def forget(self, ids):
         kept, again = [], []
@@ -156,12 +163,15 @@ class MemOS:
             kept = call("get_all", {"user_id": ROOM, "mem_cube_ids": [ROOM], "memory_type": "text_mem"})["data"]
             places = json.dumps(kept, ensure_ascii=False).lower().count(words.lower())
             files = len(subprocess.run(["grep", "-rliaF", words, self.folder], capture_output=True, text=True).stdout.splitlines())
-        return {"places": places, "files": files, "talks": len(self.adds), "empty": sum(not made for _, made in self.adds), "given_again": self.again, "unread": self.unread()}
+        return {"places": places, "files": files, "talks": len(self.adds), "empty": sum(not made for _, made in self.adds), "given_again": self.again, **self.broken()}
 
-    def unread(self):
-        """How often its model gave no answer, or one that couldn't be read: then it keeps the bare words as a memory, or none, and says so in its log alone."""
+    def broken(self):
+        """What it says in its log alone: how often its model gave no answer, or one that couldn't be read (then it keeps the bare words as a
+        memory, or none), and how many memories it kept without an embedding, so that no search by meaning finds them."""
         with open(os.path.join(self.folder, "memos.log"), encoding="utf-8", errors="replace") as log:
-            return sum("Exception during chat generation" in row or "Failed to decode JSON" in row for row in log)
+            rows = log.read()
+        return {"unread": rows.count("Exception during chat generation") + rows.count("Failed to decode JSON"),
+                "no_embedding": rows.count("Error computing embedding for item"), "searches_failed": rows.count("Error in search_text")}
 
     def stop(self):
         for program in reversed(self.programs):
@@ -194,7 +204,7 @@ def main():
             elif op != "settle":  # each add is through when it answers
                 answer = {"cannot": f"no op {op}"}
             print(json.dumps(answer), flush=True)
-        print(f"memos: {len(arm.adds)} adds; its model gave no answer, or none that could be read, {arm.unread()} times", file=sys.stderr, flush=True)
+        print(f"memos: {len(arm.adds)} adds, {json.dumps(arm.broken())}", file=sys.stderr, flush=True)
     finally:
         arm.stop()
 

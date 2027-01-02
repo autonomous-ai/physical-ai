@@ -24,6 +24,11 @@ Neo4j and Qdrant beside it in the versions of their `docker/docker-compose.yml`,
   its memories were written.
 - **If its model can't be reached it reports no error and keeps the bare words as a memory.** Tried: an address where nobody answers, and the add came back as a success. The arm counts these in its log
   and says the number at the end. *More than a few, and the run is broken and not poor.*
+- **So it is with the embedding.** By itself it waits 5 s for it (`MOS_EMBEDDER_TIMEOUT`), three times; after that it keeps the memory without one, where no search by meaning finds it, and a search
+  answers as if it had found nothing. On a machine with other work that happens. Here it waits **900 s**; that changes no result, only how long it is given. The arm counts both, and a search that
+  fails three times ends the run.
+- **To hold it while our Qwen is another's:** `kill -STOP` on the arm's own process (`arms/memos.py`), a minute's wait until what it had begun is through, then the broker; `kill -CONT` behind it. A broker
+  that is gone while the arm runs fills the memory with bare words.
 - **Its page asks for what "the user" would remember,** and of the assistant only what the user took up. The lamp's own deeds and what it saw are the assistant's here. That may cost it, and it is its own.
 - It says which add a memory came from and not which line, so `ids` stays empty. When something changes, old and new both stay.
 - The README's step "create a memory cube" answers 400 here, as it wants a user first. Their benchmarks leave it out, and so does the arm.
