@@ -1199,6 +1199,21 @@ fn run(config: &Config, enable: bool, line: &str) -> (Value, String) {
     )
 }
 
+/// The arm's calibration (#13226) is a change like the others: off with them, in the words the app reads for it.
+#[test]
+fn the_arms_calibration_is_off_with_the_changes() {
+    let root = Root::new();
+    let (reply, journal) = run(&root.config(), false, r#"{"arm":"calibrate"}"#);
+    assert_eq!(
+        reply,
+        json!({"event": "refused", "why": change::OFF, "loose": false})
+    );
+    assert!(
+        journal.contains("the arm's calibration asked: ByHand"),
+        "{journal}"
+    );
+}
+
 /// On the socket systemd hands over, only pai-cloud may ask, as for the
 /// keys: a peer that isn't it (here, this test, outside
 /// `pai-cloud.service`) is refused before its line is read, and nothing

@@ -3152,6 +3152,45 @@ passes the key through to the lamp and never stores or logs it** (the
 backend's side, to be confirmed by them). The rest is in
 [own-keys.md](own-keys.md).
 
+### The arm calibrated from the app (`arm.calibrate.*`, #13226)
+
+"Calibrate arm" on the app's Lamp health page: a lamp that keeps asking for its
+folded arm to be folded gets its servos' zeros set again. With
+`PAI_SETTINGS_CHANGE=on`, like the other changes, on a lamp with an arm (as
+`pai-body.service` has it, and its own `lamp.env`) and with root's helper there to
+ask (`pai-setup-change.socket`): elsewhere `can` doesn't name the kinds, and the app
+shows no button. `pai-cloud` only passes lines on (`src/arm_calibrate.rs`); what
+is done is in [setup.md](setup.md), "The arm calibrated from the app".
+
+| kind | `data` | answer |
+|---|---|---|
+| `arm.calibrate.start` | `{"way": "quick" \| "calibrate", "request_id"}` | `starting` at once with the `request_id`, then every line below on this same kind, with it |
+| `arm.calibrate.finish` | `{"request_id"}` | `success` `{}`: the arm lies folded again and the hands are off. What comes of it is the start's next line |
+| `arm.calibrate.cancel` | `{"request_id"}` | `success` `{}`; the start then ends `refused` |
+
+One at a time: a second start is refused under its own `request_id`, and the
+first goes on; the same start brought twice by the broker is one. `quick` leaves the arm folded (20 s); `calibrate` has a person move
+every joint (2 to 3 minutes, 15 at most).
+
+Each line's `data` has an `event`, and the joints go by `base`, `shoulder`,
+`elbow`, `wrist` and `head`:
+
+| `event` | with | status |
+|---|---|---|
+| `loose` | | `starting` |
+| `done` | `joint`, `left` | `starting` |
+| `waiting` | `left`, after 25 s without a step, then ever more seldom, at most 200 s apart | `starting` |
+| `all_done` | said again like `waiting` | `starting` |
+| `again` | `why`: `not_done` (with `left`), `moving`, `not_folded` and `not_straight` (both with `joint`, a list). Said again like `waiting` while nobody is at the lamp | `starting` |
+| `set` | `joint`, `was`, `now` | `starting` |
+| `numbers` | `text`: every joint's number and zero on one line, for a report | `starting` |
+| `starting` | the arm starts; it is no longer loose | `starting` |
+| `up`, `nothing_to_do` | | `success`, the last |
+| `refused` | `why`, `loose` | `failure`, with `why` as its `error`, the last |
+
+A helper that is gone without a last word, or says nothing for 6 minutes, is
+said as `refused`, too.
+
 ## Setup done, told to the app (#5812, `onboarding.done`)
 
 Once per lamp setup, the app is told the lamp's first talk is over, so it opens Skills. On with `PAI_CLOUD=on` and a

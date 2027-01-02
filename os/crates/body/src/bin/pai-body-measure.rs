@@ -5,7 +5,7 @@
 use pai_body::calibration::UnitId;
 use std::{ffi::OsString, path::PathBuf};
 
-const USAGE: &str = "pai-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--write ABSOLUTE_FILE] [--seated | --low-stand]\n\nThe factory's per-lamp body step: reads the lamp at rest with torque off (pai-body-inspect's\nread-only plan: no register writes, no torque, no motion) and prints this lamp's own\nlamp.env (BODY_POSES: --home, --folded-arm, --stand, --pitch-window, --torque). With --write\nit also writes that file, which must not exist yet (/etc/pai/body/lamp.env on the product).\nRefused, with why, where the body would refuse the poses. {home}--gaze is not measured here (body.md).\nWith --seated the file holds only --home, --pitch-window and --torque on: a lamp whose first stand\nno person has confirmed yet, whose body then holds and moves the head and base only, never the arm (#2163).\nWith --low-stand it is lamp body v2's: the low stand from this lamp's own rest, servos let go at rest (--body v2).\nStop the body and every other bus owner first. Linux only.\n\npai-body-measure sweep --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --seconds N [--write ABSOLUTE_FILE]\n\nA hand sweep of each joint's range of motion (#3504, #3558): the same read-only plan, run again and\nagain on one open port for N seconds (1 to 600) while a person moves each joint from end to end. No\nregister is written; refused, with why, unless torque is off on all five. Prints each joint's arc, the\npositive way from one end to the other (one across the 0/4095 seam says so: elbow 3900-300), and a\nlamp.env comment line, \"# Swept by hand: ...\". With --write it appends that line to an existing\nlamp.env that has none yet, and changes nothing else. Stop the body and every other bus owner first.\nLinux only.\n\npai-body-measure let-go --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE]\n\nBefore the power goes (#3697, docs/shutdown.md), once the body has stopped: reads each joint and, only\nfor a lamp that is down (the head within 20 counts of --lamp-env's --home, the arm of its --folded-arm\nwhen it has one), writes torque off to all five and reads each joint's torque back. A lamp found up keeps\nits torque. Prints one JSON line, each joint with where it was and its torque; exits 0 only when every\njoint reads back let go. As the body's user, never root. Linux only.\n";
+const USAGE: &str = "pai-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--write ABSOLUTE_FILE] [--seated | --low-stand]\n\nThe factory's per-lamp body step: reads the lamp at rest with torque off (pai-body-inspect's\nread-only plan: no register writes, no torque, no motion) and prints this lamp's own\nlamp.env (BODY_POSES: --home, --folded-arm, --stand, --pitch-window, --torque). With --write\nit also writes that file, which must not exist yet (/etc/pai/body/lamp.env on the product).\nRefused, with why, where the body would refuse the poses. {home}--gaze is not measured here (body.md).\nWith --seated the file holds only --home, --pitch-window and --torque on: a lamp whose first stand\nno person has confirmed yet, whose body then holds and moves the head and base only, never the arm (#2163).\nWith --low-stand it is lamp body v2's: the low stand from this lamp's own rest, servos let go at rest (--body v2).\nStop the body and every other bus owner first. Linux only.\n\npai-body-measure sweep --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --seconds N [--write ABSOLUTE_FILE]\n\nA hand sweep of each joint's range of motion (#3504, #3558): the same read-only plan, run again and\nagain on one open port for N seconds (1 to 600) while a person moves each joint from end to end. No\nregister is written; refused, with why, unless torque is off on all five. Prints each joint's arc, the\npositive way from one end to the other (one across the 0/4095 seam says so: elbow 3900-300), and a\nlamp.env comment line, \"# Swept by hand: ...\". With --write it appends that line to an existing\nlamp.env that has none yet, and changes nothing else. Stop the body and every other bus owner first.\nLinux only.\n\npai-body-measure let-go --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE]\n\nBefore the power goes (#3697, docs/shutdown.md), once the body has stopped: reads each joint and, only\nfor a lamp that is down (the head within 20 counts of --lamp-env's --home, the arm of its --folded-arm\nwhen it has one), writes torque off to all five and reads each joint's torque back. A lamp found up keeps\nits torque. Prints one JSON line, each joint with where it was and its torque; exits 0 only when every\njoint reads back let go. As the body's user, never root. Linux only.\n\npai-body-measure calibrate --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE] [--by-hand] [--lay SHOULDER,ELBOW]\n\nA folded lamp whose arm reads as bent back too far (#13226, docs/body.md, \"The arm's zero\"): sets the zero\nof the servos that read wrong, so that the folded arm reads --lamp-env's numbers again. Without --by-hand the\narm stays folded, and one arm joint that reads a quarter turn under its fold is taken back. With it a person moves\nevery joint to both its ends and folds the lamp again. --lay: a calibration by hand was cut short, and this is where\nthe arm lay before it: only there or lower it counts as folded. An arm that stands and holds itself keeps its torque: refused. Else it writes\ntorque off and nothing else before every joint reads as it should; what\nit wrote is read back, and the old zero put back where it doesn't read right. Prints one JSON line a step, and\nreads the lines \"finish\" and \"cancel\". That nobody writes them any more is neither. Exits 0 when a zero was\nset, 10 when every joint read right, 2 when nothing was changed and 3 when a servo didn't keep its new zero.\nStop the body first. As the body's user, never root. Linux only.\n";
 
 /// [`USAGE`] with the home pitch clamp said from the code's own numbers
 /// (`Limits::FOLDED.pitch_home`, `poses::HOME_PITCH_TOLERANCE`,
@@ -355,6 +355,16 @@ fn main() -> std::process::ExitCode {
             Ok((arguments, lamp_env)) => let_go(&arguments, &lamp_env),
         };
     }
+    if args.peek().is_some_and(|first| first == "calibrate") {
+        args.next();
+        return match calibrate_arguments(args) {
+            Err(error) => {
+                eprintln!("{error}\n{}", usage());
+                std::process::ExitCode::from(2)
+            }
+            Ok((arguments, lamp_env, how)) => calibrate(&arguments, &lamp_env, &how),
+        };
+    }
     let arguments = match parse(args) {
         Ok(None) => {
             print!("{}", usage());
@@ -477,6 +487,138 @@ fn let_go(arguments: &Arguments, lamp_env: &std::path::Path) -> std::process::Ex
 fn let_go(_: &Arguments, _: &std::path::Path) -> std::process::ExitCode {
     let _ = let_go_poses as fn(&str) -> Result<([u16; 3], Option<[u16; 2]>), &'static str>;
     eprintln!("pai-body-measure: let-go is Linux only");
+    std::process::ExitCode::FAILURE
+}
+
+/// `calibrate`'s options beside `let-go`'s.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Calibration {
+    /// A person moves the joints.
+    by_hand: bool,
+    /// Where the arm lay before it was last given into somebody's hands, shoulder and elbow.
+    lay: Option<[u16; 2]>,
+}
+
+fn calibrate_arguments(
+    args: impl IntoIterator<Item = OsString>,
+) -> Result<(Arguments, PathBuf, Calibration), &'static str> {
+    let mut rest = Vec::new();
+    let mut how = Calibration::default();
+    let mut args = args.into_iter();
+    while let Some(key) = args.next() {
+        if key == "--by-hand" && !how.by_hand {
+            how.by_hand = true;
+        } else if key == "--lay" && how.lay.is_none() {
+            let value = args.next().ok_or("every option requires a value")?;
+            how.lay = Some(
+                (value.to_str().and_then(|text| text.split_once(',')))
+                    .and_then(|(shoulder, elbow)| {
+                        Some([shoulder.parse().ok()?, elbow.parse().ok()?])
+                    })
+                    .filter(|lay| lay.iter().all(|count| *count <= 4_095))
+                    .ok_or("--lay is SHOULDER,ELBOW")?,
+            );
+        } else {
+            rest.push(key);
+        }
+    }
+    let (arguments, lamp_env) = let_go_arguments(rest)?;
+    Ok((arguments, lamp_env, how))
+}
+
+/// The lines on standard input, as they come. Its end is no word: whoever asked may be gone while the arm is in a
+/// person's hands.
+#[cfg(target_os = "linux")]
+fn words() -> std::sync::mpsc::Receiver<pai_body::body::zero::Word> {
+    use pai_body::body::zero::Word;
+    let (said, words) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            let word = match line.trim() {
+                "finish" => Word::Finish,
+                "cancel" => Word::Cancel,
+                _ => continue,
+            };
+            if said.send(word).is_err() {
+                return;
+            }
+        }
+    });
+    words
+}
+
+/// `calibrate` (#13226): the arm's zero set again, on a lamp whose body has stopped.
+#[cfg(target_os = "linux")]
+fn calibrate(
+    arguments: &Arguments,
+    lamp_env: &std::path::Path,
+    how: &Calibration,
+) -> std::process::ExitCode {
+    use pai_body::body::zero::{End, Folded, Said, Way};
+    use std::io::Write;
+    // A line that nobody reads any more is lost, and the calibration goes on.
+    let mut say = |step: Said| {
+        let line = serde_json::to_string(&step).unwrap_or_default();
+        eprintln!("pai-body-measure calibrate: {line}");
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "{line}").and_then(|()| out.flush());
+    };
+    let loose = how.lay.is_some();
+    let refused = |why: String| Said::Refused { why, loose };
+    let folded = std::fs::read_to_string(lamp_env)
+        .map_err(|error| format!("{}: {error}", lamp_env.display()))
+        .and_then(|text| let_go_poses(&text).map_err(str::to_owned))
+        .and_then(|(home, arm)| {
+            let arm = arm.ok_or("the lamp has no folded numbers of its own.")?;
+            Ok(Folded { home, arm })
+        });
+    let config = pai_body::linux::InspectionConfig::new(
+        arguments.device.clone(),
+        arguments.unit_id.clone(),
+        arguments.lock_directory.clone(),
+    );
+    // Before the thread that reads the words: it takes over the blocked signals.
+    let signal = pai_body::stop_signal::StopSignal::new();
+    let (folded, config, signal) = match (folded, config, signal) {
+        (Ok(folded), Ok(config), Ok(signal)) => (folded, config, signal),
+        (Err(why), _, _) => {
+            say(refused(why));
+            return std::process::ExitCode::from(2);
+        }
+        (_, Err(error), _) | (_, _, Err(error)) => {
+            say(refused(error.to_string()));
+            return std::process::ExitCode::from(2);
+        }
+    };
+    let way = if how.by_hand { Way::ByHand } else { Way::Quick };
+    let words = words();
+    let result = pai_body::linux::zero_once(
+        &config,
+        folded,
+        way,
+        how.lay,
+        &mut || words.try_recv().ok(),
+        &mut say,
+        || signal.requested(),
+    );
+    std::process::ExitCode::from(match result.end {
+        Some(End::Set) => 0,
+        Some(End::Right) => 10,
+        Some(End::Refused) => 2,
+        Some(End::NotKept) => 3,
+        None => {
+            let why = why_not(result.port.preparation_error.as_ref(), None, &[]);
+            say(refused(format!(
+                "the servo port could not be taken: {why}."
+            )));
+            2
+        }
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn calibrate(_: &Arguments, _: &std::path::Path, _: &Calibration) -> std::process::ExitCode {
+    eprintln!("pai-body-measure: calibrate is Linux only");
     std::process::ExitCode::FAILURE
 }
 
@@ -740,6 +882,38 @@ mod tests {
         );
         for flag in ["--seated", "--low-stand"] {
             assert!(let_go_arguments(args(&[&more[..], &[flag]].concat())).is_err());
+        }
+    }
+
+    #[test]
+    fn calibrate_takes_let_gos_options_and_its_own_two() {
+        let base = [
+            "--device",
+            "/dev/ttyACM0",
+            "--unit-id",
+            "lamp-a63e",
+            "--lock-directory",
+            "/run/pai-locks/motor",
+        ];
+        let (_, lamp_env, how) = calibrate_arguments(args(&base)).unwrap();
+        assert_eq!(lamp_env, PathBuf::from("/etc/pai/body/lamp.env"));
+        assert_eq!(how, Calibration::default());
+        let with = |more: &[&str]| calibrate_arguments(args(&[&base[..], more].concat()));
+        let both = Calibration {
+            by_hand: true,
+            lay: Some([1_057, 2_049]),
+        };
+        assert_eq!(with(&["--lay", "1057,2049", "--by-hand"]).unwrap().2, both);
+        for more in [
+            &["--by-hand", "--by-hand"][..],
+            &["--quick"],
+            &["--seated"],
+            &["--lay"],
+            &["--lay", "1057"],
+            &["--lay", "1057,4096"],
+            &["--lay", "1,2", "--lay", "1,2"],
+        ] {
+            assert!(with(more).is_err(), "{more:?}");
         }
     }
 

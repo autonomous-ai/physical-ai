@@ -1,3 +1,11 @@
+setup/arm.rs LOOK_EVERY	plumbing	how often the body is looked at while it starts
+setup/arm.rs SAID_WITHIN	plumbing	the arm starts once the lamp has said so, waited for at most this long
+setup/arm.rs START_MOST	plumbing	how long the body may take to start: a fold and a wake take up to 109 s
+setup/arm.rs UP_FOR	signal	a body that has run this long without asking for a hand is up
+setup/arm/lamp.rs LOCK_WAIT	plumbing	how long to wait for lamp-update's lock, which a look for an update holds for a moment
+setup/arm/lamp.rs TAKES	plumbing	how long the lamp may take to say one line
+setup/arm/lamp.rs WAITS	plumbing	how long a line about one step may wait for its turn
+setup/arm/lines.rs LANGUAGES	plumbing	the languages of the lamp's fixed lines, as in pai_msgs::setup_lines
 setup/character_topic.rs MOST_BYTES	plumbing	The most read of a file of one line: 200 characters of four bytes and the line's end, the bound the app's words have already (`CHARACTER_MOST`).
 setup/kept_logs.rs BOOTS	plumbing	the folder names pai-journal-keep gives the logs it keeps past a restart
 setup/kept_logs.rs LINK_PREFIXES	plumbing	how pai-journal-keep names its links to them, by the old name and the new

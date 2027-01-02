@@ -4167,6 +4167,72 @@ its torque and nothing is written (`a_down_lamp_is_let_go_and_each_joint_reads_b
 `a_lamp_found_up_keeps_its_torque`). It exits 0 only when every joint reads
 back let go.
 
+**The arm's zero: `pai-body-measure calibrate`** (#13226, `src/body/zero.rs`).
+Each servo keeps a zero of its own (register 31), set at the factory so that
+the folded arm reads near 2048. Where it doesn't fit the arm any more, the
+folded arm reads as bent back too far, and the body, which starts only from a
+fold it knows, asks for a hand for ever. Run by `pai-setup change` for the app
+([setup.md](setup.md), "The arm calibrated from the app"), as the body's user
+and with the body stopped, this sets it again. **Nothing moves:** torque is
+written off on all five and read back, and besides it only the zero of the
+joints that read wrong, between their unlock and their lock (55). A servo that
+is still locked would read the new zero right only until the power goes, so
+none is written to one that hasn't taken the unlock. A joint that doesn't read
+within 8 counts of what it should has its old zero written again. `lamp.env`
+and the servos' limits are never touched.
+
+**An arm that stands keeps its power.** The body folds as it is stopped, but it
+can end with the arm up and its motors holding it (`kept_holding`, [A raised arm
+is never let go](#a-raised-arm-is-never-let-go)). So before anything is let go
+the torques are read: where the shoulder or the elbow holds and either reads more
+than 80 counts over its fold, it is refused, both ways, and nothing is written.
+An arm that lies on its rest but reads that far over it, held there by the body
+because it came no lower, looks the same by its numbers, and is refused too.
+
+- **The quick way:** the arm stays folded. The head lies within 150 counts of
+  its home, one arm joint reads a quarter turn under its fold (57 counts more or
+  less), where no arm can lie, and the other one right: that joint is taken back
+  by what it is off. Anything else is refused, a joint a quarter turn over its
+  fold with it: it may just as well stand up. With `--lay SHOULDER,ELBOW` a
+  calibration by hand was cut short, and the arm may still be held up: it counts
+  as folded only where it lies as it lay then or lower, whatever it reads.
+- **By hand** (`--by-hand`) a person moves every joint to both its ends and folds
+  the lamp again, and says `finish`. Every joint is read all the time, its way
+  counted on past 4,095. One is done at the end of its way, never on the way
+  there: as far as a hand can take it, or from a little before once it goes no
+  further for 1.5 s (`spans`, from the factory calibrations of 64 lamps). A
+  number that jumps further than a hand can turn ends it. At `finish` the lamp
+  has to be still, the base and the wrist within 250 counts of straight, and the
+  arm all the way down: within 80 counts of the lower of its two rests, at the
+  start and now, and within 120 of the lowest it went. `again` says what isn't,
+  and at which joint; an arm not down five times is refused, since something
+  slips there. What is still to do is said again while nobody is at it, at most
+  200 s apart, for 15 minutes in all. `cancel` counts before a `finish` that
+  waits with it.
+- **What is set by hand:** the shoulder and the elbow by that lower rest, when it
+  is more than 80 counts from `--folded-arm`; the base, the wrist and the head by
+  the middle between their two ends, when that is more than 120, 300 and 100
+  counts from the middle of the ends the factory stored in them (registers 9 and
+  11). A joint that reads right is left alone. An arm joint propped up at the start
+  and put back exactly there is set too high by as much: the body then reads its
+  true fold as bent back too far and doesn't start, and the next calibration mends
+  it.
+
+One JSON line a step on standard output, the words `finish` and `cancel` on
+standard input, whose end is neither. It exits 0 when a zero was set, 10 when all
+read right, 2 when nothing was changed and 3 when a servo didn't keep its new
+zero. Tests, against five pretend servos and a pretend hand:
+`a_standing_arm_that_holds_itself_keeps_its_power`,
+`a_joint_a_quarter_turn_off_is_taken_back`, `the_quick_way_changes_nothing_else`,
+`by_hand_every_joint_is_set_that_reads_wrong`, `by_hand_the_lower_rest_is_the_fold`,
+`by_hand_a_finish_too_soon_says_what_is_missing`,
+`by_hand_a_refusal_leaves_the_arm_loose`, `an_arm_given_away_before_is_folded_only_where_it_lay`,
+`a_locked_servo_is_not_written_to`, `a_zero_that_is_not_kept_is_put_back`.
+The lamp kit's `arm-zero.sh`, which this follows, has run on lamps: the quick way
+on one of ours and on a customer's, by hand twice on ours. This program has not,
+and neither have the newer rules, what counts as down and an arm given away
+before.
+
 **No lamp asks for its first stand any more.** Until 26 December 2026
 `pai-body-measure first-stand` asked a lamp moved from V1 "I'd like to stretch
 for the first time" and listened for the yes itself, on `hearing/line`, by a

@@ -3,6 +3,33 @@ body/aim_run.rs looks::LOOKS	plumbing	the looks made so far, each with the one b
 body/body.rs GAINS_REGISTER	plumbing	the address the servo keeps its gains at (#13392): read once at start and said in the journal; not a limit, and nothing goes by it
 body/body.rs STARTING_COST	signal	What gaining speed costs each motor, measured with nobody near: taken off a reading before it is judged, as TURNING_COST is; it decides nothing
 body/body.rs TURNING_COST	signal	What turning costs a joint's own motor for each count a second, measured on lamp-dbda with nobody near (#12964): taken off its load before a hand is judged
+body/body/zero.rs AT_IT	signal	moved further than this, somebody is at the lamp, and the reminders begin anew
+body/body/zero.rs ENDED	signal	how near two hands find a joint's end again, by 48 pairs of hand calibrations
+body/body/zero.rs FACTORY_FOLD	safety	where the factory's zeros put the folded arm: a lamp with other numbers is left alone
+body/body/zero.rs FACTORY_SLACK	safety	how far a lamp's own folded numbers may be from the factory's before it is left alone
+body/body/zero.rs FOLDED_SLACK	safety	the body's own FOUND_SLACK: this near its number an arm joint is folded
+body/body/zero.rs HEAD_SLACK	safety	the head has to lie on its stop, or the quick way changes nothing
+body/body/zero.rs KEEPS	plumbing	how long a servo may take to store a register
+body/body/zero.rs LOCK_REGISTER	plumbing	the STS3215's register 55, the lock of what it stores
+body/body/zero.rs MISFOLDS	safety	an arm that doesn't come back to its fold this often slips, and its zero is left alone
+body/body/zero.rs MOST	safety	the longest an arm stays loose for one calibration
+body/body/zero.rs NO_FURTHER	signal	a joint moved by hand that goes no further this long is at its end
+body/body/zero.rs PACE	plumbing	from one read of the five servos to the next
+body/body/zero.rs POSITION_REGISTER	plumbing	the STS3215's register 56, where a joint is
+body/body/zero.rs PRESSED	safety	this much higher than the lowest it went, an arm joint isn't all the way down; a hand presses it up to 66 further than it lies
+body/body/zero.rs PUTS	plumbing	how often a register is written until it reads as written
+body/body/zero.rs QUARTER	signal	a quarter turn of a servo, the one fault the quick way takes back
+body/body/zero.rs QUARTER_SLACK	safety	how near a quarter turn a joint has to read, or the quick way changes nothing
+body/body/zero.rs READS_MOST	plumbing	how many reads a servo has to give five whole answers
+body/body/zero.rs REMIND	plumbing	what is still to do is said again after this long without a step, as both hands are on the lamp
+body/body/zero.rs REMIND_MOST	plumbing	reminders at most this far apart: the app takes four minutes of silence for the end
+body/body/zero.rs SETTLES	plumbing	how long joints let go may swing before they are read
+body/body/zero.rs SET_SLACK	safety	behind its new zero a joint reads this near what it should, or the old one goes back
+body/body/zero.rs SILENT	safety	a servo that says nothing this long while it is moved ends the calibration
+body/body/zero.rs STILL	signal	further than this between two reads, a joint moves
+body/body/zero.rs STILL_FOR	signal	how long the lamp has to be still to count as in nobody's hands
+body/body/zero.rs STRAIGHT	safety	the base and the wrist this near straight ahead, as the body starts from there
+body/body/zero.rs ZERO_REGISTER	plumbing	the STS3215's register 31, a servo's own zero
 body/breath.rs LOWEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): how low the arm stands, wholly sunk
 body/breath.rs QUICKEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): a breath with all the energy
 body/breath.rs SLOWEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): a breath with none

@@ -1,3 +1,7 @@
+cloud/arm_calibrate.rs KINDS	plumbing	the three kinds of the app's contract for the arm's calibration
+cloud/arm_calibrate.rs MOST	plumbing	the most a whole calibration may say, so a helper gone wrong can't fill the memory
+cloud/arm_calibrate.rs QUIET	plumbing	how long root's helper may say nothing before it counts as gone: its own longest quiet is 200 s
+cloud/arm_calibrate.rs TAKES	plumbing	how long a line to root's helper may take
 cloud/hermes_llm/search.rs ENGINES	plumbing	the names of the two search engines in the answer and the journal, in the order they are asked
 cloud/hermes_llm/search.rs SLOW	plumbing	when the network counts as not answering: the slowest of 272 real searches took 0.95 s from a Mac and of ten on the lamp 1.7 s; the first engine stays asked, and it decides nothing about what the lamp says or does
 cloud/hermes_llm/search.rs WITHIN	plumbing	the 6 s each engine had before, now for both together: a network deadline
