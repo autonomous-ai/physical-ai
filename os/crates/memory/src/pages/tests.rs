@@ -1150,3 +1150,89 @@ fn a_wordless_record_after_midnight_takes_the_lines_of_its_time_on_both_days() {
     assert_eq!(day("2026-12-22"), "# 2026-12-22\n\n- 23:40 late tea\n");
     assert_eq!(day("2026-12-23"), "# 2026-12-23\n\n- 00:08 later\n");
 }
+
+/// A record with no distinctive word just before midnight: its time reaches the next day, on the day's pages
+/// and on its person's page (whose notes have only a day); the day after stays.
+#[test]
+fn a_wordless_record_before_midnight_reaches_the_next_days_pages() {
+    let scratch = Scratch::new("wordless-next");
+    let pages = scratch.pages();
+    let who = "p-0123456789abcdef";
+    // 2026-12-22 23:57 at UTC+7.
+    let at = MORNING + (14 * 60 + 52) * 60_000;
+    pages.note(at + 4 * 60_000, "just past").unwrap();
+    pages.note(at + 9 * 60_000, "later").unwrap();
+    pages
+        .note_about(who, at + 4 * 60_000, "a night note")
+        .unwrap();
+    pages
+        .note_about(who, at + 2 * DAY_MS, "a note of the day after")
+        .unwrap();
+    let gone = Gone {
+        person: who.into(),
+        at_unix_ms: at,
+        words: Vec::new(),
+    };
+    pages.forget_records(Some(&[gone])).unwrap();
+    let day = fs::read_to_string(scratch.0.join("Pages/days/2026-12-23.md")).unwrap();
+    assert_eq!(day, "# 2026-12-23\n\n- 00:06 later\n");
+    let person = fs::read_to_string(scratch.0.join(format!("Pages/people/{who}.md"))).unwrap();
+    assert!(
+        !person.contains("a night note") && person.contains("a note of the day after"),
+        "{person}"
+    );
+}
+
+/// Where the clock goes back an hour (America/New_York, 2026-11-01, 02:00 EDT is 01:00 EST), a record at
+/// 01:02 EST reads its time minute by minute: 01:52 to 01:59 EDT, then 01:00 to 01:07 EST. The lines of
+/// either go; those before and after stay.
+#[test]
+fn a_wordless_record_reads_its_time_across_a_clock_put_back() {
+    let scratch = Scratch::new("wordless-dst");
+    let pages = Pages::open(&scratch.0, LocalTime::zone("America/New_York").unwrap(), 30).unwrap();
+    // 2026-11-01 06:02 UTC, 01:02 EST.
+    let at: u64 = 1_793_512_920_000;
+    for (minutes_after, text) in [
+        (-82, "early"),
+        (-9, "before the change"),
+        (-1, "after the change"),
+        (88, "later"),
+    ] {
+        pages
+            .note(at.checked_add_signed(minutes_after * 60_000).unwrap(), text)
+            .unwrap();
+    }
+    let page = || fs::read_to_string(scratch.0.join("Pages/days/2026-11-01.md")).unwrap();
+    assert_eq!(
+        page(),
+        "# 2026-11-01\n\n- 00:40 early\n- 01:53 before the change\n- 01:01 after the change\n- 02:30 later\n"
+    );
+    let gone = Gone {
+        person: "p-0123456789abcdef".into(),
+        at_unix_ms: at,
+        words: Vec::new(),
+    };
+    pages.forget_records(Some(&[gone])).unwrap();
+    assert_eq!(page(), "# 2026-11-01\n\n- 00:40 early\n- 02:30 later\n");
+}
+
+/// A record's number goes by its digits alone: "10" takes a line that says 10, never one only timed 10:00.
+#[test]
+fn a_forgotten_number_is_read_past_a_lines_time() {
+    let scratch = Scratch::new("number-time");
+    let pages = scratch.pages();
+    pages.note(MORNING + 55 * 60_000, "Orla said no").unwrap();
+    pages
+        .note(MORNING + 115 * 60_000, "ten 10 cups of tea")
+        .unwrap();
+    let gone = Gone {
+        person: "p-0123456789abcdef".into(),
+        at_unix_ms: MORNING,
+        words: vec!["10".into()],
+    };
+    pages.forget_records(Some(&[gone])).unwrap();
+    assert_eq!(
+        fs::read_to_string(scratch.0.join("Pages/days/2026-12-22.md")).unwrap(),
+        "# 2026-12-22\n\n- 10:00 Orla said no\n"
+    );
+}

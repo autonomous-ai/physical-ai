@@ -260,16 +260,23 @@ They start with `--bus-root`.
   lamp dim") on that day's page and every later one, and on the person's
   page. "lamp" past the call is a word as any other.
   Every other line stays, routines among them unless one
-  carries it. A record with no distinctive word ("OK.", "Hey Lamp, I like
-  it.", "Hey Lamp, 42." / "OK.") can't be told by its words (#8031): a day's
-  page loses the lines whose time ("- HH:MM", or "- HH:MM to HH:MM, N
-  times:") touches ten minutes before it to five after, on the day before
-  too just after midnight, and its person's page (every person's for the
-  room's) loses that day's notes, which have only a day. The day's page is
-  everyone's, so the whole day once went for one "OK.", other people's
-  notes with it. Only an exchange that was nothing but the call, with no
-  word and no digit in the reply ("Hey Lamp." / "Hi!"), carries nothing a
-  page could hold: it takes no line ("Hey Lamp." / "OK, 42." does). The pages are
+  carries it. A number is a word whatever its length, read past a line's
+  own day or time: "Hey Lamp, 42." / "OK." takes every line with 42 from
+  its day on, a note written later too. A record with no distinctive word
+  and no number ("OK.", "Hey Lamp, no." / "OK.", "Hey Lamp, I like it.")
+  can't be told by its words (#8031): a day's page loses the lines whose
+  time ("- HH:MM", or "- HH:MM to HH:MM, N times:") touches ten minutes
+  before it to five after, read minute by minute (a clock put back an hour
+  reads both hours), on the day before or the next too across midnight; a
+  "- " line with no such time on those days goes. Its person's page (every
+  person's for the room's) loses the notes of those days, which have only a
+  day. The day's page is everyone's, so the whole day once went for one
+  "OK.", other people's notes with it. A note written after those five
+  minutes stays: a trade-off, not a measure. Under `--zone system`, a zone
+  changed since a note was written is read in the new one: a known limit.
+  Only an exchange that was nothing but the call, with no word or number in
+  the reply ("Hey Lamp." / "Hi!"), carries nothing a page could hold: it
+  takes no line ("Hey Lamp." / "OK, 42." does). The pages are
   written only from `memory/note`, `memory/routines` and `pai-learn`, never
   rebuilt from the store, so nothing else is lost. Without the records (the
   legacy store) every day's and person's page goes.

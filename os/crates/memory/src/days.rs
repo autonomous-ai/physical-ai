@@ -6077,21 +6077,24 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
     for (person, at, heard, rest) in records {
         // Past the lamp's call: its "hey" and "lamp" took every page line with either word, on that
         // day's page and every later one and on the person's page. Without the observation writer's
-        // openers and no fallback to them: "I like it." would take every "Likes ..." line. A record
-        // with no distinctive word left ("Hey Lamp, 42." / "OK.") is written wordless: the day's page
-        // lines of its time go, and its person's notes of that day (#8031, `Pages::forget_records`).
-        // Only an exchange that was nothing but the call, with no word and no digit in the reply
-        // ("Hey Lamp." / "Hi!"), writes nothing: no page could hold it. "Hey Lamp." / "OK, 42." does.
+        // openers and no fallback to them: "I like it." would take every "Likes ..." line. A number is a
+        // word whatever its length ("Hey Lamp, 42." / "OK." takes every later line with 42). A record
+        // with neither ("Hey Lamp, no." / "OK.") is written wordless: the day's page lines of its time
+        // go, and its person's notes of that day (#8031, `Pages::forget_records`). Only an exchange that
+        // was nothing but the call, with no word or number in the reply ("Hey Lamp." / "Hi!"), writes
+        // nothing: no page could hold it.
         let past = search::past_call(&heard);
-        let words: Vec<String> = search::content_words(&format!("{past} {rest}"))
+        let said = format!("{past} {rest}");
+        let mut words: Vec<String> = search::content_words(&said)
             .into_iter()
             .filter(|word| !openers.contains(word))
             .collect();
-        if words.is_empty()
-            && past.is_empty()
-            && !heard.trim().is_empty()
-            && !rest.chars().any(char::is_numeric)
-        {
+        for run in search::digit_runs(&said) {
+            if !words.contains(&run) {
+                words.push(run);
+            }
+        }
+        if words.is_empty() && past.is_empty() && !heard.trim().is_empty() {
             continue;
         }
         tx.execute(

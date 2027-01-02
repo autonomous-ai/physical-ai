@@ -77,6 +77,19 @@ pub(crate) fn content_words(value: &str) -> Vec<String> {
     words
 }
 
+/// Every run of digits in `value`, each once, whatever its length ("42", "7"): a forgotten record's number is
+/// one of its page words ([`crate::days::erase`], [`crate::pages::Pages::forget_records`]), though
+/// [`content_words`] keeps none under three characters.
+pub(crate) fn digit_runs(value: &str) -> Vec<String> {
+    let mut runs: Vec<String> = Vec::new();
+    for run in value.split(|c: char| !c.is_numeric()) {
+        if !run.is_empty() && !runs.iter().any(|known| known == run) {
+            runs.push(run.to_owned());
+        }
+    }
+    runs
+}
+
 /// A heard line past the openings that call the lamp, each in turn ("Hey Lamp. Hey Lamp, my coat
 /// ..."), by the rule of #13449's `pai_msgs::address::past_address`: any of
 /// [`pai_msgs::address::SOUNDS`], then one or more greetings of [`pai_msgs::address::GREETINGS`] and

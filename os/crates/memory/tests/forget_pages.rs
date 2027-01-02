@@ -396,8 +396,8 @@ fn a_forget_about_a_thing_goes_on_past_a_page_that_is_not_text() {
 
 /// Every heard line begins with the lamp's call ("Hey Lamp, ..."): a forgotten exchange's words are what
 /// was said past it. Its "hey" and "lamp" once took every page line with either word, that day and every
-/// later one; now only the coat's line goes. A line that was only the call carries no word, and takes
-/// nothing: never the whole day's page (#8031's rule for a record with no word at all).
+/// later one; now only the coat's line goes. An exchange that was only the call carries no word or number,
+/// and takes nothing: not even the lines of its time (#8031's rule for a record with no word).
 #[test]
 fn a_forgotten_exchange_takes_no_page_line_by_the_lamps_call() {
     const NEXT: u64 = NOON + 86_400_000;
@@ -491,10 +491,11 @@ fn forgets_one_exchange(
 }
 
 /// Past the call, "I like it." has only an opener of the observation writer ("like"): never a word of its
-/// own, or every "Likes ..." line would go. It has no distinctive word, so #8031's rule takes its day's page
-/// and Orla's notes of that day; her other lines and the next day's page stay.
+/// own, or every "Likes ..." line would go. It has no distinctive word, so #8031's rule takes the day's page
+/// lines of its time (here the page's only line, and the page with it) and Orla's notes of that day; her
+/// other lines and the next day's page stay.
 #[test]
-fn a_forgotten_exchange_of_only_an_opener_takes_its_day_not_every_likes_line() {
+fn a_forgotten_exchange_of_only_an_opener_takes_its_times_lines_not_every_likes_line() {
     const NEXT: u64 = NOON + 86_400_000;
     let left = forgets_one_exchange(
         "o1",
@@ -524,10 +525,17 @@ fn a_forgotten_exchange_of_only_an_opener_takes_its_day_not_every_likes_line() {
 const TEN: u64 = NOON - 2 * 3_600_000;
 const MINUTE: u64 = 60_000;
 
-/// The day's page after Orla's `heard` / `said` at 10:00 is forgotten, with lines at 09:00, 09:49, 09:50,
-/// 10:00, `ten_oh_one`, 10:04 to 10:05 (twice), 10:06 and Bram's at 15:00; and its file name.
-fn forgets_a_wordless_exchange(name: &str, heard: &str, said: &str, ten_oh_one: &str) -> String {
-    let left = forgets_one_exchange(
+/// The pages after Orla's `heard` / `said` at 10:00 is forgotten, with lines on its day at 09:00, 09:49,
+/// 09:50, 10:00, `ten_oh_one`, 10:04 to 10:05 (twice), 10:06, `ten_oh_seven` and Bram's at 15:00, and one the
+/// next day; each page's file name and text.
+fn forgets_at_ten(
+    name: &str,
+    heard: &str,
+    said: &str,
+    ten_oh_one: &str,
+    ten_oh_seven: &str,
+) -> Vec<(String, String)> {
+    forgets_one_exchange(
         name,
         TEN,
         &[
@@ -539,49 +547,82 @@ fn forgets_a_wordless_exchange(name: &str, heard: &str, said: &str, ten_oh_one: 
             (TEN + 4 * MINUTE, "Orla sat down"),
             (TEN + 5 * MINUTE, "Orla sat down"),
             (TEN + 6 * MINUTE, "The kettle boiled"),
+            (TEN + 7 * MINUTE, ten_oh_seven),
             (TEN + 5 * 60 * MINUTE, "Bram fixed his bike"),
+            (TEN + 24 * 60 * MINUTE, "Locker 42 was opened"),
         ],
         &[],
         heard,
         said,
+    )
+}
+
+/// No distinctive word or number past the call ("no" is common, "OK" short), but more than the call: the
+/// day's page loses the lines from ten minutes before to five after (#8031: the time a page may have noted
+/// it in), and keeps the rest of the day, which holds other people's notes too, and the next day.
+#[test]
+fn a_forgotten_exchange_with_no_distinctive_word_takes_the_lines_of_its_time() {
+    let left = forgets_at_ten(
+        "w1",
+        "Hey Lamp, no.",
+        "OK.",
+        "Orla nodded",
+        "The cat came in",
+    );
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        ["days/2026-10-13.md", "days/2026-10-14.md"],
+        "{left:?}"
+    );
+    assert_eq!(
+        left[0].1,
+        "# 2026-10-13\n\n- 09:00 Watered the roses\n- 09:49 Opened the window\n- 10:06 The kettle \
+         boiled\n- 10:07 The cat came in\n- 15:00 Bram fixed his bike\n"
+    );
+}
+
+/// "Hey Lamp, 42." / "OK.": a number is a word whatever its length, so every line from its day on that holds
+/// 42 goes, at 10:01, at 10:07 (a note written after the time of a wordless record) and the next day; the
+/// other lines of its time stay, and "10" of a line's time is no number of it.
+#[test]
+fn a_forgotten_number_takes_every_later_line_with_it() {
+    let left = forgets_at_ten(
+        "w2",
+        "Hey Lamp, 42.",
+        "OK.",
+        "Locker code is 42",
+        "Locker 42 is stuck",
     );
     let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
     assert_eq!(files, ["days/2026-10-13.md"], "{left:?}");
-    left[0].1.clone()
-}
-
-/// No distinctive word past the call ("no" is common, "OK" short), but more than the call: the day's page
-/// loses the lines from ten minutes before to five after (#8031, the time the page may have noted it in),
-/// and keeps the rest of the day, which holds other people's notes too.
-#[test]
-fn a_forgotten_exchange_with_no_distinctive_word_takes_the_lines_of_its_time() {
-    let page = forgets_a_wordless_exchange("w1", "Hey Lamp, no.", "OK.", "Orla nodded");
-    assert_eq!(
-        page,
-        "# 2026-10-13\n\n- 09:00 Watered the roses\n- 09:49 Opened the window\n- 10:06 The kettle \
-         boiled\n- 15:00 Bram fixed his bike\n"
-    );
-}
-
-/// "Hey Lamp, 42." / "OK.": "42" is too short to be a word, the locker's code at 10:01 goes with its time.
-#[test]
-fn a_forgotten_exchange_with_no_distinctive_word_past_the_call_takes_its_times_lines() {
-    let page = forgets_a_wordless_exchange("w2", "Hey Lamp, 42.", "OK.", "Locker code is 42");
-    assert!(!page.contains("42"), "{page}");
     assert!(
-        page.contains("- 09:00 Watered the roses") && page.contains("- 15:00 Bram"),
-        "{page}"
+        left.iter().all(|(_, text)| !text.contains("42")),
+        "{left:?}"
     );
+    for line in [
+        "- 10:00 Orla said no",
+        "- 10:06 The kettle boiled",
+        "- 15:00 Bram",
+    ] {
+        assert!(left[0].1.contains(line), "{line}: {left:?}");
+    }
 }
 
-/// Only the call is heard, but the reply has a digit ("Hey Lamp." / "OK, 42."): not nothing, so the lines of
-/// its time go as for any record with no distinctive word.
+/// Only the call is heard, but the reply has a number ("Hey Lamp." / "OK, 42."): not nothing, so the lines
+/// that hold it go, as for "Hey Lamp, 42.".
 #[test]
-fn a_forgotten_call_with_a_number_in_the_reply_takes_the_lines_of_its_time() {
-    let page = forgets_a_wordless_exchange("w3", "Hey Lamp.", "OK, 42.", "Locker code is 42");
-    assert!(
-        !page.contains("42") && !page.contains("Orla said no"),
-        "{page}"
+fn a_forgotten_call_with_a_number_in_the_reply_takes_the_lines_with_it() {
+    let left = forgets_at_ten(
+        "w3",
+        "Hey Lamp.",
+        "OK, 42.",
+        "Locker code is 42",
+        "Locker 42 is stuck",
     );
-    assert!(page.contains("- 10:06 The kettle boiled"), "{page}");
+    assert!(
+        left.iter().all(|(_, text)| !text.contains("42")),
+        "{left:?}"
+    );
+    assert!(left[0].1.contains("- 10:00 Orla said no"), "{left:?}");
 }
