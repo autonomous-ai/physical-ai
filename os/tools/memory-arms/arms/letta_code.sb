@@ -1,0 +1,5 @@
+(version 1)(allow default)
+(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))(allow network-outbound (remote unix-socket))
+(deny file-read-data (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
+(allow file-read-data (subpath (param "PROGRAM")) (subpath (param "NODE")) (subpath (param "OUT")))
+(deny file-write*)(allow file-write* (subpath (param "OUT")) (subpath "/dev"))

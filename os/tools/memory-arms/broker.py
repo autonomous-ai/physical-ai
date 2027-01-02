@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
 WITH = json.loads(os.environ.get("BENCH_MODEL_WITH", "{}"))  # what the one model is asked with every time, the same for every arm
+HOLDS = {"context_length": int(os.environ["BENCH_MODEL_HOLDS"])} if os.environ.get("BENCH_MODEL_HOLDS") else {}  # the tokens it takes in at once, for a program that asks
 TRIES, LOCK = 3, threading.Lock()
 WAIT = float(os.environ.get("BENCH_WAIT_S", "600"))  # a call that says nothing for so long is asked again: at one call at a time it holds up all
 GATE = threading.Semaphore(int(os.environ.get("BENCH_AT_ONCE", "4")))  # the relay is shared: so many calls at a time, the rest wait here
@@ -91,7 +92,7 @@ class Door(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        self.reply(200, json.dumps({"object": "list", "data": [{"id": MODEL, "object": "model"}]}).encode())
+        self.reply(200, json.dumps({"object": "list", "data": [{"id": MODEL, "object": "model", **HOLDS}]}).encode())
 
     def do_POST(self):
         with GATE:
