@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The exam once more, with the time read out of the question first. A test alone: nothing of it is in the lamp's memory.
 
-    URL=... KEY=... [MODEL=...] python3 -B at_that_time.py times FOUND TIMES          # one short call a question, four at a time
+    URL=... KEY=... [MODEL=...] python3 -B at_that_time.py times FOUND EVENTS TIMES   # one short call a question, four at a time
     python3 -B at_that_time.py lay FOUND TIMES EVENTS OUT [--proofs PROOFS]           # asks nobody; then: answer.py OUT FOLDER
     python3 -B at_that_time.py --test
 
@@ -25,9 +25,11 @@ import answer
 
 MOST = 32 * 1024  # as the talk takes from one look back (`RECALL_BYTES`)
 AS = "%Y-%m-%d %H:%M"
-ASKS = """Somebody asks a small lamp on a desk about something that has been. Which stretch of time do they ask about? It lies before now.
+ASKS = """Somebody asks a small lamp on a desk about something that has been. Which stretch of time do they ask about? It lies between when its memory begins and now, and both are told \
+to you, with the date of each day in between.
 Answer with one line of JSON and nothing else: {"from": "YYYY-MM-DD HH:MM", "until": "YYYY-MM-DD HH:MM"}, or {"from": null, "until": null} if the question names no day, no hour and no part of a day.
-People name an hour only roughly, so make the stretch wide enough on both sides. A day alone is that whole day. An hour that could be morning or evening and isn't said: take the one that fits what they ask; if both fit, the stretch of both."""
+People name an hour only roughly, so make the stretch wide enough on both sides. A day alone is that whole day. An hour that could be morning or evening and isn't said: take the one that fits what they ask; if both fit, the stretch of both. \
+A part of a day without a day is today's, if it has been by now."""
 
 
 def rows_of(path):
@@ -49,21 +51,30 @@ def stretch(text):
         return None
 
 
-def times(found, out, ask=answer.call):
+def facts(begins, now):
+    """When the memory begins, which days have been since, and what the time is: whoever reads "on Saturday" else takes the one a week ago (7 of 13 wrong times, print 4780)."""
+    days = [begins.date() + datetime.timedelta(at) for at in range((now.date() - begins.date()).days + 1)]
+    named = [f"{day:%A} is {day:%Y-%m-%d}" for day in days]
+    return f"The lamp's memory begins on {begins:%A, %Y-%m-%d, at %H:%M}. The days since then: {', '.join(named)}, which is today. Now it is {now:%A, %Y-%m-%d, %H:%M}: what is later than that hasn't been yet."
+
+
+def times(found, events, out, ask=answer.call):
     rows = [row for row in rows_of(found) if "failed" not in row]
+    begins = datetime.datetime.fromtimestamp(min(event["at"] for event in rows_of(events)) / 1000, answer.ZONE)
 
     def one(row):
         now = datetime.datetime.fromtimestamp(row["now_ms"] / 1000, answer.ZONE)
         try:
-            said = stretch(ask([{"role": "system", "content": ASKS}, {"role": "user", "content": f"Now it is {now:%A, %-d %B %Y, %H:%M}.\n\nThe question: {row['q']}"}]))
+            said = stretch(ask([{"role": "system", "content": ASKS}, {"role": "user", "content": f"{facts(begins, now)}\n\nThe question: {row['q']}"}]))
         except RuntimeError:
             return {"id": row["id"], "failed": True}
         return {"id": row["id"], "from": said and said[0].strftime(AS), "until": said and said[1].strftime(AS)}
     with concurrent.futures.ThreadPoolExecutor(answer.AT_ONCE) as pool:
         said = list(pool.map(one, rows))
     write(out, said)
+    outside = sum(bool(row.get("from")) and not (row["until"] >= begins.strftime(AS) and row["from"] <= datetime.datetime.fromtimestamp(rows[0]["now_ms"] / 1000, answer.ZONE).strftime(AS)) for row in said)
     hours = sorted((stretch(json.dumps(row))[1] - stretch(json.dumps(row))[0]).total_seconds() / 3600 for row in said if row.get("from"))
-    print("questions", len(said), "| name a time", len(hours), "| name none", sum(row.get("from", 1) is None for row in said), "| failed", sum("failed" in row for row in said),
+    print("questions", len(said), "| name a time", len(hours), "| name none", sum(row.get("from", 1) is None for row in said), "| failed", sum("failed" in row for row in said), "| wholly before it begins or after now", outside,
           "| the stretch in hours, middle", round(hours[len(hours) // 2], 1) if hours else "-", "most", round(hours[-1], 1) if hours else "-")
 
 
@@ -124,7 +135,7 @@ def laid(row, time, its, at):
     head = f"from {begins:%A, %-d %B, %H:%M} to {ends:%A, %-d %B, %H:%M}, the time they ask about, {whole} that was said to you or that you wrote down:"
     block = head + ("".join(lines) or "\n  nothing")
     return {**row, "thinking_back": [block, *row["thinking_back"]], "rows": [*(name for place in places for name in within[place][2]), *row["rows"]],
-            "laid": {"things": len(within), "told": len(places), "letters": len(block)}}
+            "laid": {"things": len(within), "told": len(places), "letters": len(block), "left": [name for at, one in enumerate(within) if at not in set(places) for name in one[2]]}}
 
 
 def lay(found, times_of, events, out, proofs=None):
@@ -140,7 +151,8 @@ def lay(found, times_of, events, out, proofs=None):
         proof = {row["id"]: set(row["rows"]) for row in rows_of(proofs) if row["rows"]}
         has = lambda given: {row["id"] for row in given if "failed" not in row and proof.get(row["id"], set()) & {*row["rows"], *row["standing_rows"]}}  # noqa: E731
         before, now = has(rows), has(after)
-        print("a proof lies before the model: before", len(before), "now", len(now), "of", len(proof), "| new", len(now - before))
+        print("a proof lies before the model: before", len(before), "now", len(now), "of", len(proof), "| new", len(now - before),
+              "| in the stretch and didn't fit", sum(row["id"] not in now and bool(proof.get(row["id"], set()) & set((row.get("laid") or {}).get("left", []))) for row in after))
 
 
 def test():
@@ -160,7 +172,7 @@ def test():
         write(place("events"), events)
         write(place("proofs"), [{"id": 1, "rows": ["n1"]}, {"id": 2, "rows": ["h3"]}])
         says = lambda asked: 'So: {"from": "2026-12-30 15:30", "until": "2026-12-30 16:00"}' if "four" in asked[1]["content"] else '{"from": null, "until": null}'  # noqa: E731
-        times(place("found"), place("times"), says)
+        times(place("found"), place("events"), place("times"), says)
         lay(place("found"), place("times"), place("events"), place("out"), place("proofs"))
         one, two, three = rows_of(place("out"))
         text = answer.messages(one)[1]["content"]
@@ -168,8 +180,12 @@ def test():
                        "from Wednesday, 30 December, 15:30 to Wednesday, 30 December, 16:00", "said (number 3) [played]: old"):
             assert wanted in text, wanted
         assert "Good night" not in text and "Morning" not in text and text.index("parcel") < text.index("(number 3)")
-        assert one["rows"] == ["h1", "a1", "f1", "n1", "o1"] and one["laid"] == {"things": 2, "told": 2, "letters": len(one["thinking_back"][0])}
+        assert one["rows"] == ["h1", "a1", "f1", "n1", "o1"] and one["laid"] == {"things": 2, "told": 2, "letters": len(one["thinking_back"][0]), "left": []}
         assert two["thinking_back"] == row["thinking_back"] and two["laid"] is None and three == rows[2]
+    first, last = (datetime.datetime.strptime(at, AS) for at in ("2026-12-28 08:24", "2027-01-02 09:54"))
+    for wanted in ("begins on Monday, 2026-12-28, at 08:24", "Wednesday is 2026-12-30", "Saturday is 2027-01-02, which is today", "Now it is Saturday, 2027-01-02, 09:54"):
+        assert wanted in facts(first, last), wanted
+    assert facts(first, last).count(" is 202") == 6
     for wrong in ("no idea", '{"from": "2026-12-31 10:00", "until": "2026-12-30 10:00"}', '{"from": "ten", "until": "eleven"}', '{"from": null, "until": null}', "[]"):
         assert stretch(wrong) is None, wrong
     # Too much for one look back: what shares a rare word with the question is there with its neighbours, and never more than fits.
@@ -185,7 +201,7 @@ if __name__ == "__main__":
     given = given[:given.index("--proofs")] if proofs else given
     if given == ["--test"]:
         test()
-    elif given[:1] == ["times"] and len(given) == 3:
+    elif given[:1] == ["times"] and len(given) == 4:
         times(*given[1:])
     elif given[:1] == ["lay"] and len(given) == 5:
         lay(*given[1:], proofs)
