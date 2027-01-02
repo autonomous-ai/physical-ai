@@ -34,3 +34,6 @@ for k,g in K.items():
     for t,f in(('first word there',lambda x:x[1]==0),('missing',lambda x:x[1]>0)):
         y=[x for x in h if f(x)]; 
         if y: print(f"    {t}: {len(y)}, 'no' at least once {sum(x[2]>0 for x in y)}, over after {st.median(x[3] for x in y):.1f} s, longest {max(x[3] for x in y)}")
+for k,g in K.items():   # from 2 January, 6:50 on (Hearing 8293888768, PM 8293853817): a first word misread, with another in its place, isn't a beginning lost
+    h=[x for x in g if x]; mis=sum(x[1]==1 and x[4]>0 for x in h); lost=sum(x[1]>0 for x in h)-mis
+    print(f"{k}: a beginning lost {lost}, or no line {len(g)-len(h)}: {lost+len(g)-len(h)} of {len(g)} | only the first word misread {mis}")
