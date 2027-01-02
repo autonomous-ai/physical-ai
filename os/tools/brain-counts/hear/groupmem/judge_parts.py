@@ -81,16 +81,19 @@ elif DO == "hand":
     A.keep(F, f"hand-{PART}-{lot}.jsonl", [dict(n=n, question=x["r"]["text"], key=x["r"]["key"], answer=x["r"]["answer"]) for n, x in enumerate(pile)])
     A.keep(F, f"hand-{PART}-{lot}-key.jsonl", [dict(n=n, arms=x["arms"], id=x["r"]["id"], verdict=x["verdict"], again=x.get("again"), lot_arms=new) for n, x in enumerate(pile)]); print(f"lot {lot}: {len(new)} arms, {len(pile)} to read")
 elif DO == "count":
-    up, bad, seen, same, twice = {}, {}, {}, 0, 0; M = {n: json.load(open(f"{F}/hand-{PART}-{n}-mine.json")) for n in LOTS}; read = set()
+    # Two columns, as Welcome asks (8303451499): questions that have an answer, and those of which nothing was ever said; who finds nothing at all gets every one of the second kind.
+    M = {n: json.load(open(f"{F}/hand-{PART}-{n}-mine.json")) for n in LOTS}; up, seen, bad, read, same, twice = set(), {}, {}, set(), 0, 0
     for n in LOTS:
         K = A.rows(F, f"hand-{PART}-{n}-key.jsonl"); assert len(M[n]) == len(K), "read them all first"
         for k in K:
             mine = M[n][str(k["n"])]; read |= set(k["lot_arms"])
             if k["again"]: twice += 1; same += mine == M[k["again"][0]][str(k["again"][1])]
             for a in k["arms"]:
-                if k["verdict"] == "never_said": up[a] = up.get(a, 0) + bool(mine)
+                if k["verdict"] == "never_said": up |= {(a, k["id"])} if mine else set()
                 else: seen[a] = seen.get(a, 0) + 1; bad[a] = bad.get(a, 0) + (not mine)
     for a in J["arms"]:
-        right = sum(r["verdict"] == "right" for r in A.rows(f"{F}/{a}", "verdicts.jsonl"))
-        print(f"{a}: judge {right} of {J['questions']} right; " + (f"by hand {right + up.get(a, 0)}; of {seen.get(a, 0)} 'right' read again {bad.get(a, 0)} are wrong, left as they are" if a in read else "not read by hand yet") + f"; too long for the model {J['too_long'][a]}")
+        V = A.rows(f"{F}/{a}", "verdicts.jsonl"); none = lambda r: r["category"] == "abstention"; good = lambda r: r["verdict"] == "right" or (a, r["id"]) in up
+        two = lambda test: " · ".join(f"{sum(test(r) for r in V if none(r) == x)} of {sum(none(r) == x for r in V)}" for x in (False, True))
+        print(f"{a}: right, with an answer · nothing was said: judge {two(lambda r: r['verdict'] == 'right')}; " + (f"by hand {two(good)}; of {seen.get(a, 0)} 'right' read again {bad.get(a, 0)} are wrong, left as they are" if a in read else "not read by hand yet")
+              + f"; found nothing {sum(not (r.get('found') or r.get('answer')) for r in A.rows(f'{F}/{a}', 'found.jsonl'))}; not to be read {sum(r['verdict'] == 'unread' for r in V)}, of these too long for the model {J['too_long'][a]}")
     if twice: print(f"rows read a second time in a later lot: {twice}, marked the same {same}")
