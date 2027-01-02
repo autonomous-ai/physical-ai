@@ -2,9 +2,9 @@
 """Lays the lines of `count.py` from records: lay.py PIECES OUT
 
 PIECES is a list of moments cut out of the lamp's record, each {set, want, line, judge, hl: the line as heard, world: `world/state`
-just before it was asked about, so_far: what the lamp was saying
-right then, if it was}. Out comes one line of JSON each: what `for_me::told_with` tells of it, and the facts. People's
-words are in both files: neither leaves the Mac they were made on."""
+just before it was asked about, so_far: what of the lamp's answer had sounded as they began, if the room's list hasn't it yet}. Out
+comes one line of JSON each: what `for_me::told_with` tells of it, and the facts. People's words are in both files: neither leaves the
+Mac they were made on."""
 import collections
 import json
 import sys
