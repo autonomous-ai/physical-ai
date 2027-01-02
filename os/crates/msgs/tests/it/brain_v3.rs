@@ -1311,7 +1311,21 @@ fn a_mind_decision_names_acts_and_never_words() {
         ..read.clone()
     };
     assert_eq!(story.check(), Ok(()));
+    // Why it put the lamp to sleep (0.622), also where it said nothing.
+    let slept = MindDecision {
+        sleeps: Some(pai_msgs::Sleeps::Unheard),
+        ..line(false, &[], Some("no_words"))
+    };
+    assert_eq!(slept.check(), Ok(()));
+    assert_eq!(
+        serde_json::to_value(&slept).unwrap()["sleeps"],
+        json!("unheard")
+    );
     for bad in [
+        MindDecision {
+            cause: pai_msgs::MindCause::Moment,
+            ..slept
+        },
         MindDecision {
             quiet: Some("busy".into()),
             ..read.clone()

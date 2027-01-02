@@ -71,7 +71,8 @@ pub(crate) fn is_a_fact(words: &str) -> bool {
 
 /// What a look back is shown: what it said and didn't call anything beside, `own`, where it did so last, and what was
 /// done.
-pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
+pub(crate) fn shown(own: Option<&str>, called: bool, in_doubt: bool) -> Vec<Value> {
+    let doubt = if in_doubt { crate::unheard::DOUBT } else { "" };
     // One that said nothing at all is shown that too.
     let own = own.map(|said| match said.trim() {
         "" => "[quiet]",
@@ -79,7 +80,7 @@ pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
     });
     (own.map(|said| json!({"role": "assistant", "content": said}))
         .into_iter())
-    .chain([json!({"role": "user", "content": fact(called) + LOOK})])
+    .chain([json!({"role": "user", "content": fact(called) + doubt + LOOK})])
     .collect()
 }
 
@@ -360,10 +361,20 @@ mod tests {
     fn it_is_shown_its_words_and_what_was_done() {
         let own = json!({"role": "assistant", "content": "Okay, at nine."});
         let look = |called| json!({"role": "user", "content": fact(called) + LOOK});
-        assert_eq!(shown(Some(" Okay, at nine. "), false), [own, look(false)]);
-        assert_eq!(shown(Some(""), false)[0]["content"], "[quiet]");
+        assert_eq!(
+            shown(Some(" Okay, at nine. "), false, false),
+            [own, look(false)]
+        );
+        assert_eq!(shown(Some(""), false, false)[0]["content"], "[quiet]");
+        // In doubt whether they want to be heard, that stands before what a look is for.
+        let told = shown(None, false, true).remove(0);
+        let told = told["content"].as_str().unwrap();
+        assert!(
+            told.contains("call go_to_sleep now") && told.ends_with(LOOK),
+            "{told}"
+        );
         // Words that went with a call are in the talk already, with it.
-        assert_eq!(shown(None, true), [look(true)]);
+        assert_eq!(shown(None, true, false), [look(true)]);
         assert!(!fact(true).contains("so far: nothing"));
     }
 

@@ -205,11 +205,16 @@ Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết c
   và một câu của người không bao giờ được trả lời chung.
 - **`mind/moment`** (riêng tư, `pai-act.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{talk, opening,
   deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
+- **Ai không muốn bị nghe** (`unheard.rs`): cạnh mỗi câu trả lời, mô hình suy nghĩ trước được hỏi người đó có muốn đèn không nghe
+  họ từ lúc này không (`unheard.md`), và nếu có thì hỏi thêm: có phải nói với đèn, về tai của chính nó, và cho ngay bây giờ không
+  (`unheard_sure.md`). Cả hai đều có thì đèn đi ngủ. Chỉ câu đầu có thì là còn ngờ: không làm gì, và lượt nhìn lại câu trả lời được
+  cho biết điều đó, rồi tự gọi `go_to_sleep` hoặc để tai mở.
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
   giờ có lời. Mọi câu nói với đèn đều có một quyết định, kể cả câu bảo dừng, câu bảo chờ và câu bị bỏ qua
   (`Mind::decides_nothing`, [0.349](../contract/0.349.md)). `models` ghi tên các mô hình đã trả lời, mỗi tên một lần
-  ([0.422](../contract/0.422.md)). Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
+  ([0.422](../contract/0.422.md)). Nếu câu nói đó khiến đèn đi ngủ, quyết định được báo thêm một lần với `sleeps`: `asked`,
+  hoặc `unheard` khi bộ óc hiểu là người đó không muốn bị nghe ([0.622](../contract/0.622.md)). Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
   khi bộ óc nó đã hỏi không còn chạy, hoặc đã khởi động lại, câu trả lời coi như thất bại và người đó được báo ngay.
 
 ## Một câu, từng bước

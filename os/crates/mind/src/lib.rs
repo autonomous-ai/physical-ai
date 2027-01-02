@@ -761,6 +761,9 @@ pub struct Decision {
     /// The skills whose wish its words told them of (contract 0.612).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tells: Vec<String>,
+    /// It put the lamp to sleep, and why (contract 0.622).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sleeps: Option<pai_msgs::Sleeps>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -2487,6 +2490,7 @@ impl Mind {
             waits_told: Vec::new(),
             tells: Vec::new(),
             let_off: None,
+            may_be_unheard: None,
             before: Vec::new(),
             context_forgot_us: forgot_us,
             work_privacy: Default::default(),
@@ -2771,7 +2775,9 @@ impl Mind {
             over: over.filter(|_| answer.said),
             about: None,
             tells,
+            sleeps: None,
         };
+        self.decided_before_sleep(&decision);
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Overtaken by a newer line with nothing said or done, it is answered with that one or right
         // after it: what becomes of it is told then.
@@ -2894,6 +2900,8 @@ impl Mind {
         let mut correction_of = None;
         // Whether somebody was asked if the answer is counted on, once for all its looks.
         let (mut counted, mut counts) = (false, true);
+        // Whether they may not want to be heard ([`unheard`]): each look of this answer is told.
+        let mut in_doubt = false;
         // Whether it was asked what they said of a skill ([`a_no`]), once.
         let (mut asked_a_no, mut failed) = (false, false);
         // Its words are out, and nobody waits: the next ask is a look back at what they left undone ([`undone`]). One
@@ -2916,9 +2924,23 @@ impl Mind {
                 if !std::mem::replace(&mut counted, true) {
                     // From here on: the next answer may be made before this ends.
                     (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
+                    // That they may not want to be heard is for this look, whatever it has said, and for nobody else.
+                    if let Some(told) = answer.may_be_unheard.take() {
+                        let turned = self.turned.notified();
+                        in_doubt = self.newest.load(Ordering::SeqCst) == turn
+                            && tokio::select! {
+                                () = turned => false,
+                                doubt = unheard::in_doubt(told) => doubt,
+                            };
+                    }
                     // One that chose silence, and did nothing or only stopped, promised nothing: a look back at a "stop" took a
                     // reminder away that nobody heard of (30 Dec). A no to what a skill had it say is still asked about below.
-                    if answer.chose_quiet
+                    if in_doubt {
+                        eprintln!(
+                            "pai-mind: line {}: the look back is told that they may not want to be heard",
+                            line.line
+                        );
+                    } else if answer.chose_quiet
                         && answer.called == answer.stops
                         && answer.text.trim().is_empty()
                     {
@@ -2937,7 +2959,7 @@ impl Mind {
                 let undone = match counts {
                     true => {
                         let ended = self
-                            .left_undone(turn, line, &ask, own.as_deref(), answer)
+                            .left_undone(turn, line, &ask, (own.as_deref(), in_doubt), answer)
                             .await;
                         // As they are called from here on: a skill's own function is "run_skill".
                         let how = undone::told(&ended, &ask.tools, |call| {
@@ -3566,7 +3588,7 @@ impl Mind {
         turn: u64,
         line: &Line,
         ask: &Ask,
-        own: Option<&str>,
+        (own, in_doubt): (Option<&str>, bool),
         answer: &mut Answer,
     ) -> Result<Vec<Call>, &'static str> {
         // Again at each look, with what it has called by now.
@@ -3579,7 +3601,8 @@ impl Mind {
         if let Some(system) = ask.messages.first_mut() {
             lately::renew(system, &self.deeds(&now, world.as_ref()));
         }
-        ask.messages.extend(undone::shown(own, answer.called > 0));
+        ask.messages
+            .extend(undone::shown(own, answer.called > 0, in_doubt));
         let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
         answer.telling.goes_on_from(talk);
@@ -6482,6 +6505,8 @@ struct Answer {
     tells: Vec<(String, usize)>,
     /// Which of them, and of those still in doubt, its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<(let_off::Asking, let_off::AskedOf)>,
+    /// Whether they want not to be heard, until the look back has asked if that is in doubt ([`unheard`]).
+    may_be_unheard: Option<unheard::Told>,
     before: Vec<pai_msgs::TaskExchange>,
     /// What memory had already forgotten when the exchange and wishes were read.
     context_forgot_us: u64,
@@ -6858,6 +6883,7 @@ impl Answer {
             over: None,
             about: None,
             tells: Vec::new(),
+            sleeps: None,
         }
     }
 
