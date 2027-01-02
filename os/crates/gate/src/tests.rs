@@ -428,6 +428,86 @@ fn a_mute_taken_on_an_older_build_in_between_is_carried_over_too() {
     }
 }
 
+/// Gone back to, an older build's voice reads its own record and no other. So the mute is left there as the gate ends, and that
+/// voice, reading it by its own reader, is muted, asleep or listening as the lamp was. Coming back, nothing has changed by it.
+#[test]
+fn an_older_builds_voice_finds_the_mute_as_the_gate_ends() {
+    use pai_controls::mute::MuteRecord;
+    use std::os::unix::fs::PermissionsExt;
+    for (name, mute, muted, asleep) in [
+        ("listening", Mute::Open, false, false),
+        ("muted", Mute::Muted, true, false),
+        ("asleep", Mute::PutToSleep, true, true),
+        ("asleep and muted", Mute::PutToSleepAndMuted, true, false),
+    ] {
+        for before in [None, Some(false), Some(true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let (gate, folder) = (dir.path().join("gate"), dir.path().join("voice/mute"));
+            let voice = folder.join("record.json");
+            std::fs::create_dir(&gate).unwrap();
+            if let Some(before) = before {
+                std::fs::create_dir_all(&folder).unwrap();
+                std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+                let mut old = MuteRecord::new("boot-6").unwrap();
+                if before {
+                    old.request_mute(4);
+                }
+                old.save(&voice).unwrap();
+                // What a voice that was cut off leaves beside it.
+                for left in ["record.json.restart-guard", ".record.json.pending"] {
+                    std::fs::write(folder.join(left), "boot-6\n4\n").unwrap();
+                }
+            }
+            mute::carry_over(&gate, &voice).unwrap();
+            let kept = mute::Record {
+                muted: mute != Mute::Open,
+                sleep: matches!(mute, Mute::PutToSleep | Mute::PutToSleepAndMuted),
+                control: mute == Mute::PutToSleepAndMuted,
+                by: "button".into(),
+                ..mute::Record::open()
+            };
+            mute::keep(&gate, &kept).unwrap();
+            assert!(
+                mute::hand_back(&gate, &voice, "boot-7", 53)
+                    .unwrap()
+                    .is_some()
+            );
+            let (read, note) = MuteRecord::load_noting(&voice, "boot-7", 60).unwrap();
+            assert_eq!(note, None, "{name}, {before:?}");
+            assert_eq!(
+                (read.muted, read.asleep()),
+                (muted, asleep),
+                "{name}, {before:?}"
+            );
+            // On this boot: a mute of an earlier one that voice lifts.
+            assert_eq!((read.clock_id.as_str(), read.through_us), ("boot-7", 53));
+            assert!(!folder.join("record.json.restart-guard").exists());
+            // Begun again here, the gate goes by its own record, which says more.
+            mute::carry_over(&gate, &voice).unwrap();
+            assert_eq!(mute::load(&gate, &voice), mute, "{name}, {before:?}");
+        }
+    }
+    // Nothing kept yet: the voice's record isn't touched.
+    let dir = tempfile::tempdir().unwrap();
+    let voice = dir.path().join("record.json");
+    assert_eq!(
+        mute::hand_back(dir.path(), &voice, "boot-7", 53).unwrap(),
+        None
+    );
+    assert!(!voice.exists());
+    // One that can't be read is a mute there too, and the unit does it at each end.
+    std::fs::write(dir.path().join(mute::FILE), "{").unwrap();
+    assert_eq!(
+        mute::hand_back(dir.path(), &voice, "boot-7", 53).unwrap(),
+        Some(Mute::Muted)
+    );
+    let unit = include_str!("../../../deploy/product/pai-gate.service");
+    assert!(unit.contains(&format!(
+        "\nExecStopPost=-+/opt/pai/gate/current/pai-gate --hand-back {} --state-dir /var/lib/pai-gate\n",
+        mute::VOICE_RECORD
+    )));
+}
+
 /// An older gate's mark is empty: what the voice's record was then, nobody kept. So the gate's own word stands, and from there
 /// on a change is seen.
 #[test]
