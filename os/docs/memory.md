@@ -266,9 +266,11 @@ They start with `--bus-root`.
   kept thing's or an observation's own text (the person's content), reach
   that day and every later one, a number of three digits or more among
   them: forgetting "the camping stove is in the blue trunk" takes a line
-  about the blue trunk three days on. So does a number of three digits or
-  more in the lamp's reply ("Orla said the gate code is 4417." takes "Gate
-  code is 4417 now" three days on). Other words only the lamp's reply has
+  about the blue trunk three days on. So does a bare number of three digits
+  or more in the lamp's reply ("Orla said the gate code is 4417." takes
+  "Gate code is 4417 now" three days on), but not a part of a formatted one
+  ("30.000", "1,000", "12:30") nor a year (1900 to 2099: "On March 3,
+  2027."), which stay with the reply's other words. Other words only the lamp's reply has
   reach only the time of it: a day's page line whose time
   touches the window below, and a note on the person's page dated ten
   minutes before it, its own day or the next. A reply's filler ("rồi",
@@ -312,7 +314,8 @@ They start with `--bus-root`.
   written only from `memory/note`, `memory/routines` and `pai-learn`, never
   rebuilt from the store, so nothing else is lost. Without the records (the
   legacy store) every day's and person's page goes.
-  An unrelated line that shares a word the person said goes too: too much,
+  An unrelated line that shares a word the person said, or a bare long
+  number of the lamp's reply, goes too: too much,
   by choice, rather than too little. A forget tries every page: one that
   isn't text (half a letter a power cut left) can't be shown not to hold the
   line, so it goes, and any other error is told after the last page. When

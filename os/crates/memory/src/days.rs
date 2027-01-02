@@ -6091,14 +6091,14 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
         // day's page and every later one and on the person's page. Without the observation writer's
         // openers and no fallback to them: "I like it." would take every "Likes ..." line. The words the
         // person said past the call and the record's own text (a kept thing's, an observation's: the
-        // person's content) reach every later day, a number of three digits or more among them; those
-        // only the lamp's reply has, and a number of one or two digits the person said ("Hey Lamp,
-        // 42."), only the time of the record (`pages::Gone::near`, `numbers`): a reply's "rồi" or "set"
+        // person's content) reach every later day, a number of three digits or more among them, and so
+        // does a bare long number of the lamp's reply ("4417."); the other words only the lamp's reply
+        // has, and a number of one or two digits the person said ("Hey Lamp, 42."), only the time of
+        // the record (`pages::Gone::near`, `numbers`): a reply's "rồi" or "set"
         // took every later line of everyone's, and "set 7 alarms" a later "bus 7". A record with no word
         // or number of the person's ("Hey Lamp, no." / "Okay.", "Hey Lamp." / "OK, 42."; a reply's own
         // words don't stop it) is wordless: the day's page lines of its time go, and its person's notes
-        // of those days
-        // (#8031, `Pages::forget_records`). Only an exchange that was nothing but the call, with no word
+        // of those days (#8031, `Pages::forget_records`). Only an exchange that was nothing but the call, with no word
         // and no digit in the reply ("Hey Lamp." / "Hi!"), writes nothing: no page could hold it.
         let past = search::past_call(&heard);
         let distinct = |text: &str| -> Vec<String> {
@@ -6107,15 +6107,28 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
                 .filter(|word| !openers.contains(word))
                 .collect()
         };
-        // A number of three digits or more in the reply ("the gate code is 4417") is content, not
-        // filler: it reaches every later day too. A name only the reply has does not (a known limit).
+        // A bare number of three digits or more in the reply ("the gate code is 4417.") is content, not
+        // filler: it reaches every later day too. Not a part of a formatted one ("30.000", "1,000",
+        // "12:30"), whose "000" took every later price, nor a year (1900 to 2099: "On March 3, 2027."
+        // took every later "2027"). A name only the reply has stays near too (a known limit).
+        let long: Vec<&str> = said
+            .split_whitespace()
+            .map(|token| token.trim_end_matches(|c: char| !c.is_alphanumeric()))
+            .filter(|token| {
+                token.chars().count() >= 3
+                    && token.chars().all(|c| c.is_ascii_digit())
+                    && !token
+                        .parse::<u32>()
+                        .is_ok_and(|year| (1900..=2099).contains(&year))
+            })
+            .collect();
         let mut words = distinct(&format!("{past} {text}"));
         let mut near: Vec<String> = Vec::new();
         for word in distinct(&said) {
             if words.contains(&word) {
                 continue;
             }
-            if word.chars().all(char::is_numeric) {
+            if long.contains(&word.as_str()) {
                 words.push(word);
             } else {
                 near.push(word);

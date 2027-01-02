@@ -2624,9 +2624,11 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
   chính người đó nói sau lời gọi, và lời của chính một điều đã giữ hay một quan sát
   (nội dung của người đó), với tới ngày đó và mọi ngày sau, kể cả một số có từ ba
   chữ số trở lên: quên "the camping stove is in the blue trunk" thì xóa một dòng
-  về cái rương xanh ba ngày sau. Một số có từ ba chữ số trở lên trong câu trả lời
-  của đèn cũng vậy ("Orla said the gate code is 4417." xóa "Gate code is 4417 now"
-  ba ngày sau). Những từ khác chỉ có trong câu trả lời của đèn chỉ với tới
+  về cái rương xanh ba ngày sau. Một số trơn có từ ba chữ số trở lên trong câu trả
+  lời của đèn cũng vậy ("Orla said the gate code is 4417." xóa "Gate code is 4417
+  now" ba ngày sau), nhưng không phải một phần của số có định dạng ("30.000",
+  "1,000", "12:30") hay một năm (1900 đến 2099: "On March 3, 2027."): những số đó
+  đi cùng các từ khác của câu trả lời. Những từ khác chỉ có trong câu trả lời của đèn chỉ với tới
   thời điểm đó: một dòng trên
   trang của ngày có giờ chạm khoảng thời gian dưới đây, và một ghi chú trên trang
   của người đó có ngày của mười phút trước, của chính ngày đó hoặc ngày hôm sau.

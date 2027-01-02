@@ -219,6 +219,10 @@ fn a_forgotten_thing_without_a_distinctive_word_takes_the_lines_of_its_time() {
     pages_now
         .note_about(ORLA, NOON, "said it was fine")
         .unwrap();
+    // The next day's note: a record with no word reaches the days its window touches only.
+    pages_now
+        .note_about(ORLA, NOON + 86_400_000, "drinks coffee")
+        .unwrap();
     pages_now.note_about(BRAM, NOON, "fixed his bike").unwrap();
     let (socket, stop) = serve(&scratch, pages_now);
     let kept = ask(
@@ -243,7 +247,9 @@ fn a_forgotten_thing_without_a_distinctive_word_takes_the_lines_of_its_time() {
     );
     assert_eq!(left[1].1, "# 2026-10-13\n\n- 15:00 Bram fixed his bike\n");
     assert!(
-        !left[2].1.contains("said it was fine") && left[2].1.contains("likes the garden"),
+        !left[2].1.contains("said it was fine")
+            && left[2].1.contains("likes the garden")
+            && left[2].1.contains("drinks coffee"),
         "{left:?}"
     );
     assert!(left[3].1.contains("fixed his bike"), "{left:?}");
@@ -871,4 +877,44 @@ fn a_forgotten_call_with_a_long_number_in_the_reply_takes_its_later_line() {
         )],
         "{left:?}"
     );
+}
+
+/// A reply's number that is part of a formatted one, or a year, is no word of the person's: forgetting
+/// "Lamp ơi, vé xe buýt bao nhiêu?" / "Dạ, 30.000 đồng ạ." (a Vietnamese fixture: "how much is the bus
+/// ticket?" / "30,000 dong.") keeps Bram's "50.000 đồng" and Orla's "1,000" three days on, and "On March 3,
+/// 2027." keeps every later "2027".
+#[test]
+fn a_forgotten_replys_formatted_number_or_year_keeps_later_lines() {
+    const DAY: u64 = 86_400_000;
+    for (name, heard, said, day, orla) in [
+        (
+            "fn",
+            "Lamp ơi, vé xe buýt bao nhiêu?",
+            "Dạ, 30.000 đồng ạ.",
+            "Bram mua vé 50.000 đồng",
+            "paid 1,000 for the rent",
+        ),
+        (
+            "yr",
+            "Hey Lamp, when is my dentist?",
+            "On March 3, 2027.",
+            "Bram's passport expires in 2027",
+            "marathon in 2027",
+        ),
+    ] {
+        let left = forgets_one_exchange(
+            name,
+            TEN,
+            &[(TEN + 3 * DAY, day)],
+            &[(TEN + 3 * DAY, orla)],
+            heard,
+            said,
+        );
+        for line in [day, orla] {
+            assert!(
+                left.iter().any(|(_, text)| text.contains(line)),
+                "{name}: {line}: {left:?}"
+            );
+        }
+    }
 }
