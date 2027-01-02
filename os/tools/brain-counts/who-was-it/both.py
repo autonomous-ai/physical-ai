@@ -7,6 +7,7 @@
 **How it's decided, written before any of the face's numbers was there and before the voice's were opened:**
 - **A half names somebody** if the nearest of the four is at least as near as its line, and nearer than the second by its lead. Else it's not sure.
 - **Each half's line and lead** are set on ES2002 and IS1000 alone (80 questions and 40 strangers), each by itself and both by this one rule: of those by which at most 1 of 50 is a wrong name and at most 1 of 20 strangers gets one, the pair with the most right names; of pairs as good the stricter one.
+- **Put right after a first run, in which the face named 3 of 120:** in ES2002's third meeting people change seats, so that 33 of the 120 questions for setting had somebody else's face under a right voice (`not-them.tsv`). The face's line is set without those. Nothing of the questions that count was changed, nor any rule.
 - **Both:** do both name the same one, or does one name somebody and the other isn't sure, that's the name. Do they name two, it's not sure. No weight and no number for it.
 - **Over Hear 2's own 180** the voice has his line, set on nine other groups, and the face the one set here."""
 import pathlib, sys  # noqa: E401
@@ -81,9 +82,11 @@ def main():
     asked = rows("asked.tsv")
     right = {row["question"]: None if row["right"] == "stranger" else row["right"] for row in asked}
     halves = {way: {(row["question"], row["introduced"]): near(row, "near") for row in rows(name)} for way, name in (("face", "faces.tsv"), ("voice", "voices.tsv"))}
+    others = {row["question"] for row in rows("not-them.tsv")}
     for long in ("60", "10"):
         setting, counted = ([row for row in asked if row["for"] == part] for part in ("setting", "counted"))
-        lines = {way: line_of([(of[row["question"], long], right[row["question"]]) for row in setting]) for way, of in halves.items()}
+        lines = {way: line_of([(of[row["question"], long], right[row["question"]]) for row in setting if way == "voice" or row["question"] not in others]) for way, of in halves.items()}
+        setting = [row for row in setting if row["question"] not in others]
         for name, questions in (("the groups it's set on", setting), ("**the three that count**", counted)):
             each = {way: [(names(of[row["question"], long], *lines[way]), right[row["question"]]) for row in questions] for way, of in halves.items()}
             each["both"] = [(together(face, voice), its) for (face, its), (voice, _) in zip(each["face"], each["voice"])]
