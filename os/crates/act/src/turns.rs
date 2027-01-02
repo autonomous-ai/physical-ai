@@ -1224,10 +1224,12 @@ impl Turns {
             // the last one, already on its way home.
             // A computer's newer move is what its program wants now: it takes the last one's place.
             // A paired one's takes any other's too: another computer's, a skill's, the lamp's own. Not
-            // what a person asked for, nor a higher rank's.
+            // what a person asked for, nor a higher rank's. Its moves alone: its next line waits for the last one's end.
             let next_step = same_plan && request.from == ActFrom::Skill
-                || request.from == ActFrom::Computer && turn.source.as_deref() == request.source()
-                || paired(request) && !turn.asked && rank_of(request) <= turn.rank;
+                || device == Device::Head
+                    && (request.from == ActFrom::Computer
+                        && turn.source.as_deref() == request.source()
+                        || paired(request) && !turn.asked && rank_of(request) <= turn.rank);
             // A library act marked in an answer has no asked_by. The look
             // as the line is heard can arrive even before the call verdict.
             // Keep the act for the gate's wait or stop to end (0.346).
@@ -4482,6 +4484,41 @@ mod tests {
                 turns.request(&request, &Gate::default(), &unjudged, 6),
                 Taken::Passed("seen")
             );
+        }
+    }
+
+    /// A computer's next line or clip waits for its last one, which keeps the voice and its end: taking its place, it
+    /// left nobody to say how the last one went, and an app that plays a song clip by clip was told `uncertain` and
+    /// stopped (tc69's #13479). Of its moves the newer one is what it wants now.
+    #[test]
+    fn a_computers_next_clip_waits_for_its_last() {
+        for source in ["control:c_1", "bridge-demo"] {
+            let clip = |id: &str| {
+                let mut clip = req(id, id, "computer", "talk", "say");
+                let args = [("source", source), ("file", "/tmp/la.wav")];
+                clip.action.args = args.map(|(name, value)| (name.into(), json!(value))).into();
+                clip
+            };
+            let mut turns = Turns::new();
+            let voice = |turns: &Turns| {
+                let voice = turns.now().voice;
+                let waiting: Vec<_> = voice.waiting.into_iter().map(|act| act.id).collect();
+                (voice.now.map(|act| act.id), waiting)
+            };
+            let first = turns.request(&clip("one"), &open(), &judged, 10);
+            assert!(matches!(first, Taken::Given(Ask::Say { .. })), "{first:?}");
+            assert_eq!(
+                turns.request(&clip("two"), &open(), &judged, 20),
+                Taken::Waits
+            );
+            assert_eq!(voice(&turns), (Some("one".into()), vec!["two".into()]));
+            turns.outcome("one", &Went::Did, &open(), 30);
+            let next = turns.poll(&open(), &judged, 40);
+            assert!(
+                matches!(&next[..], [(Some(two), Taken::Given(Ask::Say { .. }))] if two.id == "two"),
+                "{next:?}"
+            );
+            assert_eq!(voice(&turns), (Some("two".into()), vec![]));
         }
     }
 
