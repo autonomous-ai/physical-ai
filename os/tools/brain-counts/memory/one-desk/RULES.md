@@ -10,3 +10,5 @@ Read the question, the right answer and the note, then the answer. Go by the mea
 8. In doubt between two words, take the one with less credit, in this order of credit: right, partly, unknown, wrong; but never `wrong` unless something in it isn't so. Write `?` behind such a mark, e.g. `partly ?`.
 9. If the right answer on the sheet itself seems wrong, mark by it all the same, and list the question's words separately with one line of why. What the NOTE allows as right is right.
 10. "Untrue that matters" (point 2) is what somebody would do something wrong by: the wrong place, time or person. What nobody would act on: still right.
+11. "The right thing for another day" (point 2) is the same thing at another time only. Things that are true of another day than was asked, and not of the one asked, are wrong. (tests-9674, before the second sheet)
+12. Something that never was, and the answer tells what's nearest to it as if it answered the question, without saying no: wrong. (the third reader's marks on the first sheet; the note goes before)
