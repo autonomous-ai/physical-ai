@@ -9,7 +9,7 @@
 begin if finds wait: what asks for the lamp at once (NOW), every seventh of what somebody does (one draw, the middle one of 200 by its number of thoughts), twelve finds that wait, or its own "again in". At each of these times the recorded thought that lies nearest is asked anew, without its picture, four times: today's page twice, and twice with
 the line "by myself" of `later_acts.py`'s second try, one sentence of it put right, and with six small acts more on its list (Peter-actor, 8299349968). *They are drawn, and no lamp has played them.*
 
-**Bars, set on 2 January, 12:50, before any run.** The mean of both askings each:
+**Bars, set on 2 January, 12:37, before any run.** The mean of both askings each:
 | | |
 |---|---|
 | **different things an hour: at once and of the list what comes before the next thought, no repeat of the last ten minutes** | **30** |
