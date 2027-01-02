@@ -170,7 +170,7 @@ impl OwnTime {
     fn told(&self, somebody_here: bool, turn_seen: bool, now_us: u64) -> String {
         let who = match (somebody_here, turn_seen) {
             (true, true) => {
-                "the people here are busy without you, none of them turned to you or talking with you"
+                "the people here are busy without you, none of them looking at you or talking with you"
             }
             // No direction that no eye saw (contract 0.486).
             (true, false) => {
@@ -351,7 +351,8 @@ impl View {
     pub(crate) fn with_it_told(&self, first_us: u64, now_us: u64) -> String {
         let long = |at_us: u64| for_how_long(now_us.saturating_sub(at_us));
         let mut told = String::new();
-        if self.conversation_open || self.talk.is_some() {
+        // Behind a remark of its own a talk is open too, and nobody talks with it.
+        if self.talk.is_some() || self.world["heard"]["talks_us"].is_u64() {
             told.push_str("Somebody is talking with you now. ");
         }
         let people = self.world["people"].as_array().into_iter().flatten();

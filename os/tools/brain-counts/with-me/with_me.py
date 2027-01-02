@@ -165,7 +165,7 @@ def fact(one):
         return "Somebody is turned to you or talking with you now."
     if one["own"] is None:
         return ""
-    who = "you are on your own" if not one["here"] else "the people here are busy without you, none of them turned to you or talking with you" if one["seen"] else \
+    who = "you are on your own" if not one["here"] else "the people here are busy without you, none of them looking at you or talking with you" if one["seen"] else \
         "nobody here is talking with you, and you can't see whether anybody is turned to you"
     since, times, last = one["own"]
     moved = f"you have moved {'once' if times == 1 else f'{times} times'}, last {long(one['at'] - last)} ago." if times else "you haven't moved."

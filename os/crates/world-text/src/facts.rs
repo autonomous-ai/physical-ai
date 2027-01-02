@@ -571,8 +571,9 @@ pub fn picture(world: &Value) -> String {
     // That music has stopped is told in words, to the question that waits for something.
     if let Some(Value::Object(heard)) = picture.get_mut("heard") {
         heard.remove("music_stopped_ms_ago");
-        // So is this, with since when somebody is turned to it, to the thinking alone.
+        // So are these, to the thinking alone.
         heard.remove("said_to_it_ms_ago");
+        heard.remove("talks_us");
         if heard.is_empty() {
             picture.remove("heard");
         }

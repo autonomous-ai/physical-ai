@@ -13977,6 +13977,7 @@ mod tests {
             "people.again_us",
             "people.toward_us",
             "heard.said_to_it_ms_ago",
+            "heard.talks_us",
         ] {
             assert!(reads("world/state", path), "{path}");
         }

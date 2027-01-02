@@ -9288,11 +9288,10 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     };
     let unseen = "You have the time to yourself: nobody here is talking with you, and you can't see whether anybody is turned to you";
     const S: u64 = 1_000_000;
-    let among = "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you";
+    let among = "You have the time to yourself: the people here are busy without you, none of them looking at you or talking with you";
     let faces =
         "Somebody's face is turned your way. Nobody has said anything to you for at least 1 min.";
-    let talks =
-        "Somebody is talking with you now. Nobody has said anything to you for at least 1 min.";
+    let talks = "Nobody has said anything to you for at least 1 min.";
     let own = |who: &str, long: &str, moved: &str| {
         Some(format!("{who}, for {long} now. In that time {moved}."))
     };
@@ -9397,9 +9396,13 @@ fn who_is_turned_to_it_and_who_speaks_to_it_are_told_apart() {
         if let Some(s) = said_s {
             world["heard"] = json!({"said_to_it_ms_ago": s * 1_000 - 500});
         }
+        if talks {
+            world["heard"]["talks_us"] = (now - 9 * S).into();
+        }
         let view = View {
             faced: !toward_s.is_empty(),
-            conversation_open: talks,
+            // So behind a remark of its own as well.
+            conversation_open: true,
             world,
             ..awake()
         };
@@ -9416,6 +9419,11 @@ fn who_is_turned_to_it_and_who_speaks_to_it_are_told_apart() {
     assert_eq!(
         told(&[], Some(3), true),
         "Somebody is talking with you now. Somebody last said something to you 3 s ago.\n"
+    );
+    // It said something by itself, and nobody answers.
+    assert_eq!(
+        told(&[], None, false),
+        "Nobody has said anything to you for at least 38 min.\n"
     );
     assert_eq!(
         told(&[3, 720], Some(300), false),
