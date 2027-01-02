@@ -1458,6 +1458,42 @@ fn summarised(said: &[Out]) -> bool {
 
 /// Past its size the history is summarised, and the summary is swapped in between two steps:
 /// nonstop has no other quiet moment.
+/// Memory forgets between two looks of this program: what it knows of is the forget and not its last look, or the talk would hold every page from then on for one from before.
+#[tokio::test]
+async fn a_page_written_after_a_forget_is_told() {
+    const S: u64 = 1_000_000;
+    let long = |n: usize| {
+        format!(
+            "{}\nthought: y\nactions:\n- talk: ask {n}\n",
+            "x".repeat(6_000)
+        )
+    };
+    let mut turns: Vec<Turn> = (0..6).map(|n| Turn::says(&[&long(n)])).collect();
+    turns.push(Turn::says(&["He worked all morning."]));
+    turns.extend((0..9).map(|_| Turn::says(&[RECORD])));
+    let mut stream = Stream::new(Scripted::new(turns), "opening".into());
+    // The program looked last at 10 s, and memory forgot a moment later.
+    stream.poll(10 * S, &awake(), Fresh::default());
+    let_pass(30).await;
+    let forgot_us = 10 * S + 200_000;
+    let _ = stream.afresh("opening".into());
+    let view = View {
+        knows_us: forgot_us,
+        ..awake()
+    };
+    let mut page = None;
+    for n in 0..2_000 {
+        stream.poll(11 * S + n * 2_000_000, &view, Fresh::default());
+        page = stream.noticed().page;
+        if page.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let told = page.unwrap().forgot_us;
+    assert!(told >= Some(forgot_us), "{told:?}");
+}
+
 #[tokio::test]
 async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     // Words before the record are passed over, and kept in the history whole.
