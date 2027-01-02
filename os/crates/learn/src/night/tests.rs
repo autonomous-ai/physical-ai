@@ -171,3 +171,13 @@ fn a_habit_already_held_is_told_with_its_rule() {
     assert!(!held("fact").contains(rule));
     assert!(!prompt::day_system(&json!({})).contains(rule));
 }
+
+/// A correction names the old item by its id and its text, for facts and profile lines alike: memory keeps a
+/// change only when the two name one row (#13398).
+#[test]
+fn a_correction_names_the_old_item_by_its_text_too() {
+    let day = prompt::day_system(&json!({}));
+    let named = r#"\"supersedes\":{\"id\":ID,\"text\":\"its text in existing\"}"#.replace('\\', "");
+    assert_eq!(day.matches(&named).count(), 2, "{day}");
+    assert!(!day.contains(r#""supersedes":ID"#), "{day}");
+}

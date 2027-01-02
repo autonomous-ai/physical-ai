@@ -382,6 +382,9 @@ struct Item {
     cites: Vec<u64>,
     at: u64,
     supersedes: Option<u64>,
+    /// The old item's text as the model named it beside `supersedes`
+    /// ([`supersedes`]); none for a bare id.
+    named: Option<String>,
     /// Settle's `retire`: the old item goes and this one is not written.
     retire: bool,
     expires: Option<String>,
@@ -410,6 +413,28 @@ fn id(value: Option<&Value>) -> std::result::Result<Option<u64>, Reason> {
     match value {
         None | Some(Value::Null) => Ok(None),
         Some(value) => value.as_u64().filter(|id| *id > 0).map(Some).ok_or("shape"),
+    }
+}
+
+/// A `supersedes`: `{"id":ID,"text":"..."}`, the old item's id and its
+/// text as `existing` (or settle's `similar`) gave it. A bare id, the
+/// answer before the text was asked for, names no text. An object with no
+/// id, a null or a 0 names no row: no supersede, and the item is added. A
+/// string id is `shape`, as a bare one is.
+fn supersedes(value: Option<&Value>) -> std::result::Result<(Option<u64>, Option<String>), Reason> {
+    match value {
+        Some(Value::Object(named)) => {
+            let old = match named.get("id") {
+                Some(zero) if zero.as_u64() == Some(0) => None,
+                other => id(other)?,
+            };
+            let text = named.get("text").and_then(Value::as_str);
+            Ok(match old {
+                Some(old) => (Some(old), text.map(str::to_owned)),
+                None => (None, None),
+            })
+        }
+        other => Ok((id(other)?, None)),
     }
 }
 
@@ -674,6 +699,7 @@ impl Apply<'_> {
                 at: self.newest(&range),
                 cites: range,
                 supersedes: None,
+                named: None,
                 retire: false,
                 expires: None,
                 detail,
@@ -714,7 +740,7 @@ impl Apply<'_> {
                 _ => return Err("shape"),
             };
             let valid_until = optional_text(item.get("valid_until"), 10)?;
-            let supersedes = id(item.get("supersedes"))?;
+            let (supersedes, named) = supersedes(item.get("supersedes"))?;
             let retire = self.settled(item, supersedes)?;
             self.resolve(&ids, false)?;
             let at = self.newest(&ids);
@@ -748,6 +774,7 @@ impl Apply<'_> {
                 cites: ids.clone(),
                 at,
                 supersedes,
+                named,
                 retire,
                 expires,
                 detail: json!({"kind":label,"strength":strength,"quotes":self.quotes(&ids)}),
@@ -769,7 +796,7 @@ impl Apply<'_> {
                 .ok_or("shape")?;
             let line = text(item.get("text"), LINE_BYTES)?;
             let ids = cites(item.get("cites"))?;
-            let supersedes = id(item.get("supersedes"))?;
+            let (supersedes, named) = supersedes(item.get("supersedes"))?;
             let retire = self.settled(item, supersedes)?;
             self.resolve(&ids, false)?;
             if *kind == "relationship" && line.split_whitespace().count() > RELATIONSHIP_WORDS {
@@ -784,6 +811,7 @@ impl Apply<'_> {
                 at: self.newest(&ids),
                 cites: ids,
                 supersedes,
+                named,
                 retire,
                 expires: None,
                 detail: json!({"kind":kind}),
@@ -818,6 +846,7 @@ impl Apply<'_> {
             detail: json!({"days":days,"quotes":self.quotes(&ids)}),
             cites: ids,
             supersedes: None,
+            named: None,
             retire: false,
             expires: None,
         })
@@ -946,6 +975,7 @@ impl Apply<'_> {
             cites: ids,
             at,
             supersedes: None,
+            named: None,
             retire: false,
             detail: json!({"what":what,"until":until}),
             expires: Some(expires),
@@ -969,6 +999,7 @@ impl Apply<'_> {
             detail: json!({"quotes":self.quotes(&ids)}),
             cites: ids,
             supersedes: None,
+            named: None,
             retire: false,
             expires: None,
         })
@@ -1005,6 +1036,7 @@ impl Apply<'_> {
             Err(reason) => return Ok(Err(reason)),
         };
         let mut item = item;
+        let given = item.supersedes;
         if self.settle
             && item
                 .supersedes
@@ -1017,6 +1049,16 @@ impl Apply<'_> {
             && !self.current_of(tx, old, item.kind, item.at)?
         {
             return Ok(Err("supersede"));
+        }
+        // The model names the row it corrects twice, by its id and by its
+        // text: an id whose row reads otherwise, or a bare id, is a slip, so
+        // the item is added and the old row stays ("adopted a cat named Mít"
+        // replaced "nephew Teo is learning the violin", Jerry M10, 31 Dec).
+        if let Some(old) = item.supersedes
+            && !self.named_rightly(tx, old, item.named.as_deref())?
+        {
+            item.supersedes = None;
+            item.retire = false;
         }
         if self.settle
             && let Some(old) = item.supersedes
@@ -1036,7 +1078,35 @@ impl Apply<'_> {
                 Ok(true) => {}
             }
         }
+        // An item that falls back to add is checked as one: a supersede
+        // skipped the check that it says again what is kept.
+        if given.is_some()
+            && item.supersedes.is_none()
+            && let Err(reason) = self.theirs(&item.text, &item.cites, true, None)
+        {
+            return Ok(Err(reason));
+        }
         Ok(Ok(item))
+    }
+
+    /// Whether `named`, the text the model gave beside `supersedes`, is the
+    /// text of the person's row `old`, both read as [`same_text`] does.
+    /// ponytail: this catches a wrong number, not a wrong meaning: a model
+    /// that means the wrong fact and names it rightly ("is learning the
+    /// violin" for a line about cooking) still replaces it; a check of the
+    /// meaning if such a night is ever seen.
+    fn named_rightly(&self, tx: &Transaction<'_>, old: u64, named: Option<&str>) -> Result<bool> {
+        let Some(named) = named else {
+            return Ok(false);
+        };
+        let text: Option<String> = tx
+            .query_row(
+                "SELECT text FROM entries WHERE person=? AND id=?",
+                params![self.person.as_str(), old],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(text.is_some_and(|text| same_text(&text) == same_text(named)))
     }
 
     /// Settle's one check on changing an old row (#9682): a health or
@@ -1063,6 +1133,18 @@ impl Apply<'_> {
                         .is_some_and(|source| source.item.is_none() && source.own)
             })
     }
+}
+
+/// A text as [`Apply::named_rightly`] compares it: in [`search::text`]'s
+/// form (NFC, lowercase), its words one space apart, without the
+/// punctuation at its end ("Lives in Saigon" is "lives in saigon.").
+fn same_text(text: &str) -> String {
+    let words = search::text(text);
+    let words: Vec<&str> = words.split_whitespace().collect();
+    let joined = words.join(" ");
+    joined
+        .trim_end_matches(|character: char| !character.is_alphanumeric())
+        .to_owned()
 }
 
 fn overlaps_existing(
@@ -2124,6 +2206,18 @@ mod tests {
                     "patterns":switches,"feelings":switches}),
                 now,
             )
+        }
+
+        /// `id` as a `supersedes` names it: its id and its text.
+        fn named(&self, id: u64) -> Value {
+            let text: String = (self.1.db)
+                .query_row(
+                    "SELECT text FROM entries WHERE person=? AND id=?",
+                    params![MAI, id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            json!({"id":id,"text":text})
         }
 
         fn active(&self, id: u64) -> Option<bool> {
@@ -3226,7 +3320,7 @@ mod tests {
             .iter()
             .zip(&new)
             .zip(&lines)
-            .map(|((fruit, id), old)| json!({"kind":"taste","text":format!("Likes {fruit} best."),"cites":[id],"supersedes":old}))
+            .map(|((fruit, id), old)| json!({"kind":"taste","text":format!("Likes {fruit} best."),"cites":[id],"supersedes":s.named(*old)}))
             .collect();
         let got = s.apply(
             &input["input"]["job"],
@@ -3257,10 +3351,214 @@ mod tests {
         let renamed = s.say(NOW + 1, "I've changed my name to Nico.", "Okay, Nico.");
         let input = s.prepare(NOW, NOW + 10);
         assert_eq!(input["input"]["profile_changes_left"], 1, "{input}");
-        let change = json!({"profile":[{"kind":"identity","text":"Name is Nico.","cites":[renamed],"supersedes":old}]});
+        let change = json!({"profile":[{"kind":"identity","text":"Name is Nico.","cites":[renamed],"supersedes":s.named(old)}]});
         let got = s.apply(&input["input"]["job"], change, false, NOW + 20);
         assert_eq!(got["accepted"]["profile"], 1, "{got}");
         assert_eq!(s.active(old), Some(false));
+    }
+
+    /// Facts said on one night, each `(kind, said, claim)`: their ids.
+    fn facts_of_a_night(s: &mut Scratch, facts: &[(&str, &str, &str)]) -> Vec<u64> {
+        let items: Vec<Value> = (facts.iter().enumerate())
+            .map(|(n, (kind, said, claim))| {
+                let cite = s.say(NOW - DAY_MS + n as u64, said, "Okay.");
+                json!({"kind":kind,"claim":claim,"cites":[cite]})
+            })
+            .collect();
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let got = s.apply(&input["input"]["job"], json!({"facts":items}), false, NOW);
+        assert_eq!(got["accepted"]["fact"], facts.len(), "{got}");
+        (got["ids"].as_array().unwrap().iter())
+            .map(|id| id.as_u64().unwrap())
+            .collect()
+    }
+
+    /// The next night's one fact `(kind, said, claim)`, with `supersedes`:
+    /// its id.
+    fn the_next_nights(
+        s: &mut Scratch,
+        (kind, said, claim): (&str, &str, &str),
+        supersedes: Value,
+    ) -> u64 {
+        let cite = s.say(NOW + 1, said, "Okay.");
+        let input = s.prepare(NOW, NOW + 10);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":kind,"claim":claim,"cites":[cite],"supersedes":supersedes}]}),
+            false,
+            NOW + 20,
+        );
+        assert_eq!(got["accepted"]["fact"], 1, "{claim}: {got}");
+        let new = got["ids"][0].as_u64().unwrap();
+        assert_eq!(s.active(new), Some(true), "{claim}");
+        new
+    }
+
+    #[test]
+    fn a_supersedes_holds_only_when_it_names_the_old_rows_own_text() {
+        let saigon = ("place", "I live in Saigon.", "Lives in Saigon.");
+        let teo = (
+            "person",
+            "My nephew Teo is learning the violin.",
+            "Their nephew Teo is learning the violin.",
+        );
+        let hanoi = ("place", "I moved to Hanoi.", "Moved to Hanoi.");
+        let decomposed: String = "Lives in Saigon.".nfd().collect();
+        // (what the model gave beside the id: none for a bare id, the old
+        // answer; replaced)
+        let cases = [
+            (Some(Some("Lives in Saigon.")), true),
+            (Some(Some("  lives in   SAIGON ")), true),
+            (
+                Some(Some("Their nephew Teo is learning the violin.")),
+                false,
+            ),
+            (Some(Some("Lives in Hanoi.")), false),
+            (None, false),
+            (Some(None), false),
+        ];
+        for (n, (given, replaced)) in cases.into_iter().enumerate() {
+            let mut s = Scratch::new(&format!("named-{n}"));
+            let ids = facts_of_a_night(&mut s, &[saigon, teo]);
+            let supersedes = match given {
+                None => json!(ids[0]),
+                Some(None) => json!({"id":ids[0]}),
+                Some(Some(text)) => json!({"id":ids[0],"text":text}),
+            };
+            the_next_nights(&mut s, hanoi, supersedes);
+            assert_eq!(s.active(ids[0]), Some(!replaced), "{given:?}");
+            assert_eq!(
+                s.active(ids[1]),
+                Some(true),
+                "{given:?}: the other row stays"
+            );
+        }
+        // Unicode in another form is the same text.
+        let mut s = Scratch::new("named-nfd");
+        let ids = facts_of_a_night(&mut s, &[saigon]);
+        the_next_nights(&mut s, hanoi, json!({"id":ids[0],"text":decomposed}));
+        assert_eq!(s.active(ids[0]), Some(false));
+    }
+
+    /// An object that names no row (no id, a null or a 0) is no supersede:
+    /// the item is added. A string id is `shape`, as a bare one is.
+    #[test]
+    fn a_supersedes_naming_no_row_is_an_add() {
+        let saigon = ("place", "I live in Saigon.", "Lives in Saigon.");
+        let hanoi = ("place", "I moved to Hanoi.", "Moved to Hanoi.");
+        for (n, given) in [
+            json!({"id":null,"text":null}),
+            json!({}),
+            json!({"text":"Lives in Saigon."}),
+            json!({"id":0}),
+            json!({"id":0,"text":"Lives in Saigon."}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut s = Scratch::new(&format!("named-none-{n}"));
+            let ids = facts_of_a_night(&mut s, &[saigon]);
+            the_next_nights(&mut s, hanoi, given.clone());
+            assert_eq!(s.active(ids[0]), Some(true), "{given}");
+        }
+        let mut s = Scratch::new("named-string");
+        let ids = facts_of_a_night(&mut s, &[saigon]);
+        let cite = s.say(NOW + 1, hanoi.1, "Okay.");
+        let input = s.prepare(NOW, NOW + 10);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"place","claim":hanoi.2,"cites":[cite],"supersedes":{"id":ids[0].to_string(),"text":"Lives in Saigon."}}]}),
+            false,
+            NOW + 20,
+        );
+        assert_eq!(got["reasons"], json!({"shape":1}), "{got}");
+        assert_eq!(s.active(ids[0]), Some(true));
+    }
+
+    /// The same in every language: no word of the text is counted.
+    #[test]
+    fn a_vietnamese_rename_named_by_its_text_replaces() {
+        let mut s = Scratch::new("named-vi");
+        let ids = facts_of_a_night(&mut s, &[("identity", "Tên tôi là Dũng.", "Tên là Dũng.")]);
+        the_next_nights(
+            &mut s,
+            ("identity", "Giờ gọi tôi là Nam nhé.", "Tên là Nam."),
+            json!({"id":ids[0],"text":"Tên là Dũng."}),
+        );
+        assert_eq!(s.active(ids[0]), Some(false), "the old name goes");
+    }
+
+    /// Reviewer 6's cases (1 Jan) with the model's text given: a true
+    /// correction in other words replaces; and, a known limit, so does a
+    /// line about something else when the model names the old fact rightly
+    /// (the nephew's violin for "I'm learning to cook"): the text catches a
+    /// wrong number, not a wrong meaning.
+    #[test]
+    fn a_model_that_names_its_target_rightly_is_believed() {
+        let mut s = Scratch::new("named-vegetarian");
+        let ids = facts_of_a_night(
+            &mut s,
+            &[("habit", "I'm a vegetarian.", "Is a vegetarian.")],
+        );
+        the_next_nights(
+            &mut s,
+            ("habit", "I eat meat again.", "Eats meat again."),
+            json!({"id":ids[0],"text":"Is a vegetarian."}),
+        );
+        assert_eq!(s.active(ids[0]), Some(false), "a true correction replaces");
+        let mut s = Scratch::new("named-violin");
+        let ids = facts_of_a_night(
+            &mut s,
+            &[(
+                "person",
+                "Cháu trai tôi đang học đàn violin.",
+                "Cháu trai đang học đàn violin.",
+            )],
+        );
+        the_next_nights(
+            &mut s,
+            ("person", "Tôi đang học nấu ăn.", "Đang học nấu ăn."),
+            json!({"id":ids[0],"text":"Cháu trai đang học đàn violin."}),
+        );
+        assert_eq!(
+            s.active(ids[0]),
+            Some(false),
+            "the known limit: it replaces"
+        );
+    }
+
+    #[test]
+    fn a_profile_change_by_a_bare_id_is_counted_as_an_add() {
+        let mut s = Scratch::new("bare-line");
+        let said = s.say(NOW - DAY_MS, "My name's Dominik.", "Hi Dominik.");
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"profile":[{"kind":"identity","text":"Name is Dominik.","cites":[said]}]}),
+            false,
+            NOW,
+        );
+        let old = got["ids"][0].as_u64().unwrap();
+        let tea = s.say(NOW + 1, "I drink green tea every morning.", "Nice.");
+        let input = s.prepare(NOW, NOW + 10);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"profile":[{"kind":"taste","text":"Drinks green tea every morning.","cites":[tea],"supersedes":old}]}),
+            false,
+            NOW + 20,
+        );
+        assert_eq!(got["accepted"]["profile"], 1, "{got}");
+        // It went in as an add: a change would have retired the name line.
+        assert_eq!(s.active(old), Some(true), "the name line stays");
+        // And the night counts it as one: an add, no change.
+        let (changed, added): (u64, u64) = (s.1.db)
+            .query_row(
+                "SELECT changed,added FROM nightly_nights WHERE person=? ORDER BY day DESC LIMIT 1",
+                params![MAI],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((changed, added), (0, 1));
     }
 
     #[test]
@@ -3495,11 +3793,12 @@ mod tests {
             !input.to_string().contains("Tuan"),
             "never another person's: {input}"
         );
+        let named = s.named(old);
         let got = settle_apply(
             &mut s,
             &input,
             json!({"facts":[{"kind":"work","claim":"New apprentice is Minh.","cites":[said],
-                "settle":"update","supersedes":old}]}),
+                "settle":"update","supersedes":named}]}),
             true,
             NOW + 10,
         );
@@ -3552,12 +3851,13 @@ mod tests {
                 .any(|i| i["id"] == fact),
             "{input}"
         );
+        let named = s.named(fact);
         let got = settle_apply(
             &mut s,
             &input,
             json!({"facts":[
                 {"kind":"work","claim":"City library job again.","cites":[again],"settle":"skip","supersedes":fact},
-                {"kind":"work","claim":"Quit the city library job.","cites":[quit],"settle":"retire","supersedes":fact}
+                {"kind":"work","claim":"Quit the city library job.","cites":[quit],"settle":"retire","supersedes":named}
             ]}),
             true,
             NOW + 10,
@@ -3570,11 +3870,12 @@ mod tests {
         let mut s = Scratch::new("settle-off");
         let (old, said) = apprentices(&mut s);
         let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, false);
+        let named = s.named(old);
         let got = settle_apply(
             &mut s,
             &input,
             json!({"facts":[
-                {"kind":"work","claim":"New apprentice is Minh.","cites":[said],"settle":"update","supersedes":old},
+                {"kind":"work","claim":"New apprentice is Minh.","cites":[said],"settle":"update","supersedes":named},
                 {"kind":"work","claim":"Apprentice Minh started.","cites":[said],"settle":"skip"}
             ]}),
             false,
@@ -3598,12 +3899,13 @@ mod tests {
             )
             .unwrap();
         let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let named = s.named(old);
         let got = settle_apply(
             &mut s,
             &input,
             json!({"facts":[
-                {"kind":"work","claim":"Apprentice is Lan now.","cites":[overheard],"settle":"update","supersedes":old},
-                {"kind":"work","claim":"Apprentice is Minh, not Hoa.","cites":[said],"settle":"retire","supersedes":old}
+                {"kind":"work","claim":"Apprentice is Lan now.","cites":[overheard],"settle":"update","supersedes":named},
+                {"kind":"work","claim":"Apprentice is Minh, not Hoa.","cites":[said],"settle":"retire","supersedes":named}
             ]}),
             true,
             NOW + 10,
@@ -3616,16 +3918,33 @@ mod tests {
         let mut s = Scratch::new("settle-kept-own");
         let (old, said) = apprentices(&mut s);
         let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let named = s.named(old);
         let got = settle_apply(
             &mut s,
             &input,
             json!({"facts":[{"kind":"work","claim":"New apprentice is Minh.","cites":[said],
-                "settle":"update","supersedes":old}]}),
+                "settle":"update","supersedes":named}]}),
             true,
             NOW + 10,
         );
         assert_eq!(got["accepted"]["fact"], 1, "{got}");
         assert_eq!(s.active(old), Some(false));
+        // A retire that falls back to add is checked as one: saying the
+        // kept thing again is dropped, not added beside it.
+        let mut s = Scratch::new("settle-kept-again");
+        let (old, said) = apprentices(&mut s);
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let named = s.named(old);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"work","claim":"My apprentice is Hoa.","cites":[said],
+                "settle":"retire","supersedes":named}]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["reasons"], json!({"restates":1}), "{got}");
+        assert_eq!(s.active(old), Some(true));
     }
 
     #[test]
@@ -3647,12 +3966,13 @@ mod tests {
             .unwrap();
         assert!(s.active(binh_old).is_none(), "no id of Mai's");
         let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let named = s.named(old);
         let got = settle_apply(
             &mut s,
             &input,
             json!({"facts":[
                 {"kind":"work","claim":"Apprentice is Minh.","cites":[said],"settle":"retire","supersedes":binh_old},
-                {"kind":"work","claim":"New apprentice is Minh.","cites":[said],"settle":"update","supersedes":old}
+                {"kind":"work","claim":"New apprentice is Minh.","cites":[said],"settle":"update","supersedes":named}
             ]}),
             true,
             NOW + 10,
@@ -3684,11 +4004,12 @@ mod tests {
             "Okay.",
         );
         let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let named = s.named(fact);
         let got = settle_apply(
             &mut s,
             &input,
             json!({"facts":[{"kind":"work","claim":"Works at the university library.","cites":[moved],
-                "settle":"update","supersedes":fact}]}),
+                "settle":"update","supersedes":named}]}),
             true,
             NOW + 10,
         );
@@ -3716,12 +4037,13 @@ mod tests {
             .chain(input["input"]["similar"].as_array().unwrap())
             .any(|i| i["id"] == bike);
         assert!(!sent, "{input}");
+        let named = s.named(bike);
         let got = settle_apply(
             &mut s,
             &input,
             json!({"facts":[
-                {"kind":"work","claim":"Apprentice is Minh.","cites":[said],"settle":"update","supersedes":bike},
-                {"kind":"work","claim":"Minh started.","cites":[said],"settle":"retire","supersedes":bike},
+                {"kind":"work","claim":"Apprentice is Minh.","cites":[said],"settle":"update","supersedes":named},
+                {"kind":"work","claim":"Minh started.","cites":[said],"settle":"retire","supersedes":named},
                 {"kind":"work","claim":"Minh is new.","cites":[said],"settle":"update","supersedes":old + 1000}
             ]}),
             true,
@@ -3775,7 +4097,7 @@ mod tests {
         let input = s.prepare(NOW, NOW + 10);
         let got = s.apply(
             &input["input"]["job"],
-            json!({"facts":[{"kind":"work","claim":"Works at the university library.","cites":[moved],"supersedes":fact}]}),
+            json!({"facts":[{"kind":"work","claim":"Works at the university library.","cites":[moved],"supersedes":s.named(fact)}]}),
             false,
             NOW + 20,
         );

@@ -1654,7 +1654,26 @@ biệt là đơn vị ghi: Tiers ghi cả đêm hoặc không gì, nên một m�
 cả đêm (34 lần; Tiers đạt 0,35). Ở đây từng mục được kiểm tra riêng: mục hỏng
 bị bỏ và đếm theo lý do, mục tốt được ghi. Một phần tư cũng khác: ở đây một
 đêm được đổi ít nhất một dòng hồ sơ khi đêm bắt đầu với dòng nào, còn một phần tư
-của Tiers là chặt.
+của Tiers là chặt. `supersedes` của một fact hay
+dòng hồ sơ là `{"id":ID,"text":"..."}`: id của mục cũ và lời của nó, chép
+đúng như `existing` (hay `similar` của settle) ghi. Trước hết, như trước đây,
+một id thuộc loại khác, của một dòng không còn hiện hành, hay mới hơn bằng
+chứng của mục thì làm mục bị bỏ với lý do `supersede` (`current_of`). Qua
+được bước đó, nó chỉ được giữ khi lời
+đó đúng là lời của dòng mang id đó, hai bên đọc như nhau
+(`nightly::same_text`: NFC và chữ thường như `search::text`, một dấu cách
+giữa các chữ, bỏ dấu câu ở cuối). Nếu không, id đó là một lần nhầm: mục được
+kiểm tra như một mục thêm (cả `restates`) rồi được thêm mới, dòng cũ giữ
+nguyên (Jerry M10 31/12: "vừa nhận nuôi mèo Mít" đã thay "cháu Teo học
+violin"), và một dòng hồ sơ thêm như vậy tính là thêm. Không chữ nào của hai
+dòng được đếm, nên mọi ngôn ngữ đều như nhau ("Tên là Dũng." bởi "Tên là
+Nam.") và một lời sửa đúng bằng chữ khác ("Is a vegetarian." bởi "Eats meat
+again.") vẫn thay dòng cũ. Một id trơn, câu trả lời từ trước khi lời được hỏi
+đến, không mang lời nào nên được thêm mới; một object không có id, id null
+hay 0 cũng vậy (không thay gì), còn id là chuỗi thì là `shape`, như một id trơn dạng chuỗi. Giới hạn đã biết: lời bắt được số
+nhầm, không bắt được nghĩa nhầm, nên mô hình muốn nói đến fact sai mà ghi
+đúng lời của nó thì vẫn thay ("Cháu trai đang học đàn violin." được ghi cho
+"Đang học nấu ăn.").
 
 - `nightly_prepare {person, day, after_id?, settle?, knowledge?}`: các bản ghi đủ điều kiện của
   người đó trong ngày địa phương `day` (lượt trao đổi có `heard` không rỗng,
