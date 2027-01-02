@@ -8,3 +8,13 @@
 | TS3004 | 46 | 34 | 14 | 4 of 4 | 0.18 |
 
 **10 of 12 tied to their own face: HELD**
+
+**who talks by the voice model**
+
+| group | turns used | single turns, the speaker's face seen | … and it moves most | tied to their own face | ahead of the next way by |
+|---|---:|---:|---:|---|---:|
+| ES2011 | 29 | 24 | 12 | 2 of 4 · wrong: FEE042, FEE044 | 0.54 |
+| IS1008 | 36 | 36 | 30 | 4 of 4 | 2.07 |
+| TS3004 | 26 | 19 | 8 | 1 of 4 · wrong: MTD013PM, MTD014ID, MTD016ME | 0.06 |
+
+**7 of 12 tied to their own face: MISSED**
