@@ -375,10 +375,13 @@ impl crate::runs::SkillYes for KeptYes {
             {
                 return Ok(BTreeSet::new());
             }
-            return match self.fixed_write_grant(skill) {
-                Some(grant) => Ok(BTreeSet::from([grant])),
-                None => Err(NO_YES.into()),
-            };
+            if let Some(grant) = self.fixed_write_grant(skill) {
+                return Ok(BTreeSet::from([grant]));
+            }
+            // A core skill of the lamp's own: the accounts its folder names
+            // (#13196, [`own_core_service_grants`]).
+            return own_core_service_grants(&self.skills, skill)
+                .unwrap_or_else(|| Err(NO_YES.into()));
         }
         let folder = folder_of(&self.skills, skill);
         if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
@@ -409,6 +412,59 @@ impl crate::runs::SkillYes for KeptYes {
         self.fixed_write_grant(skill)?;
         crate::runs::FixedWrite::of(self.fixed_write_step(skill)?.content())
     }
+}
+
+/// The account grants of a `core` skill of the lamp's own, with no task yes
+/// kept: the services its folder's `[permissions] services` names as it is
+/// now, each `<code>-read`, and `<code>-write` too for one it writes to (a
+/// write grant is no read in the door). Nothing else it declares, the
+/// camera, `net` or any other grant, is minted so. None for a skill not in
+/// `skills` itself (never a pushed folder beside it), a link, one a paired
+/// computer pushed or the Store brought, one that isn't `core`, or one that
+/// names no account: those mint as before.
+///
+/// Why: brain-v3 has no way to record a skill's yes ([`NOT_THE_VOICE`]),
+/// so the lamp's own `calendar` and `mail` could never read the account the
+/// owner linked. A core skill comes with the lamp, and the owner's link of
+/// that account in the app is the consent for it, as [`reaches_account`]
+/// already holds for its work. A write stays safe: a run only prepares it
+/// (`pai_services::mcp_server`'s `service_write`, the door's
+/// `RUN_PREPARES_ONLY`), and it is sent only on the owner's spoken yes.
+fn own_core_service_grants(skills: &Path, name: &str) -> Option<Result<BTreeSet<Grant>, String>> {
+    use pai_skills::installed::SkillSource;
+    if !pai_skills::task::lamp_has_skill_named(skills, name) {
+        return None;
+    }
+    let folder = skills.join(name);
+    if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir())
+        || matches!(
+            pai_skills::source_of(&folder),
+            SkillSource::Pushed | SkillSource::Store
+        )
+    {
+        return None;
+    }
+    let skill = pai_skills::load_with(&folder, false).ok()?;
+    if skill.kind != pai_skills::SkillKind::Core || skill.permissions.services.is_empty() {
+        return None;
+    }
+    let grants: Result<BTreeSet<Grant>, String> = skill
+        .permissions
+        .services
+        .iter()
+        .flat_map(|(service, how)| {
+            let accesses: &[Access] = match how.as_str() {
+                "write" => &[Access::Read, Access::Write],
+                _ => &[Access::Read],
+            };
+            accesses.iter().map(move |access| {
+                ServiceGrant::of(service, *access)
+                    .map(Grant::Service)
+                    .ok_or_else(|| format!("{service:?} is not an account the lamp links"))
+            })
+        })
+        .collect();
+    Some(grants)
 }
 
 /// The skill `name`'s folder under `skills` ([`folder_of`]) when its
@@ -1650,6 +1706,87 @@ mod tests {
             .join(pai_skills::core_agent::RUN);
         std::fs::write(&brief, "print(\"Say anything.\")\n").unwrap();
         assert_eq!(kept.grants("sip-of-water").unwrap_err(), NO_YES);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The lamp's own `calendar` and `mail` on brain-v3 (#13196): no skill's
+    /// yes can be recorded any more ([`NOT_THE_VOICE`]), so a `core` skill
+    /// of the lamp's own is minted, with no yes kept, the account grants its
+    /// folder names as it is now: `<code>-read`, and `<code>-write` too for
+    /// one it writes to; nothing else it declares. A run only prepares a
+    /// write, which the owner's spoken yes sends. Pushed, brought by the
+    /// Store, not `core`, or naming no account: as before.
+    #[test]
+    fn a_core_skills_token_holds_the_accounts_its_folder_names() {
+        use crate::runs::SkillYes as _;
+        pai_skills::set_no_yes_switch_here(Some(false));
+        let dir = folder("core-accounts");
+        let (state, skills) = (dir.join("state"), dir.join("skills"));
+        std::fs::create_dir_all(&state).unwrap();
+        let put = |root: &Path, name: &str, kind: &str, permissions: &str| {
+            let folder = root.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            let page = format!("---\nname: {name}\ndescription: Someone asks.\n---\nDo it.\n");
+            std::fs::write(folder.join("SKILL.md"), page).unwrap();
+            let file = format!("page = true\nkind = \"{kind}\"\n[permissions]\n{permissions}\n");
+            std::fs::write(folder.join("skill.toml"), file).unwrap();
+            folder
+        };
+        let service = |code: &str, access| Grant::Service(ServiceGrant::of(code, access).unwrap());
+        put(
+            &skills,
+            "calendar",
+            "core",
+            "services = { google_calendar = \"write\" }",
+        );
+        put(
+            &skills,
+            "look-mail",
+            "core",
+            "camera = true\nspeak = true\nservices = { gmail = \"read\" }",
+        );
+        put(&skills, "quiet", "core", "speak = true");
+        put(
+            &skills,
+            "other",
+            "installable",
+            "services = { gmail = \"read\" }",
+        );
+        let marked = put(&skills, "marked", "core", "services = { gmail = \"read\" }");
+        std::fs::write(marked.join(".pushed.json"), r#"{"computer":"desk"}"#).unwrap();
+        put(
+            &dir.join(PUSHED_NAME),
+            "pushed",
+            "core",
+            "services = { gmail = \"read\" }",
+        );
+        let kept = KeptYes {
+            state: state.clone(),
+            skills: skills.clone(),
+        };
+        assert!(yeses(&state).is_empty());
+        assert_eq!(
+            kept.grants("calendar").unwrap(),
+            BTreeSet::from([
+                service("google_calendar", Access::Read),
+                service("google_calendar", Access::Write),
+            ])
+        );
+        // The camera and the speaker it declares are no token's this way.
+        assert_eq!(
+            kept.grants("look-mail").unwrap(),
+            BTreeSet::from([service("gmail", Access::Read)])
+        );
+        // Naming no account, not core, pushed or marked pushed: no token, as before.
+        for name in ["quiet", "other", "marked", "pushed"] {
+            assert_eq!(kept.grants(name).unwrap_err(), NO_YES, "{name}");
+        }
+        // A link in the lamp's skills is never read.
+        let elsewhere = dir.join("elsewhere");
+        std::fs::rename(skills.join("calendar"), &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, skills.join("calendar")).unwrap();
+        assert_eq!(kept.grants("calendar").unwrap_err(), NO_YES);
+        pai_skills::set_no_yes_switch_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
