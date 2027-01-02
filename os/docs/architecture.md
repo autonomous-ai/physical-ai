@@ -224,7 +224,7 @@ Every box is merged on the branch. Solid arrows are topics; dashed arrows are as
 |---|---|---|
 | The contract in `pai_msgs` | Every type, topic and ask of the contract, with its check, chained into `declaration_of()` ([msgs.md](msgs.md#the-brain-v3-contract)). 0.3: an impulse's `plain` is a yes or no and people carry no `doing`. 0.5: `renews` on an actor's ask, `world/doing` (on the lamp only), `memory/ahead` (only for a known person). 0.6: a tasks act's setting is one code, and `cancel` is a tasks verb. 0.7 to 0.32 are listed at the head of [brain-v3-contract.md](brain-v3-contract.md). 0.33: `thought/step`, the stream's one message a step (`ThoughtStep`, #12371). 0.35: `world/state` loses `open` and gains `here` and `turn`, and `world/events` says each change (#12372). 0.38: a laugh in the room as a hint (#12369). 0.39: `lean` among the body's named moves (#12389). 0.40: `memory/page`, memory's plain pages for the stream's opening (#12380). 0.41: the step's mood answer is closed, and `pai-mood` reads it (#12382). 0.34, 0.36 and 0.37 are other drafts | merged #11811, #11837, #11855, #11872, #11887, and with each version since |
 | `pai-posture` (new) | The lamp feels its body: `body/posture` (`folded`, `rising`, `standing`, `folding`, how far up, where the head points, since when, whether a hand left it there, and the stand a person asked, which the body holds in place of its own) from the joints, the body's own poses, `body/hand` and the kept `body/stand_asked`. Its unit is in `deploy/product`. On the virtual lamp it can read a scene's clock and keeps its last good reading | merged #11807, #11848, #11859 |
-| `pai-world` | `world/state` grows `people`, `here`, `turn`, `self` (what the lamp is doing, its last 8 outcomes with their ids, its mood, needs, health and posture, what it waits on), `touch`, `air`, `hold` and `focus`, beside today's fields, all read with `pai_msgs`' contract types. It publishes `world/events`, one for each change in the picture, and judges no moment. Until the actors and the voice say them, it says `act/progress` (today's voice and actions) and `hearing/turn` and `hearing/line` (from today's voice topics). What a person is doing never shows in either; while fresh and under the seen-activity yes, its kind goes on `world/doing` for the mind alone. What the lamp felt stays out ([world.md](world.md#brain-v3-what-it-adds-firstbrain-v3-only)) | merged #11805, #11818, #11826, #11830, #11858, #11862, #11873, #11874 |
+| `pai-world` | `world/state` grows `people`, `here`, `turn`, `self` (what the lamp is doing, its last 8 outcomes with their ids, its mood, needs, health and posture, what it waits on), `touch`, `air`, `hold` and `focus`, beside today's fields, all read with `pai_msgs`' contract types. It publishes `world/events`, one for each change in the picture, and judges no moment. Until the actors and the voice say them, it says `act/progress` (today's voice and actions) and `hearing/turn` and `hearing/line` (from today's voice topics). What a person is doing never shows in either; while fresh and under the seen-activity yes, its kind goes on `world/doing` for the mind alone. What the lamp felt stays out ([world.md](world.md#brain-v3-what-it-adds)) | merged #11805, #11818, #11826, #11830, #11858, #11862, #11873, #11874 |
 | `pai-choice`: the choice ([choice.md](choice.md)) | **Gone in #12789:** `pai-thought` decides and `pai-act` carries it out. What it did: one function decides `go`, `wait` or `dropped` for each impulse at the opening `world/state` shows. A reminder that is owed is said in plain words when the mind is late | merged (#11808 in Brain train 1), split out of `pai-policy` into its own program; `learn/notes` read #12017; `mind/moment` a private door #12053 |
 | `pai-skills` | The reminder skill raises impulses (`skills/impulses`), and it serves `skills/run`. With `pai-tasks`, each ends its acts with its own end on `act/progress` | merged #11808; outcomes #11888; `skills/call` off `call.sock` #12219; `memory/person` for a made skill's read #12163 |
 | `pai-mind` (new) | It hears each line on `hearing/line`, starts on `pai-call`'s settled verdict, and has its words said by `voice/say`, a piece at a time as they are written. A note nobody said comes by the private `mind/hear`. It reads the world view and memory, makes one model call, acts through `body/move`, `skills/run` and the settings `pai-actions` offers, and publishes `mind/decision`. It serves `mind/moment`: the hello and the lamp's own line are worded in one call and said through `voice/say`. Its ids carry its start's tag, its side of the twelve rules is in code, and it reads the gate's holds before each act ([mind.md](mind.md)). Starting an agent's task only on a later yes is draft #11875; memory recalled ahead of the turn is draft #11841. Its eval cases are in, and the runner that scores them is draft #11892 | merged #11810, #11834, #11840, #11847, #11856, #11867, #11870, #11889, #11890 |
@@ -270,7 +270,7 @@ flowchart TB
         deciding["WORLD AND DECIDING<br/>pai-thought · pai-act<br/>pai-world"]
         acting["ACTING<br/>pai-voice · pai-phonon · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
-        life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge<br/>systemd keeps them all: pai.target"]
+        life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest<br/>pai-control · pai-bridge<br/>systemd keeps them all: pai.target"]
     end
     relay(["The company relay<br/>speech-to-text · chat · speech · Jev"])
     broker(["The company broker<br/>and the phone app"])
@@ -343,7 +343,6 @@ flowchart TB
 | lamp-update (+ apply, back, and region with its path unit) | over-the-air updates: signed builds from a channel, a switch that can go back, the region's servers | [updates.md](updates.md), [install.md](install.md) |
 | pai-health | one answer to "how is the lamp", from every part's report and the board's | [health.md](health.md) |
 | keeper (systemd, and the keeper crate's code) | how the parts are started, watched, paused and stopped as one. A product lamp runs no keeper program: systemd does it with `pai.target` and the pai slices, and the restart units `pai-keeper-restart.*` are left out of the install (#2193). The app's restart and shutdown go to setup's change helper, which answers with the keeper crate's code | [keeper.md](keeper.md) |
-| pai-records (+ timer) | keeps the lamp's own records within a bound | [records.md](records.md) |
 | pai-selftest (+ timer) | a passive check five minutes after start and every six hours | [selftest.md](selftest.md) |
 | pai-control | the developer door: paired computers, grants and leases | [control.md](control.md), [develop.md](develop.md) |
 | pai-bridge | the developer bridge for the PhysicalAI SDK, on after setup unless the owner turns the developer setting off in the app or CLI | [control.md](control.md) |
@@ -784,7 +783,7 @@ flowchart LR
 - **The self-test** ([selftest.md](selftest.md)) runs five minutes after the lamp starts and every six hours after. It checks whether each part works and says pass, fail, not fitted or not checked, each with one plain reason, on `robot/selftest`.
 - **Crash reports:** each part's unit runs `pai-cloud exit-note` when it stops, which records systemd's result: the unit, how it ended, its run time and its restarts.
 - **Reports to the company** ([cloud.md](cloud.md)): pai-cloud sends a health report every 15 minutes, and crash reports, at most 12 an hour, over its broker connection. They hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default; the person's no, in setup or by voice, stops them.
-- **pai-records** ([records.md](records.md)) runs hourly and keeps the voice's session records under 2 GB and 14 days.
+- **pai-records** ([records.md](records.md)), which kept the old voice's session records under 2 GB and 14 days, left with that voice on 26 December 2026. Sessions already on a lamp stay where they are.
 
 ## How quality is measured
 
@@ -962,10 +961,10 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `robot/pause` | — | control | — |
 | `robot/selftest` | — | health | kept value |
 | `robot/shutdown_request` | — | setup | events |
-| `room/activity` | eyes | lamp_seen, skills | kept value |
+| `room/activity` | eyes | skills | kept value |
 | `room/presence` | eyes | lamp_seen, world | kept value |
 | `room/state` | voice | expression, policy, world | kept value |
-| `room/stood_up` | — | control, lamp_seen, skills | events |
+| `room/stood_up` | — | control, skills | events |
 | `schedule/due` | schedule | act, expression, mind, skills, thought, voice, world | kept value |
 | `seen/opt_in` | lamp_seen | eyes_visits | kept value |
 | `selftest/speaker` | — | — | kept value |

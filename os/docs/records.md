@@ -1,7 +1,11 @@
 # Records within a bound (previous builds)
 
-> This page documents the old cleaner for rollback. Current builds retire
-> the hourly timer and its service with the old voice. An upgrade leaves
+> This page documents the old cleaner for rollback. Its program, crate, timer
+> and service left with the old voice on 26 December 2026, so nothing described
+> below runs on a current build, and the commands need an earlier one. Links to
+> its code lead to the last commit that had it. Current builds write no voice
+> sessions, so nothing grows there; `/etc/pai/records.json` is still installed,
+> with `enabled: false`, for migration and rollback. An upgrade leaves
 > `/var/lib/pai/voice/sessions` intact. Keep those diagnostics unless the
 > owner explicitly agrees to their deletion. No reply means keep them.
 
@@ -9,8 +13,8 @@
 
 `pai-records` keeps **recognized, closed voice service diagnostics** within
 configured age and allocated-size limits. It is an independent timer job,
-off in its built-in default and its example, and on in the product's file
-("On a product lamp", below). It does not own conversation memory,
+off in its built-in default and its example. The product's file had it on
+until 27 December ("On a product lamp", below). It does not own conversation memory,
 read transcripts, stop voice, or wait on the spoken path.
 
 ## What exists and what we take
@@ -303,18 +307,19 @@ follows links; it cannot revoke root's ability to mutate its namespace.
 
 ## Configuration, bounds and defaults
 
-[records.example.json](../crates/records/records.example.json) is the complete
+[records.example.json](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/records/records.example.json) is the complete
 customer proposal. `pai-records defaults` prints the same configuration.
 
 **On a product lamp,** `lamp-update install` places
 `/etc/pai/records.json` from
-[deploy/product/settings/records.json](../deploy/product/settings/records.json),
-as lamp-4ace has run since 14 October: on, the voice's sessions bounded at
-2 GB and 14 days. Before 17 October install placed none, so the timer ran
+[deploy/product/settings/records.json](../deploy/product/settings/records.json).
+It says `enabled: false` since 27 December, and no program reads it to clean
+up. In the builds with the old voice it was on, as on lamp-4ace from
+14 October: the voice's sessions bounded at 2 GB and 14 days. Before 17 October install placed none, so the timer ran
 nothing (`ConditionPathExists`), and a customer's sessions would have grown
 without end (Twelve on lamp-cb94). A file already on the lamp that isn't
 install's own is kept, as any setting is. The built-in default below stays
-off and at 500 MB; the product file is what turns it on.
+off and at 500 MB; the product file was what turned it on.
 There are no environment overrides for retention, no implicit roots and no
 CLI option to bypass live protection. An unknown `kind` is an error, so it
 can never become a path.
@@ -622,13 +627,13 @@ writer. Memory retention remains entirely the memory component's business.
 
 ## Unit templates and first lamp check
 
-The three templates are beside the crate under
-[systemd/](../crates/records/systemd/): an hourly timer, a one-shot cleanup
+The three templates were beside the crate under
+[systemd/](https://github.com/autonomous-ai/physical-ai/tree/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/records/systemd): an hourly timer, a one-shot cleanup
 service, and the persistent diagnostic reporter. The timer and the cleanup
-service are now product units ([deploy/product/](../deploy/product/README.md):
+service were product units until 26 December ([deploy/product/](../deploy/product/README.md):
 `pai-records.service` and `pai-records.timer`, hourly, outside the target),
 run as `/opt/pai/records/current/pai-records` with
-`/etc/pai/records.json`, which the product's settings set to
+`/etc/pai/records.json`, which the product's settings then set to
 `enabled: true` and `max_bytes` 2,000,000,000
 (`deploy/product/settings/records.json`). The reporter is still only a
 template (below). The rest of this section is the first lamp check as it was
@@ -687,7 +692,7 @@ from `os/` with:
 cargo test -p pai-records --release --test records records_cost -- --ignored --nocapture
 ```
 
-The [fixture](../crates/records/tests/records.rs) creates 1,000 disposable
+The [fixture](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/records/tests/records.rs) creates 1,000 disposable
 sessions, each with five files containing 1,024 logical bytes. Cache was not
 evicted, including before the first inventory. Fixture creation and opening
 the store are outside the timed intervals. The first inventory took
@@ -815,8 +820,8 @@ sessions reached 1.69 GB of the 2 GB bound). The second voice's worker,
 time: `pai-turn-end` on 2026-10-14 and `schedule-consumer` on 2026-10-15
 went the same way, each noticed only in the journal.
 
-The voice's processes are now named once, in
-[`pai-voice-processes`](../crates/voice-processes/src/lib.rs): its
+The voice's processes were from then on named once, in
+[`pai-voice-processes`](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/voice-processes/src/lib.rs): its
 commands (`serve`, `directed`, `directed-fixture`, `camera-inspect`,
 `worker`, and the read-only reports
 run by hand, `short-turns`, `stt-check`, `marked`, `turn-times`, `stalls`,

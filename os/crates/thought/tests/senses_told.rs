@@ -465,6 +465,27 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Mind
         | Input::Talk
         | Input::Decision => Err("what it says and thinks itself"),
+        // Told by the look that found it, to the thinking itself.
+        Input::ForgetMark => Err("that something was forgotten, and never what"),
+        Input::Found | Input::LookedAt => Err("what its own looks found, and where"),
+        Input::Missed => Err("what others said on their own topics while it was gone"),
+        // For the programs, as they were said (contract 0.590): none of it is of the room.
+        Input::Volume
+        | Input::Skills
+        | Input::Online
+        | Input::Paused
+        | Input::ActNow
+        | Input::TasksHold
+        | Input::Lease
+        | Input::MaySay
+        | Input::Care
+        | Input::Saying
+        | Input::Word
+        | Input::HeadSent
+        | Input::Joints => Err("how the lamp itself stands, for its programs"),
+        Input::Character | Input::Energy | Input::Language | Input::Place | Input::Voice => {
+            Err("who the lamp is (contract 0.593)")
+        }
         Input::BodyNow | Input::Turns | Input::Progress | Input::GateHold | Input::Stop => {
             Err("what it does, or is held from")
         }
@@ -702,12 +723,12 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             held(at_us, 1, TouchSource::Head),
         ], checked!(TouchState)).together(&["sources"]),
         sense(Input::HearingTurn, [
-            HearingTurn { line: "l-1".into(), state: TurnState::Speaking, since_us: ago(2_000), request: Some(1), words: None, began_after: false, },
-            HearingTurn { line: "l-2".into(), state: TurnState::Pausing, since_us: ago(9_000), request: Some(2), words: None, began_after: false, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Speaking, since_us: ago(2_000), request: Some(1), words: None, began_after: false, faint: false, },
+            HearingTurn { line: "l-2".into(), state: TurnState::Pausing, since_us: ago(9_000), request: Some(2), words: None, began_after: false, faint: false, },
         ], checked!(HearingTurn)),
         sense(Input::HearingTurn, [
-            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(true), began_after: false, },
-            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(false), began_after: false, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(true), began_after: false, faint: false, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(false), began_after: false, faint: false, },
         ], checked!(HearingTurn)),
         // Heard whole.
         sense(Input::HearingLine, [

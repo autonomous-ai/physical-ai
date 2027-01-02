@@ -29,7 +29,7 @@ It goes by the rules of 28 December (#13038): one ordinary exchange before the l
 the first and 20 s after; one that fails is left out and a minute waited, two in a row or a refusal end it.
 Drawn things are plainer than a real desk, so this says at best how it is where the picture is easy.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3.12 -B point.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3.12 -B point.py
 """
 import base64
 import json
@@ -92,8 +92,8 @@ def main():
         return
 
     def asked(sent):
-        ask = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(sent).encode(),
-                                     {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        ask = urllib.request.Request(os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(sent).encode(),
+                                     {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
         CALLS.append(1)
         with urllib.request.urlopen(ask, timeout=20 if len(CALLS) > 1 else 60) as reply:
             return json.load(reply)["choices"][0]["message"]

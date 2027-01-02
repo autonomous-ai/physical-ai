@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A line over a cut story is heard a second time, better. Do both ask the same? `SAME_ASK` of `mind/src/begun.rs`.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B over_a_story.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B over_a_story.py
 
 With a yes the answer begun on the first words stands, and since 28 Dec so does whether they want the rest of the story. So a
 wrong yes now decides both.
@@ -62,8 +62,8 @@ def ask(first, then):
     body = {"model": os.environ["TALK"], "reasoning_effort": "none", "temperature": 0, "max_tokens": MOST_OUT,
             "messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": f'First: "{first}"\nThen: "{then}"'}]}
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
-        {"Content-Type": "application/json", "User-Agent": "same-ask-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        {"Content-Type": "application/json", "User-Agent": "same-ask-count", "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     signal.signal(signal.SIGALRM, too_long)
     signal.alarm(FIRST_S if USED["calls"] == 0 else WITHIN_S)
     USED["calls"] += 1

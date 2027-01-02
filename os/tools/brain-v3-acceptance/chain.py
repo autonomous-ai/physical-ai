@@ -1252,6 +1252,14 @@ def on_the_bus(clock, at_us, recv_us, late=0):
     return at_us if at_us and clock else recv_us - late if recv_us else at_us or 0
 
 
+def scene_pushes(path):
+    """When a scene's hands take the base (its `push` lines), in seconds from its start."""
+    moment = lambda text: int(text.rpartition(":")[0] or 0) * 60 + float(text.rpartition(":")[2])
+    with open(path, encoding="utf-8") as scene:
+        rows = [raw.split("#")[0].split() for raw in scene.read().splitlines()]
+    return [moment(row[0]) for row in rows if row[1:] == ["push"]]
+
+
 def scene_said(path, start_us=0):
     """What a scene has people really say, as [`Said`]; with no words, their other acts that cut its own."""
     found, bare_sounds, last = [], [], 0.0
@@ -1695,7 +1703,9 @@ def main():
         bus, first = recording(path)
         start_us = first[0].at_us if first else bus.told[0].at_us
         guessed = guessed or scene is None
-        for flow, cases in cases_of(bus, scene_said(scene, start_us) if scene else None, start_us, hands).items():
+        # A scene's `push` lines are its hands; with none, nobody's hand came into its way.
+        played_hands = hands if hands is not None or not scene else scene_pushes(scene)
+        for flow, cases in cases_of(bus, scene_said(scene, start_us) if scene else None, start_us, played_hands).items():
             results[flow] += [(case, follow(flow, bus, case)) for case in cases]
     if args.save:
         with open(args.save, "w", encoding="utf-8") as out:

@@ -664,11 +664,9 @@ impl Shared {
         last > 0 && now_us.saturating_sub(last) < LOOKS_GONE_US
     }
 
-    /// [`Spans::heard_at`] now, and since when they have listened without a break: 0 where they don't.
-    pub fn heard_since(&self, at_us: u64) -> (Heard, u64) {
-        let since = |spans: &Spans| spans.read.map_or(0, |(from, _)| from);
-        self.with(|spans| (spans.heard_at(at_us), since(spans)))
-            .unwrap_or_default()
+    /// [`Spans::span_at`] now.
+    pub fn span_at(&self, at_us: u64) -> Option<u64> {
+        self.0.lock().ok().and_then(|spans| spans.span_at(at_us))
     }
 
     /// What was heard as a look was taken ([`Spans::heard_at`]): a look made at

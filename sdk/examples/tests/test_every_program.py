@@ -1,8 +1,12 @@
-"""Check the examples index, the six program cards and clean shutdown on Ctrl-C."""
+"""Check the examples index, the six program cards, how the examples ask pai.world, and clean shutdown on Ctrl-C."""
 
+import ast
+import json
+from pathlib import Path
 import re
 import time
 
+import pai
 import pytest
 
 from program_lamp import EXAMPLES
@@ -35,6 +39,33 @@ def test_its_card_shows_its_code_as_it_is(name):
     assert shown.group(1) == code, f"{name}'s card shows other code than its main.py"
     lines = re.search(rf"`{name}/main\.py`, (\d+) lines", card)
     assert lines and int(lines.group(1)) == len(code.splitlines()), f"{name}'s card says another length"
+
+
+def taken_for_yes_or_no(code):
+    """The lines that ask a field of world/state as if it were only yes or no: "unknown" is true to Python."""
+    catalog = json.loads(Path(pai.__file__).with_name("catalog.json").read_text())
+    fields = {field["name"] for field in catalog["topics"]["world/state"]["fields"]}
+    asked = []
+    for node in ast.walk(ast.parse(code)):
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            asked.append(node.operand)
+        elif isinstance(node, (ast.If, ast.While, ast.IfExp, ast.Assert)):
+            asked.append(node.test)
+        elif isinstance(node, ast.BoolOp):
+            asked += node.values
+        elif isinstance(node, ast.comprehension):
+            asked += node.ifs
+    return sorted({
+        each.lineno for each in asked
+        if isinstance(each, ast.Subscript) and isinstance(each.slice, ast.Constant) and each.slice.value in fields
+    })
+
+
+def test_no_example_takes_unknown_for_yes_or_no():
+    assert taken_for_yes_or_no('if not now["someone_talking"]:\n    pass\nwhile now["quiet_hours"] or x:\n    pass') == [1, 3]
+    assert taken_for_yes_or_no('if now["someone_talking"] is False:\n    pass') == []
+    for path in EXAMPLES.rglob("*.py"):
+        assert not taken_for_yes_or_no(path.read_text()), f'{path}: ask "is True" or "is False", "unknown" is neither'
 
 
 @pytest.mark.parametrize("name", ("hello-nod", "clap-light", "little-dance", "see-you"))

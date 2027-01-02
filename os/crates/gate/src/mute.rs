@@ -21,6 +21,9 @@ pub const CARRIED: &str = "carried-over";
 pub const VOICE_RECORD: &str = "/var/lib/pai/voice/mute/record.json";
 /// The credential systemd hands the gate a copy of it under.
 pub const VOICE_CREDENTIAL: &str = "voice-mute";
+/// What the voice's restart guard leaves beside that record, by the record's own name with this behind it: the record says
+/// "muted" for as long as the voice runs unmuted, so that a fault can't open it, and this says that it was only the guard.
+pub const GUARD_MARK: &str = ".restart-guard";
 /// The most bytes of a record read.
 const MOST_BYTES: u64 = 4096;
 
@@ -229,6 +232,36 @@ fn own(dir: &Path) -> Mute {
     }
 }
 
+/// Whether the voice's `record` at `path` is only its restart guard's: nobody had muted the lamp, and the voice ended before it
+/// could say so, by a fault, a kill or without power. A crash never mutes, only a person does (#9961), and a lamp that is updated
+/// in that moment would stay deaf. As the voice takes it itself (`released_after_power_cut`): the mark beside it is two lines,
+/// the record's own `clock_id` and `through_us`, over a mute with no reason. Anything else is a person's: a mute of theirs
+/// moves `through_us` on, so a mark left over names it no more, and a sleep has its reason.
+fn only_the_guards(record: &serde_json::Value, path: &Path) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    let mut mark = name.to_owned();
+    mark.push(GUARD_MARK);
+    let Ok(Some(bytes)) = bytes_of(&path.with_file_name(mark)) else {
+        return false;
+    };
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return false;
+    };
+    let mut lines = text.lines();
+    let (Some(clock_id), Some(through_us), None) = (lines.next(), lines.next(), lines.next())
+    else {
+        return false;
+    };
+    !clock_id.is_empty()
+        && record["muted"] == true
+        && record.get("reason").is_none_or(|reason| reason.is_null())
+        && record["clock_id"] == clock_id
+        && record["through_us"].as_u64().is_some()
+        && record["through_us"].as_u64() == through_us.parse().ok()
+}
+
 /// The voice's record of today's builds (`pai_controls::mute::MuteRecord`):
 /// `muted`, and `reason: "sleep"` for a lamp put to sleep. Read as plain
 /// JSON, so the gate needs nothing of the controls' crate.
@@ -242,6 +275,7 @@ fn voice(path: &Path) -> Mute {
         Ok(Some(bytes)) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
             Ok(record) => match record.get("muted").and_then(serde_json::Value::as_bool) {
                 Some(false) => Mute::Open,
+                _ if only_the_guards(&record, path) => Mute::Open,
                 Some(true) if record.get("reason").and_then(|r| r.as_str()) == Some("sleep") => {
                     Mute::PutToSleep
                 }
@@ -265,7 +299,7 @@ pub fn read(dir: &Path) -> Option<Record> {
 /// No root step writes in the gate's folder. Nothing once [`CARRIED`] is
 /// there in any form, a link included. A muted voice record becomes the
 /// gate's, a sleep a sleep; one that can't be read becomes a mute (`muted_by:
-/// unreadable`); none, or an empty one, leaves the gate with none. The mark
+/// unreadable`); none, an empty one, or one that is only the restart guard's ([`only_the_guards`]), leaves the gate with none. The mark
 /// is made new, never through a link. `Ok(true)` when it carried over now.
 pub fn carry_over(dir: &Path, voice_record: &Path) -> io::Result<bool> {
     if fs::symlink_metadata(dir.join(CARRIED)).is_ok() {
@@ -274,10 +308,10 @@ pub fn carry_over(dir: &Path, voice_record: &Path) -> io::Result<bool> {
     let record = match bytes_of(voice_record) {
         Ok(None) => None,
         Ok(Some(bytes)) if bytes.iter().all(u8::is_ascii_whitespace) => None,
-        Ok(Some(bytes)) => Some(
-            serde_json::from_slice::<serde_json::Value>(&bytes)
-                .ok()
-                .and_then(|said| {
+        Ok(Some(bytes)) => match serde_json::from_slice::<serde_json::Value>(&bytes).ok() {
+            Some(said) if only_the_guards(&said, voice_record) => None,
+            said => Some(
+                said.and_then(|said| {
                     let muted = said.get("muted")?.as_bool()?;
                     let sleep =
                         muted && said.get("reason").and_then(|r| r.as_str()) == Some("sleep");
@@ -290,7 +324,8 @@ pub fn carry_over(dir: &Path, voice_record: &Path) -> io::Result<bool> {
                     })
                 })
                 .unwrap_or_else(unreadable),
-        ),
+            ),
+        },
         Err(_) => Some(unreadable()),
     };
     if let Some(record) = record {

@@ -23,6 +23,15 @@ const WITH_IT: &[&str] = &[
 /// it").
 const ASKS: &[&str] = &["is", "that's"];
 
+/// A stop that points at a thing ("Stop that."): it stops what the lamp does, as any stop, and may mean the work in hand as well
+/// (contract 0.185, #13440). "Stop it." and "Okay, that is enough." only stop.
+pub(crate) fn points_at_a_thing(text: &str) -> bool {
+    let words = plain(text);
+    let mut pairs = words.windows(2);
+    let points = pairs.any(|pair| STOPS.contains(&pair[0].as_str()) && pair[1] == "that");
+    points && stop_or_pause(text) == Some(CallKind::Stop)
+}
+
 /// The name as speech-to-text writes it.
 const NAMES: &[&str] = &["lamp", "lamb", "lam"];
 
@@ -357,10 +366,23 @@ mod tests {
             "Lamp, stop.",
             "Hey Lamp, stop it please.",
             "Okay, that is enough.",
+            "Hey Lamp, stop that.",
+            "Stop that, please.",
             "Wait, stop.",
             "Stop telling the story.",
         ] {
             assert_eq!(stop_or_pause(text), Some(CallKind::Stop), "{text}");
+        }
+        for (text, points) in [
+            ("Hey Lamp, stop that.", true),
+            ("Stop that, please.", true),
+            ("Hey Lamp, stop it please.", false),
+            ("Okay, that is enough.", false),
+            ("Stop, stop.", false),
+            ("Stop that timer.", false),
+            ("Don't stop that.", false),
+        ] {
+            assert_eq!(points_at_a_thing(text), points, "{text}");
         }
         for text in ["Wait.", "Hold on a second, Lamp.", "Hang on.", "Pause it."] {
             assert_eq!(stop_or_pause(text), Some(CallKind::Pause), "{text}");

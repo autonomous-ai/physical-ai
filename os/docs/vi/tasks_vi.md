@@ -3984,8 +3984,20 @@ skill-start trên `PATH`, socket của pai-skills và pai-control theo cùng cô
 tắc như gateway Hermes; docs/install.md, "Codex and Claude Code on the lamp")
 dưới user của pai-tasks, trong một process group riêng, không bao giờ trong
 thư mục cấu hình của agent: việc nói trong một thư mục mới riêng của lượt,
-`/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu và xóa khi
-tiến trình kết thúc, dù trả lời, hỏng hay bị dừng; thiếu thư mục gốc work thì
+`/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu; khi tiến
+trình kết thúc, dù trả lời, hỏng hay bị dừng, bị xóa nếu lượt không ghi gì
+vào đó, nếu không thì được giữ trên đèn cùng các tệp lượt đã ghi, đầu ra của
+một việc ghi tệp, #13400: lượt sau chỉ đọc được. Mỗi khi một lượt nói bắt
+đầu, 20 thư mục đã kết thúc mới nhất được giữ, bằng số bản ghi công việc
+(`works::MOST_WORKS`), các thư mục cũ hơn bị xóa, cũ nhất trước (mới nhất
+theo mtime của chính thư mục, được đặt khi run của nó kết thúc); không có
+giới hạn tuổi, nên tệp làm hôm qua vẫn còn (Lead, 1/1). Run chưa được chờ
+xong thì giữ thư mục của nó và không bị tính, và thư mục mà lượt đã làm cho
+không đọc được thì vẫn còn (`process::Config::kept`,
+`kept_turn_folders_past_the_newest_go_as_a_turn_starts`). Bị xóa hết khi đặt
+lại (làm trống thư mục gốc work), khi chủ đèn "quên hết"
+(`forget_sessions`, bên dưới, cũng làm trống nó) hoặc khi gỡ agent (cả thư
+mục của nó bị xóa); thiếu thư mục gốc work thì
 phiên không sẵn sàng), skill run trong thư mục run của nó
 (`/var/lib/pai-tasks/harnesses/pai-tasks/skill-<run id>`), make trong thư
 mục make của nó (`.../pai-tasks/lamp/make-...`):
@@ -6418,7 +6430,13 @@ lại hơn 7 phút trong `epoll_wait`.
   này (`BACKGROUND_HOLD_MS`); khi đó tin được kể một lần. Quá thời gian đó
   thì được đọc là `idle`, được giữ và kể như mọi câu trả lời khác, để một
   dev server hay `tail -f` còn chạy không giấu câu trả lời; việc đóng vẫn
-  chờ các lệnh đó xong (bên dưới), không bao giờ dùng `--now`. `null` (Codex, OpenClaw, Windows) hay
+  chờ các lệnh đó xong (bên dưới), không bao giờ dùng `--now`. Một lượt kết
+  thúc bằng câu hỏi cho người đó, dòng cuối là dấu riêng `[waiting:…]` của
+  lượt này, được đọc là `idle` ngay, dù lệnh nào còn chạy: nó chờ người đó,
+  với `waits_for` và câu hỏi trên `tasks/progress`, và câu trả lời nói ra
+  được gửi tới agent (#13460: ngày 1/1 một agent trên máy tính hỏi trên dial
+  của Harness và để lệnh chờ đó chạy nền; đèn giữ câu hỏi và không nói gì).
+  `null` (Codex, OpenClaw, Windows) hay
   không có trường này (Harness trước 0.6.52) thì như trước. Sự kiện
   `background` của `watch --json` là còn đang làm: không đọc, chờ `done`
   sau nó. Nếu lần đọc trước khi đóng thấy lệnh nền
@@ -6672,7 +6690,13 @@ lần đó của OpenClaw. Những gì Hermes đã giữ về người dùng tr�
 `memories/` của chính nó và lời trong log, cũng bị xóa, cùng các bức ảnh mà
 công cụ đưa cho nó, kể cả ảnh từ camera của robot, được nó giữ thành tệp,
 trong bộ nhớ đối với gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); không xóa được thì câu trả lời là
-`forget_failed`. Một tác vụ giao sau đó có
+`forget_failed`. Mọi thư mục lượt trong thư mục gốc work của Codex và Claude
+Code (`/var/lib/pai-codex/work`, `/var/lib/pai-claude/work`) cũng bị xóa,
+cùng các tệp các lượt đó đã giữ, tức đầu ra của một việc ghi tệp, kể cả thư
+mục của lượt còn đang chạy: lượt đó không ghi thêm gì vào đó được nữa
+(#13400, `pai_agent_gateway::process::forget`,
+`the_owners_forget_everything_removes_every_turns_kept_files`); không xóa
+được thì câu trả lời là `forget_failed`. Một tác vụ giao sau đó có
 bản ghi của nó. Giọng nói cũng buông việc nó giao gần nhất (`HANDED`), dù
 tasks part trả lời thế nào, nên không có ghi chú việc-còn-mở nào và không có "mất sau khi
 khởi động lại" nào theo sau
