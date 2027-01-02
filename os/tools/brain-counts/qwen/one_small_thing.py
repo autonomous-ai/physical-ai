@@ -7,7 +7,7 @@ waits for the next thought: would you do one small thing now, and which, or none
     python3 -B one_small_thing.py --read KEY SHEET SHEET                           # the two readers' sheets against the key
     python3 -B one_small_thing.py --test
 
-The files are those of `desk_alone.py`, and so are the times at which it thinks. **Asked is at each find that begins a thought on S+B and would wait now,** and nowhere else: no clock, and no find more than today. It gets the look's line, what it did in the last ten minutes *of this very round*, the feeling its last thought named, and a list of
+The files are those of `desk_alone.py`, and so are the times at which it thinks. **Asked is at a find of a look that began no thought on S+B either,** and not while somebody's eyes were on the lamp; up to print 4801 it was at each glance that would wait now. It gets the look's line, what it did in the last ten minutes *of this very round*, the feeling its last thought named, and a list of
 small acts (PAGE below); no record, no picture, and it can say nothing aloud. What each thought does at once comes from today's page, asked anew.
 
 The first run (print 4789): 53.6 different things an hour and 3.1 minutes at the longest, but 114.7 things in all, "none" once in a hundred, and two readers said yes to 52 of 84; to S+B's own 10 of 20. Their reasons: the same a minute ago · never still · somebody has just turned to it, and it turns away (the PM, 8300731713).
@@ -18,7 +18,9 @@ As one of the list's things, the first, being still was taken 3 times in 100 (pr
 - its thoughts are asked with the two facts and the page's two places of `turned_or_talking.py`, without since when somebody is turned to it
 - the small question's list and words stay as they were in print 4794
 
-**Bars, set on 2 January, 14:12, before this run.** The mean of both rounds:
+In print 4801: 29.7 different things an hour, 41.2 acts and looks, 4.0 minutes. **Since then only when it is asked has changed.**
+
+**Bars, set on 2 January, 14:12, and the same for this run.** The mean of both rounds:
 | | |
 |---|---|
 | different things an hour, no repeat of the last ten minutes, *to the letter as before* | 30 |
@@ -61,6 +63,8 @@ Answer with one line and nothing else: only the name, as it stands before the co
 TURNED = re.compile(r"Somebody is turned to you or talking with you now\.|Somebody's face is turned your way\. Nobody has said anything to you for at least \d+ (?:s|min|h)\.|You have the time to yourself: [^\n]*")
 FOUND = re.compile(r'this is different there now: "(.*?)"')
 HEAD = ("row", "what the lamp has just seen", "what it did in the ten minutes before", "what it does now", "would a living thing at that desk do this here, now? yes or no")
+# A thought this near to a find was told whether somebody's eyes were on it.
+FACED_S = 3
 OWN, SMALL, STAYS = "its thought", "the small question", "the small question, and it stays as it is"
 
 
@@ -94,10 +98,12 @@ def shape(text):
 def plan(film, thoughts, began_s):
     """(when, whether it thinks, the recorded thought that stands for it), in order. A find is asked about where it began a thought on S+B and none begins now within its second."""
     begun = D.times(film)[0]
-    waits = sorted({find["at"] for find in film["finds"] if find.get("began", True)})
+    # Every find of a look, and no look at the lamp: while somebody looks at it, it would turn away from them (Reviewer 4, 8302724616).
+    waits = sorted({find["at"] for find in film["finds"] if not find.get("began", True)})
     waits = [at for at in waits if at > begun[0] and all(abs(at - one) > 1.5 for one in begun)]
     nearest = lambda at: min(thoughts, key=lambda one: abs(one[0] - began_s - at))  # noqa: E731
-    return sorted([(began_s + at, True, nearest(at)) for at in begun] + [(began_s + at, False, nearest(at)) for at in waits], key=lambda one: one[0])
+    faced = lambda at: any(abs(one[0] - began_s - at) <= FACED_S and T.SAID in one[1][-1]["content"] for one in thoughts)  # noqa: E731
+    return sorted([(began_s + at, True, nearest(at)) for at in begun] + [(began_s + at, False, nearest(at)) for at in waits if not faced(at)], key=lambda one: one[0])
 
 
 def seen(messages):
@@ -264,7 +270,7 @@ def test():
     film = {"seconds": 2_280, "thoughts": recorded, "finds": [{"at": 10.0 * n, "kind": "doing", "began": n % 3 == 0} for n in range(228)]}
     some = [(1_000 + one["at"], system + [{"role": "user", "content": f'You have the time to yourself: they are busy.\nyou looked where you had looked 9 s before, and this is different there now: "they type {n}"'}], f"actions:\n- act: nod{n % 11}") for n, one in enumerate(recorded)]
     events = plan(film, some, 1_000)
-    assert 18 <= sum(one[1] for one in events) <= 32 and 44 <= sum(not one[1] for one in events) <= 70 and events == sorted(events, key=lambda one: one[0]), (sum(one[1] for one in events), len(events))
+    assert 18 <= sum(one[1] for one in events) <= 32 and 100 <= sum(not one[1] for one in events) <= 160 and events == sorted(events, key=lambda one: one[0]), (sum(one[1] for one in events), len(events))
     was = [(at, what) for at, _, text in some for what in N.at_once(text)]
     small = list(NAMES)[1:]
 
