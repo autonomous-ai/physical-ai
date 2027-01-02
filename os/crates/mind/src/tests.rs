@@ -6166,6 +6166,50 @@ fn the_thinkings_page_of_what_was_is_told_in_a_private_room_until_a_forget() {
     assert_eq!(page_note(None, 0, true), "");
 }
 
+/// The page stands before what happened lately in an answer to a line, and not in one to whoever said hard words a while ago (Builder 4 on #13470).
+#[tokio::test]
+async fn the_page_is_told_to_a_line_and_not_behind_hard_words() {
+    struct Private;
+    impl Senses for Private {
+        fn private_room(&self) -> bool {
+            true
+        }
+        fn world(&self) -> Option<Value> {
+            Some(
+                json!({"signals": {"mind": {"at_us": 9, "thinking": true, "since_us": 1, "page": {
+                    "from": "09:02 on Tuesday", "until": "09:31 on Tuesday",
+                    "text": "Two people planned a trip to the lake.",
+                }}}}),
+            )
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    for hard in [false, true] {
+        let model = Scripted::new(vec![Turn::says(&["A trip."])]);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Private),
+            kept,
+            Arc::new(Stage::default()),
+        );
+        let theirs = |id: &str, words: &str| Line {
+            face: Some("f1".into()),
+            ..line(id, words)
+        };
+        if hard {
+            mind.care_turn(&theirs("l-1", "I want to die"));
+        }
+        hear(&mind, theirs("l-2", "what did they talk about?")).await;
+        let system = model.asked()[0].system.clone();
+        let told = system.contains("Two people planned a trip to the lake.");
+        assert_eq!(told, !hard, "{system}");
+        assert!(!told || system.contains("by recall for what was said to you"));
+    }
+}
+
 /// An act goes to `pai-act` by the name the model called, whatever it is: which acts there are is
 /// `pai-act`'s to say (contract 0.197).
 #[tokio::test]

@@ -1847,7 +1847,7 @@ pub fn page_note(world: Option<&Value>, forgot_us: u64, private_room: bool) -> S
     format!(
         "\n\nWhat you remember of the time from {} to {}, short and in your own words, nobody's very sentence: who was here, \
 what was said and done. It stops there; what came after is only in what is below. Asked about that time, or what somebody talked \
-about, go by both; what neither has, you don't know.\n{}",
+about, go by both, by your notes of the day, and by recall for what was said to you. What you find in none of them, you don't know.\n{}",
         page.from,
         page.until,
         page.text.trim()

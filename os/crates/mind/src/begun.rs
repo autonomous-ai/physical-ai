@@ -1255,7 +1255,8 @@ impl Mind {
         let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
         let (lately, deeds) =
             self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
-        if !line.is_note() && !line.care {
+        // What others chatted about doesn't belong beside such words, nor beside the lines that come after them.
+        if !line.is_note() && !line.care && hard.is_empty() {
             let private = self.senses.private_room();
             system.push_str(&crate::page_note(world, read.forgot_us, private));
         }
