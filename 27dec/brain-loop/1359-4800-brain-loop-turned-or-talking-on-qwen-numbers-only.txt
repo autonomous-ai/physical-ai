@@ -1,0 +1,22 @@
+desk: 156 whole thoughts, 71 with that sentence, 30 taken; turned to it in 30 of these, for 2 s in the middle, 2 to 17; a talk open in 0.
+with: 315 whole thoughts, 82 with that sentence, 15 taken; turned to it in 0 of these; a talk open in 15.
+
+30 moments at the desk, 15 with somebody who has just spoken to it.
+
+| | today | facts | facts and page |
+|---|---:|---:|---:|
+| desk: listening, nod or acknowledge | 5.0 | 3.5 | 1.5 |
+| desk: any act or look | 17.5 | 8.0 | 6.5 |
+| spoken to: listening, nod or acknowledge | 1.0 | 1.0 | 2.0 |
+| spoken to: any act or look | 5.0 | 5.5 | 5.0 |
+| its actions can be read | 45.0 | 45.0 | 45.0 |
+
+At the desk, today: lean 15, listening 6, acknowledge 4, happy_wiggle 3, sway 3, look_lazily 2, tilt 1, greeting 1.
+At the desk, facts: listening 5, lean 5, happy_wiggle 2, acknowledge 2, look_lazily 1, sway 1.
+At the desk, facts and page: lean 7, listening 2, happy_wiggle 1, greeting 1, nod 1, look_lazily 1.
+
+facts: a quarter of the answers to nobody: MISSED · not stiff: MISSED · whoever speaks has it: HELD · can be read: HELD
+
+facts and page: a quarter of the answers to nobody: MISSED · not stiff: MISSED · whoever speaks has it: HELD · can be read: HELD
+
+**no verdict, too few**
