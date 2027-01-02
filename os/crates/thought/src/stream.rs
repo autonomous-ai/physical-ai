@@ -2769,6 +2769,8 @@ pub struct Stream {
     still_asking: Option<StillAsking>,
     /// The newest such line that couldn't be asked about yet.
     still_waits: Option<(u64, String)>,
+    /// The last such question got no answer: the next waits until the same model has answered a look.
+    still_failed: bool,
     still_n: u64,
     /// The last thought began because it got dark or light. Until something else has begun one, the next turn is told with the next: a film in a dark room turns it every few seconds, and
     /// each had begun one, 47 in ten minutes (Quiet on #13392, 1 January).
@@ -3214,6 +3216,7 @@ impl Stream {
             doing: Vec::new(),
             still_asking: None,
             still_waits: None,
+            still_failed: false,
             still_n: 0,
             talk_waits: false,
             deed_waits: None,
@@ -6608,6 +6611,7 @@ impl Stream {
             return;
         }
         let may = self.still_asking.is_none()
+            && !self.still_failed
             && !self.find_waits
             && self.has_time_for_something_small(view);
         let Some(of) = self.still_waits.take_if(|_| may) else {
@@ -6646,8 +6650,9 @@ impl Stream {
             crate::day_rows::came_back(about, now_us, took, how, text, why);
         }
         let Ok(answer) = answer else {
-            // Nothing is known of it: it is asked again, if no newer one waits.
+            // Nothing is known of it: it is asked again, if no newer one waits, and not at once: a service in trouble would have a question at each turn of this loop (Reviewer 4 there).
             self.still_waits.get_or_insert(asking.of);
+            self.still_failed = true;
             return;
         };
         self.doing.push(asking.of);
@@ -6771,7 +6776,13 @@ impl Stream {
         self.in_between.did += 1;
         let cause = self.small_id(asking.n);
         let id = format!("{cause}-0");
-        self.is_asked_for(id.clone(), format!("{} {what}", record::name(kind)));
+        // As of an act that a step asks for: a thought that begins meanwhile waits until its head stands, and what it then sees is its own doing (Stage there).
+        let words = format!("{} {what}", record::name(kind));
+        if view.head.is_some() && takes_the_head(kind) {
+            self.turning.asks(&id, now_us);
+        }
+        self.moves(&id, &words, now_us);
+        self.is_asked_for(id.clone(), words);
         Some(Out::Early(vec![pai_msgs::ActRequest {
             id,
             task: None,
@@ -7637,6 +7648,7 @@ impl Stream {
         let mut fresh = fresh;
         let doing = std::mem::take(&mut fresh.doing);
         self.small_waits |= fresh.looks_found;
+        self.still_failed &= !fresh.look_answered;
         let mut out = self.step(now_us, view, fresh);
         if view.awake && !view.pages_out {
             self.asks_whether_still(now_us, view, doing);

@@ -3621,11 +3621,64 @@ impl Model for Lives {
         };
         let (tx, rx) = tokio::sync::mpsc::channel(4);
         tokio::spawn(async move {
+            if answer == "refused" {
+                let _ = tx.send(Piece::Failed("status 503".to_owned())).await;
+                return;
+            }
             let _ = tx.send(Piece::Text(answer)).await;
             let _ = tx.send(Piece::Done).await;
         });
         rx
     }
+}
+
+/// A question that got no answer isn't asked again at each turn of the loop, as that would be some ten a second from each lamp just while the service is in trouble: it waits until the same model has answered a look.
+#[tokio::test]
+async fn whether_they_are_still_at_it_is_not_asked_again_of_a_model_that_refuses() {
+    let model = std::sync::Arc::new(Lives {
+        record: std::sync::Mutex::new(
+            RECORD.replace("actions:", "waits for: the air; again in 600\nactions:"),
+        ),
+        small: std::sync::Mutex::new("refused"),
+        thoughts: std::sync::Mutex::new(0),
+        asked: std::sync::Mutex::new(Vec::new()),
+    });
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let works = desk(json!({"voices_recent": 0}));
+    let does = |what: &str, at_s: u64| Fresh {
+        doing: vec![(at_s * 1_000_000, what.to_owned())],
+        ..Default::default()
+    };
+    let answered = Fresh {
+        look_answered: true,
+        ..Default::default()
+    };
+    for (at_s, what, mut fresh, says, asked) in [
+        (10, "the first thought", Fresh::default(), "refused", 0),
+        (20, "the first line", does("types", 20), "refused", 0),
+        (30, "refused", does("shuts the laptop", 30), "refused", 1),
+        (40, "nothing new", Fresh::default(), "refused", 1),
+        (50, "a look was answered", answered, "still", 2),
+        (60, "and it is known", Fresh::default(), "still", 2),
+    ] {
+        *model.small.lock().unwrap() = says;
+        for s in at_s..at_s + 5 {
+            fresh.frames = vec![a_desk(s * 1_000_000, s as usize % 4, false)];
+            for later in 0..4 {
+                stream.poll(s * 1_000_000 + later, &works, std::mem::take(&mut fresh));
+                tokio::time::sleep(Duration::from_millis(3)).await;
+            }
+        }
+        assert_eq!(model.asked.lock().unwrap().len(), asked, "{at_s}, {what}");
+    }
+    let asked = model.asked.lock().unwrap();
+    assert!(
+        asked[1].contains("\nNow: shuts the laptop\n"),
+        "{}",
+        asked[1]
+    );
 }
 
 /// Where what its eyes found waits for the next thought it does one small thing of its own, and no second one until a thought has ended since: our Qwen, asked, always does something, so it rests by when it is asked. A

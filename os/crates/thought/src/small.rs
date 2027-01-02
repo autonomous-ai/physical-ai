@@ -43,7 +43,7 @@ impl Small {
         )
     }
 
-    /// With none of them there is nothing to ask for but a look.
+    /// With none of them there is nothing to ask for.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -82,14 +82,10 @@ impl Small {
         if begins(STAYS) {
             return None;
         }
-        // Of two that fit the longer: "look up idly" is an act, and "look up" a look.
+        // Of two that fit the longer.
         let act = self.names().filter(|name| begins(name));
         act.max_by_key(|name| name.len())
             .map(|name| (ActionKind::Act, name.to_owned()))
-            .or_else(|| {
-                let up = begins("look up").then(|| pai_mind::acts::looks("up"));
-                up.flatten().map(|look| (ActionKind::Body, look.to_owned()))
-            })
     }
 }
 
@@ -109,9 +105,11 @@ mod tests {
         let small = Small::of(&library(&["nod", "look_lazily", "small_stretch"]));
         let ask = small.ask("You feel: calm");
         let page = ask.messages[0]["content"].as_str().unwrap();
-        assert!(page.contains(
-            "\nsmall_stretch: Does small_stretch.\nlook_lazily: Does look_lazily.\nlook up: "
-        ));
+        assert!(
+            page.contains(
+                "\nsmall_stretch: Does small_stretch.\nlook_lazily: Does look_lazily.\n\n"
+            )
+        );
         assert!(!page.contains("nod") && !page.contains("ACTS") && !page.contains("loosen_neck"));
         assert_eq!(ask.messages[1]["content"], "You feel: calm");
         assert!(Small::of(&library(&["nod"])).is_empty());
@@ -129,7 +127,8 @@ mod tests {
                 act("small_stretch"),
             ),
             ("look up idly", act("look_up_idly")),
-            ("look up", Some((ActionKind::Body, "aim_up".to_owned()))),
+            // A look of its own is a question, and the picture behind it would begin a thought: it isn't offered.
+            ("look up", None),
             ("stay_as_you_are: Sits as it sits", None),
             ("loosen_neck", None),
             ("look at them", None),
