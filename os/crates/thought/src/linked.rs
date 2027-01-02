@@ -62,18 +62,7 @@ fn names(reply: &serde_json::Value) -> Option<Vec<String>> {
 }
 
 /// They as the question is told them; nothing while that isn't known.
-pub fn told(names: Option<&[String]>) -> String {
-    match names {
-        None => String::new(),
-        Some([]) => {
-            "No account is linked, so no skill of yours can read a calendar or mail.\n".to_owned()
-        }
-        Some(names) => format!(
-            "Linked accounts, which your skills can read: {}.\n",
-            names.join(", ")
-        ),
-    }
-}
+pub use pai_world_text::facts::accounts as told;
 
 #[cfg(test)]
 mod tests {

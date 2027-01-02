@@ -16,7 +16,7 @@ Make a folder named `goodnight` with these two files.
 ```markdown
 ---
 name: goodnight
-description: When someone leaves the desk late at night, the robot shows a low warm light for one minute and requests rest. It starts itself.
+description: The robot shows a low warm light for one minute and requests rest when someone leaves the desk late at night.
 ---
 
 # Goodnight
@@ -50,6 +50,9 @@ light = { colour = "warm", level = 1, for = "1m" }
 [[do]]
 rest = { op = "rest", during = { from = "22:30", to = "06:30" } }
 ```
+
+On Brain v3 the trigger doesn't start the skill. It tells the lamp when the skill could fit, and the lamp
+decides each time whether this is a good moment, so sometimes you'll see nothing, and that is no fault in your skill.
 
 Deploy it:
 

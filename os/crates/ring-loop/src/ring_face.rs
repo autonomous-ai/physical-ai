@@ -301,7 +301,7 @@ const NOTICE_US: f32 = 300_000.0;
 /// A blink at rest: this long, this far down, and the next one this many
 /// microseconds later, from the first to the first plus the second, so
 /// that blinks never come as a clock's would.
-const BLINK_US: u64 = 150_000;
+pub(crate) const BLINK_US: u64 = 150_000;
 const BLINK_LOW: f32 = 0.25;
 /// The countdown of a hand kept on the head (#711): from the stroke at one
 /// second to sleep at three, as Controls counts them, the face dims to this

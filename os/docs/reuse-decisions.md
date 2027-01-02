@@ -1180,12 +1180,12 @@ across recognized closed voice invocations; retain the active writer's files.
 
 **Reuse filesystem and ownership primitives:** rustix is already used by
 [pai-ipc](../crates/ipc/Cargo.toml); the new
-[store](../crates/records/src/store.rs) reuses it for descriptor-relative,
+[store](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/records/src/store.rs) reuses it for descriptor-relative,
 no-follow operations and recoverable quarantine. Reuse the existing bus and
 diagnostic type. The
 [systemd invocation contract](https://raw.githubusercontent.com/systemd/systemd/v255/man/systemd.exec.xml)
 identifies a runtime cycle, but an invocation alone cannot exclude older
-surviving or manual writers. The [guard](../crates/records/src/guard.rs)
+surviving or manual writers. The [guard](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/records/src/guard.rs)
 combines manager observations with bounded host-procfs inspection, after a
 fixed inventory. Its safety also depends on the voice producer exclusively
 creating new output directories. Unknown ownership refuses cleanup; no age,

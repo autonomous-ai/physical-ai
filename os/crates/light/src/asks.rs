@@ -12,8 +12,8 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Claim, DrawnLight, GateHold, GateStop, Light, LightOutranked,
-    LightPattern, LightReached, LightRequest, LightShow, RobotOutcome, WorldState, WorldView,
-    is_code,
+    LightOwner, LightPattern, LightReached, LightRequest, LightShow, RobotOutcome, WorldState,
+    WorldView, is_code,
 };
 use std::{
     io,
@@ -331,7 +331,7 @@ impl Asks {
     pub fn above(&self, now_us: u64) -> Above {
         Above {
             lives_by: self.lives_by(now_us),
-            light: self.requests.over_theirs(now_us).cloned(),
+            light: (self.requests.over_theirs(now_us)).map(|request| request.light.clone()),
             someone: self.here.map(|(here, _)| here.someone),
         }
     }
@@ -578,6 +578,16 @@ impl Asks {
             let asked = request.replace(felt)?;
             Some((asked.claim.source, asked.light, said))
         });
+        // Under a sign, the light it is shown over: what the lamp's light is, also one asked for while it was up.
+        let sign =
+            (request.as_ref()).is_some_and(|shown| LightOwner::is_a_sign(&shown.claim.source));
+        let under = (self.requests.over_theirs(now_us))
+            .filter(|_| sign)
+            .map(|under| LightRequest {
+                pixels: None,
+                drawn: None,
+                ..under.clone()
+            });
         let (person, person_at_ms) = self.person.clone().unzip();
         let show = LightShow {
             person,
@@ -586,6 +596,7 @@ impl Asks {
             taken_at_us,
             chosen: (self.breathes.as_ref()).map(|(_, chosen, _)| chosen.clone()),
             more_at_ms: self.more_at_ms,
+            under,
         };
         if self.said.as_ref().is_some_and(|(said, at)| {
             *said == show && now_us.saturating_sub(*at) < LightShow::EVERY_MS * 1_000
@@ -1781,6 +1792,12 @@ mod tests {
             assert!(asks.requests.take(call, 2 * S, false));
             asks.look(2 * S);
             let lifted = asks.said.clone().unwrap().0;
+            // The light it lies on is told with it, as what the lamp's light is (#13320).
+            let under = (lifted.under.as_ref())
+                .map(|under| (under.claim.source.as_str(), &under.light.colour));
+            let lies_on = (!source.starts_with(SDK)).then_some((source, &asked.colour));
+            assert_eq!(under, lies_on, "{source}");
+            lifted.check().unwrap();
             // A computer keeps the ring to itself.
             let level = lifted.request.unwrap().light.level;
             let lifts = u8::from(asked.on && !source.starts_with(SDK));

@@ -3125,6 +3125,7 @@ dependencies = [
  "pai-skills",
  "pai-tasks",
  "pai-update",
+ "pai-world",
  "reqwest",
  "ring",
  "rumqttc",
@@ -3160,6 +3161,7 @@ dependencies = [
  "pai-services",
  "pai-skills",
  "pai-speak",
+ "pai-world",
  "rcgen",
  "ring",
  "rustix",
@@ -3267,6 +3269,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "pai-bus",
+ "pai-controls",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
@@ -3501,10 +3504,12 @@ dependencies = [
  "pai-local-time",
  "pai-model-standin",
  "pai-msgs",
+ "pai-robot-file",
  "pai-schedule",
  "pai-speak",
  "pai-volume",
  "pai-world",
+ "pai-world-text",
  "reqwest",
  "rustix",
  "rustls",
@@ -3931,6 +3936,7 @@ dependencies = [
 name = "pai-sound"
 version = "0.1.0"
 dependencies = [
+ "gpiocdev",
  "pai-audio",
  "pai-bus",
  "pai-env",
@@ -4082,6 +4088,8 @@ dependencies = [
  "pai-model-standin",
  "pai-msgs",
  "pai-world",
+ "pai-world-text",
+ "rustfft",
  "serde",
  "serde_json",
  "signal-hook",
@@ -4186,12 +4194,23 @@ dependencies = [
  "pai-care",
  "pai-env",
  "pai-ipc",
+ "pai-keeper",
  "pai-local-time",
  "pai-msgs",
  "serde",
  "serde_json",
  "signal-hook",
  "tempfile",
+]
+
+[[package]]
+name = "pai-world-text"
+version = "0.1.0"
+dependencies = [
+ "pai-local-time",
+ "pai-msgs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@
 //! | that somebody speaks and it can't reach the internet | `hearing/turn`, `robot/online` |
 //! | the person's light, for a lamp asleep | `light/state`, by the ring's own word |
 //! | whether it hears, its name too, understands and speaks yet, after a start | `world/state`'s `self.ready` |
+//! | that the body begins to fold or to rise, for a light that goes along with it | `world/state`'s `self.posture` |
 //! | that somebody asked for their light since the start | `light/command`; the one it kept from before is never said there |
 //!
 //! **Until it is ready, the ring is the waking face's** (`pai_ring::waking`): this takes it for the lamp's own light only
@@ -32,6 +33,7 @@ use pai_ring_loop::ring_worker::RingLink;
 use pai_ring_loop::{
     ring_asleep, ring_light,
     ring_sign::{Sign, Signs},
+    ring_way::Way,
 };
 use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MAX_INPUT_LEASE_US,
@@ -83,6 +85,8 @@ pub struct Told {
     asked_for: bool,
     /// The person's light, as the ring last said it.
     theirs: Option<Theirs>,
+    /// How their light goes along with the body, into a sleep and out of it.
+    way: Way,
 }
 
 /// Whether the lamp may hear, as the ring shows it.
@@ -131,6 +135,7 @@ impl Told {
             ready: false,
             asked_for: false,
             theirs: None,
+            way: Way::default(),
         };
         // Said before it began. The gate says its own again each second.
         if let Some(message) = told.voice.latest()?.filter(|message| !message.expired) {
@@ -212,9 +217,13 @@ impl Told {
             }
             GateSenses::TOPIC => {
                 let senses = message.parse::<GateSenses>().ok();
-                self.may_hear = senses
-                    .filter(|senses| senses.check().is_ok())
-                    .map(|senses| (senses, lasts(GateSenses::LASTS)));
+                let senses = senses.filter(|senses| senses.check().is_ok());
+                // Its ears open for a moment in its sleep, and the sleep goes on.
+                let asleep = (senses.as_ref())
+                    .filter(|senses| senses.asleep() || senses.open)
+                    .map(GateSenses::asleep);
+                self.way.sleeps(asleep, now_us);
+                self.may_hear = senses.map(|senses| (senses, lasts(GateSenses::LASTS)));
             }
             topic if topic == Light::TOPICS[0] => {
                 self.asked_for |= message.parse::<Light>().is_ok();
@@ -224,7 +233,11 @@ impl Told {
                     .parse::<WorldView>()
                     .ok()
                     .and_then(|world| world.lamp);
-                self.ready = !message.expired && lamp.and_then(|lamp| lamp.ready) == Some(true);
+                let lamp = lamp.filter(|_| !message.expired);
+                if let Some(posture) = lamp.as_ref().and_then(|lamp| lamp.posture) {
+                    self.way.stands(posture.stand, now_us);
+                }
+                self.ready = lamp.and_then(|lamp| lamp.ready) == Some(true);
             }
             // Said each second, and at once when it changes: from the app, or by a computer.
             topic if topic == Light::TOPICS[1] => {
@@ -232,7 +245,10 @@ impl Told {
                     && let Ok(light) = message.parse::<Light>()
                 {
                     let lit = Lit::of(true, &light.colour, light.level).filter(|_| light.on);
-                    self.theirs = Some((!light.on, lit));
+                    let was = self.theirs.replace((!light.on, lit));
+                    if was.is_some_and(|was| was != (!light.on, lit)) {
+                        self.way.theirs();
+                    }
                 }
             }
             _ => {}
@@ -670,7 +686,7 @@ mod on_the_lamp {
         let said = |flags: Vec<String>| !flags.is_empty();
         let eye = ring_sight::arguments_from_environment();
         let keeps = said(ring_light::keep_arguments_from_environment());
-        let signs = told.signs.clone();
+        let (signs, way) = (told.signs.clone(), told.way.clone());
         ring_worker::run_continuous(
             Awake::new(told, boot, ceiling, Arc::clone(stop)),
             boot,
@@ -684,6 +700,7 @@ mod on_the_lamp {
                 light_keep: keeps.then(|| Path::new(ring_light::KEEP_PATH)),
                 output_caps: said(ring_caps::arguments_from_environment()),
                 signs: signs.as_ref(),
+                way: Some(&way),
             },
         )
     }
@@ -754,6 +771,7 @@ mod on_the_lamp {
     /// the asleep face on one without. It ends once that changes, or their light does.
     fn muted(bus: &Bus, told: &mut Told, hears: Hears, ceiling: u16, stop: &AtomicBool) {
         let slide = pai_env::var("PAI_PRIVACY_CONTROLS").is_ok_and(|route| route == "on");
+        let way = told.way.clone();
         dim(
             bus,
             told,
@@ -762,7 +780,9 @@ mod on_the_lamp {
             taken(bus),
             |(off, lit)| match hears {
                 _ if off => None,
-                Hears::Asleep => ring_asleep::Asleep::sleeping_within(ceiling, limit(bus), lit),
+                Hears::Asleep => {
+                    ring_asleep::Asleep::sleeping_within(ceiling, limit(bus), lit, way)
+                }
                 _ if !slide && ring_asleep::enabled_from_environment() => {
                     ring_asleep::Asleep::start(ceiling)
                 }

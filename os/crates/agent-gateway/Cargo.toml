@@ -11,9 +11,10 @@ publish.workspace = true
 
 [dependencies]
 pai-env = { path = "../pai-env" }
-# A Codex or Claude Code run's process group stopped (`process`): the rustix
-# pai-tasks already builds.
-rustix = { version = "1", features = ["process"] }
+# A Codex or Claude Code run's process group stopped, and a forgotten turn's
+# folders opened up by descriptor (`process`): the rustix pai-tasks already
+# builds, with the features it already builds.
+rustix = { version = "1", features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

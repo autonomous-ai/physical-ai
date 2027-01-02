@@ -112,11 +112,9 @@ puts the lamp to sleep, as in V1), released by hold time (HAL-5.7):
 | 5 s to 15 s | sleep | **turn off**: no sleep; one `robot/shutdown_request` from `button` |
 | over 15 s | sleep | nothing (cancelled, V1's 5 to 10 s window, widened) |
 
-**Touch it, press it, or replug it, and it's back; the privacy switch is the
-only thing that stays** (#9036, controls.md). A head tap or a short press
-ends a sleep, the app's `mic.set` may end it, and pulling the plug ends it
-too: a replugged lamp comes back listening and
-says "I'm back and listening." once, only when the cut ended a sleep. The
+**Press it, keep a hand on its head for a second, or call it by its name, and it's back from a sleep**
+([controls.md](controls.md#voice-and-physical-privacy)); the app's `mic.set` may end it too. **Pulling the plug doesn't end it today:** `pai-gate` keeps a sleep and a mute
+through a power cut. That a sleep ends with the power, and a mute stays, is decided (1 January 2027) and not built yet. The
 privacy switch keeps its closed state across a replug. Use the privacy
 switch to keep me from listening, even across a power cut.
 

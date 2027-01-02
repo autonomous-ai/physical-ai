@@ -5,12 +5,16 @@ mind/acts.rs \"forget what I told you about Anna\", never \"never mind\" or \"fo
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
+mind/aloud.rs serve::READ_EVERY	plumbing	how long the answers' thread waits before it looks whether it is to end; a verdict wakes it at once
 mind/app_phrases.rs TAKEN_WITHIN	plumbing	how long a start is waited on; pai-control lets go of an offer after the same time
 mind/asked_first.rs Do not ask about turning off or claim readiness.	safety	a missing arm receipt cannot be presented as a safe fold
 mind/asked_first.rs Only true if they take it back while you are folding, for example 'never mind'.	plumbing	the cancellation argument carries a withdrawal only and cannot grant consent
 mind/bus_door.rs CLOSEST	signal	how many of memory's best-ranked recall lines are marked closest; the fused rank has no score to cut at
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that keeps a topic read looks at it, or whether anyone still needs it; an answer reads for itself at once
 mind/bus_door.rs THINK_WITHIN	plumbing	how long a recall the model itself asked for is waited on, so that a memory that is stuck holds up no answer for good; nine in ten come in 0.44 s on the bench
+mind/call/hears.rs HEARD_WAITS_US	plumbing	How long the world has to tell how far the hearing listened: it's said with whatever else is, once a second at the least
+mind/call/hears.rs HELD_MOST	plumbing	Of how many messages it's remembered when they were said, so that one that comes both ways is taken once
+mind/call/hears.rs WAITS_US	plumbing	How long the world has to tell what a topic told before it's taken from there: 94 ms was the longest of two hours (31 Dec 2026)
 mind/call/saying.rs PIECES_KEPT	plumbing	how many pieces of the lamp's own words are kept beside the sound they lie in, so that memory has an end; more than sound in the longest line, and nothing is decided by it
 mind/care.rs If someone says they might harm themselves, or that they don't want to live, directly, indirectly or in passing:	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs Never argue, lecture or diagnose;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
@@ -24,6 +28,9 @@ mind/for_me.rs AT_FIRST	plumbing	The answers at_a_pause.md asks the model for: o
 mind/for_me.rs LATER	plumbing	The same for at_a_longer_pause.md.
 mind/for_me.rs OR_NOBODY	plumbing	wording: two sentences of the judge's question, said otherwise once the ears have told how sure they are that a person spoke, so that "nobody" is an answer too; the model decides
 mind/for_me.rs To::WORDS	plumbing	The same for the judge's question; To::of reads each of them.
+mind/from_world.rs Standing::AGAIN	plumbing	how often the work and what is due are given again unchanged, as their own topics said them each second; the world is said ten times as often
+mind/guest.rs CALL_RESTS_US	signal	how long somebody whose newest words were on the phone may still be listening there, before news goes in: the minute after which pai-world calls a talk over and pai-thought a call (its RADIO_ALONE_US). What can't wait is said at once, by the model's word
+mind/guest.rs REST_US	signal	how long others have rested before the question whether their talk goes on is asked again for what it held back: pai-thought's OTHERS_REST_US, so the two agree on a rest. The model decides whether it is over; this says only when to ask it
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/held.rs PICTURED_KEPT	plumbing	How many lines with a picture before their answer are remembered: as many lines as world/state keeps. The oldest goes first, and is then told as plain words.
@@ -56,9 +63,6 @@ mind/model.rs THERE_WITHIN	plumbing	how long the ping's answer may take before t
 mind/model.rs THOUGHT_ABOUT	plumbing	how much a model may think before any answer; it ends only thinking that has no end
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/moment.rs ITS_END_WITHIN	plumbing	how long the program listens for the end of a talk before it lets the wait go; what was asked for then stays asked for
-mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
-mind/now.rs Whether there were any since, you don't know.\n	plumbing	the rest of the sentence that says it couldn't make out sounds (0.497); it tells a fact and decides nothing
-mind/now.rs You don't yet know why or how someone can help.	signal	a fact, in place of a guess: the body waits for help and hasn't said yet what is wrong (0.355)
 mind/old_monitor.rs KEPT_MS	plumbing	seven days, what the retired pai-peek promised for each turn it kept (#9211; the PM on #12964, 26 Dec): how long a file is kept, nothing the lamp does or says
 mind/old_monitor.rs LOOKS	plumbing	how often that file is looked at, hourly as pai-peek did
 mind/outcomes.rs Don't say that it is, and don't ask again by yourself.	plumbing	what the program knows of a deed whose end nobody told: it may be done, and asked twice it could be done twice
@@ -74,10 +78,14 @@ mind/owed.rs of that, {} isn't done, and they don't know.	plumbing	a fact told b
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/owed.rs serve_work::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/pages.rs READ_EVERY	plumbing	how often what memory said is taken off the bus's queue while nobody talks, so that a full queue drops nothing; each line reads it anew all the same
+mind/parts_had.rs FIRST	plumbing	which parts of the world are read before anybody is heard: the lamp's own two; a person's is read from when they are first heard
+mind/parts_had.rs NAMES	plumbing	how many people first heard wait for their part to be read, at most: one more is asked for again with the next line, and memory itself answers meanwhile
 mind/photo.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/photo.rs Whether they are {name}, only the photo says so far, so you don't know them yet.	signal	a fact for the model: the name comes from whoever added the photo, and the person hasn't confirmed it
+mind/remembered.rs SPAN_DAYS	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
 mind/remembered.rs TOLD_FIRST	plumbing	the two things its own sentence has told first: a day with no more than these has no rest to offer
-mind/remembered.rs days are YYYY-MM-DD, oldest first, at most 14 of them	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
+mind/remembered.rs days are YYYY-MM-DD, oldest first, at most	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
+mind/remembered.rs from or a day after it, at most {} days after it;	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
 mind/see.rs ARRIVED	plumbing	the most a picture waits for the end of a turn asked before it; the turn's own outcome ends the wait
 mind/see.rs A_CHECK	plumbing	the most tokens a picture's check may take, a full page with each line twice; it ends an answer without an end and decides nothing
 mind/see.rs BEGINS	plumbing	how long the body takes to begin a pose once a skill's run was taken; past it a still head is there already, and the picture is taken: it decides only when

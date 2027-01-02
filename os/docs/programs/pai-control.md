@@ -21,14 +21,32 @@ Pairing does not make the control process the owner of a motor or camera. The de
 | `apps/call` | – | `pai-mind` |
 | `apps/tools` | – | `pai-control` |
 | `apps/trigger` | – | `pai-mind` |
+| `board/state` | – | `pai-health` |
+| `body/hand` | – | `pai-body` |
 | `body/joint_states` | – | `pai-body` |
+| `body/limits` | – | `pai-body` |
+| `call/verdict` | kept | `pai-mind` |
 | `camera/image` | – | `pai-eyes` |
+| `consent/state` | – | `pai-setup` |
 | `control/skills_waiting` | kept | `pai-control` |
+| `controls/gesture` | – | `pai-controls` |
+| `controls/pet` | – | `pai-controls` |
+| `controls/touch` | – | `pai-controls` |
+| `ears/classes` | – | `pai-ears` |
 | `gate/muted` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
+| `humans/faces/tracked` | – | `pai-eyes` |
+| `humans/hands/tracked` | – | `pai-eyes` |
 | `mic1/audio` | – | `pai-ears` |
 | `mind/decision` | event | `pai-mind` |
+| `name/heard` | – | `pai-name` |
+| `reports/state` | – | `pai-cloud` |
+| `robot/pause` | – | `pai-keeper` |
+| `room/stood_up` | – | `pai-eyes` |
 | `setup/language` | – | `pai-setup` |
+| `setup/voice` | – | `pai-setup` |
+| `speaker/volume` | – | `pai-sound` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/line` | – | `pai-speak` |
@@ -47,7 +65,7 @@ Pairing does not make the control process the owner of a motor or camera. The de
 | `apps/triggers` | – | `pai-mind` |
 | `control/skills_waiting` | kept | `pai-control`, `pai-mind` |
 | `humans/hands/wanted` | – | `pai-eyes` |
-| `skills/push_kept` | – | `pai-skills` |
+| `skills/push_kept` | – | `pai-cloud`, `pai-skills` |
 | `speaker/audio` | – | – |
 
 ## Services and actions

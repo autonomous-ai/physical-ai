@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Heard over the lamp's own voice: its own words, come back, or somebody's? The question of `mind/src/own_words.md`.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B whose_words.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B whose_words.py
 
 In 47 lists of the night to 28 Dec 385 lines came over its voice. 48 of those it took for its own without its name were what we
 played, and 12 were what it was saying itself: it answered each of the twelve. The question is Bench M2 (b)'s, counted on
@@ -113,8 +113,8 @@ def ask(system, user):
     body = {"model": os.environ["TALK"], "reasoning_effort": "none", "temperature": 0, "max_tokens": MOST_OUT,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
-        {"Content-Type": "application/json", "User-Agent": "whose-words-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        {"Content-Type": "application/json", "User-Agent": "whose-words-count", "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     signal.signal(signal.SIGALRM, too_long)
     signal.alarm(FIRST_S if USED["calls"] == 0 else WITHIN_S)
     USED["calls"] += 1

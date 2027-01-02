@@ -360,7 +360,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("9d4d9e9b4c0c685f30b087731aa16acb20c46e50f51bd128f7fc99f249fc539f")
+            Some("941fd0cbb0e2a4396674076ba9579c41dab2e3c3a1a71a02c4f4e67926f09e9f")
         }
         "product/pai-attention.service" => {
             Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
@@ -410,13 +410,13 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("ded8a8a9af5e04451375d49adfa7c3fc5a51930e950aa6e451b4c89ae630e2c7")
+            Some("c8f25aa73195dc995c222aeeb6e5d1403a4daf10a8d64bbacd367a5e62b5e7fa")
         }
         "product/pai-hear.service" => {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
         }
         "product/pai-speak.service" => {
-            Some("038e125447581e483ca64616871f5c5373faa3453004ce5691ece47cf7ea1320")
+            Some("95110cb8a7d61f56172394b556cb006368e62358d7242b37ef2e72459fbfdf47")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
@@ -540,9 +540,13 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         // #13110: stuffy-air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165).
+        // #13392: not-feeling-well has a name for its one step, and the fact of the world that says when (contract 0.614).
+        // #13392: posture is asked about leaning in only while the eyes say that they do.
+        // #13294: point-light is for aiming and lighting up as well, where they know where the thing is.
+        // #13452: mail says how to count, and the pose and posture pages each say they are not the other.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "e44964f50903fef822e1856d862134d93a7c29344b19689018db2090016c83f8",
+            "bdbaebfdb5254c454e5f1767b08ea6764d50dec120f7c72ea869b3a4a15b8469",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -824,7 +828,8 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
          # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
-         InaccessiblePaths=-/run/pai-hermes-pictures\n",
+         InaccessiblePaths=-/run/pai-hermes-pictures\n\
+         InaccessiblePaths=-/run/pai-amp-mute-line\n",
     ),
     // The lamp's own lines as pai-speak keeps their sound, closed to the bridge as every part's state is.
     (
@@ -1238,6 +1243,13 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-world.service",
         "RestartSec=10s\n",
         "RestartSec=2s\n",
+    ),
+    // One that hangs is ended too (#13331).
+    (
+        "product/pai-world.service",
+        "Restart=on-failure\n",
+        "# One that hangs, there and silent, is ended and begun anew: it says each turn of its loop that it turns, as the body does.\n\
+         NotifyAccess=main\nWatchdogSec=5\nRestart=on-failure\n",
     ),
     (
         "product/pai-health.service",

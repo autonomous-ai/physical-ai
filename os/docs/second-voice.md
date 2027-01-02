@@ -1266,7 +1266,7 @@ order is kept. A written turn is the same from the chat on.
     switch. A timer or reminder refused because the line gave no length or
     time (`PAI_TIMER_ASKS_HOW_LONG`, #8182) is such a refused call: the
     model's round asks "For how long?" and nothing says "Timer set."
-    ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-pai_timer_asks_how_long)).
+    ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked)).
 
   **Tried and dropped: the model's words with the call.** The switch first
   also asked the model to say its few words in the same reply as the call.
@@ -3037,7 +3037,7 @@ When the coordinator switches (below):
   on #1722, 16:44). That round is
   told for the line's admitted person or room alone, as every other turn
   is, never for the session's sticky person
-  ([memory.md](memory.md#second-route-context-scope)). Only those calls are run, with no round after; any
+  ([memory.md](memory-software-v2.md#second-route-context-scope)). Only those calls are run, with no round after; any
   words are dropped and nothing is played. The turn ends when that round
   does, given up after `HELD_WITHIN` (6 s); a line begun meanwhile replaces
   it, and words carried from a line it cut short are answered beside it.
@@ -3368,7 +3368,8 @@ Policy is said on this route as that route says one it lets run:
 Policy` (`worker::run_after`). With the switch, the bus and the route's
 rule (`PAI_ATTENTION`), this route holds those calls as Live does, by the
 Policy's decision about the turn. Its gate then says Live's own lines with
-the real wait ([attention.md](attention.md#on-the-second-route-1712)).
+the real wait. That switch and its hold are gone since 21 December
+([attention.md](attention.md#the-policy-held-the-lamps-actions-800-gone)).
 
 ## The first sound's start horizon (#2135; always on since 11 Dec)
 

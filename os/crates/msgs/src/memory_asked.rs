@@ -63,6 +63,9 @@ pub struct Asked {
     /// Memory's own number for it, for [`TakeBack`]. Never said to anyone.
     pub id: u64,
     pub text: String,
+    /// When they asked it (contract 0.609). Absent from an older memory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_unix_ms: Option<u64>,
     /// When it ends, where they said for how long.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_unix_ms: Option<u64>,
@@ -140,6 +143,7 @@ impl Asked {
             text = words;
         }
         Self {
+            at_unix_ms: None,
             id,
             text: text.strip_prefix(WORDS).unwrap_or(text).to_owned(),
             until_unix_ms,
@@ -510,6 +514,7 @@ mod tests {
             assert_eq!(
                 Asked::of_kept(3, kept),
                 Asked {
+                    at_unix_ms: None,
                     id: 3,
                     text: told.into(),
                     until_unix_ms: None,

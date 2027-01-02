@@ -1643,24 +1643,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     .then(|| pai_bus::Bus::from_environment().ok())
     .flatten();
     let mut joint_history = pai_eyes::speaking::JointHistory::default();
-    // voice/state, for the activity read's call cue: only beside the
-    // speaking read, the cue's other half.
-    let voice_bus = bus_out
-        .as_ref()
-        .filter(|bus| bus.reads_speaking())
-        .and_then(|_| pai_bus::Bus::from_environment().ok());
-    // hearing/turn, for the seconds Light-ASD reads.
-    let ear_bus = asd
-        .as_ref()
-        .and_then(|_| pai_bus::Bus::from_environment().ok());
-    let mut ears_line = pai_eyes::ears_line::EarsLine::default();
     // The activity read (#10529), with `,activity` and humans/doing_now
     // said: the look offers its picture, while a face is in view and the
     // seen-activity yes holds, at most every READ_EVERY, newest only, to
     // its own thread, which asks pai-npu's activity op behind its own
     // breaker (no CPU model: no answer, no read). The embeddings come back
-    // here, where the last four are kept and read, and the call cue (with
-    // the speaking read and voice/state above) is checked.
+    // here, where the last four are kept and read.
     /// The look's picture, its tallest face (the read's square is cut around
     /// it), when it was seen, and the window's generation.
     type DoingNowOffer = (Picture, Option<[f32; 4]>, u64, u64);
@@ -1672,8 +1660,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         done: std::sync::mpsc::Receiver<DoingNowRead>,
         read_at: Option<Instant>,
         window: pai_eyes::doing_now::Window,
-        /// With the speaking read and voice/state: the call cue.
-        cue: Option<pai_eyes::doing_now::CallCue>,
         /// Whether the yes was there at the last ask, for one line each
         /// time it changes.
         yes_told: Option<bool>,
@@ -1743,7 +1729,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             },
         )?;
         eprintln!(
-            "pai-eyes: {} ,activity: with the seen-activity yes (on {}) and a face in view, the square {} face heights wide around the look's tallest face (its middle square for a near face) at most every {} ms to pai-npu's activity model on the bus's {}, read by the head {}, said on {}{}; no answer, no read",
+            "pai-eyes: {} ,activity: with the seen-activity yes (on {}) and a face in view, the square {} face heights wide around the look's tallest face (its middle square for a near face) at most every {} ms to pai-npu's activity model on the bus's {}, read by the head {}, said on {}; no answer, no read",
             pai_eyes::npu::ENVIRONMENT,
             pai_msgs::ConsentState::TOPIC,
             pai_eyes::doing_now::AROUND,
@@ -1751,20 +1737,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             link_name,
             pai_eyes::doing_now::head::SOURCE,
             pai_msgs::HumanDoingNow::TOPIC,
-            if voice_bus.is_some() {
-                ", with the call cue"
-            } else {
-                ", without the call cue (no speaking read or voice/state)"
-            }
         );
         Some(DoingNow {
             latest,
             done,
             read_at: None,
             window: pai_eyes::doing_now::Window::default(),
-            cue: voice_bus
-                .is_some()
-                .then(pai_eyes::doing_now::CallCue::default),
             yes_told: None,
             open_until,
             reads: 0,
@@ -1903,7 +1881,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // the kept embeddings dropped after no face for FORGET_AFTER; and
         // once a minute how many reads there were, never what they named.
         if let Some(doing) = doing_now.as_mut() {
-            let now_us = pai_ipc::monotonic_us();
             let done: Vec<DoingNowRead> = doing.done.try_iter().collect();
             for (embedding, took, at_us, generation) in done {
                 doing.reads += 1;
@@ -1921,10 +1898,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     )
                     && let Some(bus) = bus_out.as_mut()
                 {
-                    let read = doing
-                        .cue
-                        .as_ref()
-                        .map_or(read, |cue| cue.over(read, now_us));
                     bus.doing_now(read, at_us);
                 }
             }
@@ -2468,13 +2441,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             asd_faces.clear();
             asd_fresh = false;
             // Nor does the activity read (#10529): its embeddings go with
-            // the camera, as Light-ASD's crops do, and so do the call cue's
-            // 20 s of looks.
+            // the camera, as Light-ASD's crops do.
             if let Some(doing) = doing_now.as_mut() {
                 doing.window.forget();
-                if let Some(cue) = doing.cue.as_mut() {
-                    cue.forget();
-                }
             }
             if let Some(image) = camera_image.as_mut() {
                 image.closed();
@@ -2783,14 +2752,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // Every frame of a near face, so a line's first
                             // second has crops before it and the veto can read
                             // it at once. `line` is the line this frame is in,
-                            // as the looks read it, else the ear's, which hears
-                            // softer voices: the read decodes frames and
+                            // as the looks read it: the read decodes frames and
                             // reads seconds only for one (`asd::Cropper::lazy`).
-                            let line = ears_line.of_picture(
-                                own.heard_since(at_us),
-                                ear_bus.as_ref(),
-                                pai_ipc::monotonic_us(),
-                            );
                             let fresh = std::mem::take(&mut asd_fresh);
                             let offered = asd.offer(pai_eyes::asd::Job {
                                 at_us,
@@ -2799,7 +2762,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 look: fresh,
                                 look_us: asd_look_us,
                                 generation: asd.generation(),
-                                line,
+                                line: own.span_at(at_us),
                             });
                             // A dropped frame's look goes with the next one.
                             if !offered {
@@ -2833,13 +2796,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             asd_faces.clear();
             asd_fresh = false;
             // Nor does the activity read (#10529): its embeddings go with
-            // the camera, as Light-ASD's crops do, and so do the call cue's
-            // 20 s of looks.
+            // the camera, as Light-ASD's crops do.
             if let Some(doing) = doing_now.as_mut() {
                 doing.window.forget();
-                if let Some(cue) = doing.cue.as_mut() {
-                    cue.forget();
-                }
             }
             if let Some(image) = camera_image.as_mut() {
                 image.closed();
@@ -2911,13 +2870,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             asd_faces.clear();
             asd_fresh = false;
             // Nor does the activity read (#10529): its embeddings go with
-            // the camera, as Light-ASD's crops do, and so do the call cue's
-            // 20 s of looks.
+            // the camera, as Light-ASD's crops do.
             if let Some(doing) = doing_now.as_mut() {
                 doing.window.forget();
-                if let Some(cue) = doing.cue.as_mut() {
-                    cue.forget();
-                }
             }
             if let Some(image) = camera_image.as_mut() {
                 image.closed();
@@ -3759,31 +3714,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     ));
                                 }
                             }
-                        }
-                        // What the voice is doing now, if it said so lately:
-                        // for the activity read's call cue.
-                        let now_us = pai_ipc::monotonic_us();
-                        let voice_now = voice_bus
-                            .as_ref()
-                            .and_then(|bus| bus.latest(pai_msgs::VoiceState::TOPIC).ok().flatten())
-                            .filter(|message| {
-                                now_us.saturating_sub(message.header.at_us) < pai_eyes::own_speech::VOICE_FRESH_US
-                            })
-                            .and_then(|message| message.parse::<pai_msgs::VoiceState>().ok())
-                            .map(|state| state.state);
-                        // The call cue (#10529): this look's faces and how
-                        // many read speaking, as humans/faces/tracked said
-                        // them, and whether the voice was saying something.
-                        if let Some(cue) = doing_now.as_mut().and_then(|doing| doing.cue.as_mut())
-                            && let Some(bus) = bus_out.as_ref()
-                        {
-                            let (seen, speaking) = bus.said_speaking();
-                            cue.looked(
-                                now_us,
-                                seen,
-                                speaking,
-                                voice_now == Some(pai_msgs::Voice::Speaking),
-                            );
                         }
                         choose(&faces, picture.filled)
                     })

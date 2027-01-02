@@ -7,8 +7,8 @@
 //! a recording is replayed.
 use pai_bus::Header;
 use pai_msgs::{
-    Activity, Faces, Light, LightPattern, LightRequest, PatternKind, RoomActivity, RoomPresence,
-    SkillEvent, SkillStage, Speech, StoodUp, Voice, VoiceState, WorldState,
+    Activity, Faces, Light, LightPattern, LightRequest, PatternKind, RoomPresence, SkillEvent,
+    SkillStage, Speech, Voice, VoiceState, WorldState,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -44,6 +44,7 @@ pub mod clock;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
+pub mod facts;
 pub mod gate;
 pub mod glow;
 pub mod grants;
@@ -74,6 +75,7 @@ pub mod task_sure;
 pub mod unplug;
 pub mod usage;
 pub mod visits;
+pub mod was_off;
 pub mod watch;
 pub mod wav;
 
@@ -191,7 +193,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
-pub const NEVER_READ: [&str; 28] = [
+pub const NEVER_READ: [&str; 31] = [
     pai_msgs::ActLibrary::TOPIC,
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
@@ -218,14 +220,19 @@ pub const NEVER_READ: [&str; 28] = [
     pai_msgs::SetupPlace::TOPIC,
     pai_msgs::SetupCharacter::TOPIC,
     pai_msgs::MindState::TOPIC,
+    pai_msgs::LookFound::TOPIC,
+    pai_msgs::Missed::TOPIC,
+    pai_msgs::LookAt::TOPIC,
     pai_msgs::TalkState::TOPIC,
     pai_msgs::RelayNear::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
-/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name.
+/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name, or a part of what it knows (contract 0.600).
 pub fn never_read(topic: &str) -> bool {
-    NEVER_READ.contains(&topic) || pai_msgs::of_a_person(topic)
+    NEVER_READ.contains(&topic)
+        || pai_msgs::of_a_person(topic)
+        || pai_msgs::WorldPart::is_topic(topic)
 }
 
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by
@@ -928,26 +935,32 @@ pub const TASK_NOT_RUN: &str = "I didn't start it, so nothing is running. Say so
 /// `body/limits` that it does not stand this run (`stands`), which drops
 /// every gesture. Unknown (no fresh health, no limits) is not down.
 pub fn body_down(health: Option<&pai_msgs::Health>, stands: Option<bool>) -> Option<String> {
-    use pai_msgs::Level;
     if let Some(health) = health {
         if health.missing.iter().any(|part| part == "body") {
-            return Some("my body has not started.".into());
+            return Some(BODY_NOT_STARTED.into());
         }
-        if let Some(body) = health.items.iter().find(|item| item.name == "body") {
-            match body.level {
-                // A body stopped on purpose (`pai-health`'s "stopped; down
-                // for N s", #8640) is said as a person would.
-                Level::Error if body.message.starts_with("stopped") => {
-                    return Some("my body has stopped.".into());
-                }
-                Level::Error if !body.message.is_empty() => return Some(body.message.clone()),
-                Level::Error => return Some("my body has stopped.".into()),
-                Level::Stale => return Some("my body is not running.".into()),
-                Level::Ok | Level::Warn => {}
-            }
+        if let Some(body) = health.items.iter().find(|item| item.name == "body")
+            && let Some(why) = body_unwell(body.level, &body.message)
+        {
+            return Some(why);
         }
     }
     (stands == Some(false)).then(|| "my arm can't stand this time.".into())
+}
+
+const BODY_NOT_STARTED: &str = "my body has not started.";
+
+/// The same of what the body's health says, if it can't move for that.
+fn body_unwell(level: pai_msgs::Level, says: &str) -> Option<String> {
+    use pai_msgs::Level;
+    match level {
+        // A body stopped on purpose (`pai-health`'s "stopped; down
+        // for N s", #8640) is said as a person would.
+        Level::Error if !says.is_empty() && !says.starts_with("stopped") => Some(says.to_owned()),
+        Level::Error => Some("my body has stopped.".into()),
+        Level::Stale => Some("my body is not running.".into()),
+        Level::Ok | Level::Warn => None,
+    }
 }
 
 /// The most looks a search may say it takes: a living thing looks at a few
@@ -7126,13 +7139,21 @@ pub struct Parts {
 }
 
 impl Parts {
-    /// Service and management commands use the same last known health.
-    /// Unavailable bus or unreadable health leaves marker checks intact.
+    /// Service and management commands go by the same: the world, and where it doesn't know, the last
+    /// known health. Unavailable bus or unreadable health leaves marker checks intact.
     pub fn on_bus(dir: &Path, bus: Option<&pai_bus::Bus>) -> Self {
-        let health = bus
-            .and_then(|bus| bus.latest(pai_msgs::Health::TOPIC).ok().flatten())
-            .and_then(|message| message.parse::<pai_msgs::Health>().ok());
-        Self::read(dir, health.as_ref())
+        let by_world = bus
+            .and_then(facts::world)
+            .and_then(|now| facts::parts_lacked(&now.view));
+        let by_health = || {
+            bus.and_then(|bus| bus.latest(pai_msgs::Health::TOPIC).ok().flatten())
+                .and_then(|message| message.parse::<pai_msgs::Health>().ok())
+                .map(|health| parts_lacked(&health))
+        };
+        Self {
+            not_fitted: by_world.or_else(by_health),
+            ..Self::read(dir, None)
+        }
     }
 
     fn installed() -> Self {
@@ -8080,7 +8101,7 @@ struct Nudge {
     /// its height, as shares of the picture.
     face: Option<[f32; 3]>,
     /// What the eyes said the person at the desk was doing as the run
-    /// began (`room/activity`, #1678), if they said it with the sitting's
+    /// began (the world's `signals.desk`, #1678), if they said it with the sitting's
     /// baseline in: before it, a baseline coming in mid-run could say
     /// `head_down` of someone who did nothing (the reviewer's P3 on #1938).
     activity: Option<Activity>,
@@ -8121,10 +8142,9 @@ fn nudged(
         return;
     };
     let face = Engine::fresh(latest, Faces::TOPIC, now_us).and_then(largest_face);
-    let activity = Engine::fresh(latest, RoomActivity::TOPIC, now_us)
-        .and_then(|value| serde_json::from_value::<RoomActivity>(value.clone()).ok())
-        .filter(|activity| activity.baseline)
-        .map(|activity| activity.state);
+    let desk = Engine::fresh(latest, WorldState::TOPIC, now_us).map(facts::at_the_desk);
+    let desk = desk.unwrap_or_default();
+    let activity = (desk.doing).and_then(|(state, baseline)| baseline.then_some(state));
     let nudge = nudges.entry(skill.name.clone()).or_default();
     *nudge = Nudge {
         at_us: now_us,
@@ -8353,8 +8373,7 @@ impl Engine {
         }
     }
 
-    /// The character's energy level (`character/energy`, read under
-    /// the energy level, #6893): a `lively` trigger's cooldown and
+    /// The character's energy level (the world's `me`, #6893): a `lively` trigger's cooldown and
     /// rearm follow it (`pai_body::energy::GESTURE`); 0 or 1, as written.
     pub fn set_energy(&mut self, level: u8) {
         self.energy = level;
@@ -9202,14 +9221,18 @@ impl Engine {
         }
     }
 
-    /// The kinds of `skill` that may come now, by its steps' names: none that somebody turned off.
-    pub fn kinds_on<'a>(&self, skill: &'a Skill, now_us: u64) -> Vec<&'a str> {
-        let off = |on: &str| {
-            (skill.was.get(on))
-                .is_some_and(|old| self.switched_off(old, now_us) || self.taken(skill, old))
-        };
+    /// The kinds of `skill`, by its steps' names in its author's order, also those that are off: none that another skill has.
+    pub fn kinds<'a>(&self, skill: &'a Skill) -> Vec<&'a str> {
         let mut kinds = skill.step_names();
-        kinds.retain(|on| !off(on));
+        kinds.retain(|on| !(skill.was.get(*on)).is_some_and(|old| self.taken(skill, old)));
+        kinds
+    }
+
+    /// Those of them that may come now: none that somebody turned off.
+    pub fn kinds_on<'a>(&self, skill: &'a Skill, now_us: u64) -> Vec<&'a str> {
+        let off = |old: &String| self.switched_off(old, now_us);
+        let mut kinds = self.kinds(skill);
+        kinds.retain(|on| !skill.was.get(*on).is_some_and(off));
         kinds
     }
 
@@ -9764,33 +9787,15 @@ impl Engine {
             }
             return;
         }
-        // The eyes' own word on the person at the desk (#1678), when they
-        // say it: standing up and leaving is noticing; so is any change of
-        // what they are doing from what it was as the run began (looking up
-        // from the page, leaning in or back), and away is gone.
-        if topic == StoodUp::TOPIC {
-            for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
-                nudge.noticed = true;
-            }
-            return;
-        }
-        if topic == RoomActivity::TOPIC {
-            let Ok(activity) = serde_json::from_value::<RoomActivity>(value.clone()) else {
-                return;
-            };
-            for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
-                if activity.state == Activity::Away {
-                    nudge.gone = true;
-                } else if nudge.activity.is_some_and(|was| was != activity.state) {
-                    nudge.noticed = true;
-                }
-            }
-            return;
-        }
         // Who is in view and turned to the lamp, from the one picture
         // (`world/state`, Brain v3's "one picture, to every part"): a face
-        // turned to the lamp is noticing, and nobody in view is gone.
+        // turned to the lamp is noticing, and nobody in view is gone. So is
+        // what the eyes say of the person at the desk (#1678), when they say
+        // it: standing up and leaving is noticing; so is any change of what
+        // they are doing from what it was as the run began (looking up from
+        // the page, leaning in or back), and away is gone.
         if topic == WorldState::TOPIC {
+            let desk = facts::at_the_desk(value);
             let (Some(in_view), Some(facing)) = (
                 value["people_in_view"].as_u64(),
                 value["facing_lamp"].as_u64(),
@@ -9798,8 +9803,14 @@ impl Engine {
                 return;
             };
             for nudge in self.nudges.values_mut().filter(|nudge| open(nudge)) {
-                nudge.gone = in_view == 0;
-                if facing > 0 {
+                let doing = desk.doing.map(|(state, _)| state);
+                nudge.gone = in_view == 0 || doing == Some(Activity::Away);
+                let another = nudge
+                    .activity
+                    .is_some_and(|was| doing.is_some_and(|is| is != was && is != Activity::Away));
+                // Since the run began, and not "another than was known then": one who had left just before can be told of a word late.
+                let stood_up = (desk.stood_up_us).is_some_and(|at_us| at_us > nudge.at_us);
+                if facing > 0 || another || stood_up {
                     nudge.noticed = true;
                 }
             }
@@ -10577,8 +10588,6 @@ impl Engine {
                 WorldState::TOPIC.to_owned(),
                 Faces::TOPIC.to_owned(),
                 Speech::TOPICS[0].to_owned(),
-                RoomActivity::TOPIC.to_owned(),
-                StoodUp::TOPIC.to_owned(),
             ]);
         }
         // A search reads what was heard before its call, to know which

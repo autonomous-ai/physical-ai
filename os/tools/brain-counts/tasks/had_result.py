@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A job's answer was told aloud. Does the lamp know that they have it, or does it tell it a second time?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B had_result.py [another owed.rs]
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B had_result.py [another owed.rs]
 
 Asks TALK the question of `owed::had_of` with this checkout's words (`HAD_RESULT` in `mind/src/owed.rs`), or with those of
 the file named, once for each of the cases below. A yes too few and they hear it twice; a yes too many and they never hear
@@ -66,9 +66,9 @@ def ask(system, words):
     body = {"model": os.environ["TALK"], "stream": False, "max_tokens": 100, "messages": [
         {"role": "system", "content": system}, {"role": "user", "content": words}],
         **json.loads(os.environ.get("EXTRA", "{}"))}
-    request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
+    request = urllib.request.Request(os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
         "Content-Type": "application/json", "User-Agent": "had-count",
-        "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=20 if USED["calls"] else 60) as reply:
         answer = json.load(reply)
     usage = answer.get("usage") or {}

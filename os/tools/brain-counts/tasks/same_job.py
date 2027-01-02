@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A second job beside a first: does it begin, and does the lamp say only what is so?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [ONLY=small|talk] python3 -B same_job.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [ONLY=small|talk] python3 -B same_job.py
 
 `small`: the question `Mind::is_going` asks, with this checkout's words (`mind/src/same_job.md`), for each of the cases
 below. A yes too many and work somebody wanted is never begun; a no too many and the same work is begun twice.
@@ -93,9 +93,9 @@ FAILED = [0]
 
 def send(body, most):
     body = {**body, "model": os.environ["TALK"], "stream": False, "max_tokens": most, **json.loads(os.environ.get("EXTRA", "{}"))}
-    request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
+    request = urllib.request.Request(os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
         "Content-Type": "application/json", "User-Agent": "second-job-count",
-        "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+        "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     try:
         with urllib.request.urlopen(request, timeout=20 if USED["calls"] else 60) as reply:
             answer = json.load(reply)

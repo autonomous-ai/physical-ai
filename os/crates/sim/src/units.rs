@@ -305,7 +305,7 @@ const OTHERWISE: &[(&str, &[&str], &str)] = &[
     ),
     (
         "pai-speak",
-        &["--key", "--recordings", "--kept"],
+        &["--key", "--recordings", "--notices", "--kept"],
         "no lamp's key, no lamp's recordings and none of its kept lines are here",
     ),
     (

@@ -26,13 +26,16 @@ const NAME: &str = "gate";
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "gate";
 const USAGE: &str = "usage: pai-gate [--bus-root ABSOLUTE_DIR] [--state-dir ABSOLUTE_DIR] [--clock-file FILE --boot-id ID]\n\
+       pai-gate --hand-back ABSOLUTE_FILE --state-dir ABSOLUTE_DIR\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --state-dir   where a person's mute is kept (contract 0.19); without it the mute is\n\
                 the voice's alone, and the gate reads none\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
                 desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
                 stamps, its judging of others' and its own time are the file's\n\
-                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id";
+                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id\n\
+  --hand-back   write the mute kept in --state-dir into the voice's own record FILE, as an\n\
+                older build's voice reads it, and end: the unit's last step, as root";
 /// Nothing waiting: rest this long before looking again. The slide's
 /// reading comes ten times a second.
 const REST: Duration = Duration::from_millis(20);
@@ -679,7 +682,7 @@ fn main() -> ExitCode {
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
-    let (mut clock_file, mut boot, mut state) = (None, None, None);
+    let (mut clock_file, mut boot, mut state, mut hand_back) = (None, None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
@@ -687,6 +690,7 @@ fn main() -> ExitCode {
             ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
             ("--boot-id", Some(value)) => boot = Some(value),
             ("--state-dir", Some(value)) => state = Some(PathBuf::from(value)),
+            ("--hand-back", Some(value)) => hand_back = Some(PathBuf::from(value)),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -703,6 +707,25 @@ fn main() -> ExitCode {
     {
         eprintln!("pai-gate: --state-dir must be absolute\n{USAGE}");
         return ExitCode::from(2);
+    }
+    if let Some(record) = hand_back {
+        let (Some(state), true) = (state, record.is_absolute()) else {
+            eprintln!("pai-gate: --hand-back must be absolute, and needs --state-dir\n{USAGE}");
+            return ExitCode::from(2);
+        };
+        let handed = pai_bus::kernel_boot_id()
+            .ok_or_else(|| std::io::Error::other("no boot id"))
+            .and_then(|boot| pai_gate::mute::hand_back(&state, &record, boot, monotonic_us()));
+        return match handed {
+            Ok(mute) => {
+                eprintln!("pai-gate: a person's mute, left for an older build: {mute:?}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("pai-gate: no mute left for an older build: {error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     let clock = match (clock_file, boot) {
         (None, None) => None,

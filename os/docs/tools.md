@@ -476,7 +476,7 @@ The enabled catalog tells the model to use `set_timer` for a duration from
 now, including "remind me in two minutes", with the person's label and whole
 seconds. `set_reminder` is reserved for a requested clock time; a relative
 duration must not be rounded into its minute-only `HH:MM` field. See the
-[relative-time examples and lamp check](schedule.md#relative-time-follow-up-on-the-lamp).
+[relative-time examples and lamp check](schedule-software-v2.md#a-relative-time-on-the-lamp-and-a-plain-ask-that-had-to-set-it).
 
 A plain question about the person's reminders must read them
 (the second route, always on): a
@@ -512,7 +512,7 @@ use the provider's supported `parameters` subset; runtime checks enforce byte
 and shape limits omitted from those declarations. List replies are bounded
 pages with complete text and an explicit next cursor. The model never supplies
 store revisions, acknowledgement tokens or Unix-clock arithmetic. See
-[Schedule](schedule.md#proposed-model-tools).
+[Schedule](schedule.md#model-tools).
 
 Only an actual durable mutation receipt is success. An unavailable service or
 proven refusal means the lamp cannot set it just now. A sent request with a
@@ -578,7 +578,7 @@ They take the same road as the executive's: a thread of its own, 1.5 s at
 most, at most eight waiting, the answer only to the connection that
 asked. While someone the eyes know is at the lamp they use that person's
 memory, and a recall's entries from it carry `"theirs":true`, before the
-room's ([memory.md](memory.md#each-persons-own-764)); with none of theirs
+room's ([memory.md](memory-software-v2.md#each-persons-own-764)); with none of theirs
 (and no service record) and some of the room's, the answer's `own` says nothing of theirs matched
 and not to tell the room's lines as theirs (#11510). A memory that does not answer is told to the model as "My memory
 is not answering right now, so I could not do that." An executive that
@@ -587,7 +587,7 @@ lists a function of one of these names does not get it.
 With the Days memory and `PAI_MEMORY_RULES=on` (#813, off unless set) a
 session is told of three more, for corrections and standing preferences
 about how the lamp behaves with the person, never tasks or things to
-remember ([memory.md](memory.md#what-a-person-teaches-and-corrects-813)):
+remember ([memory.md](memory-software-v2.md#what-a-person-teaches-and-corrects-813)):
 
 | Function | When the model calls it | What it is told |
 |---|---|---|

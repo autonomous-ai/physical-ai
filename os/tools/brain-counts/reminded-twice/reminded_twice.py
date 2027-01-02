@@ -3,7 +3,7 @@
 the words the program sends (`ask_did_it` in `crates/mind/src/moment.rs`). Before it, today's question for remarks did: played twice on a real lamp (`once-heard10`, 31 Dec 2026), it said "yes" to
 three promises, and two of those reminders nobody ever got.
 
-    URL=… KEY=… MODEL=… python3 -B -I reminded_twice.py        88 calls of one word, four at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B -I reminded_twice.py        88 calls of one word, four at a time (PAI_SENSOR_RELAY_KEY alone will do)
     python3 -B -I reminded_twice.py --test                      no model
 
 All lines are invented. **Bars, before any call:** of 14 told already at least 12 are found in each of two rounds; of 30 only promised, cut off before it or answered with something else, at most 1 of the 60 in
@@ -73,7 +73,7 @@ def asked(theirs, lamps, reminder):
 
 def ask(question, words):
     row = next(line.split() for line in MODELS.read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))
-    base, key = os.environ.get("URL", row[2]), os.environ.get("KEY") or os.environ["LAMP_SENSOR_RELAY_KEY"]
+    base, key = os.environ.get("URL", row[2]), os.environ.get("KEY") or os.environ["PAI_SENSOR_RELAY_KEY"]
     body = {"model": os.environ.get("MODEL", row[1]), "stream": False, "reasoning_effort": "low", "messages": [{"role": "system", "content": question}, {"role": "user", "content": words}]}
     request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
                                     {"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "lamp-count/1"})

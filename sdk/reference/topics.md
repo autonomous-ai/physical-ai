@@ -31,10 +31,10 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/care`](#topic-voice-care), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/state`](#topic-voice-state)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/sign`](#topic-light-sign), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
-- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`devices/answer`](#topic-devices-answer), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`skills/turn/reply`](#topic-skills-turn-reply), [`skills/turn/request`](#topic-skills-turn-request), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
+- **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`devices/answer`](#topic-devices-answer), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`skills/turn/reply`](#topic-skills-turn-reply), [`skills/turn/request`](#topic-skills-turn-request), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/missed`](#topic-world-missed), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`agent/step`](#topic-agent-step), [`call/open`](#topic-call-open), [`call/pause`](#topic-call-pause), [`call/verdict`](#topic-call-verdict), [`consent/state`](#topic-consent-state), [`control/skills_waiting`](#topic-control-skills_waiting), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/may_say`](#topic-gate-may_say), [`gate/mute/reply`](#topic-gate-mute-reply), [`gate/mute/request`](#topic-gate-mute-request), [`gate/muted`](#topic-gate-muted), [`gate/senses`](#topic-gate-senses), [`hearing/heard`](#topic-hearing-heard), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`hearing/word`](#topic-hearing-word), [`lamps/ask/reply`](#topic-lamps-ask-reply), [`lamps/ask/request`](#topic-lamps-ask-request), [`lamps/heard`](#topic-lamps-heard), [`lamps/near`](#topic-lamps-near), [`lamps/sent`](#topic-lamps-sent), [`lamps/speaking`](#topic-lamps-speaking), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`relay/near`](#topic-relay-near), [`seen/opt_in`](#topic-seen-opt_in), [`services/change/reply`](#topic-services-change-reply), [`services/change/request`](#topic-services-change-request), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`services/read/reply`](#topic-services-read-reply), [`services/read/request`](#topic-services-read-request), [`setup/character`](#topic-setup-character), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/place`](#topic-setup-place), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`talk/state`](#topic-talk-state), [`thought/step`](#topic-thought-step)
+- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`agent/step`](#topic-agent-step), [`call/open`](#topic-call-open), [`call/pause`](#topic-call-pause), [`call/verdict`](#topic-call-verdict), [`consent/state`](#topic-consent-state), [`control/skills_waiting`](#topic-control-skills_waiting), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/may_say`](#topic-gate-may_say), [`gate/mute/reply`](#topic-gate-mute-reply), [`gate/mute/request`](#topic-gate-mute-request), [`gate/muted`](#topic-gate-muted), [`gate/senses`](#topic-gate-senses), [`hearing/heard`](#topic-hearing-heard), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`hearing/word`](#topic-hearing-word), [`lamps/ask/reply`](#topic-lamps-ask-reply), [`lamps/ask/request`](#topic-lamps-ask-request), [`lamps/heard`](#topic-lamps-heard), [`lamps/near`](#topic-lamps-near), [`lamps/sent`](#topic-lamps-sent), [`lamps/speaking`](#topic-lamps-speaking), [`look/at`](#topic-look-at), [`look/found`](#topic-look-found), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`relay/near`](#topic-relay-near), [`seen/opt_in`](#topic-seen-opt_in), [`services/change/reply`](#topic-services-change-reply), [`services/change/request`](#topic-services-change-request), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`services/read/reply`](#topic-services-read-reply), [`services/read/request`](#topic-services-read-request), [`setup/character`](#topic-setup-character), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/place`](#topic-setup-place), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`talk/state`](#topic-talk-state), [`thought/step`](#topic-thought-step)
 
 ## Body
 
@@ -74,6 +74,9 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 
 —
 
+- **Published by:** `pai-attention`
+- **Listened to by:** `pai-body`, `pai-thought`, `pai-world`
+
 <a id="topic-body-gesture"></a>
 
 ### `body/gesture`
@@ -81,6 +84,9 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 **Type** `pai_msgs/BodyGesture` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
 What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (asked and dropped before it began, the anti-tip rule's refusal and #1239's `busy` and `held by a hand` included, or ended as it played: for a higher ask, for the arm's own way up or down, or let go because a joint could not keep up, so no `over` follows). Said by pai-body with `PAI_BUS=on` where its journal says the same (body.md, "On the bus"). Under `pai-body --arbitration on` (#940), a drop or an end also carries optional `source` (whose it was), `why` (the journal's reason) and `by` (who holds the body instead, a skill or the conversation that named itself), each left out when not known, so the message is unchanged without the switch. A move refused as it was read (`dropped`, why `dropped: a move this body cannot play: …`, #8999) also carries optional `mark`, its datagram's FNV-1a hash as 16 hex digits (`pai_body::moves::mark`), with or without the switch, so pai-control knows which of its sends it was. Read-only. `body_topics()` lists it
+
+- **Published by:** `pai-body`
+- **Listened to by:** `pai-world`
 
 Fields of `BodyGesture` (`crates/msgs/src/lib.rs`):
 
@@ -114,6 +120,9 @@ Example values (made up from the type, not from a lamp):
 
 Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); `wanted`, left out otherwise: the body can't get into its place by itself and waits for a hand; said with every step pai-body passes on the bus, every 80 ms (body.md, "A hand on the bus")
 
+- **Published by:** `pai-body`
+- **Listened to by:** `pai-control`, `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-world`
+
 Fields of `Hand` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -140,8 +149,8 @@ Example values (made up from the type, not from a lamp):
 
 Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. And `commanded` (rad), what each joint was last asked to be.
 
-- **Published by:** Body; the body (body.md, "On the bus")
-- **Listened to by:** Expression, the eyes, the thinking (whether the camera's aim turns, 0.558); recorded to measure how the lamp moves
+- **Published by:** `pai-body`
+- **Listened to by:** `pai-control`, `pai-expression`, `pai-eyes`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-world`
 
 Fields of `JointState` (`crates/msgs/src/lib.rs`):
 
@@ -203,6 +212,9 @@ Example, as a lamp sent it (redacted):
 
 Whether a paired computer holds the body by `pai-control`'s lease (contract 0.59), from `pai-body.service` alone (`BodyLease::WRITERS`): `state` (`free`, `held`: someone talking to the lamp included, `suspended`: waiting while the lamp keeps still for somebody in need (`world/state`; `voice/care` till Brain v3)), `why` (only while `free`: the code the last hold ended by, `hand`, `slumped`, `private`, `paused`, `asleep`, `lapsed` or `gone`), `since_us`. Never who holds it; an SDK app through `pai-bridge` takes no lease and reads `free`. A reader that hears none for 3 s takes the body as free
 
+- **Published by:** `pai-body`
+- **Listened to by:** `pai-act`, `pai-mind`, `pai-stop`, `pai-world`
+
 Fields of `BodyLease` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -228,6 +240,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/BodyLimits` v1 · **Kind** latest · **Rate** at least every 10 s · **Seen** 1 in 4 s
 
 What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's degrees count from), and the arm's `folded` and `stand` poses on a lamp that may stand; `speed` (counts/s) and `acceleration` (counts/s²) of the head and base; the `force` cap of 1,000; `heat_stop` (°C); `stands`; and `app_reach` (true only when a computer's hold takes the app's reach: the app's reach with the reach map read and holding, #9088; the shoulder's, the elbow's and the pitch's `min`/`max` are then that reach around the stand; left out when false). Said once the body has found where it is, and every 10 s; nothing here can be raised from outside the body (control.md, `get` `body`)
+
+- **Published by:** `pai-body`
+- **Listened to by:** `pai-control`, `pai-posture`, `pai-skills`
 
 Fields of `BodyLimits` (`crates/msgs/src/lib.rs`):
 
@@ -295,6 +310,9 @@ Example, as a lamp sent it (redacted):
 
 —
 
+- **Published by:** none that the scan of the code finds
+- **Listened to by:** `pai-body`
+
 <a id="topic-body-motors"></a>
 
 ### `body/motors`
@@ -302,6 +320,9 @@ Example, as a lamp sent it (redacted):
 **Type** `pai_msgs/BodyMotors` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
 How the body's motors are (contract 0.144), from `pai-body.service` alone (`BodyMotors::WRITERS`): `motors`, each with its joint's `name`, its own reading `temperature_c` and its `load` now (0 to 1 of all it can), and `folds_at_c`, the reading at which the body sits down by itself. No word for warm or tired: that is for who reads it
+
+- **Published by:** `pai-body`
+- **Listened to by:** `pai-world`
 
 Fields of `BodyMotors` (`crates/msgs/src/brain_v3.rs`):
 
@@ -418,6 +439,9 @@ Example values (made up from the type, not from a lamp):
 
 What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while the body looks to someone who called the lamp, or null; `other`, true while a move plays that came by the mood socket or `body/request`; `since_us`; and `sits_since_us` (0.148), since when it has sat at rest the way it sits, absent while it doesn't. At most one of the first three. A move's outcome is said before this leaves it. A small shift at rest isn't told. The optional `stand_motion` reports the stand controller alone (`rising`, `folding` or `still`). The optional `arm_seat` reports a protective seat with `since_us`, `joint` (shoulder or elbow), `reason` (`hot_until_cool`, `hot_until_hold` or `strained_until_hold`) and the duration of a deliberate touch of a head pad in `head_hold_us`
 
+- **Published by:** `pai-body`
+- **Listened to by:** `pai-act`, `pai-mind`, `pai-name`, `pai-posture`, `pai-skills`, `pai-stop`, `pai-world`
+
 Fields of `BodyNow` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -456,6 +480,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/BodyPosture` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
 Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `waits_for_hand` (left out otherwise: it lies as it fell and waits for a hand; `stand` is `folded` and `share` 0 meanwhile), `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `moving`, `at_us`; and since 0.82 `since_us`, when `stand` became what it is on the clock of `at_us` (0 from an older writer; a lamp stands until it is folded, whatever its arm does meanwhile), and `asked` (`AskedStand`: `share` 1 to 100, `at_unix_ms`), the stand a person asked on the kept `body/stand_asked` (its `person`; a lower one of the lamp's own isn't told here), or null (none kept, or 100, the stand as made), and `by_hand`, a hand left it where it is (the last turn of a joint came while `body/hand` said pushed)
+
+- **Published by:** `pai-posture`
+- **Listened to by:** `pai-mind`, `pai-name`, `pai-stop`, `pai-world`
 
 Fields of `BodyPosture` (`crates/msgs/src/brain_v3.rs`):
 
@@ -501,6 +528,9 @@ Example values (made up from the type, not from a lamp):
 
 —
 
+- **Published by:** `pai-act`
+- **Listened to by:** `pai-body`
+
 <a id="topic-body-stand_asked"></a>
 
 ### `body/stand_asked`
@@ -508,6 +538,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/StandAsked` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
 The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`), and `person`, the one a person asked for (contract 0.222: 100 while nobody did; absent, `share` is theirs); kept until the next or until the bus is made again at power-up. The newest ask wins, whoever sent it: an app's height is no hold (#4135). While an app holds the body through `pai-control`, or its own move through `pai-bridge` plays, the height stays as it is, and the newest ask is taken once that ends. A hold ends when the app lets go or stops renewing it, at "stop", at a hand on the head, and when the lamp is paused, private or asleep, among others. Read by pai-body with the asked stand in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
+
+- **Published by:** `pai-act`
+- **Listened to by:** `pai-act`, `pai-body`, `pai-posture`
 
 Fields of `StandAsked` (`crates/msgs/src/lib.rs`):
 
@@ -535,8 +568,8 @@ Not a program's to publish: on a real lamp the bridge refuses it. On the virtual
 
 The person is not unplugging after all ("never mind"): `{request}` of the request to undo. The body takes it only from the unplug skill, for the request it holds.
 
-- **Published by:** the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)
-- **Listened to by:** the body; Expression; the unplug skill itself
+- **Published by:** `pai-skills`
+- **Listened to by:** `pai-body`, `pai-expression`, `pai-skills`
 
 <a id="topic-body-unplug_request"></a>
 
@@ -548,8 +581,8 @@ Not a program's to publish: on a real lamp the bridge refuses it. On the virtual
 
 The person is unplugging the lamp: fold and hold still. `{request}`, an id of up to 128 letters, digits, `_` and `-`.
 
-- **Published by:** the unplug skill, `prepare-unplug`, in Skills (a core skill; `docs/unplug.md`)
-- **Listened to by:** the body (it folds only on one whose source is `skills`, but reads one of any source at its start); Expression and the ring's writer; the unplug skill itself
+- **Published by:** `pai-skills`
+- **Listened to by:** `pai-body`, `pai-expression`, `pai-light`, `pai-skills`
 
 <a id="topic-body-unplug_state"></a>
 
@@ -559,6 +592,9 @@ The person is unplugging the lamp: fold and hold still. `{request}`, an id of up
 
 —
 
+- **Published by:** `pai-body`
+- **Listened to by:** `pai-body`, `pai-expression`, `pai-light`, `pai-skills`
+
 <a id="topic-character-energy"></a>
 
 ### `character/energy`
@@ -567,8 +603,8 @@ The person is unplugging the lamp: fold and hold still. `{request}`, an id of up
 
 How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `pai-cloud` from `/etc/pai/setup/energy` whatever switch is set, for the body (chosen-voice.md, "Energy", #6893). A setting, not a reading: no lifespan, a reader keeps the last it heard; none heard is level 1
 
-- **Published by:** `pai-cloud`, always (inert data)
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-cloud`
+- **Listened to by:** `pai-world`
 
 Fields of `Energy` (`crates/msgs/src/energy.rs`):
 
@@ -593,6 +629,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/ExpressionBody` v1 · **Kind** latest · **Rate** at least every 20 ms; each good for 200 ms · **Seen** 50 a second
 
 Relative radian offsets, hold or a normalized calibrated-owner gaze request
+
+- **Published by:** `pai-expression`, `pai-selftest`
+- **Listened to by:** `pai-body`, `pai-selftest`
 
 Fields of `ExpressionBody` (`crates/msgs/src/expression.rs`):
 
@@ -636,8 +675,8 @@ Example values (made up from the type, not from a lamp):
 
 Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode
 
-- **Published by:** `pai-skills`, with an enabled routine
-- **Listened to by:** Expression
+- **Published by:** `pai-skills`
+- **Listened to by:** `pai-expression`
 
 Fields of `ExpressionRestRequest` (`crates/msgs/src/expression.rs`):
 
@@ -678,7 +717,7 @@ Example values (made up from the type, not from a lamp):
 Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise)
 
 - **Published by:** `pai-expression`
-- **Listened to by:** Skills' routine manager
+- **Listened to by:** `pai-skills`
 
 Fields of `ExpressionRestState` (`crates/msgs/src/expression.rs`):
 
@@ -727,6 +766,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/ExpressionState` v1 · **Kind** latest · **Rate** at least every 200 ms; each good for 500 ms · **Seen** 5.2 a second
 
 Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath}` (mood.md).
+
+- **Published by:** `pai-expression`
+- **Listened to by:** `pai-light`, `pai-seen`, `pai-skills`, `pai-world`
 
 Fields of `ExpressionState` (`crates/msgs/src/expression.rs`):
 
@@ -790,8 +832,8 @@ Not a program's to publish: on a real lamp the bridge refuses it. On the virtual
 
 Expression's receipt that it shows the asleep face for the body's fold: `{request, asleep: true}`.
 
-- **Published by:** Expression
-- **Listened to by:** the ring's unplug picture (`ring/unplug_state`) and the unplug skill
+- **Published by:** `pai-expression`
+- **Listened to by:** `pai-light`, `pai-skills`
 
 ## Senses
 
@@ -805,7 +847,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`camera/ring/reply`](#topic-camera-ring-reply) | `pai_msgs/CameraRingReply` | event | as it happens | not seen on the lamp read | `accepted` with `gen` and the ring's `layout` (`RingLayout`: `bytes`; `ring_head_bytes`, the ring's own head at 0; `slot_head_bytes`; `jpegs` and `looks` as `RingSlots {at, count, stride}`, slot `n`… |
 | [`camera/ring/request`](#topic-camera-ring-request) | `pai_msgs/CameraRingRequest` | event | as it happens | not seen on the lamp read | The private ask `camera/ring` (stem `pai_msgs/CameraRing`, `PRIVATE`), served by the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`), called once by each of the eight vision progr… |
 | [`controls/gesture`](#topic-controls-gesture) | `pai_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
-| [`controls/pet`](#topic-controls-pet) | `pai_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997) |
+| [`controls/pet`](#topic-controls-pet) | `pai_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A hand that strokes the head, once over it or to and fro (#3997, 0.615) |
 | [`controls/state`](#topic-controls-state) | `pai_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `pai_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `pai-controls --touch` |
 | [`controls/touch_ended`](#topic-controls-touch_ended) | `pai_msgs/TouchEnded` | event | as it happens | not seen on the lamp read | A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) |
@@ -831,6 +873,9 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 **Type** `pai_msgs/AirState` v1 · **Kind** latest · **Rate** at least every 5 s · **Seen** 2 in 4 s
 
 The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), fine dust by PM2.5 (`dust` and `pm2_5_times_dust_mark`), carbon dioxide (ppm) and stuffiness by CO₂ alone (`feel`)
+
+- **Published by:** `pai-air`
+- **Listened to by:** `pai-air`, `pai-cloud`, `pai-world`
 
 Fields of `AirState` (`crates/msgs/src/air.rs`):
 
@@ -870,8 +915,8 @@ Example, as a lamp sent it (redacted):
 
 The absolute path of the newest frame's file, its width, height and encoding, and when it was captured. Published by the eyes whenever their bus is on (`PAI_BUS=on`, every product lamp; no switch of its own since 11 Dec, #9416): while the camera is open, every frame the camera makes at its one rate of 25 a second, each good for 2 s; the file is `/run/pai-eyes-image/camera.jpg`, the camera's own JPEG (`jpeg`), mode 0640 for the `pai` group, replaced whole by the next frame and removed when the camera closes (eyes.md, "The camera stream")
 
-- **Published by:** Eyes
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-bridge`, `pai-control`, `pai-npu`, `pai-seen`
 
 Fields of `ImageRef` (`crates/msgs/src/lib.rs`):
 
@@ -992,7 +1037,7 @@ Example values (made up from the type, not from a lamp):
 Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status
 
 - **Published by:** `pai-controls`
-- **Listened to by:** Voice for Stop/SoftwareMute, body/output owners for Stop, Expression for Pet
+- **Listened to by:** `pai-control`, `pai-world`
 
 Fields of `ControlGesture` (`crates/msgs/src/controls.rs`):
 
@@ -1034,7 +1079,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HeadPet` v1 · **Kind** event · **Rate** each good for 500 ms · **Seen** none in 4 s
 
-A pet on the head (#3997)
+A hand that strokes the head, once over it or to and fro (#3997, 0.615)
+
+- **Published by:** `pai-controls`
+- **Listened to by:** `pai-control`, `pai-light`, `pai-world`
 
 Fields of `HeadPet` (`crates/msgs/src/controls.rs`):
 
@@ -1046,10 +1094,10 @@ Fields of `HeadPet` (`crates/msgs/src/controls.rs`):
 | `enabled` | boolean | — | Whether touch controls were enabled for this event. |
 | `contact_id` | integer | — | ID of the same head contact on `controls/touch`. |
 | `began_us` | integer | µs | Time the hand first touched the head on the event clock. |
-| `petted_us` | integer | µs | Time of the swap that first qualified as a pet (three swaps within 1.2 s). |
+| `petted_us` | integer | µs | Time of the first swap, by which it was known for a stroking hand. |
 | `observed_us` | integer | µs | Time of the sample behind this update on the same clock. |
-| `swaps` | integer | swaps | Number of swaps between head pads since contact began. |
-| `swaps_per_second` | number | swaps/s | Average rate of head-pad swaps per second since contact began, capped at 25. |
+| `swaps` | integer | swaps | Number of swaps since contact began: how often the hand has gone a pad's way over the head, 1 for a single stroke. |
+| `swaps_per_second` | number | swaps/s | Average rate of those swaps per second since contact began, capped at 25. |
 | `resting` | boolean | — | Whether the hand has paused between swaps or lifted off. |
 | `ended` | boolean | — | True on the final update when the hand lifts off. |
 
@@ -1085,7 +1133,7 @@ Example values (made up from the type, not from a lamp):
 Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep)
 
 - **Published by:** `pai-controls`
-- **Listened to by:** The same owners for independently retained latest Stop/mute identities; observers for input faults and hold feedback; `pai-gate`, from the services that run `pai-controls` alone, as `pai` (its own, and a Reachy Mini's `pai-reachy-privacy`; "Writers checked"), as the slide it tells of opens every sense
+- **Listened to by:** `pai-gate`, `pai-selftest`, `pai-world`
 
 Fields of `ControlsState` (`crates/msgs/src/controls.rs`):
 
@@ -1188,6 +1236,9 @@ Example values (made up from the type, not from a lamp):
 
 A touch gesture on the head or the strip, from `pai-controls --touch`
 
+- **Published by:** `pai-controls`
+- **Listened to by:** `pai-control`, `pai-gate`, `pai-mind`, `pai-setup`, `pai-world`
+
 Fields of `TouchEvent` (`crates/msgs/src/controls.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -1254,6 +1305,9 @@ Example values (made up from the type, not from a lamp):
 
 A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572)
 
+- **Published by:** `pai-controls`
+- **Listened to by:** `pai-world`
+
 Fields of `TouchEnded` (`crates/msgs/src/controls.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -1299,6 +1353,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/TouchState` v1 · **Kind** latest · **Rate** at least every 100 ms; each good for 300 ms · **Seen** 10 a second
 
 Each touch source's state now, and its events kept
+
+- **Published by:** `pai-controls`
+- **Listened to by:** `pai-body`, `pai-light`, `pai-selftest`, `pai-world`
 
 Fields of `TouchState` (`crates/msgs/src/controls.rs`):
 
@@ -1417,6 +1474,9 @@ Example values (made up from the type, not from a lamp):
 
 Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles in order (`styles`), and the likeliest kinds of sound of all the model knows, at most 5, surest first, each `{name, score}` (`kinds`, contract 0.251); Ears publishes it only with `PAI_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes (#1669, sound-events.md); with `PAI_EARS_BODY_SOUNDS=on` the scores also carry `cough`, `throat_clear`, `sneeze`, `sniff` and `wheeze` (#7685; left out of the message when 0, so off it is byte for byte as before)
 
+- **Published by:** `pai-ears`
+- **Listened to by:** `pai-control`, `pai-world`
+
 An object tagged by `status`: `unavailable` with `reason`; `scored` with `model_id`, `window`, `scores`, `own_voice`.
 
 Example values (made up from the type, not from a lamp):
@@ -1435,6 +1495,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/RoomSound` v1 · **Kind** latest · **Rate** at least every 100 ms · **Seen** 10 a second
 
 The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it
+
+- **Published by:** `pai-ears`
+- **Listened to by:** `pai-hear`
 
 Fields of `RoomSound` (`crates/msgs/src/ears.rs`):
 
@@ -1461,6 +1524,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/SuddenSound` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
 A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began
+
+- **Published by:** `pai-ears`
+- **Listened to by:** `pai-world`
 
 Fields of `SuddenSound` (`crates/msgs/src/ears.rs`):
 
@@ -1492,8 +1558,8 @@ Example values (made up from the type, not from a lamp):
 
 How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and at once when it moves by a fifth or more (at least 3 levels), with no picture, place or person. In office light the camera holds it near 120; after a look that found no face in a picture under 70, the eyes make the next from it lifted (eyes.md, "A dark picture"). `dark` (contract 0.301): whether that is dark, by the eyes' own bound, turning only with a real change past it; the first look after the camera opens doesn't say it. Past its lifespan or absent means no light known: the camera shut or the eyes not looking
 
-- **Published by:** Eyes, with `PAI_BUS=on`; the eyes, with `PAI_BUS=on` (eyes.md, "A dark picture")
-- **Listened to by:** `pai-world`, its `dark` alone, for `world/state`'s `seen` (world.md); a skill may read it
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-world`
 
 Fields of `EyesLight` (`crates/msgs/src/eyes_light.rs`):
 
@@ -1519,6 +1585,9 @@ Example values (made up from the type, not from a lamp):
 
 The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; **read by nobody in Brain v3**; it was for the old voice's `speak_up` and pai-body's first stand (speaking-first.md). Past its lifespan or absent means nobody seen. A file in the eyes' runtime folder until 12 Dec (#10152)
 
+- **Published by:** `pai-eyes`
+- **Listened to by:** none that the scan of the code finds
+
 Fields of `EyesNear` (`crates/msgs/src/eyes_near.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -1541,8 +1610,8 @@ Example values (made up from the type, not from a lamp):
 
 A block's header: sample rate, channels, sample format, the block's count. The samples follow it in the payload as they are (`Audio::block`), under the encoding `json+pcm`
 
-- **Published by:** The ears, with `PAI_BUS_AUDIO=on` in their unit and the senses open (ears.md)
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-ears`
+- **Listened to by:** `pai-control`, `pai-ears`, `pai-sound`
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -1577,8 +1646,8 @@ Example values (made up from the type, not from a lamp):
 
 A block's header: sample rate, channels, sample format, the block's count. The samples follow it in the payload as they are (`Audio::block`), under the encoding `json+pcm`
 
-- **Published by:** The voice, only with `PAI_BUS=on` and `PAI_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-sound`
+- **Listened to by:** `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest`
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -1613,8 +1682,8 @@ Example values (made up from the type, not from a lamp):
 
 Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. More of the lamp's own voice stays in it. For `pai-stop`, which listens for a word it knows; who asks whether anybody speaks at all reads `mic2/audio`
 
-- **Published by:** The voice, with `mic2/audio`
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-sound`
+- **Listened to by:** `pai-hear`, `pai-name`, `pai-stop`
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -1649,8 +1718,8 @@ Example values (made up from the type, not from a lamp):
 
 Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this was sent the sound was that it is so sure of, `rising` while it is still being said, and `greeted`, whether it was a greeting with the name, where the listener can tell (0.570). One hearing is told from its first sign, again each time it is surer, and once more when it is over, with 0 if a closer look has turned it down (0.570). A sign, never proof: who reads it decides what is sure enough (name.md)
 
-- **Published by:** `pai-name` (something like the lamp's name heard in `mic*/audio`, with how sure it is, from its first sign on, contract 0.342)
-- **Listened to by:** `pai-mind`, `pai-world`, `pai-hear` (the lamp was called in a line that was open already, 0.331), `pai-control`, the voice until it goes, and skills whose `skill.toml` names it (none shipped)
+- **Published by:** `pai-name`
+- **Listened to by:** `pai-act`, `pai-control`, `pai-gate`, `pai-hear`, `pai-mind`, `pai-world`
 
 Fields of `NameHeard` (`crates/msgs/src/lib.rs`):
 
@@ -1682,8 +1751,8 @@ Example values (made up from the type, not from a lamp):
 
 A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was on the sound's own clock, which names the word, `word` (`stop` or `pause`), absent when the listener can't tell which, and `over` (0.308: `words`, `move`, what the lamp was at as it was heard; absent: neither). Read by `pai-gate`, which holds the motors by it, and `pai-mind`. A sign, never proof (stop-word.md)
 
-- **Published by:** `pai-stop`: "stop", "wait" or "hold on" heard in `mic2/over_voice`, never one the lamp is saying itself (stop-word.md)
-- **Listened to by:** `pai-gate`: the motors held at once, and a stop with no `pai-mind` there (0.308). `pai-mind`: by the words, a stop, a pause or neither. `pai-hear`: reads the sound it was heard in (contract 0.356)
+- **Published by:** `pai-stop`
+- **Listened to by:** `pai-gate`, `pai-hear`, `pai-mind`, `pai-world`
 
 Fields of `StopHeard` (`crates/msgs/src/lib.rs`):
 
@@ -1718,7 +1787,7 @@ Example values (made up from the type, not from a lamp):
 
 What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the sound's own clock; `heard`, how sure the model is of a word in the second before it, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. `stop/heard` of the same word comes with it or up to a second later, or never. What the sound tells, no verdict: "stopped" sounds nearly the same. In the record alone for now, read by nobody
 
-- **Published by:** `pai-stop`: each hint of a stop word over the lamp's own voice, looked at again without that voice (0.551, stop-word.md)
+- **Published by:** `pai-stop`
 - **Listened to by:** nobody yet: it is for the record
 
 Fields of `StopLooked` (`crates/msgs/src/sound_pair.rs`):
@@ -1746,6 +1815,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/StopSettled` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
 Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.338): `until_us`, a `StopHeard.word_us`; 0 before any. Read by `pai-gate`, which holds the lamp for a word until this has reached it
+
+- **Published by:** `pai-mind`
+- **Listened to by:** `pai-gate`
 
 Fields of `StopSettled` (`crates/msgs/src/brain_v3.rs`):
 
@@ -1795,8 +1867,8 @@ Who is at the desk, what they are doing, and how the room is.
 
 The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one (MoveNet SinglePose): its `score` (the points' mean, at least 0.2, `Bodies::LEAST_SCORE`) and `keypoints`, COCO's 17 in order (`Bodies::KEYPOINTS`: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles), each `x` and `y` a share of the whole frame from its left and top, 0 to 1, and a `score`; and `model`, the model's id. Never a picture, never who. Said by the eyes, MoveNet on the NPU (pai-npu's `pose`, asked on the bus's private call `npu/body` with the 192 by 192 input they fit from each look's own picture), with each look (2 to 4 a second, at most once each 100 ms) while their `room/presence` says someone, or while a sure body (both shoulders seen and apart) said within 20 s holds it, for up to 10 minutes after the last face or voice (`bodies::HOLD`, `bodies::MOST_HELD`), through `pose`'s own heat budget; nothing otherwise (eyes.md, "The body in view"). `bodies_topics()` lists it
 
-- **Published by:** Eyes: MoveNet on the NPU (pai-npu's `pose` on the bus's private call `npu/body`) on each look's own picture, only while `room/presence` says someone (which a sure body holds); the eyes, MoveNet on the NPU (pai-npu's `pose` on the bus's private call `npu/body`) on each look's own picture, at most one each 100 ms, while `room/presence` says someone, which a sure body holds, or `world/state`'s `here` does, of one it only heard (eyes.md, "The body in view")
-- **Listened to by:** the eyes' presence, read back off the bus as `eyes_presence`: a sure body holds `room/presence`'s someone for a person whose face is out of view, and runs that find nobody end its pause (presence.md); the eyes' gestures (a wave, a raised hand, as they are built); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md)
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-eyes`, `pai-world`
 
 Fields of `Bodies` (`crates/msgs/src/bodies.rs`):
 
@@ -1835,8 +1907,8 @@ Example values (made up from the type, not from a lamp):
 
 What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, `break_s_ago` is since their return from a stand-up, and `last` is never `break`; seen.md); `last`, `drinking`, `eating`, `break` or `none` (nothing seen yet); `confidence`, 0 to 1, of the read behind `last` (0 with `none`). The three timers are always said: with nothing seen (or no frames going out), each counts from the desk arrival, so it is the sitting's length and a skill's `[[while]]` `above` on it still holds, as on the clock alone. Read a timer as "not seen doing it for at least this long". `seen` `{looked_s, watched_s, drank, ate, break}` (`watched_s`: of those seconds, how many its eyes were on them) (contract 0.314): which of the three were seen, so which count from a sighting, and for how long it has looked; absent until a picture was read since the count began, which is again after a stand-up. Only this sitting: begun again on `room/stood_up`. Never a raw label, a count or a name. Producer: `pai-seen` (`lamp_seen`), coming with #6543 phases 2 and 3; nothing publishes it yet. `doing_topics()` lists it
 
-- **Published by:** `pai-seen` (seen.md, #6543 phase 2); `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet
-- **Listened to by:** `pai-world`, `humans/doing`, `humans/doing_more` and `humans/posture`, for `signals.desk` (contracts 0.314 and 0.317); memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
+- **Published by:** `pai-seen`
+- **Listened to by:** `pai-world`
 
 Fields of `HumanDoing` (`crates/msgs/src/doing.rs`):
 
@@ -1876,8 +1948,8 @@ Example values (made up from the type, not from a lamp):
 
 The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on `humans/doing`), `tired_seen` (how many times tiredness was newly seen this sitting), `yawn_seen` with `yawn_s_ago` and `stretch_seen` with `stretch_s_ago` (#8123: a yawn and a stretch of an arm or a leg apart, each counted as `tired_seen` is; a burst that newly saw both counts only the surer; read as 0 when absent, from an older `pai-seen`), `drank_seen` and `ate_seen` (how many drinks and how much eating were newly seen this sitting: the sightings `humans/doing_seen` says, 0 before any), `desk_work_s_ago` with `desk_work`, a coarse kind (`computer`, `phone`, `reading`, `writing`, or `none` before any; never the raw label), `desk_s` (this sitting's desk-work time in seconds: the time between two bursts in a row that both saw desk work, each gap counted up to the burst period, 60 s, so a missed burst never counts a long gap; a burst without desk work ends the run; 0 before any; read as 0 when absent, from an older `pai-seen`), and `celebrate_seen` (how many times celebrating, clapping or applauding was newly seen this sitting, counted as `tired_seen` is, #7401; 0 before any; read as 0 when absent, from an older `pai-seen`, whose `celebrate_s_ago` is passed over). Each count is of a move newly seen: one seen in two bursts in a row that answered is one. Every field always said, each timer counting from the desk arrival until its kind is seen. None of them sets `HumanDoing`'s `last` or says `humans/doing_seen`; laughing, crying and singing are never said. A skill reads it only by naming it, the `seen_more` use the owner agrees to (cloud.md). Producer: `pai-seen`, only with `PAI_SEEN_MORE_DOINGS=on` (off, the topic is not declared); read by Tired glow and the four seen reactions (skills.md). `doing_topics()` lists it
 
-- **Published by:** `pai-seen` (`lamp_seen`), only with `PAI_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()`
-- **Listened to by:** nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` (cloud.md)
+- **Published by:** `pai-seen`
+- **Listened to by:** `pai-world`
 
 Fields of `HumanDoingMore` (`crates/msgs/src/doing.rs`):
 
@@ -1923,17 +1995,17 @@ Example values (made up from the type, not from a lamp):
 
 What the person at the desk is doing now as the lamp's own eyes read it, never through the bridge: it stays on the lamp (#10529), so no client is told of this topic. Nothing on the lamp reads it yet.
 
-What the person at the desk is doing now, as the lamp's own eyes read it (#10529, eyes.md, "The activity read"): `doing`, `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none` (something else, or not sure), and `confidence`, 0 to 1 (the named kind's share of the seven, for `none` under the 0.35 line the largest share, or with the call cue the share of the last 20 s read speaking; `check` keeps it from 0 to 1). From Perception Encoder Core B16 (Apache-2.0) on the NPU and a linear head in pai-eyes, over the last 4 pictures; with `PAI_BUS=on` and `PAI_EYES_NPU`'s `,activity`, only while the seen-activity yes holds and a face is in view; nothing said without pai-npu's answer. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`); nothing on the lamp reads it yet. No name, face or picture. `doing_now_topics()` lists it
+What the person at the desk is doing now, as the lamp's own eyes read it (#10529, eyes.md, "The activity read"): `doing`, `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none` (something else, or not sure), and `confidence`, 0 to 1 (the named kind's share of the seven, for `none` under the 0.35 line the largest share; `check` keeps it from 0 to 1). From Perception Encoder Core B16 (Apache-2.0) on the NPU and a linear head in pai-eyes, over the last 4 pictures; with `PAI_BUS=on` and `PAI_EYES_NPU`'s `,activity`, only while the seen-activity yes holds and a face is in view; nothing said without pai-npu's answer. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`); `pai-world` alone reads it, for `world/doing`. No name, face or picture. `doing_now_topics()` lists it
 
-- **Published by:** Eyes, with `PAI_EYES_NPU`'s `,activity` and the seen-activity yes (#10529)
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-world`
 
 Fields of `HumanDoingNow` (`crates/msgs/src/doing_now.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `doing` | one of `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting`, `none` | — | What they are doing; `none` for something else, or not sure. |
-| `confidence` | number | 0 to 1 | How sure the read is, 0 to 1: the named kind's share of the seven (for `none` under the line, the largest share), or with the call cue the share of the last 20 s the face was read speaking. |
+| `confidence` | number | 0 to 1 | How sure the read is, 0 to 1: the named kind's share of the seven (for `none` under the line, the largest share). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -1952,7 +2024,7 @@ Example values (made up from the type, not from a lamp):
 
 One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. Said once for each, for Policy and logs. It lasts 5 s (`DoingSeen::LASTS`, `expires_ms`), as `room/stood_up`. Producer: `pai-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `pai-seen` (seen.md, #6543 phase 2); `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet
+- **Published by:** `pai-seen`
 - **Listened to by:** `pai-world`, `humans/doing`, `humans/doing_more` and `humans/posture`, for `signals.desk` (contracts 0.314 and 0.317); memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `DoingSeen` (`crates/msgs/src/doing.rs`):
@@ -2101,8 +2173,8 @@ Example values (made up from the type, not from a lamp):
 
 A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mouth is speaking (`speaking`: `state` yes/no/unknown, a `score`, and `from`, `corners` or `mesh` with `--mouth-model`, whose scale the score is on, or `heard` with the eyes' `PAI_EYES_SPEAKING_SPAN=on` (the one near face while a line is heard: a guess, not a read of the mouth; #9157); `from` absent from eyes before #1470; and `lips`, how well the lips fit the sound in this face's newest second read, `fit` (higher when they fit) and `end_us`, whatever `state` says, absent when none was read in the last minute: contract 0.354), absent otherwise; with the eyes' `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on`, `follows`, the lost passing id a new face is taken to be (#4885), absent otherwise and ignored by older readers; `again` beside `faces` (`{"f7":"f3"}`): the faces of this look that were here before under another passing id, by the eyes' print of them, with no name in it (contract 0.267), absent when empty and ignored by older readers; `unlike` beside it (`{"f7":["f3"]}`): those who were here before and whom this face is plainly not, by all the prints read of both (contract 0.504), on the lamp alone, absent when empty: a face in neither, the eyes couldn't tell; `looking` for the largest face with the eyes' `PAI_EYES_NPU` `,mesh` and `,gaze` both (whether its eyes look toward the lamp: the median of its gaze's angles from the camera over the last second, `true` at 16 degrees or less, `false` above, absent with too few looks or unread; a face that stops being the largest keeps it for up to that second; #10529); in legacy messages, `pitch` (radians, 0 level, positive tipped down; π/2 when the marks could not be read, a lost pitch that never counts as facing; absent when not measured) (#7442), absent otherwise and ignored by older readers. Skills see `pitch`, `looking` and `lips` only while the face-expressions yes is kept (`Faces::for_skills`, skills.md): a skill can send what it reads off the lamp. Beside `faces`, `age_ms` (`FacesAged`): how long before this was said the picture was taken, in milliseconds, absent when not known
 
-- **Published by:** Eyes
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-control`, `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world`
 
 Fields of `Faces` (`crates/msgs/src/lib.rs`):
 
@@ -2149,8 +2221,8 @@ Example values (made up from the type, not from a lamp):
 
 How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. No name. Said only while `seen/opt_in` says yes (#1670, eyes.md)
 
-- **Published by:** Eyes, while `seen/opt_in` says yes (#1670)
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-world`
 
 Fields of `HumanFamiliar` (`crates/msgs/src/familiar.rs`):
 
@@ -2174,8 +2246,8 @@ Example values (made up from the type, not from a lamp):
 
 A gesture seen: a person near the lamp raised a hand. `kind` (`raised_hand`; `thumbs_up`, `index_up` (a finger raised, not a point at something) and `wave` are in the type for what comes later and not said yet); `x` and `y`, the hand's centre as shares of the picture from its left and top; `size`, the palm's length as a share of its width; `confidence`, 0 to 1; `from`, `hand` (`body` for the wave to come). One when the gesture is first held long enough, never repeated while it is held. Never the picture, the keypoints or who it is. pai-eyes, from its hands on the NPU (eyes.md, "Gestures")
 
-- **Published by:** Eyes, from their hands on the NPU, only while a near face is seen (eyes.md, "Gestures"); the eyes, from their hands on the NPU, while a near face is seen (eyes.md, "Gestures")
-- **Listened to by:** `pai-world`, for `world/state`'s `seen` and the `hand_raised` event (world.md); a skill names it in `[permissions]`
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-world`
 
 Fields of `HumanGesture` (`crates/msgs/src/lib.rs`):
 
@@ -2209,8 +2281,8 @@ Example values (made up from the type, not from a lamp):
 
 A hand in view: the palm's centre from the picture's left and top and its width (shares of the picture, 0 to 1), whether it is open, and the tracker's confidence; never the picture or its keypoints. One a look while a hand is wanted and seen; none otherwise, and pai-control counts a hand gone after a second without one
 
-- **Published by:** Eyes, only while a hand is wanted, from their hands on the NPU (eyes.md, "Gestures")
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-control`
 
 Fields of `HandTrack` (`crates/msgs/src/lib.rs`):
 
@@ -2242,8 +2314,8 @@ Example values (made up from the type, not from a lamp):
 
 Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends. While it is true the eyes also look for a hand with no face near, in the whole picture, and say `humans/hands/tracked`; with a near face they look for hands in any case (`humans/gestures`)
 
-- **Published by:** pai-control
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-control`
+- **Listened to by:** `pai-eyes`
 
 Fields of `HandsWanted` (`crates/msgs/src/lib.rs`):
 
@@ -2267,8 +2339,8 @@ Example values (made up from the type, not from a lamp):
 
 How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s, at most 60), `bad_share`, the share of its samples read as bad, 0 to 1, and `region`, the one most often bad: `neck`, `trunk`, `upper_arm`, `lower_arm` or `general` (bad by the overall RULA risk, `risk_level` 2 or more, with no one region high (the neck's subscore 3 or more, any other's 4 or more), or no bad sample yet; `none` until the owner's call of 27 Nov on #8377, read as nothing wrong, and still read as `general` by a typed reader so a value said before it keeps its meaning, never written; two paths are left uncovered across an update, each for at most one 90 s life of a value: a skill's predicates compare the raw text, so a kept `none` matches no region rule until the next value 30 s on, and an older typed reader refuses a new `general`; `wrist` is left out: the server fixes it at 1). Not said while the window holds fewer than 2 samples (frames not going out: the opt-in off, the slide shut, the server busy, no body found, the sitting just begun, a privacy or sleep wipe), so the topic runs out and a skill with `unknown = "holds_stale"` runs as it did; a `bad_share` of 0 is said only over at least 2 samples. pai-seen's window is its newest two samples, a check every 30 s, so it says `window_s` 60, a full minute (the owner, #8377). Never a picture or a keypoint. Producer: `pai-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `pai-seen` (seen.md, #6543 phase 3; off unless `PAI_SEEN_POSTURE=on`); `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet
-- **Listened to by:** `pai-world`, `humans/doing`, `humans/doing_more` and `humans/posture`, for `signals.desk` (contracts 0.314 and 0.317); memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
+- **Published by:** `pai-seen`
+- **Listened to by:** `pai-world`
 
 Fields of `HumanPosture` (`crates/msgs/src/doing.rs`):
 
@@ -2298,9 +2370,6 @@ How the near face seems, never through the bridge: a mood is read on the lamp an
 
 Said by nothing since 24 Dec 2026, when the eyes' read was taken out (eyes.md). How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus`, `blendshapes` or `expression` (the expression model on the NPU beside Blendshape V2), the reader that said it; without it, `fer_plus` (the one reader before it). `mood` (optional): `happy`, `sad`, `stressed`, `tired`, `focused` or `none`, said by the product's readers, with the expression read the mood the sitting's last seconds of reads name together (the eyes' `friend`, `none` until three reads); `kind` stays the read's own, happy `positive` and sad or stressed `negative`, tired, focused and none `unsure`. Stays on the lamp (`STAYS_ON_THE_LAMP`). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Nothing reads it since `pai-mood` went (#1671, eyes.md)
 
-- **Published by:** Nothing since 24 Dec 2026 (Eyes before)
-- **Listened to by:** not said in docs/bus.md
-
 Fields of `HumanSeems` (`crates/msgs/src/seems.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -2329,8 +2398,8 @@ Example values (made up from the type, not from a lamp):
 
 What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-75c9's sitting), `for_s`, how long it has held, `sitting_s`, the sitting's length (0 while away), and `baseline`, whether the sitting's first two minutes are in (without it only `away` or `at_desk`). `yawns`, this sitting's yawns, added 2026-10-27, optional and left out at 0 (#3709; always 0 now: the eyes no longer count yawns, `PAI_EYES_YAWN` was deleted). `left_by` (`left`, `right`; contract 0.372), while `away`: the side they left by, when the eyes saw them stand up and go and no face has sat there since. Said by the eyes with `PAI_ACTIVITY=on`; nothing while they are not looking. Read by Stretch break. `activity_topics()` lists it
 
-- **Published by:** Eyes, with `PAI_ACTIVITY=on`; the eyes, with `PAI_ACTIVITY=on`, from their looks (eyes.md)
-- **Listened to by:** `pai-skills`, for a skill on the lamp whose condition names it
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-world`
 
 Fields of `RoomActivity` (`crates/msgs/src/activity.rs`):
 
@@ -2364,8 +2433,8 @@ Example values (made up from the type, not from a lamp):
 
 Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), held so a reader that acts on a leaving stays calm through a glance away, or a sure body in view holding them since; but once the eyes' body runs have looked and found nobody (`away::Away::body_run`), nobody sooner, by what showed someone last (`away::Away::seen_empty_ends`): 3.5 s after a face with no sure body seen after it, 5 s after a sure body seen after the face, and only at 20 s after a body that held them alone for 3 s or in a dark picture; and a reader that acts on a leaving takes nobody only once `nobody_s` is 20 or more after someone (`HeldPresence` in Rust); `someone_now`, the same within 5 s only (`RoomPresence::NOW_WITHIN_S`), whether someone is there now (the presence goal's reading; never true while `someone` is false; absent from an older eyes'); and `nobody_s`, how long nobody has been there in whole seconds (0 while someone is), from the last face or body holding them or from when the eyes began looking; and `by`, while someone is, what last showed it (`face`; `voice` from an older eyes' alone; absent otherwise). It is sight alone: who said something to the lamp from out of its picture is in `world/state`'s `here` (contract 0.324). A face counts only when the detector is at least 0.70 sure of it or it is at least 0.10 of the picture tall by its own height, before the picture's edge cuts it (`away::face_counts`). Said by the eyes with `PAI_PRESENCE=on`, once a second while they look and at once when `someone` or `someone_now` changes; nothing while they are not looking, so no fresh value is not known, never nobody. Read through `HeldPresence` (20 s) by pai-skills (Light out when you leave, Who was here, made skills, Keep watch), pai-seen and pai-world, as said by pai-body's fold and peek (presence.md; Messages, #1673, reads none). `presence_topics()` lists it. `seen_empty` (contract 0.390), with nobody there: the place was looked at for 20 s and no body is in it; left out when that isn't known
 
-- **Published by:** Eyes, with `PAI_PRESENCE=on`; the eyes, with `PAI_PRESENCE=on`, from their looks and `humans/bodies/tracked`: sight alone, and `pai-world` adds who was heard (contract 0.324) (presence.md)
-- **Listened to by:** through `pai_msgs::HeldPresence` (20 s): `pai-seen`, `pai-world` (whose `here` is what `pai-skills` tells a skill under this name: Light out when you leave, Who was here, made skills, Keep watch); as said: peek (Messages, #1673, reads none)
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-seen`, `pai-skills`, `pai-world`
 
 Fields of `RoomPresence` (`crates/msgs/src/presence.rs`):
 
@@ -2397,8 +2466,8 @@ Example values (made up from the type, not from a lamp):
 
 Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true` when it has, absent when nothing tracks it. The voice's reply scope needs it present and `false`
 
-- **Published by:** Voice, later the situation; the voice's provider worker, on each change and once a second
-- **Listened to by:** the policy, and Expression
+- **Published by:** nobody on the lamp since the old voice went
+- **Listened to by:** `pai-bridge`
 
 Fields of `RoomState` (`crates/msgs/src/lib.rs`):
 
@@ -2424,8 +2493,8 @@ Example values (made up from the type, not from a lamp):
 
 Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left out near the middle). It lasts 5 s (`StoodUp::LASTS`, `expires_ms`), so a reader that keeps the newest value lets it go and the next departure starts anew. Said once by the eyes with `PAI_ACTIVITY=on`. For a reader that watches them go (#1669). `activity_topics()` lists it
 
-- **Published by:** Eyes, with `PAI_ACTIVITY=on`; the eyes, with `PAI_ACTIVITY=on`, from their looks (eyes.md)
-- **Listened to by:** `pai-skills`, for a skill on the lamp whose condition names it
+- **Published by:** `pai-eyes`
+- **Listened to by:** `pai-control`, `pai-world`
 
 Fields of `StoodUp` (`crates/msgs/src/activity.rs`):
 
@@ -2479,6 +2548,9 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 
 The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)
 
+- **Published by:** `pai-sound`
+- **Listened to by:** `pai-selftest`
+
 Fields of `SpeakerCheck` (`crates/msgs/src/speaker_check.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -2517,6 +2589,9 @@ Example values (made up from the type, not from a lamp):
 
 pai-selftest asks `pai-sound` for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)
 
+- **Published by:** `pai-selftest`
+- **Listened to by:** `pai-sound`
+
 Fields of `SpeakerCheckRequest` (`crates/msgs/src/speaker_check.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -2540,6 +2615,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/Audio` v1 · **Kind** event · **Rate** at least every 100 ms · **Seen** none in 4 s
 
 A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. pai-control publishes it with `--speaker on`, which no unit sets; **nobody reads it in Brain v3**, the old voice did while it held that computer's open stream
+
+- **Published by:** `pai-control`
+- **Listened to by:** none that the scan of the code finds
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -2575,7 +2653,7 @@ Example values (made up from the type, not from a lamp):
 The lamp's own sound on its way to the speaker (contract 0.252): a header `{of, from, last, drop}`, a line end, then 24 kHz mono S16LE, at most 100 ms, as `json+pcm`. `of` is the ask, `from` how many of its samples came before. `drop` comes with no sound: what is in hand of `of` isn't played, without an `of` nothing is. Only `pai-speak` writes it, only `pai-sound` reads it (hear-and-speak.md). Not built yet
 
 - **Published by:** `pai-speak`
-- **Listened to by:** not said in docs/bus.md
+- **Listened to by:** `pai-sound`
 
 Fields of `SpeakerPlay` (`crates/msgs/src/speaker_play.rs`):
 
@@ -2608,7 +2686,7 @@ Example values (made up from the type, not from a lamp):
 What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or `failed`. Only `pai-sound` writes it. Not built yet
 
 - **Published by:** `pai-sound`
-- **Listened to by:** not said in docs/bus.md
+- **Listened to by:** `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-stop`, `pai-world`
 
 Fields of `SpeakerPlayed` (`crates/msgs/src/speaker_play.rs`):
 
@@ -2648,6 +2726,9 @@ Example values (made up from the type, not from a lamp):
 
 The volume service in `pai-sound` reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants no output
 
+- **Published by:** `pai-sound`
+- **Listened to by:** `pai-sound`
+
 Fields of `SpeakerState` (`crates/msgs/src/speaker_state.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -2682,6 +2763,9 @@ Example values (made up from the type, not from a lamp):
 
 The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. The volume service in `pai-sound` publishes it at start and after each change it makes for the voice, the app or a paired computer; pai-control's `volume.changed` is made from it (control.md)
 
+- **Published by:** `pai-sound`
+- **Listened to by:** `pai-control`, `pai-mind`, `pai-world`
+
 Fields of `SpeakerVolume` (`crates/msgs/src/speaker_state.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -2707,6 +2791,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/Audio` v1 · **Kind** event · **Rate** at least every 100 ms · **Seen** not seen on the lamp read
 
 The sound the VOICE plays, put on the bus instead of into a sound card (`pai-sound --speaker bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator plays it.
+
+- **Published by:** `pai-sound`
+- **Listened to by:** none that the scan of the code finds
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -2741,8 +2828,8 @@ Example values (made up from the type, not from a lamp):
 
 **Said by nobody in Brain v3:** `pai-mind` says that line itself, from its own copy (`crates/care`). It was the old voice's line with a place to turn, for words that may mean somebody might harm themselves: `line`, for the lamp's region and language; `follows`, it is said by itself right after the next answer; `said`, it said it a moment ago; `still`, the lamp keeps still for somebody (0.277); and `at_us`, when it was so. No words of a person's (brain-v3-contract.md, 0.186)
 
-- **Published by:** the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
-- **Listened to by:** pai-mind; pai-body, for `still`
+- **Published by:** nobody since the old voice went: the line with a place to turn is `pai-mind`'s own (`pai-care`), and that the lamp keeps still goes by `world/state`'s `signals.in_need_us`. It was the voice's own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody (brain-v3-contract.md)
+- **Listened to by:** `pai-body`, `pai-mind`, `pai-world`
 
 Fields of `VoiceCare` (`crates/msgs/src/phrase.rs`):
 
@@ -2774,8 +2861,8 @@ Example values (made up from the type, not from a lamp):
 
 What the lamp heard or said, as text for apps. In Software V3 `pai-bridge` derives these events from `hearing/line` and `voice/line`. Match a reply to a request by number when available. The bridge withholds words marked for care or harm and their replies.
 
-- **Published by:** `pai-bridge` for apps in Software V3, the voice worker in Software V2
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** none that the scan of the code finds
+- **Listened to by:** `pai-bridge`, `pai-skills`
 
 Fields of `Speech` (`crates/msgs/src/lib.rs`):
 
@@ -2829,10 +2916,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SaidLine` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recording `pai-setup` asks for, the two Wi-Fi lines, has `source: recording` and no `own`): its `text`, `by` (`lamp`, `computer` for a paired computer's word-for-word `say`, `skill`), `source` (`reply`, `exact`, `cached`, `recording`), the `app` that had it said (the computer's name or the skill's) and the `request` it answers. Nobody says `scope` now: absent means "not known", not that somebody else was there. The lamp's own words and the words it was made to say, never a person's (`voice/heard`). `cut` means the line may not have been said in full: a reply told cut can still have played whole when the playback had gaps, and its `text` is what the model wrote, so words the person never heard can reach a reader. `by` and `app` are what the asking process claimed on the say socket: a reader must not take them as proof of who asked (pai-control checks the id it sends against the pairing, and only tells a computer its own lines). `ask`, when present, is the Brain v3 ask the line says (`voice/say`'s call id, asked with a claim, contract 0.4): the voice ends that ask with its own end on `act/progress`, so pai-world's bridge tells none for the line (#11909). `own` (contract 0.124) names one of the voice's own lines, whose words no model and no skill gave: `turn_lost`, `offline`, `back_online`, `service_down`, `call_answered`, `no_words`, `stopped`, `make_let_go`, `reminder`, `care` (a line beside the answer it follows, with an empty `text`), `sleep`, `back`; a name this build doesn't know is read as `other`. `answers` is the id of the heard line it was said to, as in `voice/now`, on any reply too; absent when it answers none. The voice says it with `PAI_BUS=on`; read by pai-control for `lamp.said` to a computer holding the `speech` grant (control.md). A private read from a linked account keeps its ask ID and has empty `text`.
+A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recording `pai-setup` asks for, the two Wi-Fi lines, has `source: recording` and no `own`): its `text`, `by` (`lamp`, `computer` for a paired computer's word-for-word `say`, `skill`), `source` (`reply`, `exact`, `cached`, `recording`), the `app` that had it said (the computer's name or the skill's) and the `request` it answers. Nobody says `scope` now: absent means "not known", not that somebody else was there. The lamp's own words and the words it was made to say, never a person's (`voice/heard`). `cut` means the line may not have been said in full: a reply told cut can still have played whole when the playback had gaps, and its `text` is what the model wrote, so words the person never heard can reach a reader. `by` and `app` are what the asking process claimed on the say socket: a reader must not take them as proof of who asked (pai-control checks the id it sends against the pairing, and only tells a computer its own lines). `ask`, when present, is the Brain v3 ask the line says (`voice/say`'s call id, asked with a claim, contract 0.4): the voice ends that ask with its own end on `act/progress`, so pai-world's bridge tells none for the line (#11909). `own` (contract 0.124) names one of the voice's own lines, whose words no model and no skill gave: `turn_lost`, `offline`, `back_online`, `service_down`, `call_answered`, `no_words`, `stopped`, `make_let_go`, `reminder`, `care` (a line beside the answer it follows, with an empty `text`), `sleep`, `back`; a name this build doesn't know is read as `other`. `answers` is the id of the heard line it was said to, as in `voice/now`, on any reply too; absent when it answers none. The voice says it with `PAI_BUS=on`; read by pai-control for `lamp.said` to a computer holding the `speech` grant (control.md). A private read from a linked account keeps its ask ID and has empty `text`. `withheld` (contract 0.606, lamp only, absent otherwise): why no record and no list may have its words, as the mind said it with the piece
 
-- **Published by:** `pai-speak` (formerly `pai-voice`), one for each line the lamp says: a reply once it has played out, or, when some of it was heard, as the line or the stop that cut it comes (`cut` when it was talked over or stopped: the words are then what the model wrote, not all of what was said; `scope` is said by nobody now), a computer's or a skill's word-for-word `say` or a cached phrase, as it begins to play; one of the voice's own lines names itself in `own` and has no model or skill behind it (`turn_lost`, `offline`, `call_answered`, `reminder`, `care` with no text, …), a recording as it begins; `answers` is the heard line it was said to; a recording `pai-setup` asks for (the two Wi-Fi lines) has its words, `source: recording` and no `own`
-- **Listened to by:** pai-control, for `lamp.said` to a computer holding `speech` (a model reply needs the owner’s question and sole presence throughout speech, see control.md), pai-thought, which tells each line, with how long ago, in every moment for ten minutes, so the stream doesn't say it again; pai-mind's judge, which takes from it only that a hello or a remark plays, and for which ask (call.md)
+- **Published by:** `pai-speak`
+- **Listened to by:** `lamp-update`, `pai-act`, `pai-bridge`, `pai-control`, `pai-name`, `pai-setup`, `pai-stop`, `pai-world`
 
 Fields of `SaidLine` (`crates/msgs/src/lib.rs`):
 
@@ -2904,8 +2991,8 @@ Example values (made up from the type, not from a lamp):
 
 Said by `pai-speak`: which line of a person's is being answered now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. From when the line is settled as said to the lamp, before its answer is asked, until that answer is over or cut, or none comes. No words (brain-v3-contract.md, 0.120)
 
-- **Published by:** `pai-speak` reports the id of the person's line it answers now, or none; no words (brain-v3-contract.md)
-- **Listened to by:** pai-act, pai-mind, pai-world
+- **Published by:** `pai-speak`
+- **Listened to by:** `pai-act`, `pai-bridge`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-world`
 
 Fields of `VoiceNow` (`crates/msgs/src/phrase.rs`):
 
@@ -2939,8 +3026,8 @@ Example values (made up from the type, not from a lamp):
 
 When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`), never both, and `at_us`, the speaker's time, told at most 250 ms ahead. No words. The voice says it with `PAI_BUS=on`, only for words with a mark; `pai-act` is to read it (brain-v3-contract.md)
 
-- **Published by:** the voice: when each marked phrase of the lamp's words starts at the speaker, and when those words end; no words (brain-v3-contract.md)
-- **Listened to by:** pai-act
+- **Published by:** `pai-speak`
+- **Listened to by:** `pai-act`
 
 Fields of `VoicePhrase` (`crates/msgs/src/phrase.rs`):
 
@@ -2970,8 +3057,8 @@ Example values (made up from the type, not from a lamp):
 
 What the lamp heard or said, as text for apps. In Software V3 `pai-bridge` derives these events from `hearing/line` and `voice/line`. Match a reply to a request by number when available. The bridge withholds words marked for care or harm and their replies.
 
-- **Published by:** `pai-bridge` for apps in Software V3, the voice worker in Software V2
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** none that the scan of the code finds
+- **Listened to by:** `pai-bridge`
 
 Fields of `Speech` (`crates/msgs/src/lib.rs`):
 
@@ -3001,8 +3088,8 @@ Example values (made up from the type, not from a lamp):
 
 For automatic account reads, `private_read: true` limits the words to local echo detection. The call judge discards them before storing or quoting the piece. Absent otherwise. A piece of what `pai-speak` says, most often a sentence, and where it lies in the ask's sound: `of` (the ask), `at` (the characters of its words before it), `words`, and the samples `from` and `to`, as `speaker/played` counts them; `to` once all its sound has come. Said before any of it is heard. Said again with the same `at` and a new `from` when its sentence is begun once more, as somebody spoke in the middle of it (contract 0.476). Read by `pai-stop` and `pai-name`. It stays on the lamp (brain-v3-contract.md, 0.286)
 
-- **Published by:** `pai-speak`: each piece of what it says and where it lies in its sound, as that begins to come and once more with its end (brain-v3-contract.md)
-- **Listened to by:** pai-stop, pai-name
+- **Published by:** `pai-speak`
+- **Listened to by:** `pai-mind`, `pai-name`, `pai-stop`, `pai-world`
 
 Fields of `VoiceSaying` (`crates/msgs/src/phrase.rs`):
 
@@ -3091,7 +3178,7 @@ Example values (made up from the type, not from a lamp):
 Resting, listening, thinking or speaking
 
 - **Published by:** `pai-speak`
-- **Listened to by:** not said in docs/bus.md
+- **Listened to by:** `lamp-update`, `pai-body`, `pai-bridge`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-name`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world`
 
 Fields of `VoiceState` (`crates/msgs/src/lib.rs`):
 
@@ -3133,8 +3220,8 @@ The ring: the light asked for, the light shown, and who outranks whom.
 
 `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
 
-- **Published by:** `pai-light`, for every ask it takes from `pai-act` on `light/call`; `pai-bridge` for a developer's program only while `pai-act` is away; the ring's owner; `pai-light` (light.md), for every ask it takes from `pai-act`; `pai-bridge` for a developer's program only while `pai-act` is away
-- **Listened to by:** `pai-light` (light.md); the voice's ring worker while `pai-light` says nothing
+- **Published by:** `pai-bridge`, `pai-light`
+- **Listened to by:** `pai-light`, `pai-selftest`, `pai-world`
 
 Fields of `Light` (`crates/msgs/src/lib.rs`):
 
@@ -3164,8 +3251,8 @@ What the ring shows now: its base setting (`light/state`) with what is drawn ove
 
 `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
 
-- **Published by:** The self-test; the ring's owner; the voice's ring worker, from its own write receipts (ring-choreography.md, "The lamp's own light")
-- **Listened to by:** the self-test; `pai-world`, for `self.light`'s `drawn` (world.md)
+- **Published by:** `pai-light`
+- **Listened to by:** `pai-light`, `pai-selftest`, `pai-world`
 
 Fields of `Light` (`crates/msgs/src/lib.rs`):
 
@@ -3193,8 +3280,8 @@ Example, as a lamp sent it (redacted):
 
 A light asked for on `light/request` that the ring holds but doesn't show: its `source` (the hidden request's `claim.source`) and `by`, the `claim.source` shown over it or `person` for the person's own light (#940). Said when it is taken hidden, when it loses its place and when what is over it changes, and again after each renewal while it stays hidden. The asker keeps its claim, which is shown by itself once what is over it lapses; nothing is said for what hides every request alike (the privacy switch, a turn's face, a self-test) (ring-choreography.md, "The lamp's own light"). `arbitration_topics()` lists it
 
-- **Published by:** `pai-light`; `pai-light` (light.md)
-- **Listened to by:** `pai-skills`, a run's own subscription: the run says what was over its light in its journal and at its give-back (skills.md)
+- **Published by:** `pai-light`
+- **Listened to by:** `pai-skills`
 
 Fields of `LightOutranked` (`crates/msgs/src/arbitration.rs`):
 
@@ -3220,8 +3307,8 @@ Example values (made up from the type, not from a lamp):
 
 A light asked for on `light/request` that the ring has shown on resting frames for 350 ms, said then and again after each renewal while it is shown: its `source` (the request's `claim.source`) and the `light` (#1146). Nothing is said inside a turn, whose face never shows the lamp's light, nor for a light never shown that long (ring-choreography.md, "The lamp's own light"). `arbitration_topics()` lists it
 
-- **Published by:** The ring's owner, with `PAI_LIGHT_REQUESTS=on`; the voice's ring worker, with `PAI_LIGHT_REQUESTS=on` (ring-choreography.md, "The lamp's own light")
-- **Listened to by:** nothing yet; `pai-skills`, to wait for a skill's light before its look (#1146)
+- **Published by:** `pai-light`
+- **Listened to by:** `pai-light`, `pai-skills`
 
 Fields of `LightReached` (`crates/msgs/src/arbitration.rs`):
 
@@ -3251,8 +3338,8 @@ Example values (made up from the type, not from a lamp):
 
 A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; the asker's `clock_id` and `until_us`, at most 30 s ahead, renewed by asking again) and the `light`, and an optional `pattern` (#940 item 3: `kind` `breathe`, `candle`, `pulse` or the lamp's own `circle` (contract 0.264); `period_ms`, 4–12 s for a breath, 1–4 s for a candle's wander, 3–6 s for a pulse's way around, 1–2 s for a circle's; `low`, a breath's floor from 1 to under the light's level, which is the top, unused by a candle, which dips at most a fifth under its level and only at level 3 and up, and by a pulse, which rises over it, at level 2 and up; none for a light that is off), and an optional `fade_ms` (#1677: 1 to 60 s, how slowly the ring rests into the light, as a light going out when nobody is there fades; none, its own quick ease). The ring shows the highest-priority request that holds, the newest claim of equal priority (a renewal keeps its place), and the person's lasting `light/command` once none does, with `PAI_LIGHT_REQUESTS=on` (ring-choreography.md, "The lamp's own light"). `arbitration_topics()` lists it; optional `pixels`, the ring's 32 pixels as `[red, green, blue]` 0–255, which the ring draws at rest as given under its channel ceiling in place of `light`'s colour, with no pattern (a paired computer's `light` with `rgb` or `pixels`, control.md). A reader without them shows `light`; optional `id` and `cause` (contract 0.23): an ask with an `id` ends with one end on `act/progress`, and a renewal keeps it. The ring doesn't tell those yet
 
-- **Published by:** Skills and other parts (`pai-cloud`'s preview, cloud.md); `pai-cloud`, the app's preview (cloud.md); `pai-act`, an act's light (act.md)
-- **Listened to by:** `pai-light` (light.md)
+- **Published by:** `pai-act`
+- **Listened to by:** `pai-light`
 
 Fields of `LightRequest` (`crates/msgs/src/arbitration.rs`):
 
@@ -3291,10 +3378,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LightShow` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken. Past its 3 s a request in it is shown no longer (contract 0.28)
+What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken, and while that is a sign, `under`, the request it is shown over (#13320). Past its 3 s a request in it is shown no longer (contract 0.28)
 
-- **Published by:** `pai-light`; `pai-light` (light.md)
-- **Listened to by:** the voice's ring worker, from `pai-light.service` alone; `pai-world`, from `pai-light.service` alone, for `world/state`'s `self.light` (world.md); `pai-thought`, to tell each moment what the light shows now (thought.md); `pai-act`, for the lamp's own record alone, as it reads `voice/line` too (contract 0.124, act.md)
+- **Published by:** `pai-light`
+- **Listened to by:** `pai-act`, `pai-light`, `pai-skills`, `pai-world`
 
 Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 
@@ -3304,6 +3391,7 @@ Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 | `person_at_ms` | integer (may be absent) | ms | When they asked for it, as the bus stamped that `light/command` (wall clock): another time is the person asking again. |
 | `request` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | The request shown over the person's light while its `claim` holds. |
 | `taken_at_us` | integer (may be absent) | µs | When `request` was last taken, on its claim's clock: another time is a renewal. |
+| `under` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | While `request` is a sign (`crate::LightOwner::is_a_sign`), the request it is shown over: the light anybody means by the lamp's, also one asked for while the sign was up (#13320). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -3328,7 +3416,20 @@ Example values (made up from the type, not from a lamp):
       "level": 2
     }
   },
-  "taken_at_us": 1
+  "taken_at_us": 1,
+  "under": {
+    "claim": {
+      "source": "example",
+      "priority": "idle",
+      "clock_id": "example",
+      "until_us": 1
+    },
+    "light": {
+      "on": true,
+      "colour": "blue",
+      "level": 2
+    }
+  }
 }
 ```
 
@@ -3339,6 +3440,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/LightSign` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
 What the ring shows over the light, told by the program that draws once the ring took the frame: `what`, the reason, by whoever chose to show it; `since_us`; `looks`, how it was drawn; and `of`, the ask it came of. All absent: the ring shows the light itself (contract/0.487.md). `arbitration_topics()` lists it
+
+- **Published by:** `pai-light`
+- **Listened to by:** `pai-world`
 
 Fields of `LightSign` (`crates/msgs/src/arbitration.rs`):
 
@@ -3373,8 +3477,8 @@ The ring's base setting, the light as it was set (by voice, the app, `actions/ca
 
 `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
 
-- **Published by:** `pai-light`, for every ask it takes from `pai-act` on `light/call`; `pai-bridge` for a developer's program only while `pai-act` is away; the ring's owner; the voice's ring worker (ring-choreography.md, "The lamp's own light")
-- **Listened to by:** the actions program; `pai-cloud`; `pai-act` (what a `dim` goes down from); `pai-world` (the person's light kept from before a start, `self.light`)
+- **Published by:** `pai-light`
+- **Listened to by:** `lamp-update`, `pai-act`, `pai-bridge`, `pai-cloud`, `pai-light`, `pai-selftest`, `pai-skills`, `pai-world`
 
 Fields of `Light` (`crates/msgs/src/lib.rs`):
 
@@ -3402,8 +3506,8 @@ Example, as a lamp sent it (redacted):
 
 `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `pai-cloud` also tells the app (cloud.md)
 
-- **Published by:** The self-test; the ring's owner; the self-test (#812)
-- **Listened to by:** the voice's ring worker
+- **Published by:** `pai-selftest`
+- **Listened to by:** `pai-light`
 
 <a id="topic-output-caps"></a>
 
@@ -3413,8 +3517,8 @@ Example, as a lamp sent it (redacted):
 
 Actions session, persisted revision and up to eight source-owned light/volume ceilings
 
-- **Published by:** `pai-sound` (its volume), with `PAI_OUTPUT_CAPS=on`
-- **Listened to by:** `pai-light`'s ring, with `PAI_OUTPUT_CAPS=on`; `pai-mind`, which skill keeps the volume low and until when
+- **Published by:** `pai-sound`
+- **Listened to by:** `pai-light`, `pai-mind`, `pai-sound`
 
 Fields of `OutputCaps` (`crates/msgs/src/output_caps.rs`):
 
@@ -3459,8 +3563,8 @@ Not a program's to publish: on a real lamp the bridge refuses it. On the virtual
 
 The ring's receipt that it drew the unplug picture, after its writer accepted the frame: `{request, asleep: true}`.
 
-- **Published by:** `pai-light`, which draws the ring
-- **Listened to by:** the unplug skill
+- **Published by:** `pai-light`
+- **Listened to by:** `pai-skills`
 
 ## Brain
 
@@ -3517,8 +3621,9 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`tasks/sign_in`](#topic-tasks-sign_in) | `pai_msgs/TaskSignIn` | latest | as it happens | not seen on the lamp read | How far signing a person's computer in has come (contract 0.235): `stands` (`none`, `starting`, `code`, `asking`, `answered`, `done`, `failed`), the sign-in's `id`, `since_us` (when it came to stan… |
 | [`tasks/status`](#topic-tasks-status) | `pai_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). |
-| [`world/doing`](#topic-world-doing) | `pai_msgs/WorldDoing` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when c… |
+| [`world/doing`](#topic-world-doing) | `pai_msgs/WorldDoing` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What the person at the lamp is doing, for the recordings alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` wh… |
 | [`world/events`](#topic-world-events) | `pai_msgs/WorldEvent` | event | as it happens | not seen on the lamp read | `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). |
+| [`world/missed`](#topic-world-missed) | `pai_msgs/Missed` | event | as it happens | not seen on the lamp read | What was said on one of `Missed::OF` (`hearing/line`, `call/verdict`, `mind/decision`, `voice/line`, `act/progress`) while `pai-world` was gone, said to it once more (contract 0.606): `topic`, `at_`… |
 | [`world/state`](#topic-world-state) | `pai_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… |
 
 <a id="topic-actions-coverage"></a>
@@ -3613,6 +3718,9 @@ Example values (made up from the type, not from a lamp):
 
 A tool call the model made, as checked by `pai-mind`, which answered the line: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.378), the `app`, the tool's `name` and its checked `args` (an object of at most 2,048 bytes); `pai-mind` to pai-control, once per call; no transcript, no name (#8406)
 
+- **Published by:** `pai-mind`
+- **Listened to by:** `pai-control`
+
 Fields of `AppCall` (`crates/msgs/src/app_tools.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -3643,6 +3751,9 @@ Example values (made up from the type, not from a lamp):
 
 A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, private, stopped, unknown tool, not running); pai-control to whoever called, once per call (#8406)
 
+- **Published by:** `pai-control`
+- **Listened to by:** `pai-mind`
+
 Fields of `AppCalled` (`crates/msgs/src/app_tools.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -3671,6 +3782,9 @@ Example values (made up from the type, not from a lamp):
 
 An installed app's live context line, checked and tidied at the door (`app`, `name`, `line` at most 120 characters, `for_ms` 1 to 600000); a clear is `line` `""`, `name` `""`, `for_ms` 0, sent too when the app's last connection closes; pai-control says it, and **nobody reads it in Brain v3** (hear-and-speak.md); the old voice held it in RAM only (`app_context::set` / `clear`, #7415, apps.md)
 
+- **Published by:** `pai-control`
+- **Listened to by:** none that the scan of the code finds
+
 Fields of `AppContext` (`crates/msgs/src/app_fact.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -3698,6 +3812,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/AppHelps` v1 · **Kind** latest · **Rate** at least every 10 s; each good for 30 s · **Seen** 2 in 4 s
 
 The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes, markup or links; an app whose help holds a backslash, zero-width or bidi character is left out; at most 32 apps and 48,000 bytes); written by pai-control every 5 s, read by `pai-mind` for `app_help`; local, no audio (#7415, apps.md)
+
+- **Published by:** `pai-control`
+- **Listened to by:** `pai-mind`
 
 Fields of `AppHelps` (`crates/msgs/src/app_help.rs`):
 
@@ -3728,6 +3845,9 @@ Example values (made up from the type, not from a lamp):
 
 Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_installed::summary_of`: the help tidied, its first sentence, at most 120 characters cut at a word); at most 32 apps; written by pai-control every 5 s, local, no audio
 
+- **Published by:** `pai-control`
+- **Listened to by:** none that the scan of the code finds
+
 Fields of `InstalledApps` (`crates/msgs/src/app_installed.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -3756,6 +3876,9 @@ Example values (made up from the type, not from a lamp):
 
 The app took that line (`turn`, `app`): it speaks for itself, and `pai-mind` says nothing more to it; from pai-control (#7415 piece 6, 0.303)
 
+- **Published by:** `pai-control`
+- **Listened to by:** `pai-mind`
+
 Fields of `AppTook` (`crates/msgs/src/app_triggers.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -3779,6 +3902,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/AppTools` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 30 s · **Seen** 2 in 4 s
 
 The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset, `outside`); written by pai-control, read by `pai-mind`; local, no audio (#8406)
+
+- **Published by:** `pai-control`
+- **Listened to by:** `pai-control`, `pai-mind`
 
 Fields of `AppTools` (`crates/msgs/src/app_tools.rs`):
 
@@ -3819,6 +3945,9 @@ Example values (made up from the type, not from a lamp):
 
 A person's line handed to a running app by one of its triggers: `turn` is the start's own number, always higher than the one before, with its `line` as `hearing/line` names it, the `app`, its `trigger`, the same words again as `phrase`, and the time; from `pai-mind`, when what they said asks for it, to pai-control (#7415 piece 6, 0.303)
 
+- **Published by:** `pai-mind`
+- **Listened to by:** `pai-control`
+
 Fields of `AppTrigger` (`crates/msgs/src/app_triggers.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -3851,6 +3980,9 @@ Example values (made up from the type, not from a lamp):
 
 The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by `pai-mind`; local, no audio (#7415 piece 6, apps.md)
 
+- **Published by:** `pai-control`
+- **Listened to by:** `pai-mind`
+
 Fields of `AppTriggers` (`crates/msgs/src/app_triggers.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -3879,6 +4011,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/AttachRef` v1 · **Kind** event · **Rate** each good for 120 s · **Seen** not seen on the lamp read
 
 Where an attachment from the app is, never its bytes: `path` (`/run/pai-attachments/<id>` on a lamp), `id` (16 lowercase hex, its SHA-256's start), `kind` (`photo` or `text`), `mime` (`image/jpeg`; `text/plain` or `text/markdown`), `bytes` (at most 184 KiB for a photo, 64 KiB for a text) and `sent_at` (Unix ms, 0 if unsaid). Published by `pai-cloud` (cloud.md, "A photo or a text from the app"); the second route's worker takes it only from `cloud` and only in that folder (second-voice.md, "A photo from the app")
+
+- **Published by:** `pai-cloud`
+- **Listened to by:** none that the scan of the code finds
 
 Fields of `AttachRef` (`crates/msgs/src/attachments.rs`):
 
@@ -3912,6 +4047,9 @@ Example values (made up from the type, not from a lamp):
 
 A text the person sent from the Autonomous app (messages.md): the `run_id` `pai-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unless asked)
 
+- **Published by:** `pai-cloud`
+- **Listened to by:** none that the scan of the code finds
+
 Fields of `ChatIn` (`crates/msgs/src/chat.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -3939,6 +4077,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/DevicesAnswer` v1 · **Kind** event · **Rate** each good for 30 s · **Seen** not seen on the lamp read
 
 The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `refused` or `error`, and its reason for the journal), or `none` with why the lamp has no answer (`timeout`, `away`, `unlisted`, `busy`, `cancelled`). Published by `pai-cloud`
+
+- **Published by:** `pai-cloud`
+- **Listened to by:** none that the scan of the code finds
 
 Fields of `DevicesAnswer` (`crates/msgs/src/devices.rs`):
 
@@ -3973,6 +4114,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/MemoryAhead` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
 Whether memory holds a recall for the open line (contract 0.5): `line` (null when none), `known` (a recall under way or ready is only for a known person; an unknown one's is `none`), `state` (`recalling`, `ready`, `none`), `entries`, `took_ms` (null until done), `at_us`. No words, no person's id: the lines come by the private ask `memory/recall {ahead: line}`, the caller's own line. Written by `pai-memory`, read by `pai-mind`
+
+- **Published by:** `pai-memory`
+- **Listened to by:** `pai-mind`, `pai-thought`
 
 Fields of `MemoryAhead` (`crates/msgs/src/brain_world.rs`):
 
@@ -4032,8 +4176,8 @@ Example values (made up from the type, not from a lamp):
 
 Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). Said by memory with `--bus-root`, after the asker's answer; read by the second route for conversation summaries. `check()` takes memory's own ids only (`p-…`, its `r-…` twin, `everyone`), never another slug, which could be a name. `memory_topics()` lists it
 
-- **Published by:** Memory, with `--bus-root`
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-memory`
+- **Listened to by:** `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-world`
 
 Fields of `MemoryForgot` (`crates/msgs/src/lib.rs`):
 
@@ -4057,8 +4201,8 @@ Example values (made up from the type, not from a lamp):
 
 Memory was asked to forget one thing (`forget_about`) and is done, found or not (0.108, 0.493). Empty or the opaque `{forgot}` mark, never the subject. The thinking keeps unrelated descriptions on a verified private handoff. The talk lets go of the earlier conversation. `memory_topics()` lists it
 
-- **Published by:** Memory, with `--bus-root`
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-memory`
+- **Listened to by:** `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world`
 
 Fields of `MemoryForgotOne` (`crates/msgs/src/lib.rs`):
 
@@ -4082,8 +4226,8 @@ Example values (made up from the type, not from a lamp):
 
 How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was asked of the lamp from then on (0.263): whole numbers), `forgot`, a mark that is another one after each forget and the same after a restart, and `at_us`, when one last changed. Never a word or a name. Said by memory with `--bus-root` on a change and each second; `pai-thought` asks `memory/page` again when one it holds moved
 
-- **Published by:** Memory, with `--bus-root`
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-memory`
+- **Listened to by:** `pai-mind`, `pai-thought`, `pai-world`
 
 Fields of `MemoryPages` (`crates/msgs/src/changed.rs`):
 
@@ -4121,6 +4265,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/Rules` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
 What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. `person` is always `everyone`. In `quiet`, `quiet_mornings`, `hello`, `news` (`Unprompted`) and `keep_light_on`, which stay for released programs, `false`, null or absent means "not known", not that nobody asked: what was asked is told to the talk and the stream in its words, and to no program. `no_start` (contract 0.502): somebody's wish that it doesn't start at noises holds, whoever's it is; the start's head and ring and the thinking go by it. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
+
+- **Published by:** `pai-memory`
+- **Listened to by:** `pai-expression`, `pai-thought`
 
 Fields of `Rules` (`crates/msgs/src/lib.rs`):
 
@@ -4166,8 +4313,8 @@ Example values (made up from the type, not from a lamp):
 
 Today's page and what the room asked of the lamp (contract 0.150): `day` (`YYYY-MM-DD`), `text`, at most 8 KiB, its newest lines when longer, `asked`, each `{id, text}`, and `forgot`, the newest forget's mark, as `MemoryPages` has it. Said by memory on a change; on the lamp only
 
-- **Published by:** Memory, with `--bus-root`
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-memory`
+- **Listened to by:** `pai-world`
 
 Fields of `MemoryToday` (`crates/msgs/src/memory_told.rs`):
 
@@ -4188,6 +4335,7 @@ Example values (made up from the type, not from a lamp):
     {
       "id": 1,
       "text": "example",
+      "at_unix_ms": 1,
       "until_unix_ms": 1,
       "secret": true,
       "no_start": true,
@@ -4206,14 +4354,15 @@ Example values (made up from the type, not from a lamp):
 
 The lamp's own pages of the seven days before today that have one (contract 0.150): `days`, each `{day, text}`, oldest first, at most 8 KiB together, and `forgot`, the newest forget's mark. Said by memory on a change; on the lamp only
 
-- **Published by:** Memory, with `--bus-root`
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-memory`
+- **Listened to by:** `pai-world`
 
 Fields of `MemoryWeek` (`crates/msgs/src/memory_told.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `days` | list of object, see [`WeekDay`](#type-weekday) | — | — |
+| `earlier` | object, see [`WeekDay`](#type-weekday) (may be absent) | — | With none of those days: the newest page from before them, however long ago (contract 0.609), as behind a holiday. |
 | `forgot` | string | — | The newest forget's mark, as `crate::MemoryPages` has it: this was said after that forget and is without what went. |
 
 Example values (made up from the type, not from a lamp):
@@ -4226,6 +4375,10 @@ Example values (made up from the type, not from a lamp):
       "text": "example"
     }
   ],
+  "earlier": {
+    "day": "example",
+    "text": "example"
+  },
   "forgot": "example"
 }
 ```
@@ -4237,6 +4390,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/MessageOut` v1 · **Kind** event · **Rate** each good for 600 s · **Seen** none in 4 s
 
 A short text the lamp sends unasked, for the person's phone: `from` (`skill:<name>`) and `text`, one line of at most 280 bytes; guard mode's news (messages.md, "Unasked texts"). Published by `pai-skills`; `pai-cloud` subscribes and sends it to the person's phone (messages.md, "Unasked texts")
+
+- **Published by:** `pai-skills`
+- **Listened to by:** `pai-cloud`
 
 Fields of `MessageOut` (`crates/msgs/src/chat.rs`):
 
@@ -4268,7 +4424,7 @@ Example values (made up from the type, not from a lamp):
 
 What became of each request to act, one for each request's turn: `about` is `impulse` and `choice` is `go`, `wait` or `dropped`, with the fields of `ImpulseDecision` beside them. The older decisions, `attention`, `progress` and `hello`, don't come any more, nor what only they had: `request`, `task`, `arrival`, `ask`, `proposal` and the model's `answers`. Not what was heard
 
-- **Published by:** `pai-act`, one for each request's turn (act.md)
+- **Published by:** `pai-act`
 - **Listened to by:** the why tool, programs
 
 Fields of `Decision` (`crates/msgs/src/lib.rs`):
@@ -4317,6 +4473,9 @@ Example values (made up from the type, not from a lamp):
 
 A part asks for health and crash reports to stop: `share`, and `held` (left out when false) when the line's answer was held. `pai-cloud` takes only `false` from the bus, which anything on the lamp can write (cloud.md, "Health and crash reports")
 
+- **Published by:** `pai-act`
+- **Listened to by:** `pai-cloud`
+
 Fields of `ReportsRequest` (`crates/msgs/src/reports.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -4340,6 +4499,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/ReportsState` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** 2 in 4 s
 
 Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup` or null), `held`, and `at_s` (wall seconds)
+
+- **Published by:** `pai-cloud`
+- **Listened to by:** `pai-act`, `pai-control`, `pai-mind`
 
 Fields of `ReportsState` (`crates/msgs/src/reports.rs`):
 
@@ -4372,7 +4534,7 @@ Example values (made up from the type, not from a lamp):
 Counts and, while enabled and ready, the identity and timing of the first pending speech. On the lamp alone, `oldest.words` identifies the spoken timer or reminder and `told` lists acknowledged deliveries (0.430).
 
 - **Published by:** `pai-schedule`
-- **Listened to by:** pai-tasks for a scheduled skill, the mind to have a due reminder said (0.177) and to do what is its own, the voice, to render its clip; the world view and the stream; pai-act, to have a due reminder said while no mind is there (act.md)
+- **Listened to by:** `pai-act`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-world`
 
 Fields of `ScheduleDue` (`crates/msgs/src/schedule.rs`):
 
@@ -4421,7 +4583,7 @@ Example values (made up from the type, not from a lamp):
 Up to 16 upcoming timers, reminders and skills in order, plus the number of later items in `more`. Each has `id`, `kind` (`timer`, `reminder` or `skill`), `text` (the skill name for work), `person` (memory's id; absent is everyone's), `set_unix_ms`, `due_unix_ms`, `due_local`, `again` and `yours` (the talk does it itself then, contract 0.382). It stays on the lamp (contract 0.189)
 
 - **Published by:** `pai-schedule`
-- **Listened to by:** The world view, for `self.timers` (0.189): upcoming timers, reminders and skills. Skills carry their name alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill
+- **Listened to by:** `pai-world`
 
 Fields of `ScheduleNext` (`crates/msgs/src/schedule.rs`):
 
@@ -4511,11 +4673,15 @@ Example values (made up from the type, not from a lamp):
         "time": "example"
       },
       "camera_waits": true,
+      "account": true,
       "turned": "on",
       "rest": {
         "until_us": 1,
         "reason": "snoozed"
       },
+      "steps": [
+        "example"
+      ],
       "on": [
         "example"
       ],
@@ -4575,8 +4741,8 @@ Example values (made up from the type, not from a lamp):
 
 The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`. Never which. Said by `pai-skills` on a change and each second; `pai-thought` asks for the list again, and `pai-mind` lets go the briefs it kept
 
-- **Published by:** `pai-skills`, on a change and each second (contract 0.115)
-- **Listened to by:** `pai-schedule`, `pai-thought` and `pai-mind` ask `skills/brief` again when the count moved
+- **Published by:** `pai-skills`
+- **Listened to by:** `pai-schedule`, `pai-thought`, `pai-world`
 
 Fields of `SkillsChanged` (`crates/msgs/src/changed.rs`):
 
@@ -4605,7 +4771,7 @@ Example values (made up from the type, not from a lamp):
 One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allowed` it
 
 - **Published by:** `pai-skills`
-- **Listened to by:** `pai-stop` and `pai-mind`: whether a skill runs, so a stop is for it (stop-word.md, call.md). People and the lamp's app: what each physical skill did and why (skills.md)
+- **Listened to by:** `pai-mind`, `pai-stop`
 
 Fields of `SkillEvent` (`crates/msgs/src/skills.rs`):
 
@@ -4635,8 +4801,8 @@ Example values (made up from the type, not from a lamp):
 
 The skills folder and what it holds (#10709): `folder`, its absolute path, and `fingerprint`, the SHA-256 in hex of each file's path under it, size and time written (`folder_fingerprint`; hidden files and `tests/` left out). Said by the manage helper and lamp-update when it changed; read by `pai-skills`. Never the files
 
-- **Published by:** The manage helper (`pai-skills-manage@`, root) after each install, remove and request, for the product's folder alone, and lamp-update after each round, each only when the folder is not what the bus keeps (#10709; `pai_update::product_skills::say_folder`); `pai-skills say-folder` after a write by anything else (`deploy/sync-skills.sh`, a trial's copy). lamp-update's install says nothing: services stopped. Not writer-checked: the helper's template units can't be named (skills.md, "Not writer-checked")
-- **Listened to by:** `pai-skills`, which reads its folder again when the fingerprint said for its `--dir` changes, and looks at the folder itself while nothing is said or another folder is; the voice, for the skills folder it reads (`skill_words::installed_folder`): the product's whatever is said, a said path never read. The path and a fingerprint, never the files (msgs.md `SkillFolder`, skills.md, "The skills folder on the bus")
+- **Published by:** `lamp-update`
+- **Listened to by:** `lamp-update`, `pai-skills`
 
 Fields of `SkillFolder` (`crates/msgs/src/skills.rs`):
 
@@ -4662,8 +4828,8 @@ Example values (made up from the type, not from a lamp):
 
 `pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no holds when it can't be kept (over `PAYLOAD_MOST`, 59,000 bytes, or not published). Read by `pai-skills` at its start on the same boot
 
-- **Published by:** `pai-skills`, at a change and every 30 s while a hold is kept (#10709; `holds.json` in its runtime folder before)
-- **Listened to by:** `pai-skills` itself at its start, to take back a long held trigger and the nudges' limits on the same boot; the voice, for a skill's snooze, rest and last run (`skill_about`). Said `"unknown": true` when the holds can't be kept (msgs.md `SkillHolds`, skills.md, "A hold kept across a restart")
+- **Published by:** `pai-skills`
+- **Listened to by:** `pai-skills`
 
 <a id="topic-skills-open-reply"></a>
 
@@ -4719,8 +4885,8 @@ Example values (made up from the type, not from a lamp):
 
 The skill push `pai-control` keeps for the manage helper (#10709): `folder`, the push folder's absolute path (`/var/lib/pai-control/push`), and `sha256`, the kept package's SHA-256. Said once `push.json` and `package.tar` are written, before the helper is asked; the helper refuses a push of another SHA-256 said for its push folder. Never the files
 
-- **Published by:** `pai-control` with `--bus-root`, once per skill push it keeps for the manage helper, after `push.json` and `package.tar` are written and before the helper is asked (#10709; `push::say_kept`); a say that fails refuses the push. Not writer-checked: the one-shot helper reads the kept value (skills.md, "The skill push on the bus")
-- **Listened to by:** The manage helper, for each `install_pushed` (`package::push_said`): a push of another SHA-256 said for its own `--push-dir` is refused; a value for another folder is passed over, never read; nothing said, the kept files alone, as before. The push folder and the package's SHA-256, never the files (msgs.md `SkillPush`, skills.md, "The skill push on the bus")
+- **Published by:** `pai-control`
+- **Listened to by:** `pai-cloud`, `pai-skills`
 
 Fields of `SkillPush` (`crates/msgs/src/skills.rs`):
 
@@ -4813,7 +4979,7 @@ Example values (made up from the type, not from a lamp):
 
 A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. `pai-tasks` (with `serve --progress`) says `started` with the run's id (`task-<ms>-<pid>-<n>`, as its journal names it) and the engine it began on, then `ran` or `failed`; `pai-skills` says `held` with the gate's own reason (`not alone`, `a voice heard`, `private`), then `told` or `dropped`. `run` only with `started`/`ran`/`failed`, `engine` only with `started`, `gate` only with `held`. Never a word of the task's, the agent's or the answer's: a skill's run is no task in the store, so `tasks/status` never lists it
 
-- **Published by:** `pai-tasks` (with `--progress`), `pai-skills`
+- **Published by:** `pai-skills`, `pai-tasks`
 - **Listened to by:** None since `pai-peek` went (26 Dec 2026): each skill's `do.task` run, its engine and end, and its answer held for its gate, then told or dropped (msgs.md `SkillTask`)
 
 Fields of `SkillTask` (`crates/msgs/src/skills.rs`):
@@ -4846,7 +5012,7 @@ Example values (made up from the type, not from a lamp):
 
 Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. Said once at its start with `--tools-dir`. The voice reads the skills' tools there when it is in its skills folder
 
-- **Published by:** `pai-skills` with `--tools-dir`, once at its start (#10709)
+- **Published by:** `pai-skills`
 - **Listened to by:** The voice: the path of the skills' `tools.json`, read at each session and look (`tools::skills_catalog`); the file itself may be over the bus's cap (msgs.md `SkillTools`, skills.md, "Tools for the model")
 
 Fields of `SkillTools` (`crates/msgs/src/skills.rs`):
@@ -4933,8 +5099,8 @@ Example values (made up from the type, not from a lamp):
 
 The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a direct session in `pai-tasks` (at most 8, `TASK_ENGINES_MOST`, each once) its `engine`, `ready`, and when not ready `why` (`EngineNotReady`: `not_ready`, `refused`, `lost`, `timed_out`, `busy`, `resetting`, `other`) and `since_unix_ms`. Published by `pai-tasks serve --progress` at start and on each change. Names from fixed lists and numbers only. No skill may read it (`pai-skills` `NEVER_READ`). `tasks_topics()` lists it
 
-- **Published by:** `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file (tasks.md)
-- **Listened to by:** `pai-mind`, for which agent it runs on, when somebody asks (mind.md, `status`); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`)
+- **Published by:** `pai-tasks`
+- **Listened to by:** `pai-mind`
 
 Fields of `TaskEngines` (`crates/msgs/src/tasks.rs`):
 
@@ -4966,6 +5132,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/TasksProgress` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
 The work started since the lamp's start, open or ended (contract 0.184): the store, `since_us` (when this `pai-tasks` began, 0.217), and for each its number (`id`), `status` (`started`, `done`, `failed`, `unsure`: nobody can tell whether it began, 0.281, `stopped`), `waits_for` (`person`; `turn`, asked for and not handed over yet, 0.217; or absent), `line_us` (when the line that asked for it ended, on the bus's clock; with no line, when it was started, or for a skill when it was asked for), `ask` (the `tasks/request` that started it), `on` (where it is done: `robot`, `office`, or a computer as `status` names it), `cause` (that line's id) and `person` (memory's id of who asked), both absent when not known, `goal` (what it is for, in the words it was started with) and `note` (its own last word: what it asks while it waits, what came of it once done or failed), each at most 300 characters, and `untold` (that word's number while who asked aloud has not been told it, 0 for work that never began; contract 0.261), and `tell` (they asked to be told as it ends, contract 0.363), `asks` (the number of the question its agent waits with, 0.312) and optional `then` (answer delivery, 0.424). A forget clears `person`, `goal`, `note`, `then` and `untold`. It stays on the lamp. Optional `for_person` identifies the listener for a result the lamp chose to give
+
+- **Published by:** `pai-tasks`
+- **Listened to by:** `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world`
 
 Fields of `TasksProgress` (`crates/msgs/src/tasks.rs`):
 
@@ -5003,6 +5172,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/TasksRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
 A skill either mind asks for, or without `skill` work for the agent, from the talk alone and for a line (contract 0.217): `id` (the work's number), `at_us`, `from` (`talk` or `thought`), `skill`, `on` (where the work is to be done, only when they said so), `words`, and only with the person's line it was asked in: `cause` (that line's id), `line_us` (when it ended), `person` (memory's id of who asked) and `tell` (they asked to be told as it ends, contract 0.363). It says a person's words, so it stays on the lamp. Optional handover fields are `said`, `before` (`they` and `you`), `because`, `wishes`, `speaks` and `then`. Optional `for_person` identifies the listener for a result the lamp chose to give
+
+- **Published by:** `pai-mind`, `pai-thought`
+- **Listened to by:** `pai-tasks`
 
 Fields of `TasksRequest` (`crates/msgs/src/tasks.rs`):
 
@@ -5057,8 +5229,8 @@ Example values (made up from the type, not from a lamp):
 
 How far signing a person's computer in has come (contract 0.235): `stands` (`none`, `starting`, `code`, `asking`, `answered`, `done`, `failed`), the sign-in's `id`, `since_us` (when it came to stand so, on the bus's clock), `in_app` when it was started in the app, and `why` it failed, as a code. Never its code, its link or the account. It stays on the lamp
 
-- **Published by:** `pai-tasks serve --sign-in-by-code` (contract 0.235): how far signing a person's computer in has come, `none`, `starting`, `code`, `asking`, `answered`, `done` or `failed` with why; never its code or the account
-- **Listened to by:** `pai-world`
+- **Published by:** `pai-tasks`
+- **Listened to by:** `pai-thought`, `pai-world`
 
 Fields of `TaskSignIn` (`crates/msgs/src/tasks.rs`):
 
@@ -5090,8 +5262,8 @@ Example values (made up from the type, not from a lamp):
 
 How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, seconds at it, when last active, when read, how many times its progress line changed, whether it changed at this read, the share of it that is new, and the `Sign`s new in it and seen in it; and the tasks watched whose progress has not been read yet (`unread`, added 2026-10-15, left out when none); and the tasks let go because their agent settled, for two minutes after, with that state (`settled`, `TaskSettled`, added 2026-10-16 for Task news, #1021, left out when none). Never the agent's words
 
-- **Published by:** `pai-tasks serve --progress`
-- **Listened to by:** The former Software V2 voice worker checked this for newly settled tasks. `pai-mind`, beside `tasks/progress`: how the agent of work going on was found, and when, for "How is it going?"
+- **Published by:** `pai-tasks`
+- **Listened to by:** `lamp-update`, `pai-control`, `pai-mind`, `pai-world`
 
 Fields of `TaskStatus` (`crates/msgs/src/tasks.rs`):
 
@@ -5160,7 +5332,10 @@ Events of a job handed to the lamp's agent with `think/slow`, made by the bridge
 
 **Type** `pai_msgs/WorldDoing` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when cleared), `sure` (0 to 1), `since_s`. Written by `pai-world` while `humans/doing_now` is fresh (15 s at most) and the seen-activity yes holds, cleared at once when either ends. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`)
+What the person at the lamp is doing, for the recordings alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when cleared), `sure` (0 to 1), `since_s`. Written by `pai-world` while `humans/doing_now` is fresh (15 s at most) and the seen-activity yes holds, cleared at once when either ends. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`)
+
+- **Published by:** `pai-world`
+- **Listened to by:** none that the scan of the code finds
 
 Fields of `WorldDoing` (`crates/msgs/src/brain_world.rs`):
 
@@ -5190,6 +5365,9 @@ Example values (made up from the type, not from a lamp):
 
 `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). Each also shows in the kept state
 
+- **Published by:** `pai-world`
+- **Listened to by:** `pai-setup`, `pai-thought`
+
 Fields of `WorldEvent` (`crates/msgs/src/brain_world.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -5210,6 +5388,37 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-world-missed"></a>
+
+### `world/missed`
+
+**Type** `pai_msgs/Missed` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+What was said on one of `Missed::OF` (`hearing/line`, `call/verdict`, `mind/decision`, `voice/line`, `act/progress`) while `pai-world` was gone, said to it once more (contract 0.606): `topic`, `at_us`, `body`, and `boot`, which start of its writer said it there (0.609, optional). From whoever said it (`Missed::WRITERS`), for `pai-world` alone
+
+- **Published by:** `pai-act`, `pai-hear`, `pai-speak`, `pai-thought`
+- **Listened to by:** `pai-world`
+
+Fields of `Missed` (`crates/msgs/src/missed.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `topic` | string | — | Where it was said: one of `Self::OF`. |
+| `at_us` | integer | µs | When, on the lamp's clock. |
+| `body` | any JSON | — | What was said there, whole. |
+| `boot` | string (may be absent) | — | Which start of its writer said it there, for whoever takes it as that writer's next step (`crate::Step::boot`). |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "topic": "example",
+  "at_us": 1,
+  "body": {},
+  "boot": "example"
+}
+```
+
 <a id="topic-world-state"></a>
 
 ### `world/state`
@@ -5217,6 +5426,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/WorldState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** none in 4 s
 
 One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_to` (`lamp`, `each_other` or `unknown`) and `voices_recent` (0, 1 or 2); `lamp_last_spoke_ms_ago` and `lamp_last_spoke_kind` (`answer`, `reminder`, `greeting` or `other`), both absent until it has spoken; `conversation_open` and `window_left_ms` (the voice's 20 s window, after answers and after its own reminders); `tasks_running`; `privacy` (`open`, `closed` or `unknown`, never guessed open); `muted`; `quiet_hours`; `room`; `at_ms` and `seq`. Counts and states only: no field is text
+
+- **Published by:** `pai-world`
+- **Listened to by:** `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world`
 
 Fields of `WorldState` (`crates/msgs/src/world.rs`):
 
@@ -5326,8 +5538,8 @@ Health, heat, power, updates and the lamp's own state.
 
 Whether this lamp's login is no longer accepted (`signed_out`) and how long that has lasted (`for_s`), said by `pai-cloud` with `PAI_SERVICES=on` and read by `pai-world`, which tells it as `self.signed_out_since_us` (contract 0.343) (cloud.md, "Signed out"). No voice print is kept any more, and `pai-eyes` removes an old one (services.md). Past its lifespan or absent means signed in
 
-- **Published by:** `pai-cloud`, with `PAI_SERVICES=on`
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-cloud`
+- **Listened to by:** `pai-world`
 
 Fields of `AccountState` (`crates/msgs/src/account.rs`):
 
@@ -5352,6 +5564,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/BoardHeat` v1 · **Kind** latest · **Rate** at least every 5 s; each good for 15 s · **Seen** 1 in 4 s
 
 How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where that zone's board slows itself down (its second passive trip point, or 90). Said by pai-health from each reading of the board, always, as data; no part reads it yet. A reader with none, one run out or one that fails `check()` takes the board for ok. `heat_topics()` lists it, apart from the first topics
+
+- **Published by:** `pai-health`
+- **Listened to by:** `lamp-update`, `pai-name`, `pai-npu`, `pai-seen`
 
 Fields of `BoardHeat` (`crates/msgs/src/heat.rs`):
 
@@ -5381,8 +5596,8 @@ Example, as a lamp sent it (redacted):
 
 The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked
 
-- **Published by:** the health program (health.md)
-- **Listened to by:** `pai-health`, the command; `pai-skills` (Not feeling well reads `robot/health`'s `level` and `quiet_ms`, skills.md)
+- **Published by:** `pai-health`
+- **Listened to by:** `pai-cloud`, `pai-control`, `pai-health`, `pai-name`
 
 Fields of `BoardState` (`crates/msgs/src/lib.rs`):
 
@@ -5491,8 +5706,8 @@ Example values (made up from the type, not from a lamp):
 
 How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported
 
-- **Published by:** the health program (health.md)
-- **Listened to by:** `pai-health`, the command; `pai-skills` (Not feeling well reads `robot/health`'s `level` and `quiet_ms`, skills.md)
+- **Published by:** `pai-health`
+- **Listened to by:** `lamp-update`, `pai-cloud`, `pai-health`, `pai-keeper`, `pai-selftest`, `pai-skills`, `pai-world`
 
 Fields of `Health` (`crates/msgs/src/lib.rs`):
 
@@ -5533,8 +5748,8 @@ Example values (made up from the type, not from a lamp):
 
 `online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline
 
-- **Published by:** Health, with `--online on` (#830)
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-health`
+- **Listened to by:** `pai-act`, `pai-cloud`, `pai-light`, `pai-mind`, `pai-world`
 
 Fields of `Online` (`crates/msgs/src/online.rs`):
 
@@ -5562,6 +5777,9 @@ Example values (made up from the type, not from a lamp):
 
 Whether the lamp is paused, as `pai-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, "Named states and the pause")
 
+- **Published by:** `pai-keeper`
+- **Listened to by:** `pai-body`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-world`
+
 Fields of `Pause` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -5583,6 +5801,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/SelfTest` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
 The self-test's newest run, kept until the next (selftest.md)
+
+- **Published by:** `pai-selftest`
+- **Listened to by:** `pai-body`, `pai-cloud`, `pai-health`
 
 Fields of `SelfTest` (`crates/msgs/src/selftest.rs`):
 
@@ -5631,6 +5852,9 @@ Example values (made up from the type, not from a lamp):
 
 Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`. Only `pai-setup watch-reset` acts on it, with `PAI_SHUTDOWN=on`, through `ShutdownRequest::accept`: from its source's own publisher, this boot's clock, under 2 s old (shutdown.md). `shutdown_topics()` lists it
 
+- **Published by:** `pai-controls`
+- **Listened to by:** `pai-setup`
+
 Fields of `ShutdownRequest` (`crates/msgs/src/shutdown.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -5661,6 +5885,9 @@ Example values (made up from the type, not from a lamp):
 
 The app's Check for update (#4153, cloud.md): `{}`, or `{"retry": SEQUENCE}` when the owner retries a refused build (#6266): `serve` drops that refusal (if it is one) before the round. Said once by pai-cloud for each `update.check` it takes, at most once a minute (`UpdateCheck::AGAIN_AFTER`); read by `lamp-update serve --apply on` between rounds, whose next round then starts at once with all its own rules. A check that came during a round is dropped, and `serve` too takes at most one a minute. Nothing is kept, so a lamp-update that starts later reads no old one; an older lamp-update never subscribes (updates.md)
 
+- **Published by:** `pai-cloud`
+- **Listened to by:** `lamp-update`
+
 Fields of `UpdateCheck` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -5685,6 +5912,9 @@ Example values (made up from the type, not from a lamp):
 
 The app's install of a missing agent (#6240, cloud.md, "The lamp's agents"): `{"engine": "hermes"}`. Said once by pai-cloud for each `engines.install` it takes (with the agent `not_installed` or `failed` in `update/status`), at most once a minute (`EngineInstallAsk::AGAIN_AFTER`); read by `lamp-update serve --apply on` beside `update/check`: a tap for Hermes, on and missing or failed, ends the wait between rounds and lets the next round start its install past the quiet stretch and clock windows; any other is dropped with a journal line. Nothing is kept, so a lamp-update that starts later reads no old one
 
+- **Published by:** `pai-cloud`
+- **Listened to by:** `lamp-update`
+
 Fields of `EngineInstallAsk` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -5706,6 +5936,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/UpdateStatus` v1 · **Kind** latest · **Rate** at least every 60 s; each good for 180 s · **Seen** 1 in 4 s
 
 What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no reason text; for a round that refused, failed, rolled back, was unreachable or found no quiet moment, a fixed name for where it stopped (`reason`, `UpdateResult::REASONS`: the phase it was in, or `models`), for a refused, unreachable or no-quiet-moment round, `detail`, a fixed name for what stopped it (`UpdateResult::DETAILS`, updates.md), and when the round began (`started_at_unix_ms`); `reason` and `started_at_unix_ms` are both absent for a round that ended before its first phase and for a value read back from the records at start; while a round runs, `round` (`UpdateRound`, #5473): when the round and its current phase began, and the build it goes to once read (`target`), absent when `idle`; `engines` (#6240): the lamp's agents by name (`hermes`, and `openclaw` while its install record is there), each an `EngineInstall` (`state` one of `EngineInstall::STATES`, `version` with `installed`, `reason` with `failed`, one of `EngineInstall::REASONS`, `at_unix_ms` the install record's), absent with the switch off; `refused` (`UpdateRefused`, #6266): the newest refused build newer than the one running, `{sequence, reason, at_unix_ms}`, `reason` one of `UpdateRefused::REASONS` (`cut_short`, `held`, `part_unwell`, `other`) and never the text, absent when none is; `hardware` (`Hardware`, #12846): `{hat, body, hat_from, sound_cards?}`, fixed words only, passed on by pai-cloud and read by no decision (updates.md), absent from a lamp-update that does not say it; said at each phase by a round that acts, read by pai-cloud for the app (#2194, cloud.md)
+
+- **Published by:** `lamp-update`
+- **Listened to by:** `pai-cloud`, `pai-eyes`, `pai-light`, `pai-world`
 
 Fields of `UpdateStatus` (`crates/msgs/src/lib.rs`):
 
@@ -5830,6 +6063,8 @@ Topics no group above takes.
 | [`lamps/near`](#topic-lamps-near) | `pai_msgs/LampsNear` | latest | as it happens | not seen on the lamp read | The names of the lamps heard from in the last 90 s, said when that changes. |
 | [`lamps/sent`](#topic-lamps-sent) | `pai_msgs/LampsSent` | event | as it happens | not seen on the lamp read | Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` (contract 0.555) |
 | [`lamps/speaking`](#topic-lamps-speaking) | `pai_msgs/LampsSpeaking` | event | as it happens | not seen on the lamp read | Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends),… |
+| [`look/at`](#topic-look-at) | `pai_msgs/LookAt` | event | as it happens | not seen on the lamp read | Where a look of the lamp's own looked, once it has its answer, and the thing it found another there (contract 0.601), from the program that thinks alone (`LookAt::WRITERS`): `at_us`, `since_us`, `p`… |
+| [`look/found`](#topic-look-found) | `pai_msgs/LookFound` | event | as it happens | not seen on the lamp read | What a look of the lamp's own found to be another in a place it had seen before (contract 0.584), from the program that thinks alone (`LookFound::WRITERS`): `at_us`, `since_us`, `what`, `thing`, `w`… |
 | [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… |
 | [`mind/hear/reply`](#topic-mind-hear-reply) | `pai_msgs/MindHearReply` | event | as it happens | not seen on the lamp read | `accepted`, or not with `why` |
 | [`mind/hear/request`](#topic-mind-hear-request) | `pai_msgs/MindHearRequest` | event | as it happens | not seen on the lamp read | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-cloud` to `pai-mind` in Software V3: a note the lamp or one of its programs wrote for the talker to word, on no `hearing/line` as nobody sa… |
@@ -5899,6 +6134,9 @@ The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-
 
 Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself), and with 0.221 `voice` (how the voice says the words it is marked on) and `voice_only` (it asks nothing of the body or the light), and with 0.256 `says` (what it says itself as it goes). Read from the files, none of them run, and told again when one changes
 
+- **Published by:** `pai-act`
+- **Listened to by:** `pai-control`, `pai-expression`, `pai-mind`, `pai-thought`
+
 Fields of `ActLibrary` (`crates/msgs/src/brain_act.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -5933,6 +6171,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/ActNow` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
 What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next first). An act is `id`, `from`, `kind` (0.336; absent for the answer to a line, which is no ask), `asked_by` (absent: the lamp's own idea), `cause`, `what` (a move's or a skill's name, absent for a talk, whose `what` is words) and `since_us` (its turn's start, or when it was asked while it waits). `posture` (contract 0.119) is the last `stand` or `fold` that was done, as an act, `since_us` when it was done; dropped once the lamp is the other way, and absent while none is known. Ids and names only
+
+- **Published by:** `pai-act`
+- **Listened to by:** `pai-act`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-stop`, `pai-world`
 
 Fields of `ActNow` (`crates/msgs/src/brain_act.rs`):
 
@@ -6068,6 +6309,9 @@ Example values (made up from the type, not from a lamp):
 
 How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `setting`; `skill` and `work` for a skill's run and a goal of an agent's, contract 0.336), `what` as `RobotOutcome`'s, and where they are known `cause`, `from`, `task`, `heard`, `why`, `by`, `by_ask`, `undone`; `began` is false for one that never began, else absent; `at_us`, `took_ms`. One end for each id
 
+- **Published by:** `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`
+- **Listened to by:** `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world`
+
 Fields of `ActProgress` (`crates/msgs/src/act_progress.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -6137,6 +6381,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/ActRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
 One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service`, `pai-attention.service` and `pai-expression.service` as `pai`; each other sender adds its own): `id` (`<step>-<n>` for a step's act, unique across restarts), `at_us`, `cause` (the step's id, a reflex's own cause, or null), `from` (`thought`, `attention`, `expression`, `talk`, `skill` for a step of a skill's run, and `app` for a person's own app once one sends here: what `pai-act` ranks by), `asked_by` (the line, touch or app's ask in which a person asked for it, or absent: the lamp's own idea), `drawn` (from `skill` alone: a move it drew, whole, as `body/move` takes it), `action` (a `StepAction` as `thought/step` carries it, never an `intention`), and, for a move or a light marked in the lamp's words, `when` (`of` the speech, `mark` the phrase), which `pai-act` waits for on `voice/phrase`. `pai-act` alone reads it and says done or cut on `act/progress` by `id`. **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
+
+- **Published by:** `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought`
+- **Listened to by:** `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world`
 
 Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 
@@ -6240,6 +6487,9 @@ Example values (made up from the type, not from a lamp):
 
 What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `asked_by` (who asked for it, where a person did), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a fixed code, only when passed over: `busy`, `before_ended`, `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `not_ours`, `already_set`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`, `too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`, `unknown_act`), `at_us` and `of` (the line it answers or was asked in, or the speech whose words it goes with; 0.443). Ids and codes only, never words, so it may leave the lamp; a line not for the lamp is said `held` here (`ActTurn::check`)
 
+- **Published by:** `pai-act`
+- **Listened to by:** `pai-world`
+
 Fields of `ActTurn` (`crates/msgs/src/brain_act.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -6278,8 +6528,8 @@ Example values (made up from the type, not from a lamp):
 
 One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`openclaw`, `hermes`, `codex`, `claude`, `harness` for an agent on a computer, or by the caller's unit `tasks`, `other`; absent where it can't be told, as at a model's call), `agent` (the job's id at its agent, absent likewise), `task` and `store_id` (the work it belongs to, as `tasks/status` names it: both or neither; absent for a job that is no task), `name` (by `what`: what the job is for, the tool, why it was stopped, the way to the model; at most 40 bytes of `A-Za-z0-9_.:-`, left out when anything else), `outcome` (a code), `bytes_in`, `bytes_out`, `ms` (an end's: since the hand-over), `at_unix_ms`. Never a word handed over or answered, a tool's arguments or result, or the command that asked for leave. Said by `pai-tasks serve`, `pai-skills` and `pai-cloud`, read by Robot Monitor. No skill may read it (`pai-skills` `NEVER_READ`)
 
-- **Published by:** `pai-tasks serve`, `pai-skills` and `pai-cloud`, always (contract 0.340): one step of an agent's job, said once it is done by whoever did it: the words handed over, a tool or a phase it went on to, a question for leave, a skill started or called, a model asked, a stop, its end. Which job and which task, a name, how it went, milliseconds and bytes; never a word, a tool's arguments or its result (tasks.md). Off the job's path: a step tries a 64-step queue (`pai_ipc::receipts`), and a full queue or a slow bus drops the step, never the job. No skill may read it (`pai-skills` `NEVER_READ`)
-- **Listened to by:** Robot Monitor: "What its agents did, and where the seconds went"
+- **Published by:** `pai-cloud`, `pai-skills`, `pai-tasks`
+- **Listened to by:** `pai-bridge`, `pai-control`
 
 Fields of `AgentStep` (`crates/msgs/src/agent_step.rs`):
 
@@ -6323,6 +6573,9 @@ Example values (made up from the type, not from a lamp):
 
 Whether a line begun now is for the lamp without its name (0.435), from `pai-mind.service` alone (`WRITERS`): `open` (`why`: `touch`; `since_us`; `until_us`), absent while it isn't so. `pai-world` passes it on as `signals.open`
 
+- **Published by:** `pai-mind`
+- **Listened to by:** `pai-gate`, `pai-world`
+
 Fields of `CallOpen` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -6348,6 +6601,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/CallPause` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
 Whether somebody who paused in a line still open has finished (0.249), from `pai-mind.service` alone (`CallPause::WRITERS`), the answer to `hearing/line`'s `until_us`: `line`, `until_us` (the pause, as it came), `finished` (`yes`: the line ends there; `no`: it stays open, and another answer on the same pause may follow; `not_known`: nobody could be asked or no answer came, and how it sounded decides), `at_us`. `theirs` (0.331, only with `yes`): of a line told with `since_name`, which of its words are the caller's, from the first up to, not with, the second number. `to_others` (0.389, only when it is news): `true` once the line's words so far were said to somebody else or by a radio, `false` when later words of it say otherwise. `others_follow` (0.450, only with `no`): by the words, somebody else has spoken on after whoever called the lamp, so `pai-hear` has the caller's words cut out of the line; it holds after they have spoken on too. `leaves` (0.506, only with `not_known`): of a line that is over, the older line whose answer is under way and stays
+
+- **Published by:** `pai-mind`
+- **Listened to by:** `pai-hear`, `pai-speak`
 
 Fields of `CallPause` (`crates/msgs/src/brain_v3.rs`):
 
@@ -6387,6 +6643,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/CallVerdict` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
 Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `ended_us` (when the line ended, if that was said). `stop_sound` on any (0.308): the stop model heard what may be a stop in it, or just before it began, and this verdict says what it was A settled no can carry `said_to` (0.425).
+
+- **Published by:** `pai-mind`
+- **Listened to by:** `pai-act`, `pai-body`, `pai-control`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world`
 
 Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
@@ -6445,8 +6704,8 @@ Example values (made up from the type, not from a lamp):
 
 The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::allowed`'s answer, its writer's `PAI_NOTICING_BY_DEFAULT` with it), and, left out when false or unknown, `no` (a kept `"no"`), `by` (who kept it: `app`, `voice`, or `default` for a missing file read as on; at most 32 bytes), `at_unix_s` and `gone` (no file at all). `Consent::kept` gives a reader the `Kept` its file gave, the default's yes only for no file. Said at once on a change (three times, 10 ms apart) and every second. A reader takes it only from `pai-setup-settings.service` run as root, never from the kept file, and fails closed: no message, one past its lifespan (from its monotonic stamp, never past 3 s), or one that does not read as a checked `ConsentState` is no to every yes
 
-- **Published by:** `pai-setup settings` (`consent_out.rs`), every writer's change seen by a watch on the folder; `pai-setup settings` (`consent_out.rs`), at each change to the consent folder and once a second (onboarding.md, "The yeses on the bus")
-- **Listened to by:** pai-eyes (the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in), pai-skills (where a face looks and what Mood felt, the desk cover) and pai-cloud (the skills page's desk cover, `seen_more_allowed`, #10709), from `pai-setup-settings.service` alone
+- **Published by:** `pai-setup`
+- **Listened to by:** `pai-control`, `pai-ears`, `pai-eyes`, `pai-mind`, `pai-seen`, `pai-skills`, `pai-world`
 
 Fields of `ConsentState` (`crates/msgs/src/consent_state.rs`):
 
@@ -6486,6 +6745,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/SkillsWaiting` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
 The skills that wanted to start by themselves and wait for their owner's yes, whose owner hasn't heard the question yet (contract 0.385): `skills: [{skill, sha256}]`, the files each has now. Kept by `pai-control`; read by `pai-mind`, which asks. It stays on the lamp
+
+- **Published by:** `pai-control`
+- **Listened to by:** `pai-control`, `pai-mind`
 
 Fields of `SkillsWaiting` (`crates/msgs/src/skill_yes.rs`):
 
@@ -6560,6 +6822,9 @@ Example values (made up from the type, not from a lamp):
 
 What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hold), `why` (always when any; `maybe_stop` with `move`: the lamp may have been told to stop, contract 0.67 and 0.308), and then `word_us`, the newest word it holds for (0.338). Readers ask `holds(act, output)`: only the lamp's own acts are ever held; what is owed or a person asked never is, and every act the mind calls in answer to a person's line is a person's (contract 0.9)
 
+- **Published by:** `pai-gate`
+- **Listened to by:** `pai-act`, `pai-body`, `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world`
+
 Fields of `GateHold` (`crates/msgs/src/brain_world.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -6587,6 +6852,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/GateMaySay` v1 · **Kind** latest · **Rate** at least every 500 ms; each good for 1.5 s · **Seen** not seen on the lamp read
 
 What the lamp may say (0.367): `may` (`nothing`, `set`, `all`), and `ends_before_us` where a person asked for less
+
+- **Published by:** `pai-gate`
+- **Listened to by:** `pai-act`, `pai-gate`, `pai-mind`, `pai-speak`, `pai-world`
 
 Fields of `GateMaySay` (`crates/msgs/src/brain_world.rs`):
 
@@ -6664,6 +6932,9 @@ Example values (made up from the type, not from a lamp):
 
 Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for the restart guard's or an older build's mute (#711). Only while muted, `muted_by` (#4332) says who or what muted it: `sleep`, `button` (a mute with no reason an older build's hold left; since #9036 a hold is a `sleep`), `restart_guard` (kept for older readers; no voice says it since #9961, as no start restores the guard's mute) or `unreadable` (a record read as muted because the voice couldn't trust it); `pai-cloud`'s `mic.get` passes it on. It's a field, not new `reason`s: a `reason` an older reader doesn't know fails its parse, a field it doesn't know is skipped, and a voice before it says none. `control: true`, only while muted, when a paired computer holds a mute through pai-control (`listen.set false`), alone (then with no `muted_by`: an older reader reads the mute as it always was) or beside the person's; for the same reason a field and not a `muted_by` value, which an older reader would refuse. Said by the voice with `PAI_HEAD_TOUCH=on` and `--controls-mute`, when it changes and every second; Expression's `--head-touch` sleeps from it. `mute_topics()` lists it. Not the physical slide. **`gate/muted`** is the same said by `pai-gate`: the mute as it stands, asked on `gate/mute` or followed from `voice/mute`, and what every other reader goes by. Older voices may send `hears_name: true` only while asleep. The current voice omits it (false).
 
+- **Published by:** `pai-gate`
+- **Listened to by:** `lamp-update`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world`
+
 Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -6694,6 +6965,9 @@ Example values (made up from the type, not from a lamp):
 
 Whether the senses may take anything in: `open`, `why` (always when shut)
 
+- **Published by:** `pai-gate`
+- **Listened to by:** `lamp-update`, `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world`
+
 Fields of `GateSenses` (`crates/msgs/src/brain_world.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -6719,6 +6993,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/HearingHeard` v1 · **Kind** latest · **Rate** at least every 100 ms; each good for 1 s · **Seen** not seen on the lamp read
 
 Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. What sounded before then is in a line that has begun, or in none
+
+- **Published by:** `pai-hear`
+- **Listened to by:** `pai-gate`, `pai-mind`, `pai-world`
 
 Fields of `HearingHeard` (`crates/msgs/src/brain_v3.rs`):
 
@@ -6746,6 +7023,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/HearingLine` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
 A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face; without `who` once they have left the picture, contract 0.354), `start_us`; `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it; on a line not final yet, what speech to text has settled of it so far, 0.158); `until_us` (0.249, only on a line not final yet that has words): at a pause, `words` are all that whoever began it had said by then, and they have said nothing since; `words_unknown` (0.165, only when true, on a final line with no `words`): speech to text failed on it, so what was said is not known, and it is not read again; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141) and `sound` (`for_ms`, first speech to last; `finished`, 0 to 100, at a pause alone: how sure the ear is by their voice that they had finished, contract 0.546; `named`, only when true: the piece up to something like the lamp's name, read by itself, calls it, contract 0.547; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133; `voice`, a passing number for whose voice it was among those heard lately, absent when nobody can say, 0.215; `sure`, never without `voice`: how sure that number is, in hundredths and rounded down, 99 is known, and absent nobody knows, 0.548); `voices` (0.512, a list of `of`, `voice` and `sure`, 0.548): of lines told before this one, whose voice they are as it is known now. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s. `since_name` (0.331, only when true, with `until_us`): it is no pause, but somebody was speaking already as the lamp's name was said; `words` are what was heard from the name on, whoever said it, and `CallPause` answers which are the caller's. `another_voice` (0.331, only when true, with `since_name`): by the sound somebody else speaks by then than who called. `language` (0.540, only with `words`, in a home that speaks two languages): the one these words were read in, the surer of the two, at a pause too. `other_reading` (0.540, only with `language`: its own `language` and `words`): what the other reader made of the same sound. It is for who judges the line; no memory and no list has it, and it goes when `words` go. `first_words` (0.577, only with `again` `none`, which has no `words`): what the first reader had written of a sound in which the better one found no word. Nobody knows which is right, so nobody is answered by them; the thinking is told them as just that
+
+- **Published by:** `pai-hear`, `pai-mind`
+- **Listened to by:** `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world`
 
 Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 
@@ -6852,6 +7132,9 @@ Example values (made up from the type, not from a lamp):
 
 Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `request`, the voice's own number for the line, when known. Lapses when not renewed, so a stopped voice leaves no line open
 
+- **Published by:** `pai-hear`
+- **Listened to by:** `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world`
+
 Fields of `HearingTurn` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -6881,6 +7164,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/HearingWord` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
 What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`, and `first` where the better reading follows. For `pai-mind`, to settle that word; no line, and it never leaves the lamp
+
+- **Published by:** `pai-hear`
+- **Listened to by:** `pai-mind`, `pai-world`
 
 Fields of `HearingWord` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7071,6 +7357,81 @@ Example values (made up from the type, not from a lamp):
 }
 ```
 
+<a id="topic-look-at"></a>
+
+### `look/at`
+
+**Type** `pai_msgs/LookAt` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+Where a look of the lamp's own looked, once it has its answer, and the thing it found another there (contract 0.601), from the program that thinks alone (`LookAt::WRITERS`): `at_us`, `since_us`, `pose`, `thing`, `forgot_us`. `pai-world` makes the room of it
+
+- **Published by:** `pai-thought`
+- **Listened to by:** `pai-world`
+
+Fields of `LookAt` (`crates/msgs/src/room.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `at_us` | integer | µs | When the picture was taken. |
+| `since_us` | integer (may be absent) | µs | When the older picture was taken that it was held against; absent for the first look at a place, which has none. |
+| `pose` | object, see [`Pose`](#type-pose) (may be absent) | — | How the head stood. |
+| `thing` | string (may be absent) | — | How a thing is different, which it is and where, in the look's own words: "new, a red cup, at the left". |
+| `forgot_us` | integer (may be absent) | µs | The newest forget known as the look was asked (`ThoughtStep::forgot_us`). |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "at_us": 1,
+  "since_us": 1,
+  "pose": {
+    "base_yaw": 0.5,
+    "shoulder": 0.5,
+    "elbow": 0.5,
+    "head_roll": 0.5,
+    "head_pitch": 0.5
+  },
+  "thing": "example",
+  "forgot_us": 1
+}
+```
+
+<a id="topic-look-found"></a>
+
+### `look/found`
+
+**Type** `pai_msgs/LookFound` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+What a look of the lamp's own found to be another in a place it had seen before (contract 0.584), from the program that thinks alone (`LookFound::WRITERS`): `at_us`, `since_us`, `what`, `thing`, `who`, `nobody_between`, `unseen`, `twice`, `forgot_us`. `pai-world` puts it into `happened`
+
+- **Published by:** `pai-thought`
+- **Listened to by:** `pai-world`
+
+Fields of `LookFound` (`crates/msgs/src/brain_happened.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `at_us` | integer | µs | When the picture was taken that shows it. |
+| `since_us` | integer | µs | When the lamp had last looked there. |
+| `(the fields of HappenedFind)` | object, see [`HappenedFind`](#type-happenedfind) | — | — |
+| `forgot_us` | integer (may be absent) | µs | The newest forget known as the look was asked (`crate::ThoughtStep::forgot_us`). |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "at_us": 1,
+  "since_us": 1,
+  "what": "example",
+  "thing": true,
+  "who": true,
+  "nobody_between": true,
+  "unseen": true,
+  "twice": true,
+  "forgot_us": 1
+}
+```
+
 <a id="topic-mind-decision"></a>
 
 ### `mind/decision`
@@ -7078,6 +7439,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/MindDecision` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
 What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`actor`, `verb`, a closed `setting`: one short code; a tasks act (`prepare`, `run`, `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code and never its target, contract 0.6), `said`, `says` (the `speak/say` asks that carry a moment's or a talk's words, in order, absent when there is none, 0.115), `quiet` (why it stayed quiet, never with `said`). No words
+
+- **Published by:** `pai-mind`
+- **Listened to by:** `pai-act`, `pai-cloud`, `pai-control`, `pai-speak`, `pai-thought`, `pai-world`
 
 Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7092,6 +7456,7 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `says` | list of string (may be absent) | — | The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when each has ended (contract 0.115). |
 | `quiet` | string (may be absent) | — | Why it stayed quiet, as a short code: never with `said`. |
 | `over` | one of `whole`, `cut` (may be absent) | — | Its answer to a line is over, and how: told again with this once the last of its words were said (contract 0.359). |
+| `tells` | list of string (may be absent) | — | The skills whose wish (`crate::MindState::waits`) its words have told them of, so that it isn't said once more (contract 0.612). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7115,7 +7480,10 @@ Example values (made up from the type, not from a lamp):
     "example"
   ],
   "quiet": "example",
-  "over": "whole"
+  "over": "whole",
+  "tells": [
+    "example"
+  ]
 }
 ```
 
@@ -7245,7 +7613,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`: its last ask of the model failed and none has been answered since) and `since_us` (0.119). `attends` (`ThoughtAttends`, 0.143) is what the lamp attends to when nothing asks for its head: `to` (`person`, `thing` or `nothing`), `step` (the `thought/step` that named it), `since_us` (when that step began), `said_at_us` (when the newest step that said it again began, absent until one has), `seen_at_us` (when the newest picture it was shown was taken, absent when shown none) and `at` (where a thing is in that picture, 0.134). Kept until a step names another; absent before one does, and while it can't think. `why` is `gone` only in `pai-world`'s word, on `world/state`'s `signals.mind`. `aware`, `saw`, `felt` and `withheld` are what it noticed (contract 0.162), and `chose` (`MindReason`, 0.436) is why its newest steps that asked for an act did, by the step's id. **Carries words**, so it stays on the lamp; which thing it attends to is on `thought/step`
+What the mind says back to the world (contract 0.152), from the program that thinks alone (`MindState::WRITERS`): `at_us` (when it was said), `thinking`, `why` when it can't (`asleep`, `offline`, `no_model`, `no_world`, `unanswered`: its last ask of the model failed and none has been answered since) and `since_us` (0.119). `attends` (`ThoughtAttends`, 0.143) is what the lamp attends to when nothing asks for its head: `to` (`person`, `thing` or `nothing`), `step` (the `thought/step` that named it), `since_us` (when that step began), `said_at_us` (when the newest step that said it again began, absent until one has), `seen_at_us` (when the newest picture it was shown was taken, absent when shown none) and `at` (where a thing is in that picture, 0.134). Kept until a step names another; absent before one does, and while it can't think. `why` is `gone` only in `pai-world`'s word, on `world/state`'s `signals.mind`. `aware`, `saw`, `felt` and `withheld` are what it noticed (contract 0.162), `told` (0.592) is the number of the last entry of `happened` that a whole thought was told, and `chose` (`MindReason`, 0.436) is why its newest steps that asked for an act did, by the step's id. **Carries words**, so it stays on the lamp; which thing it attends to is on `thought/step` `near` (`{at_us, somebody}`, 0.580): whether somebody is at the lamp's own desk by the newest look that could tell, if only an arm, and when that picture was taken; absent before anybody was seen there, asleep and while the eyes are shut.
+
+- **Published by:** `pai-thought`
+- **Listened to by:** `pai-thought`, `pai-world`
 
 Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 
@@ -7261,6 +7632,10 @@ Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 | `people` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and when that was taken. |
 | `chose` | list of object, see [`MindReason`](#type-mindreason) (may be absent) | — | Why its newest steps that asked for an act did, the newest last, as many as the world keeps last acts (`crate::WorldSelf::LAST_MOST`). |
 | `withheld` | object, see [`MindWithheld`](#type-mindwithheld) (may be absent) | — | The newest step told of words the record may not have (0.162): what the thinking says since then may say them again. |
+| `told` | integer (may be absent) | — | The number of the last entry of `world/state`'s `happened` that a whole thought was told (`crate::Happened::n`, 0.592): what is above it is new to the thinking, also to one that begins anew. |
+| `near` | object, see [`NearBy`](#type-nearby) (may be absent) | — | Whether somebody is at its own desk, by its newest look that could tell (0.580). |
+| `waits` | list of object, see [`MindWish`](#type-mindwish) (may be absent) | — | What it would like to tell them and found no room for yet (contract 0.612), the longest waiting first. |
+| `said` | list of object, see [`MindSaid`](#type-mindsaid) (may be absent) | — | What it has told them of that is so still (contract 0.612): said once, it is said until it clears. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7307,7 +7682,30 @@ Example values (made up from the type, not from a lamp):
   "withheld": {
     "at_us": 1,
     "why": "care"
-  }
+  },
+  "told": 1,
+  "near": {
+    "at_us": 1,
+    "somebody": true,
+    "asked_us": 1
+  },
+  "waits": [
+    {
+      "skill": "example",
+      "kind": "example",
+      "since_us": 1,
+      "people": [
+        "example"
+      ]
+    }
+  ],
+  "said": [
+    {
+      "skill": "example",
+      "kind": "example",
+      "at_us": 1
+    }
+  ]
 }
 ```
 
@@ -7319,8 +7717,8 @@ Example values (made up from the type, not from a lamp):
 
 Which of the relay's services have a nearer address now (contract 0.309): `read_us` (when the relay said so), and `chat`, `speech`, `listening`, each an `https` address, left out at the relay's own. From `pai-cloud` alone (`RelayNear::WRITERS`), as the relay's key goes there. No skill may read it (`pai-skills` `NEVER_READ`)
 
-- **Published by:** `pai-cloud`, once the relay has answered. `pai-mind`, `pai-speak` and `pai-hear` read it (`pai_ipc::near`), from `pai-cloud.service` alone
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-cloud`
+- **Listened to by:** `pai-hear`, `pai-mind`, `pai-speak`
 
 Fields of `RelayNear` (`crates/msgs/src/relay_near.rs`):
 
@@ -7350,8 +7748,8 @@ Example values (made up from the type, not from a lamp):
 
 Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. The eyes count visits and say `humans/familiar` only while it says yes, and stop at once on a no (#1670). It is a gate, so its writer is checked: the eyes take it only from `pai-seen.service` as `pai` (`SeenOptIn::WRITERS`, bus.md), never from the kept file. Until #10152's topic rule moved it here, a file `pai-seen` kept for the eyes' unit at start (`eyes-visits.env`). `seen_opt_in_topics()` lists it
 
-- **Published by:** `pai-seen` (seen.md)
-- **Listened to by:** not said in docs/bus.md
+- **Published by:** `pai-seen`
+- **Listened to by:** `pai-eyes`
 
 Fields of `SeenOptIn` (`crates/msgs/src/seen_opt_in.rs`):
 
@@ -7542,6 +7940,9 @@ Example values (made up from the type, not from a lamp):
 
 How a person wrote in the app that they would like the lamp to be (`{words: "calm, a bit cheeky" \| null}`, contract 0.375), at most 200 characters on one line. Published kept by `pai-setup` whenever it publishes `setup/language`, and at once after it is set or cleared; `pai-mind` and `pai-thought` tell their models it in one sentence, right after who the lamp is (chosen-voice.md). It never leaves the lamp and no skill reads it
 
+- **Published by:** `pai-setup`
+- **Listened to by:** `pai-mind`, `pai-world`
+
 Fields of `SetupCharacter` (`crates/msgs/src/setup_character.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -7564,6 +7965,9 @@ Example values (made up from the type, not from a lamp):
 
 The owner's language as setup keeps it (`{language: "en" \| "vi" \| "ja" \| "zh" \| "ko" \| "fr" \| "da" \| "es" \| null}`), published kept by `pai-setup` at each start of the lamp (`pai-setup-language.service`) and by the change helper after each new language, and read by `pai-skills` for the turn-off's spoken yes by `pai-control` for a program's `lamp.language` and by `pai-cloud` for `system.info`'s `host.language` (setup.md, "The owner's language on the bus"). Absent or null means English, as no language file was (#10709's A41)
 
+- **Published by:** `pai-setup`
+- **Listened to by:** `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-mind`, `pai-skills`, `pai-world`
+
 Fields of `SetupLanguage` (`crates/msgs/src/setup_language.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -7585,6 +7989,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/SetupMeeting` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
 What a new lamp has met since it was set up (`{began_ms?, ended_ms?, greeted_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first update is still owed. Kept by `pai-setup`; read by `pai-world` for `world/state`'s `self.meeting` (brain-v3-first-talk.md). Never said by a lamp set up before it
+
+- **Published by:** `pai-setup`
+- **Listened to by:** `pai-cloud`, `pai-world`
 
 Fields of `SetupMeeting` (`crates/msgs/src/setup_meeting.rs`):
 
@@ -7622,6 +8029,9 @@ Example values (made up from the type, not from a lamp):
 
 The area a person set in the app for where the lamp stands (`{name: "Thao Dien, Thu Duc" \| null}`, contract 0.302): its name, never the position. Published kept by `pai-setup` whenever it publishes `setup/language`, and at once after it is set or cleared; read by `pai-mind` for a search about here (owner-place.md). Null while none is set
 
+- **Published by:** `pai-setup`
+- **Listened to by:** `pai-mind`, `pai-world`
+
 Fields of `SetupPlace` (`crates/msgs/src/setup_place.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -7643,6 +8053,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/SetupVoice` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
 The voice the lamp speaks in (`{voice: "Brian" \| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the service knows it by an id alone. Published kept by `pai-setup` whenever it publishes `setup/language`, after each new voice, and after each change of a person's own keys; read by `pai-mind` for `status` and by `pai-act` before it takes another (setup.md, "The owner's language on the bus")
+
+- **Published by:** `pai-setup`
+- **Listened to by:** `pai-act`, `pai-control`, `pai-mind`, `pai-world`
 
 Fields of `SetupVoice` (`crates/msgs/src/setup_voice.rs`):
 
@@ -7669,6 +8082,9 @@ Example values (made up from the type, not from a lamp):
 
 The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` for `world/state`'s `zone` (setup.md, "The owner's language on the bus"). Null while the zone is still the image's own
 
+- **Published by:** `pai-setup`
+- **Listened to by:** `pai-world`
+
 Fields of `SetupZone` (`crates/msgs/src/setup_zone.rs`):
 
 | Field | Type | Unit | Meaning |
@@ -7690,6 +8106,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/TalkState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
 What the talk says back to the world (contract 0.162), from the program that talks alone (`TalkState::WRITERS`): `at_us`, `answers` (the last line it answered; absent before one and after a forget), `at_it` (words of it are still to come, or it waits to hear that they were said), `said` (its answer as far as it is written), `looking` (contract 0.315: each line it looks something up on the web for, since when, and `what`, each look's words (0.417), until what came is told or let go of) and `withheld` (`care`: its words may say again what the record may not have). `pai-world` shows it as `signals.talk` (`WorldTalk`: `line`, `since_us`, `said`, `withheld`) while the talk is at it or `voice/now` names that line. It stays on the lamp
+
+- **Published by:** `pai-mind`
+- **Listened to by:** `pai-mind`, `pai-world`
 
 Fields of `TalkState` (`crates/msgs/src/brain_thought.rs`):
 
@@ -7750,6 +8169,9 @@ Example values (made up from the type, not from a lamp):
 **Type** `pai_msgs/ThoughtStep` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
 One step of the stream, by `pai-thought` alone (`WRITERS`: `pai-thought.service` as root): `id`, `at_us`, `seen_at_us` (when the newest picture it was shown was taken, absent when shown none), `last_saw` (`at_us`, `what`: for a step shown none, what the last picture showed and when it was taken), `felt` (`kind`, `since_us`: the feeling it holds and since when, absent when calm), `attends` (`to`: `person`, `thing` or `nothing`; `what`, which one in its own words, always for a thing and never for `nothing`; `since_us`: what it attends to when nothing asks for its head, contract 0.143; absent until a step names one), `withheld` (`care`: it was told of words the day's record may not have, so its own are kept out too, contract 0.124; absent when not), `cause` (`change`, `clock`), `cause_id` (what changed: a line's, an event's or an outcome's id; never for `clock`), `answers` (ten, `notes` left out when empty, short text of at most 480 bytes, one line, possibly empty: `seeing`, `listening`, `people`, `mood`, `awareness`, `thought`, `habits`, `selection`, `learning`, `notes`), at most 8 `actions` (`kind`: `body`, `light`, `skill`, `talk`, `task`, `note`, `intention`, never a `voice`: a `talk` is what to say, which `pai-mind` words; `what`, short text; `answers`, the `hearing/line` it answers: a `talk`'s goes only on `pai-mind`'s yes, and any other act's is the line in which a person asked for it, absent when it is the lamp's own idea; `args`, at most 8 by short code, 1,024 bytes as JSON; a `talk` with `args.when: "turned"` waits until somebody turns to the lamp, 0.288). **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
+
+- **Published by:** `pai-thought`
+- **Listened to by:** none that the scan of the code finds
 
 Fields of `ThoughtStep` (`crates/msgs/src/brain_thought.rs`):
 
@@ -8022,6 +8444,7 @@ One thing asked of the lamp, as it is on the list.
 |---|---|---|---|
 | `id` | integer | — | Memory's own number for it, for `TakeBack`. |
 | `text` | string | — | — |
+| `at_unix_ms` | integer (may be absent) | ms since 1970 | When they asked it (contract 0.609). |
 | `until_unix_ms` | integer (may be absent) | ms since 1970 | When it ends, where they said for how long. |
 | `secret` | boolean (may be absent) | — | Whether it is about something of theirs that stays between the two of them: so is the one that takes its place. |
 | `no_start` | boolean (may be absent) | — | Whether it is that the lamp isn't to start at a sudden noise (`crate::Rules::no_start`). |
@@ -8372,6 +8795,21 @@ One face's mouth, as `humans/faces/tracked`'s `speaking` holds it.
 | `id` | string | — | — |
 | `speaking` | object, see [`Speaking`](#type-speaking) | — | — |
 
+<a id="type-happenedfind"></a>
+
+### `HappenedFind`
+
+What a look of the lamp's own found to be another in a place it had looked at before.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `what` | string | — | The look's own words. |
+| `thing` | boolean (may be absent) | — | A thing came, is gone, lies somewhere else, or is open, lit or done now. |
+| `who` | boolean (may be absent) | — | Somebody came into the picture or went out of it. |
+| `nobody_between` | boolean (may be absent) | — | By the eyes and ears nobody was there in between. |
+| `unseen` | boolean (may be absent) | — | Of `who`: the eyes saw nobody come or go. |
+| `twice` | boolean (may be absent) | — | Of `who`: a second picture showed them too. |
+
 <a id="type-hardware"></a>
 
 ### `Hardware`
@@ -8561,6 +8999,18 @@ Why a step asked for the acts it asked for: what it thought, and why it chose th
 | `step` | string | — | The step's id: the `cause` of each of its acts, and of a feeling's. |
 | `(the fields of MindNotice)` | object, see [`MindNotice`](#type-mindnotice) | — | — |
 
+<a id="type-mindsaid"></a>
+
+### `MindSaid`
+
+A kind of a skill, as a fact of the world tells of it, that the lamp has told them of.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `skill` | string | — | — |
+| `kind` | string | — | — |
+| `at_us` | integer | µs | When it was said, on the thinking's clock. |
+
 <a id="type-mindtalk"></a>
 
 ### `MindTalk`
@@ -8576,6 +9026,19 @@ A step's `talk` (contract 0.33): what to say, never the words, from `pai-act`, w
 | `task` | string (may be absent) | — | Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has it prepared, asks the person whether to start it, and keeps the offer for their yes. |
 | `withheld` | one of `care`, `forgot`, `sign_in`, `between_us`, `private_read` (may be absent) | — | `crate::ActRequest::withheld`, as the ask for it had it (contract 0.162). |
 | `forgot_us` | integer (may be absent) | µs | `crate::ActRequest::forgot_us`, as the ask for it had it (contract 0.238). |
+
+<a id="type-mindwish"></a>
+
+### `MindWish`
+
+A skill that the thinking picked by itself and whose words found no room, as others were talking.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `skill` | string | — | — |
+| `kind` | string (may be absent) | — | Its kind, for a skill with several: "dusty". |
+| `since_us` | integer | µs | When it was picked, on the thinking's clock. |
+| `people` | list of string (may be absent) | — | Whom it is for, by memory's ids. |
 
 <a id="type-mindwithheld"></a>
 
@@ -8641,6 +9104,18 @@ One act the lamp can do: its file's name, and what it shows.
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 | `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
 | `reflex` | boolean (may be absent) | — | Its file says that it is a reflex (contract 0.304): the lamp does it by itself for what was done to it, and no mind is offered it. |
+
+<a id="type-nearby"></a>
+
+### `NearBy`
+
+Whether somebody is at the lamp's own desk by what a look saw there, if only an arm or a hand (contract 0.580): the eyes know people by their faces and bodies.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `at_us` | integer | µs | When the picture was taken that shows it so, on the host's monotonic clock. |
+| `somebody` | boolean | — | — |
+| `asked_us` | integer (may be absent) | µs | When the newest picture was taken of which the model itself said so, where `at_us` is that of a later one that shows nothing else and wasn't asked of. |
 
 <a id="type-openline"></a>
 
@@ -8731,6 +9206,20 @@ One part's result.
 | `reason` | string | — | Why, for a person, in one line. |
 | `values` | list of object, see [`KeyValue`](#type-keyvalue) (may be absent) | — | A few readings that explain the verdict. |
 | `took` | number | s | How long the check took, in seconds. |
+
+<a id="type-pose"></a>
+
+### `Pose`
+
+Where each joint stood, in radians: where the camera was and where it pointed.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `base_yaw` | number | — | — |
+| `shoulder` | number | — | — |
+| `elbow` | number | — | — |
+| `head_roll` | number | — | — |
+| `head_pitch` | number | — | — |
 
 <a id="type-privacyswitch"></a>
 
@@ -8878,8 +9367,10 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `did_parts` | list of list [one of `spoke`, `moved`, `lit`, `started_task`, one of `did`, `dropped`, `failed`, `cut`] (may be absent) | — | Outward parts of that run and how each went. |
 | `schedule` | object, see [`SkillTime`](#type-skilltime) (may be absent) | — | Its own time, while it is on. |
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
+| `account` | boolean (may be absent) | — | It reads or writes one of the owner's linked accounts (contract 0.578): its `[permissions]` name a service. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
+| `steps` | list of string (may be absent) | — | Every name `skills/run` could take in `args.on`, in its author's order, also those that are off now (contract 0.609): the first is the one that whoever picks it starts from. |
 | `on` | list of string (may be absent) | — | Its kinds by name, for `skills/run` `args.on`: those that aren't off. |
 | `kinds` | list of object, see [`SkillKindListed`](#type-skillkindlisted) (may be absent) | — | Its kinds with a switch of their own (contract 0.520), also those that are off. |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
@@ -9379,6 +9870,7 @@ What happened or changed, as the world saw it.
 | `put_right` | What an entry told before is put right or added to (contract 0.571), in `happened` alone, with which one it was. |
 | `turned` | A fact of the world's turned that no other kind tells (contract 0.571), in `happened` alone, with which one. |
 | `anew` | `pai-world` began anew (contract 0.571), in `happened` alone: nobody knows what was between `since_us`, when it last said how things stood, and `at_us`. |
+| `found` | A look of the lamp's own found something else in a place than it had last seen there (contract 0.584), in `happened` alone, with what. |
 
 <a id="type-woulddo"></a>
 

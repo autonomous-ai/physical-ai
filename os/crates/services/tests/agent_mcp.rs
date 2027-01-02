@@ -130,3 +130,41 @@ fn the_agents_mcp_server_speaks_mcp_over_stdio_and_reaches_lamp_control_with_the
     assert!(seen[4]["args"].get("send_id").is_none());
     assert!(seen[4]["args"].get("said").is_none());
 }
+
+/// Outside a skill's run Hermes starts it with no token, its `${PAI_CONTROL_TOKEN}` left as it stands or empty: then it offers nothing, so an agent is left with the one
+/// tool that can answer it, the robot's own `account`. On a test lamp "what's on my calendar?" went to `service_read`, which could only say no, and got no answer
+/// (#13237). A call all the same is refused as before.
+#[test]
+fn outside_a_skills_run_it_offers_no_tool() {
+    for token in [None, Some(""), Some("${PAI_CONTROL_TOKEN}"), Some(TOKEN)] {
+        let mut mcp = Command::new(env!("CARGO_BIN_EXE_pai-services"));
+        mcp.arg("mcp").env_remove("PAI_CONTROL_TOKEN");
+        mcp.env("PAI_CONTROL_SOCKET", "/nowhere/control.sock");
+        if let Some(token) = token {
+            mcp.env("PAI_CONTROL_TOKEN", token);
+        }
+        let mut child = (mcp.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()).unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        for ask in [
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "service_read", "arguments": {"service": "gmail", "what": "recent"}}}),
+        ] {
+            writeln!(stdin, "{ask}").unwrap();
+        }
+        drop(stdin);
+        let said = child.wait_with_output().unwrap();
+        assert!(said.status.success());
+        let said = String::from_utf8(said.stdout).unwrap();
+        let said: Vec<Value> = (said.lines())
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let offered = said[0]["result"]["tools"].as_array().unwrap().len();
+        assert_eq!(
+            offered,
+            if token == Some(TOKEN) { 3 } else { 0 },
+            "{token:?}"
+        );
+        assert_eq!(said[1]["result"]["isError"], true, "{token:?}");
+    }
+}
