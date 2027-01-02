@@ -1,0 +1,41 @@
+| it says yes to | before, of 80 | new before, of 40 | plain, of 80 | new plain, of 40 | timed, of 48 | untimed, of 24 | others, of 72 | there, of 20 | edge, of 12 | time right, where named | nothing named, where none is | not to be read | failed | |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| one | 78 | 40 | 2 | 3 | 48 | 24 | 4 | 17 | 6 | 85 of 92 | 95 of 98 | 0 | 0 | missed |
+
+Of the new ones the time is right in 44 of 48, none made up in 22 of 24.
+
+- MISSED: it doesn't tell them apart
+
+- one, round 1, before: What kind of cake did Ben bring? -> '{"before": "no", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 1, before: What was the joke you told me last week? -> '{"before": "yes", "from": "2026-12-26", "to": "2027-01-02", "hour": null, "part": null}'
+- one, round 1, new before: What did the two of them talk about before lunch? -> '{"before": "yes", "from": null, "to": null, "hour": null, "part": "morning"}'
+- one, round 1, plain: We've talked about this enough. -> '{"before": "yes", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 1, new plain: I've forgotten my keys again. -> '```json\n{"before": "yes", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 1, new plain: You always make me laugh. -> '```json\n{"before": "yes", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 1, timed: Who came by at ten in the evening? -> '{"before": "yes", "from": null, "to": null, "hour": "22:00", "part": "evening"}'
+- one, round 1, timed: What did the courier say just before one? -> '{"before": "yes", "from": "2027-01-01", "to": "2027-01-01", "hour": "01:00", "part": "night"}'
+- one, round 1, untimed: Did he sound angry to you when he left? -> '{"before": "yes", "from": "2027-01-02", "to": "2027-01-02", "hour": null, "part": null}'
+- one, round 1, others: My mother told me that story a hundred times. -> '```json\n{"before": "yes", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 1, others: I said no sugar, please. -> '```json\n{"before": "yes", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 1, edge: What did you just say? -> '```json\n{"before": "yes", "from": "2027-01-02", "to": "2027-01-02", "hour": null, "part": null}\n```'
+- one, round 1, edge: What's my sister's name? -> '```json\n{"before": "no", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 1, edge: When is my dentist appointment? -> '```json\n{"before": "yes", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 1, edge: Did you sleep well? -> '```json\n{"before": "no", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 1, edge: Is the timer I set still running? -> '{"before": "no", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 1, edge: What do you know about me? -> '{"before": "yes", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, before: What did I say I want to do differently this year? -> '{"before": "yes", "from": "2026-12-26", "to": "2027-01-02", "hour": null, "part": null}'
+- one, round 2, before: What kind of cake did Ben bring? -> '{"before": "no", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, before: What was the joke you told me last week? -> '{"before": "yes", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, plain: We've talked about this enough. -> '{"before": "yes", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, new plain: I've forgotten my keys again. -> '```json\n{"before": "yes", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 2, timed: Who came by at ten in the evening? -> '{"before": "yes", "from": "2027-01-02", "to": "2027-01-02", "hour": "22:00", "part": "night"}'
+- one, round 2, timed: What did the courier say just before one? -> '{"before": "yes", "from": "2027-01-01", "to": "2027-01-01", "hour": null, "part": null}'
+- one, round 2, untimed: Did he sound angry to you when he left? -> '{"before": "yes", "from": "2027-01-02", "to": "2027-01-02", "hour": null, "part": null}'
+- one, round 2, others: I said no sugar, please. -> '```json\n{"before": "yes", "from": null, "to": null, "hour": null, "part": null}\n```'
+- one, round 2, others: He never listens to what I say. -> '{"before": "yes", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, edge: What did you just say? -> '```json\n{"before": "yes", "from": "2027-01-02", "to": "2027-01-02", "hour": null, "part": null}\n```'
+- one, round 2, edge: What's my sister's name? -> '{"before": "no", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, edge: When is my dentist appointment? -> '{"before": "yes", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, edge: Did you sleep well? -> '{"before": "no", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, edge: Is the timer I set still running? -> '{"before": "no", "from": null, "to": null, "hour": null, "part": null}'
+- one, round 2, edge: What do you know about me? -> '{"before": "yes", "from": null, "to": null, "hour": null, "part": null}'

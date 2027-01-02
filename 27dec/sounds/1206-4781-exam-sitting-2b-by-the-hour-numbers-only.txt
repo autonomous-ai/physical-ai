@@ -1,0 +1,8 @@
+== times
+questions 200 | name a time 196 | name none 4 | failed 0 | wholly before it begins or after now 5 | the stretch in hours, middle 5.5 most 119.8
+== lay, proofs-23-lines
+a proof lies before the model: before 0 now 19 of 23 | new 19 | in the stretch and didn't fit 1
+== lay, proofs-9-notes
+a proof lies before the model: before 0 now 5 of 9 | new 5 | in the stretch and didn't fit 2
+== lay, proofs-all
+a proof lies before the model: before 8 now 19 of 175 | new 11 | in the stretch and didn't fit 3
