@@ -620,3 +620,65 @@ fn an_empty_store_beside_one_set_aside_keeps_its_identity_after_a_crash() {
     assert_eq!(engine.store_id(), STORE);
     assert_eq!(engine.revision(), 9);
 }
+
+/// What the build in people's homes (30872, `time.rs`, `Deadline::check`) asks of a stored `every`: one it finds wrong makes
+/// it refuse the whole store, so that no alarm of the lamp sounds after the way back.
+fn holds_in_30872(repeat: &Value) -> bool {
+    let minute = |name: &str| {
+        let (hour, minute) = repeat[name].as_str()?.split_once(':')?;
+        Some(hour.parse::<i32>().ok()? * 60 + minute.get(..2)?.parse::<i32>().ok()?)
+    };
+    let step = (15..=1440).contains(&repeat["minutes"].as_u64().unwrap());
+    let (Some(from), Some(to), Some(time)) = (minute("from"), minute("to"), minute("time")) else {
+        return step;
+    };
+    let length = (to - from).rem_euclid(1440);
+    step && (length == 0 || (time - from).rem_euclid(1440) < length)
+}
+
+#[test]
+fn an_every_that_the_build_in_homes_would_refuse_is_stored_as_one_it_does_not_know() {
+    // It is 08:00.
+    let every = |minutes, window: Option<(&str, &str)>| When::Every {
+        minutes: Some(minutes),
+        hours: None,
+        from: window.map(|(from, _)| from.into()),
+        to: window.map(|(_, to)| to.into()),
+        zone: None,
+    };
+    for (when, kind) in [
+        (every(1, None), "every_wider"),
+        (every(14, None), "every_wider"),
+        (every(5, Some(("07:00", "18:00"))), "every_wider"),
+        // Its next time is the window's end.
+        (every(60, Some(("06:30", "08:30"))), "every_wider"),
+        (every(60, Some(("22:30", "08:30"))), "every_wider"),
+        (every(15, None), "every"),
+        (every(1440, None), "every"),
+        (every(60, Some(("08:30", "18:00"))), "every"),
+        (every(60, Some(("08:30", "08:30"))), "every"),
+    ] {
+        let (disk, request, response) = fixture(when.clone());
+        let bytes = disk.load().unwrap();
+        let value = snapshot(&disk);
+        let repeat = &value["items"][0]["deadline"]["repeat"];
+        assert_eq!(repeat["kind"], kind, "{when:?}: {repeat}");
+        assert_eq!(
+            holds_in_30872(repeat),
+            kind == "every",
+            "{when:?}: {repeat}"
+        );
+        // The way back to Brain v3: the same reminder, and nothing is written for it.
+        let mut engine = Engine::open(disk.clone(), "Etc/UTC", &now(0), FRESH).unwrap();
+        assert_eq!(engine.set_aside(), None);
+        assert_eq!(engine.answer(request, &now(0)).unwrap(), response);
+        assert_eq!(engine.counts(&now(0)), (1, 0, 0), "{when:?}");
+        assert_eq!(disk.load().unwrap(), bytes);
+        // One that is stored under the old name already is read too.
+        let mut older = value.clone();
+        older["items"][0]["deadline"]["repeat"]["kind"] = json!("every");
+        replace(&disk, &older);
+        let engine = Engine::open(disk.clone(), "Etc/UTC", &now(0), FRESH).unwrap();
+        assert_eq!(engine.counts(&now(0)), (1, 0, 0), "{when:?}");
+    }
+}

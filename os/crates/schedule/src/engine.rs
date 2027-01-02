@@ -26,6 +26,8 @@ mod stored;
 /// so in its own item: an older build must fail to read that item, never misread it. A new enum value or
 /// another shape does; an optional field that would change what is done or when has to stand inside such a
 /// one ([`Content`] refuses a field it doesn't know). Other optional metadata may be added freely.
+/// So may no bound grow under its old name: that build reads such an item, finds it wrong and refuses the
+/// whole store ([`stored::WIDER_EVERY`]).
 /// 2: a reminder every so many minutes or hours (`Repeat::Every`).
 /// 3, 4 and 5: builds of 24 to 26 December wrote them for a skill, a page's own time and a list of days.
 const SCHEMA: u32 = 5;
@@ -243,7 +245,10 @@ struct Item {
     request_id: String,
     // Keep the ordinary deadline readable on a downgrade. The next
     // non-skipped occurrence is derived on load and after each change.
-    #[serde(deserialize_with = "stored::deadline")]
+    #[serde(
+        deserialize_with = "stored::deadline",
+        serialize_with = "stored::write_deadline"
+    )]
     deadline: Deadline,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     skipped: Vec<Omission>,
