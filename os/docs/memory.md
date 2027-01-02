@@ -252,15 +252,70 @@ They start with `--bus-root`.
   person's page (a room's line: who was seen saying it, every person's when
   nobody was) dated that day or later (or with no date), that shares one of the record's
   distinctive words (`search::content_words`, without the observation
-  writer's openers). Every other line stays, routines among them unless one
-  carries it. A record with no distinctive word ("Stop.") can't be told by
-  its words: its day's page goes, and its person's notes of that day, as
-  #8031 rules for kept things. The pages are
+  writer's openers, never only those: "I like it." would take every "Likes
+  ..." line). A heard line's words are those past the lamp's call
+  (`search::past_call`, the rule of #13449's `past_address`: "Hey Lamp, my
+  coat is blue." is "my coat is blue."), since every heard line begins with
+  it: its "hey" and "lamp" took every line with either word ("Likes the desk
+  lamp dim") on that day's page and every later one, and on the person's
+  page. "lamp" past the call is a word as any other.
+  Every other line stays, routines among them unless one
+  carries it. A line's words are read past its own day or time ("-
+  2026-10-13", "- 10:04 to 10:05, 2 times:"), so a date's "2026" or "N
+  times" never matches. The words the person said past the call, and a
+  kept thing's or an observation's own text (the person's content), reach
+  that day and every later one, a number of three digits or more among
+  them: forgetting "the camping stove is in the blue trunk" takes a line
+  about the blue trunk three days on. So does a bare number of three digits
+  or more in the lamp's reply ("Orla said the gate code is 4417." takes
+  "Gate code is 4417 now" three days on), but not a part of a formatted one
+  ("30.000", "1,000", "12:30") nor a year (1900 to 2099: "On March 3,
+  2027."), which stay with the reply's other words. Other words only the lamp's reply has
+  reach only the time of it: a day's page line whose time
+  touches the window below, and a note on the person's page dated ten
+  minutes before it, its own day or the next. A reply's filler ("rồi",
+  "set", "off", "bạn") once took every later line of everyone's. So for
+  "Lamp ơi, bật đèn" / "Dạ, em bật đèn rồi nhé.", "bật" and "đèn" are heard
+  and take Bram's "bật đèn phòng khách" three days on, while "Bram về nhà
+  rồi" that afternoon stays. A number of one or two digits counts only when
+  the person said it, past the call ("Hey Lamp, 42."), never from the
+  lamp's reply or a kept thing's text, and only on the days of its time: a
+  day's page of the days its window touches, and a note on the person's
+  page dated ten minutes before it, its own day or the next. So "Hey Lamp,
+  42." / "OK." takes the lines with 42 that day, a note written later too,
+  and "set 7 alarms" never takes a later day's "bus 7". A reply's "42"
+  ("Hey Lamp." / "OK, 42.") is no word: the time rule below covers it. A
+  record with no word or number of the person's ("OK.", "Hey Lamp, no." /
+  "Okay.", "Hey Lamp, I like it." / "Great!": a reply's own words don't stop
+  the window) can't be told by its words (#8031): a day's page loses the
+  lines whose time ("- HH:MM", or "- HH:MM to HH:MM, N times:") touches
+  ten minutes before it to five after, read minute by minute (a clock put
+  back an hour reads both hours), on the day before or the next too across
+  midnight; a "- " line with no such time on those days goes. Its person's
+  page (every person's for the room's) loses the notes of those days, which
+  have only a day. A line whose last time is before its first (a clock put
+  back between them) runs to the day's end. The day's page is everyone's,
+  so the whole day once went for one "OK.", other people's notes with it. A
+  note written after those five minutes stays: a trade-off, not a measure.
+  Known limits: under `--zone system`, a zone changed since a note was
+  written is read in the new one; and a night's writer that dates its note
+  of a day the day after keeps that day's reply words and short numbers
+  only on a person's page (dated the next day), not on the next day's page;
+  a name only the lamp's reply has ("Orla said ...") reaches only the time of
+  it, since a reply's capitals can't tell a name from a sentence's first
+  word or "Lamp"; and a record with no word or number reaches its person's
+  notes of the days its window touches only, not the next day's as a reply
+  word or a short number does.
+  Only an exchange that was nothing but the call, with no word or number in
+  the reply ("Hey Lamp." / "Hi!"), carries nothing a page could hold: it
+  takes no line ("Hey Lamp." / "OK, 42." does). The zone is read once for
+  a forget, and the time of a record only when it has a reply's word or
+  none at all. The pages are
   written only from `memory/note`, `memory/routines` and `pai-learn`, never
   rebuilt from the store, so nothing else is lost. Without the records (the
   legacy store) every day's and person's page goes.
-  A record's words come from what the person said and the lamp's reply
-  alike, so an unrelated line sharing a word of the reply goes too: too much,
+  An unrelated line that shares a word the person said, or a bare long
+  number of the lamp's reply, goes too: too much,
   by choice, rather than too little. A forget tries every page: one that
   isn't text (half a letter a power cut left) can't be shown not to hold the
   line, so it goes, and any other error is told after the last page. When

@@ -1847,7 +1847,21 @@ số ít) bị quên như `forget {id}` của một lượt nói, cùng những 
 `{ok:true,removed}`, số lượt nói. Tất cả bị xóa trong một giao dịch, lần
 lượt từng lượt như lệnh quên riêng của nó: một lần commit, nên quên sau một
 cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp mất ~15 s khi
-mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Một lượt nói mà
+mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Lời nghe được
+đọc sau lời gọi đèn (`search::past_call`, luật mà từ trên trang của một lần
+quên cũng theo): câu nghe được nào cũng mở đầu "Hey Lamp, ...", nên quên
+theo [lamp] đã xóa mọi lượt nói người đó từng có. "Hey Lamp, my desk lamp
+flickers." vẫn nêu tên nó, còn câu chỉ có lời gọi ("Hey Lamp.") không nêu
+gì: nếu chỉ khớp nhờ lời đáp ("Your desk lamp is on.") thì lời đáp bị xóa và
+câu được ghi lại đúng như đã nghe, cả lời gọi (`kept_lines`). "ổi" ngay sau
+tên là từ của chính câu, không phải "ơi" của lời gọi ("Hey Lamp ổi để ở
+đâu?" bị xóa khi quên theo [ổi]), còn "ơi" của lời gọi, cùng chữ khi bỏ dấu,
+không xóa câu nào ("Lamp ơi, my coat is blue." được giữ). `forget_about` của căn phòng cũng đọc lời
+nghe của nó như vậy
+(`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`,
+`a_call_only_line_found_by_its_reply_keeps_the_line_as_heard`,
+`a_word_after_the_name_that_folds_like_oi_is_the_lines_own`).
+Một lượt nói mà
 lời nghe không có từ nào của bất kỳ chủ đề nào (mỗi từ được tìm như phép
 khớp tìm nó), chỉ khớp nhờ lời đáp của đèn, thì mất lời đáp và giữ lời nghe
 (`line_of`; Jade, 30/12: lời đáp cho "my husband drives a red Fiat"
@@ -2610,6 +2624,66 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
 - Một lần quên làm trống chúng trước khi báo `memory/forgot`, và mỗi chủ đề ghi
   dấu của lần quên mới nhất (`forgot`, giống `memory/pages`), để chương trình đã
   lỡ sự kiện đó vẫn biết.
+- Một lần quên lấy đi khỏi trang của ngày và trang của người những dòng mang từ
+  đặc trưng của điều đã bị xóa (chi tiết: [memory.md](../memory.md), "Forgotten
+  with the store"), không tính các động từ mở đầu của người viết quan sát, và
+  không bao giờ chỉ dùng chúng ("I like it." sẽ xóa mọi dòng "Likes ..."). Từ
+  của một câu nghe được tính sau lời gọi đèn (`search::past_call`, theo luật
+  `past_address` của #13449: "Hey Lamp, my coat is blue." là "my coat is
+  blue."), vì câu nghe được nào cũng mở đầu như vậy: "hey" và "lamp" của lời gọi
+  từng xóa mọi dòng có một trong hai từ ("Likes the desk lamp dim") trên trang
+  của ngày đó và mọi ngày sau, và trên trang của người. Từ của một dòng được đọc
+  sau ngày hay giờ của chính dòng đó ("- 2026-10-13", "- 10:04 to 10:05, 2
+  times:"), nên "2026" của ngày tháng hay "N times" không bao giờ khớp. Từ mà
+  chính người đó nói sau lời gọi, và lời của chính một điều đã giữ hay một quan sát
+  (nội dung của người đó), với tới ngày đó và mọi ngày sau, kể cả một số có từ ba
+  chữ số trở lên: quên "the camping stove is in the blue trunk" thì xóa một dòng
+  về cái rương xanh ba ngày sau. Một số trơn có từ ba chữ số trở lên trong câu trả
+  lời của đèn cũng vậy ("Orla said the gate code is 4417." xóa "Gate code is 4417
+  now" ba ngày sau), nhưng không phải một phần của số có định dạng ("30.000",
+  "1,000", "12:30") hay một năm (1900 đến 2099: "On March 3, 2027."): những số đó
+  đi cùng các từ khác của câu trả lời. Những từ khác chỉ có trong câu trả lời của đèn chỉ với tới
+  thời điểm đó: một dòng trên
+  trang của ngày có giờ chạm khoảng thời gian dưới đây, và một ghi chú trên trang
+  của người đó có ngày của mười phút trước, của chính ngày đó hoặc ngày hôm sau.
+  Trước đây những từ đệm của câu trả lời ("rồi", "set", "off", "bạn") đã xóa mọi
+  dòng về sau của mọi người. Vì vậy với "Lamp ơi, bật đèn" / "Dạ, em bật đèn rồi
+  nhé.", "bật" và "đèn" là lời nghe được nên xóa "Bram bật đèn phòng khách" ba
+  ngày sau, còn "Bram về nhà rồi" chiều hôm đó thì còn. Một số chỉ có một hay hai
+  chữ số chỉ được tính khi chính người đó nói nó, sau lời gọi ("Hey Lamp, 42."),
+  không bao giờ lấy từ câu trả lời của đèn hay lời của một điều đã giữ, và chỉ trên
+  những ngày của thời điểm đó: trang của những ngày mà khoảng thời gian của nó chạm
+  tới, và ghi chú trên trang của người đó có ngày của mười phút trước, của chính
+  ngày đó hoặc ngày hôm sau. Vì vậy "Hey Lamp, 42." / "OK." xóa các dòng có 42
+  trong ngày đó, kể cả ghi chú viết sau, còn "set 7 alarms" không bao giờ xóa "bus
+  7" của một ngày sau. Số "42" trong câu trả lời ("Hey Lamp." / "OK, 42.") không
+  phải là từ: luật thời gian dưới đây lo phần đó. Điều đã xóa không có từ hay con
+  số nào của người đó ("OK.", "Hey Lamp, no." / "Okay.", "Lamp ơi, không." / "Dạ
+  vâng.", "Hey Lamp, I like it." / "Great!": từ riêng của câu trả lời không chặn
+  khoảng thời gian) thì theo luật
+  #8031: trang của ngày mất những dòng có giờ ("- HH:MM" hoặc "- HH:MM to HH:MM, N
+  times:") chạm khoảng từ mười phút trước đến năm phút sau điều đó, đọc từng phút
+  một (đồng hồ lùi một giờ thì đọc cả hai giờ), cả trên ngày hôm trước hay ngày hôm
+  sau khi qua nửa đêm; một dòng "- " không có giờ như vậy trên những ngày đó cũng
+  bị xóa. Trang của người đó (của mọi người với câu của phòng) mất các ghi chú của
+  những ngày đó, vì ghi chú chỉ có ngày. Một dòng có giờ cuối trước giờ đầu (đồng
+  hồ lùi giữa hai lần) được coi là kéo dài đến hết ngày. Trang của ngày là của mọi
+  người, nên trước đây chỉ một "OK." đã xóa cả ngày, cùng ghi chú của người khác.
+  Ghi chú viết sau năm phút đó thì còn: đó là một sự đánh đổi, không phải một số
+  đo. Giới hạn đã biết: với `--zone system`, múi giờ đổi sau khi ghi chú được viết
+  thì được đọc theo múi mới; và một chương trình viết ban đêm ghi ngày hôm sau cho
+  ghi chú về một ngày thì từ của câu trả lời và số ngắn của ngày đó chỉ được xóa
+  trên trang của người (ngày hôm sau), không trên trang của ngày hôm sau; một cái
+  tên chỉ có trong câu trả lời của đèn ("Orla said ...") chỉ với tới thời điểm
+  đó, vì chữ hoa trong câu trả lời không phân biệt được tên với chữ đầu câu hay
+  "Lamp"; và một điều đã xóa không có từ hay con số nào chỉ với tới ghi chú của
+  người đó vào những ngày mà khoảng thời gian chạm tới, không tới ghi chú ngày hôm
+  sau như từ của câu trả lời hay số ngắn. Chỉ một
+  lượt nói không có gì ngoài lời gọi, câu trả lời không có từ hay con số nào ("Hey
+  Lamp." / "Hi!"), không mang gì một trang có thể giữ: nó không xóa dòng nào ("Hey
+  Lamp." / "OK, 42." thì có). Múi giờ được đọc một lần cho mỗi lần quên, và thời
+  điểm của một điều đã xóa chỉ được tính khi nó có từ của câu trả lời hoặc không có
+  gì cả.
 - Chỉ ở trên đèn, và không skill nào được đọc.
 
 ## Dịch vụ bộ nhớ
