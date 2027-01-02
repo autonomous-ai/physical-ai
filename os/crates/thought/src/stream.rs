@@ -3627,7 +3627,7 @@ impl Stream {
         }
     }
 
-    /// Its page of what was, for the talk (contract 0.NNN): a line of others is gone from the world's list after some four minutes, and
+    /// Its page of what was, for the talk (contract 0.621): a line of others is gone from the world's list after some four minutes, and
     /// asked "what did they talk about?" the talk had nothing else of it (2 January, #13470).
     fn page(&self) -> Option<pai_msgs::MindPage> {
         let page = (self.conversation.summary.as_ref()).filter(|page| !page.withheld)?;
