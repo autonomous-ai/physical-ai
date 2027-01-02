@@ -67,6 +67,9 @@ def made_up_reply(asked):
     if "<observations>" in str(asked["messages"][0]["content"]):
         said = re.findall(r"^\W*(?:User|Assistant)?\W*(?:\([^)]*\))?\W*([\w-]+: .+)$", words, re.M)
         return "<observations>\n" + "\n".join(f"* {line}" for line in said or ["nothing said"]) + "\n</observations>"
+    if '"memory list"' in words:  # MemOS; its own example stands in front of what was said
+        said = [f"{who} said: {what}" for who, what in re.findall(r"^\W*(?:user|assistant): (?:\[[^\]]+\]: )?([\w-]+): (.+)$", words.rpartition("Conversation:")[2], re.M)]
+        return json.dumps({"memory list": [{"key": line[:30], "memory_type": "LongTermMemory", "value": line, "tags": []} for line in said], "summary": " ".join(said)})
     new = re.findall(r"^\s*\[(F\d+)\] (.+?)(?: \(mentioned_at.*)?$", words, re.M)
     if new:  # Hindsight's folding: each fact is a new one; a fact left out would be asked again and again, alone
         return json.dumps({"facts": [{"fact_id": name, "about": "", "kind": "lasting", "existing": [], "adds": "yes", "new": [what],
