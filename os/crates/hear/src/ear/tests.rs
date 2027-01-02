@@ -1595,7 +1595,10 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     sounds(&room);
     room.hears(1_000, true);
     room.hears(700, false);
-    assert_eq!(room.over().words.as_deref(), Some("words over its voice"));
+    let over = room.over();
+    assert_eq!(over.words.as_deref(), Some("words over its voice"));
+    let before_us = over.start_us - over.read_from_us.expect("it says from when on");
+    assert!((1_000_000..=3_000_000).contains(&before_us), "{before_us}");
 
     sounds(&room);
     room.hears(500, true);
@@ -1608,7 +1611,9 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     room.hears(2_000, false);
     room.hears(1_000, true);
     room.hears(700, false);
-    assert_eq!(room.over().words.as_deref(), Some("words over its voice"));
+    let over = room.over();
+    assert_eq!(over.words.as_deref(), Some("words over its voice"));
+    assert_eq!(over.read_from_us, None, "as any line");
 }
 
 /// Whoever judges whether they have finished is told how it sounded, with the words at the pause. The line itself goes without:
