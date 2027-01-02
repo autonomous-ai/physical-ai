@@ -202,12 +202,7 @@ impl Grey {
 
     /// How alike the outlines about `at` are to the other picture's, which lies `right` and `down` of this one: 1 the same, 0 nothing. Never the light: a light mug before a light wall
     /// changes no cell by enough, and its edge is there or isn't. None where too little of both is there to say.
-    fn outline(
-        &self,
-        other: &Self,
-        (right, down): (isize, isize),
-        at: (f32, f32),
-    ) -> Option<f32> {
+    fn outline(&self, other: &Self, (right, down): (isize, isize), at: (f32, f32)) -> Option<f32> {
         let window = |at: f32, most: usize, by: isize| {
             let (at, most) = ((at * most as f32).round() as isize, most as isize);
             let from = (at - AROUND).max(1).max(1 - by);
