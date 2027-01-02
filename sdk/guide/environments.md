@@ -32,8 +32,8 @@ pai env replay
 ```
 
 With a connection, `pai env ls` ends with the rooms that count for your total,
-each with the command that opens it. `--trust` lets a room's own code run on
-your computer.
+each with its command. The first time you open one from the site, `pai` says who
+made it and that it runs their code on your computer, and how to go on.
 
 Enable sound in the viewer. Read `PROBLEM.md` for the challenge, `TOPICS.md`
 for messages and `AGENTS.md` for the programming loop. Edit `main.py` to change
