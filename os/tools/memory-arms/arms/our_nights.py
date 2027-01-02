@@ -11,6 +11,8 @@ Only the form is turned here. **The pages, the pieces, the two readings, the tim
 - `settle` writes whatever days are over, `ask` is one short call for the time and then the search. 200 things at most, as in the sitting.
 - A question's `ms` has the start of the meaning's program in it, and the reading of all files: as slow as the test is, not as a lamp would be.
 - Which lines a night's line came from isn't known, so `ids` are those of today's lines alone. A forget isn't tried: "cannot".
+NIGHTS_WHOLE=1, a second row and not a setting of the first: no search and no call for the time, **everything the nights wrote, and today's lines, lie before the model in order of time.** It tells what the search loses from what
+the writing loses. Everything else is the same, and with NIGHTS_KEPT the nights are the very same too.
 NIGHTS_KEPT names a file of pieces written before, for a run that broke off: a piece is known by its very words, so none is asked twice."""
 import contextlib, json, os, pathlib, sys, tempfile
 
@@ -22,6 +24,8 @@ import all_that_was as third
 import answer
 import at_that_time as time_of
 import by_night
+
+WHOLE = os.environ.get("NIGHTS_WHOLE") == "1"
 
 
 class Nights:
@@ -59,6 +63,8 @@ class Nights:
         self.over = today
         self.now = sorted(self.nights + [thing for thing in self.lines if self.day(thing) == today], key=lambda thing: thing["at"])
         time_of.write(self.at("now"), self.now)
+        if WHOLE:
+            return
         self.means([thing for thing in self.now if third.mark(thing["text"]) not in self.meant], [], "vectors")
         self.meant |= {third.mark(thing["text"]) for thing in self.now}
 
@@ -75,6 +81,8 @@ class Nights:
         if not self.lines:
             self.lost["asked before anything was"] += 1
             return {"found": "", "ids": []}
+        if WHOLE:
+            return {"found": third.block("from all these days, everything you have:", self.now), "ids": sorted({name for thing in self.now for name in thing["rows"]})}
         row = {"id": 1, "q": asked["text"], "now_ms": asked["at_ms"], "standing": "", "standing_rows": [], "thinking_back": [], "rows": [], "whose": {}, "ms": 0}
         time_of.write(self.at("found"), [row])
         time_of.write(self.at("began"), [{"at": self.lines[0]["at"]}])
@@ -98,7 +106,7 @@ def serve(arm, asks, out):
         elif op == "ask":
             said = arm.ask(asked)
         elif op == "about":
-            said = {"name": "our_nights", "version": "the exam's fourth sitting", "settings": {"told": third.MOST, "of the time asked about": third.WITHIN, "letters a piece": by_night.MOST,
+            said = {"name": "our_nights", "version": "the exam's fourth sitting", "settings": {"told": "everything" if WHOLE else third.MOST, "of the time asked about": None if WHOLE else third.WITHIN, "letters a piece": by_night.MOST,
                     "embeddings": "the memory's own", "model": os.environ["MODEL"]}}
         elif op == "look":
             said = {"cannot": "no look", "lost": arm.lost}
@@ -109,6 +117,7 @@ def serve(arm, asks, out):
 
 
 def test():
+    global WHOLE
     monday = 1798423200000  # 28 December 2026, 9:00
     line = lambda n, hours, who, text: {"id": f"m{n}", "at_ms": monday + round(hours * 3_600_000), "who": who, "text": text}  # noqa: E731
     asked = []
@@ -139,6 +148,16 @@ def test():
         assert " camera: Jake takes the scissors" in got[7]["found"]
         assert "from Monday, 28 December, 08:00 to Monday, 28 December, 09:30" in got[7]["found"] and "the time they ask about" not in got[9]["found"]
         assert len(asked) == 2 and "09:00:00 Ana / lead said: I'll put" in asked[0] and "you said: It will rain." in asked[0] and "someone arrived" not in asked[0], "written once, and today not yet"
+        WHOLE, out = True, tempfile.TemporaryFile("w+")
+        (pathlib.Path(folder) / "whole").mkdir()
+        os.environ["NIGHTS_KEPT"] = str(pathlib.Path(folder) / "arm/pieces")
+        arm = Nights(pathlib.Path(folder) / "whole", "no program", call, lambda _: 1 / 0)
+        with contextlib.redirect_stdout(sys.stderr):
+            serve(arm, map(json.dumps, [{"op": "load", "lines": first}, {"op": "load", "lines": later}, {"op": "settle"}, ask]), out)
+        out.seek(0)
+        (*_, got) = [json.loads(row) for row in out]
+        assert len(asked) == 2, "the nights that are there aren't written again"
+        assert [line.strip()[11:] for line in got["found"].splitlines() if line.startswith("  - ")] == ["Ana put the green bottle by the door", "you said it would rain", "someone arrived", "camera: Jake takes the scissors"], got
     print("test ok")
 
 
@@ -148,6 +167,6 @@ if __name__ == "__main__":
     elif len(sys.argv) == 2:
         os.umask(0o077)
         out, sys.stdout = sys.stdout, sys.stderr  # the sitting's scripts print their counts
-        serve(Nights(sys.argv[1], os.environ["EXAM_EMBED"]), sys.stdin, out)
+        serve(Nights(sys.argv[1], os.environ.get("EXAM_EMBED") if WHOLE else os.environ["EXAM_EMBED"]), sys.stdin, out)
     else:
         sys.exit(__doc__)
