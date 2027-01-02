@@ -207,6 +207,7 @@ export class Robot {
     this._publishing = new Map(); // topic -> {channel, latest}
     this._waiters = new Set(); // functions run at each advertise, to wait for a topic
     this._ids = 0;
+    this._stamp = null; // the robot's clock as last read here, and when it came (Glow's _clock)
     this._closed = null; // the error that ended the connection, once it ended
     this._gotServices = false;
     this._ws = new WebSocket(url, wire.SUBPROTOCOL);
@@ -250,18 +251,25 @@ export class Robot {
     const kind = this._kind(topic);
     if (kind === "event") return null;
     const listened = this._topics.get(topic);
-    if (kind === "latest" && listened?.last !== undefined) return listened.last;
+    if (kind === "latest" && listened?.last !== undefined) return this._clockIn(topic, listened.last, listened.lastAt);
     await this._appear(topic, deadline);
     if (this._kind(topic) === "event") return null;
     const inbox = this._attach(topic, 1);
     try {
-      return await inbox.take(deadline);
+      return this._clockIn(topic, await inbox.take(deadline), performance.now());
     } catch (error) {
       if (error instanceof Timeout) return null;
       throw error;
     } finally {
       this._detach(inbox);
     }
+  }
+
+  /** `value`, a kept value that came at `came`: the robot's clock in it is kept for a light asked for while the robot is silent. */
+  _clockIn(topic, value, came) {
+    const stamp = topic === "expression/state" ? value?.stamp : null;
+    if (stamp?.clock_id && Number.isInteger(stamp.at_us)) this._stamp = { clock_id: stamp.clock_id, at_us: stamp.at_us, came };
+    return value;
   }
 
   /**
@@ -486,6 +494,7 @@ export class Robot {
         return;
       }
       listened.last = value;
+      listened.lastAt = performance.now();
       for (const inbox of listened.inboxes) inbox.offer(value);
     } else if (op === wire.SERVICE_CALL_RESPONSE) {
       const { call, payload } = wire.serviceCallResponse(data);
@@ -685,12 +694,17 @@ export class Glow {
   }
 
   async _clock() {
+    // Read anew each time: this computer's own clock may have stood still in between, asleep. Only
+    // while the robot is silent is the last one read on this connection counted on instead.
     const state = await this._robot.latest("expression/state", { timeout: 2 });
     const stamp = state?.stamp;
-    if (!stamp?.clock_id || !Number.isInteger(stamp.at_us)) {
-      throw new ServiceError("light/request needs the robot's clock from expression/state, which it does not say");
+    const kept = this._robot._stamp;
+    const fresh = Boolean(stamp?.clock_id) && Number.isInteger(stamp.at_us);
+    if (!kept) {
+      if (fresh) return stamp;
+      throw new ServiceError("light/request needs the robot's clock from expression/state, and none came");
     }
-    return stamp;
+    return { clock_id: kept.clock_id, at_us: kept.at_us + Math.round((performance.now() - kept.came) * 1000) };
   }
 
   async _ask() {

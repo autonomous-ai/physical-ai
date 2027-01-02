@@ -465,11 +465,7 @@ def test_move_says_when_the_body_dropped_it_and_why(capsys, bridge, at):
     assert (code, err) == (1, "pai: the body dropped move: busy, skill\n")
     body.why = body.reason = None  # a new name past the body's 64 is dropped so, on a body before #8999
     code, _, err = run_cli(capsys, "move", LOOK, "--robot", registered(at))
-    assert (code, err) == (1, (
-        "pai: the body dropped move: the body gave no reason; maybe this name is new to it and it keeps 64 move names "
-        "already, dropping each new one: if so, reuse a move's name, or restart the body (a restarted body starts "
-        "folded, and stands for its first gesture)\n"
-    ))
+    assert (code, err) == (1, "pai: the body dropped move, and didn't say why\n")
     body.why = 'dropped: move "move": 64 moves of other names were sent already, none of a new name until the body restarts'
     code, _, err = run_cli(capsys, "move", LOOK, "--robot", registered(at))
     assert (code, err) == (1, (

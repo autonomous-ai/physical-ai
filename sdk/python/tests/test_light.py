@@ -117,7 +117,7 @@ def test_a_light_held_long_is_asked_again_and_given_back_at_its_blocks_end(bridg
     with conn.light("warm", 3, source="skill:moth", priority="conversation") as glow:
         until(lambda: len(asked(bridge)) >= 3)
         assert glow.held
-    until(lambda: asked(bridge)[-1]["claim"]["until_us"] < 5_000_000_000 + 200_000)  # given back
+    until(lambda: asked(bridge)[-1]["claim"]["until_us"] < asked(bridge)[-2]["claim"]["until_us"] - 100_000)  # given back: until now
     count = len(asked(bridge))
     last = asked(bridge)[-1]["claim"]
     # Its own claim on the ring, named for its owner, this run and its number.
@@ -150,6 +150,68 @@ def test_a_light_the_lamp_cant_show_is_refused_before_anything_is_sent(bridge, c
 def test_a_lamp_with_no_clock_says_so(bridge, conn):
     with pytest.raises(pai.ServiceError, match="says no clock"):
         conn.light("warm", 3)  # this fake lamp has no expression/state
+
+
+def silent(bridge) -> None:
+    """Expression says nothing for a while: its topic stays, its last value has lapsed."""
+    with bridge.lock:
+        bridge.kept.pop("expression/state")
+
+
+def claimed(bridge) -> dict:
+    until(lambda: asked(bridge))
+    return asked(bridge)[-1]["claim"]
+
+
+def test_a_light_asked_for_while_the_lamp_is_silent_counts_on_from_the_clock_it_said(bridge, conn):
+    # 2 Jan, knock_thought: the lamp was silent for a second as it was knocked on, and the kit said
+    # it had no clock, though the program had read it at its start.
+    FakeBody(bridge).known_to(conn)
+    before = time.monotonic()
+    assert conn.latest("expression/state")["stamp"]["at_us"] == 5_000_000_000  # the program's own read
+    silent(bridge)
+    glow = conn.light("purple", 3, seconds=20, wait=False)
+    passed = time.monotonic() - before
+    claim = claimed(bridge)
+    assert claim["clock_id"] == "boot-1203"
+    assert passed >= 1.0  # it did wait for a newer one first
+    # 10 s at most from now by the lamp's clock: what has passed since is counted.
+    assert 5_010_000_000 + 0.9e6 <= claim["until_us"] <= 5_010_000_000 + passed * 1e6
+    glow.release()  # and is given back in the silence too
+    until(lambda: len(asked(bridge)) == 2)
+    assert asked(bridge)[-1]["claim"]["until_us"] < claim["until_us"] - 7_000_000
+
+
+def test_a_clock_listened_to_that_fell_silent_is_counted_on_from_when_it_came(bridge, conn):
+    FakeBody(bridge).known_to(conn)
+    with conn.listen("expression/state") as states:
+        next(iter(states))
+        time.sleep(0.5)  # silent since
+        conn.light("purple", 3, seconds=20, wait=False)
+        assert claimed(bridge)["until_us"] >= 5_010_000_000 + 0.45e6
+
+
+def test_a_computer_that_slept_asks_by_the_lamps_clock_now_never_by_the_one_kept(bridge, conn):
+    # A laptop's own clock stands still while it sleeps: the one kept, counted on, would lag by the
+    # whole night, and its lights would have lapsed before they were asked for. So a fresh one goes first.
+    FakeBody(bridge).known_to(conn)
+    conn.light("purple", 3, seconds=0.05, wait=False)  # the clock is kept
+    assert claimed(bridge)["until_us"] < 5_001_000_000
+    night = 8 * 3600 * 1_000_000
+    with bridge.lock:  # eight hours on the lamp, a moment here
+        state = bridge.kept["expression/state"]
+        bridge.kept["expression/state"] = dict(state, stamp=dict(state["stamp"], at_us=5_000_000_000 + night))
+    conn.light("red", 3, seconds=20, wait=False)
+    until(lambda: asked(bridge)[-1]["light"]["colour"] == "red")
+    assert asked(bridge)[-1]["claim"]["until_us"] >= 5_010_000_000 + night
+
+
+def test_a_lamp_silent_from_the_start_is_said_to_be_silent_not_without_a_clock(bridge, conn):
+    FakeBody(bridge).known_to(conn)
+    silent(bridge)
+    with pytest.raises(pai.ServiceError, match="the robot was silent just now .*try again"):
+        conn.light("warm", 3)
+    assert asked(bridge) == []
 
 
 class Ring:
