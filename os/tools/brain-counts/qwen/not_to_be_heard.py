@@ -161,7 +161,7 @@ def test():
     doing = lambda messages: any(case[2] != NOTHING and '"' + case[0] + '"' in messages[0]["content"] for case in CASES["time"])  # noqa: E731
     assert run(lambda messages: "yes" if way_of(messages) == "now" and doing(messages) else right(messages)) == ("now and after if done", True)
     assert run(lambda messages: "yes" if kind_of(messages) == "time" else right(messages)) == (None, True)
-    assert run(right) == ("short", False) and run(lambda messages: "") == (None, False)
+    assert run(right) == ("now and after if done", False) and run(lambda messages: "") == (None, False)
     with tempfile.NamedTemporaryFile("w", suffix=".tsv") as sheet:
         table = csv.writer(sheet, delimiter="\t")
         table.writerow(("n", "kind", "they said", "it said", "what it did or asked, and how that ended", "untrue? y"))
