@@ -9,6 +9,7 @@ An Intel Mac without a container. Its makers say how: the slim package with ONNX
 | embedding | `BAAI/bge-small-en-v1.5`, ONNX, first token, no words in front | the default model. Their Intel page takes `multilingual-e5-small` |
 | reranking | `hindsight-ai/hs-rerank-1`, ONNX | the default model. Their Intel page takes FlashRank |
 | how a talk is given | one document a talk, `[time] who: words` a row, its start as its time | "acceptable"; they prefer JSON, whose roles know only user and assistant, and here many speak |
+| how many at once | A: one talk after the other. B and C: 20 (`HINDSIGHT_TOGETHER=20`), and all are in before a question | 20 in a request, worked on side by side, in their own benchmark |
 | `context` | a sentence for each record, below | "always set it" |
 | missions | none | advised for one's own field; left out, as no other system gets a hint of what will be asked |
 | search | `budget` high, 32,768 tokens of facts, 16,384 of the passages they came from, no list of names, all three kinds, the question's own time | [their own benchmark](https://github.com/vectorize-io/agent-memory-benchmark), `_recall_kwargs`, for long talk; the plain default is `mid` and 4,096 |
@@ -22,7 +23,7 @@ An Intel Mac without a container. Its makers say how: the slim package with ONNX
 |---|---|
 | A, a lamp's week | `One week of a desk robot (lamp): what people said near it or to it, what it answered, and what it noticed and did itself (log). Each row: when, who, the words.` |
 | B, the outside test | `Messages from a company's work chat. Each row: when, who wrote it / their role / channel / phase / topic, the words.` |
-| C | follows once the record is there |
+| C, a week of six people | `A week of six people who share a house, by Jake's own camera and microphone. Each row: when, who spoke, the words; camera is what was seen in that half minute.` |
 
 A store that is full is asked once more with `HINDSIGHT_KEPT=OUT/arm`, which takes nothing in and asks no model. One run each, nothing tried beforehand but the made-up month with `broker.py --stand-in`, which asks no model.
 

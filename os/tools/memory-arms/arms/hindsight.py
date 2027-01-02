@@ -6,6 +6,7 @@
                             container, from its own package with the database inside, under `sandbox-exec` with SANDBOX
     HINDSIGHT_KEPT=OUT/arm  asks a store that an earlier run has filled and takes nothing in; no program may still be on it
     HINDSIGHT_API_DATABASE_URL  a database that stands already, for the same
+    HINDSIGHT_TOGETHER=20   gives so many talks at once and lets it work on them side by side, as its makers do; before a question all are in
     HINDSIGHT_CONTEXT       what the record is, in a sentence, as its makers ask for with every talk
 
 It is asked as its makers ask it over long talk in their own benchmark (`_recall_kwargs`, vectorize-io/agent-memory-benchmark), and tells each
@@ -28,6 +29,7 @@ NETWORK = os.environ.get("HINDSIGHT_NETWORK", "memory-arms")
 OUTSIDE = "import socket; socket.create_connection(('1.1.1.1', 443), 4)"
 CONTEXT = os.environ.get("HINDSIGHT_CONTEXT", "What was said to a desk robot (`lamp`) and what it answered. Each row: when, who said it, the words.")
 ASK = {"budget": "high", "max_tokens": 32768, "include": {"entities": None, "chunks": {"max_tokens": 16384}}}
+TOGETHER = int(os.environ.get("HINDSIGHT_TOGETHER", "1"))
 KEPT = os.environ.get("HINDSIGHT_KEPT")
 # The image's two models, run by ONNX Runtime: an Intel Mac has no PyTorch new enough. BGE takes no words in front and is read at its first token.
 ONNX = {"EMBEDDINGS_PROVIDER": "onnx", "EMBEDDINGS_ONNX_MODEL_ID": "BAAI/bge-small-en-v1.5", "EMBEDDINGS_ONNX_POOLING": "cls",
@@ -58,6 +60,7 @@ class Hindsight:
                     "HINDSIGHT_API_LLM_TRACE_DETAIL": "metadata",
                     "HINDSIGHT_API_BANK_STATS_CACHE_TTL_SECONDS": "0",  # `settle` reads these counts; kept for 60 s, they made a forget look that slow
                     "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+        self.waiting = []
         self.kept = os.path.join(folder, ".pg0")
         (self.start_here if PROGRAM else self.start_in_docker)(folder, settings)
         until = time.time() + 300
@@ -108,11 +111,16 @@ class Hindsight:
             self.stop()
             raise SystemExit(f"hindsight: the network {NETWORK} lets it reach the outside; shut it first")
 
-    def keep(self, name):
-        lines = self.talks[name]
-        if lines:
+    def keep(self, *names):
+        items = []
+        for name in names:
+            lines = self.talks[name]
+            if not lines:
+                continue
             rows = "\n".join(f"[{local(x['at_ms']):%Y-%m-%d %H:%M}] {x['who']}: {x['text']}" for x in lines)
-            talk = {"items": [{"content": rows, "timestamp": local(lines[0]["at_ms"]).isoformat(), "context": CONTEXT, "document_id": name}]}
+            items.append({"content": rows, "timestamp": local(lines[0]["at_ms"]).isoformat(), "context": CONTEXT, "document_id": name})
+        if items:
+            talk = {"items": items, "async": TOGETHER > 1}
             for left in (2, 1, 0):  # a talk it fails on is given again, as Graphiti's is; the same document takes its own place
                 try:
                     return call("POST", "/memories", talk)
@@ -124,9 +132,16 @@ class Hindsight:
     def load(self, lines):
         name = "talk-" + lines[0]["id"]
         self.talks[name] = lines
-        self.keep(name)
+        self.waiting.append(name)
+        if len(self.waiting) >= TOGETHER:
+            self.give()
+
+    def give(self):
+        names, self.waiting = self.waiting, []
+        self.keep(*names)
 
     def settle(self):
+        self.give()
         while True:
             stats = call("GET", "/stats")
             if not stats.get("pending_operations") and not stats.get("pending_consolidation"):
@@ -162,7 +177,7 @@ class Hindsight:
         where = ["grep", "-rliaF", words, self.kept] if self.program else ["docker", "exec", self.name, "grep", "-rliaF", words, "/home/hindsight/.pg0"]
         held = subprocess.run(where, capture_output=True, text=True).stdout if words else ""
         return {"places": places, "files": len(held.splitlines()), "talks": len(talks), "empty": sum(not talk["memory_unit_count"] for talk in talks),
-                "given_again": self.given_again}
+                "given_again": self.given_again, "failed": call("GET", "/stats").get("failed_operations")}
 
     def stop(self):
         if PROGRAM:
