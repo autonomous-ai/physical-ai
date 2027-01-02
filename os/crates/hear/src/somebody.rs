@@ -40,6 +40,54 @@ impl Asked {
     }
 }
 
+/// What the ears say of whether a person speaks, or that they said nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Person {
+    Sure(u8),
+    /// They answered and can't say.
+    Unsure,
+    /// No answer: they aren't there, or are silent.
+    Silent,
+}
+
+/// Whether the number for a person is still on its way: what was asked last, and whether the ears answered then.
+pub struct Awaited {
+    asked: Option<(String, u64)>,
+    answers: bool,
+}
+
+impl Default for Awaited {
+    fn default() -> Self {
+        Self {
+            asked: None,
+            answers: true,
+        }
+    }
+}
+
+impl Awaited {
+    pub fn asked(&mut self, line: &str, since_us: u64) {
+        self.asked = Some((line.to_owned(), since_us));
+    }
+
+    pub fn said(&mut self, line: &str, since_us: u64, said: Person) {
+        let of_it = |(of, since): &mut (String, u64)| of == line && *since == since_us;
+        self.asked.take_if(of_it);
+        self.answers = said != Person::Silent;
+    }
+
+    /// Nothing of what was asked is waited for any more. Whether the ears answer stays known.
+    pub fn forget(&mut self) {
+        self.asked = None;
+    }
+
+    /// Silent, nobody waits for them until they answer again.
+    pub fn to_come(&self, line: &str, since_us: u64) -> bool {
+        self.answers
+            && (self.asked.as_ref()).is_some_and(|(of, since)| of == line && *since == since_us)
+    }
+}
+
 /// What waits to be asked, one for each line.
 #[derive(Default)]
 struct Waits {
@@ -66,12 +114,12 @@ struct Service {
 }
 
 impl Asker {
-    /// Asks the ears. `told` gets each answer there is: the line, since when it paused, and how sure they are that a person
-    /// speaks, in hundredths. An answer is of no use after `within`: the line has its words by then.
+    /// Asks the ears. `told` gets what came of each asking: the line, since when it paused, and how sure they are that a
+    /// person speaks, in hundredths, or why there is no number. An answer is of no use after `within`.
     pub fn of_somebody(
         bus: &Bus,
         within: Duration,
-        told: impl Fn(String, u64, u8) + Send + 'static,
+        told: impl Fn(String, u64, Person) + Send + 'static,
     ) -> io::Result<Self> {
         let service = Service {
             name: Somebody::SERVICE,
@@ -79,11 +127,20 @@ impl Asker {
             server: Somebody::SERVER,
             body: |_| serde_json::json!({}),
         };
-        Self::new(bus, service, within, move |asked, somebody: Somebody| {
-            if let Some(sure) = somebody.sure.filter(|_| somebody.check().is_ok()) {
-                told(asked.line, asked.since_us, (sure * 100.0).round() as u8);
-            }
-        })
+        Self::new(
+            bus,
+            service,
+            within,
+            move |asked, somebody: Option<Somebody>| {
+                let said = somebody.map_or(Person::Silent, |somebody| {
+                    let sure = somebody.sure.filter(|_| somebody.check().is_ok());
+                    sure.map_or(Person::Unsure, |sure| {
+                        Person::Sure((sure * 100.0).round() as u8)
+                    })
+                });
+                told(asked.line, asked.since_us, said);
+            },
+        )
     }
 
     /// Asks whose voice it is. `told` gets the line, which of its sound that was and since when, and the voice's number, if it
@@ -99,9 +156,16 @@ impl Asker {
             server: WhoseVoice::SERVER,
             body: |asked| serde_json::json!({"of": asked.called()}),
         };
-        Self::new(bus, service, within, move |asked, whose: WhoseVoice| {
-            told(asked.line, asked.of, asked.since_us, whose);
-        })
+        Self::new(
+            bus,
+            service,
+            within,
+            move |asked, whose: Option<WhoseVoice>| {
+                if let Some(whose) = whose {
+                    told(asked.line, asked.of, asked.since_us, whose);
+                }
+            },
+        )
     }
 
     fn new<T: DeserializeOwned>(
@@ -113,7 +177,7 @@ impl Asker {
             body,
         }: Service,
         within: Duration,
-        told: impl Fn(Asked, T) + Send + 'static,
+        told: impl Fn(Asked, Option<T>) + Send + 'static,
     ) -> io::Result<Self> {
         // Off Linux no kernel names a server, and a test is no service.
         let mut asks = if cfg!(all(target_os = "linux", not(test))) {
@@ -131,11 +195,11 @@ impl Asker {
                 let sound: Vec<u8> = asked.sound.iter().flat_map(|s| s.to_le_bytes()).collect();
                 let answer = asks.call_attached(&id, &body(&asked), Some(&sound), 0, within);
                 // Nobody there, or too late: the line goes without.
-                if let Ok((answer, _)) = answer
-                    && let Ok(answer) = serde_json::from_value(answer)
-                {
-                    told(asked, answer);
-                }
+                let answer = answer.ok();
+                told(
+                    asked,
+                    answer.and_then(|(answer, _)| serde_json::from_value(answer).ok()),
+                );
             }
         });
         Ok(Self(shared))
@@ -177,6 +241,24 @@ fn next(shared: &Shared) -> Option<Asked> {
 mod tests {
     use super::*;
     use pai_bus::{Writer, caller::Caller, service::Server};
+
+    #[test]
+    fn ears_that_were_silent_are_not_waited_for_until_they_answer() {
+        let mut person = Awaited::default();
+        person.asked("run-line-1", 10);
+        assert!(person.to_come("run-line-1", 10));
+        assert!(!person.to_come("run-line-1", 20), "of another pause");
+        person.said("run-line-1", 10, Person::Silent);
+        assert!(!person.to_come("run-line-1", 10), "there is none");
+        person.asked("run-line-1", 20);
+        assert!(!person.to_come("run-line-1", 20), "they were silent");
+        // An answer that says nothing is one too.
+        person.said("run-line-1", 20, Person::Unsure);
+        person.asked("run-line-2", 30);
+        assert!(person.to_come("run-line-2", 30));
+        person.forget();
+        assert!(!person.to_come("run-line-2", 30));
+    }
 
     #[test]
     fn of_one_line_the_newer_is_asked_and_after_a_mute_neither() {

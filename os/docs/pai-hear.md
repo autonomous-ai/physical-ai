@@ -79,6 +79,10 @@ not decide who should answer or whether to stop the speaker.
    answer: a model that takes a moment cuts nobody off. While it has said nothing at all, the line stays open for as long
    as it does at most by its sound (1.5 s). With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
    Whether there is a mind to ask, `pai-hear` sees by who reads its lines.
+   In a talk a line's readers take it only when the line before has gone into them, and not while their connection is
+   being opened. Where one is found taken the journal says how long that was and for what, a time alone and never a word:
+   `a reader of the talk: waited N ms for the line before it` (or `for the connection being opened ahead`, by what held
+   it as the wait began), and `dropped after N ms waiting for …` where the line was let go before it had its turn.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
@@ -325,8 +329,14 @@ came out nearly as well (the PM's count, 26 Dec).
 speech to text makes words of them. `pai-ears` has a sound model that knows a person from a motor, so at each pause
 `pai-hear` hands it the line's own sound (`ears/somebody`, contract 0.306). What it answers goes with the line as
 `person_sure`, 0 to 100, at the pause and on the final line, and the mind tells it to the model that judges whom the
-line was for. `pai-hear` compares it with nothing and drops nothing. No words wait for it: a line whose answer isn't
-there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
+line was for. `pai-hear` compares it with nothing and drops nothing.
+
+**The words of a pause wait** while this number, or how it sounded (`sound.finished`), is still being worked out: whoever
+reads the line decides once, so it is told once and whole. No time of its own bounds that. The words go when both are
+in, when a number can't be had (Smart Turn can't judge, `pai-ears` says nothing within the time it is asked for), and
+when the person goes on or the line ends. Ears that were silent when last asked aren't waited for until they answer
+again. The journal says for each telling of the words of a pause how long they were kept back (`the words of a pause
+waited N ms for their numbers`, 0 where both were in; the line's id, never a word). The final line waits for neither: one whose answer isn't there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
 line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
 told apart by this.
 
