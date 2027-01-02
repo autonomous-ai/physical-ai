@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The face's half of "who was it": for each question of asked.tsv how alike the asked one's face is to each of the four at that table, who were introduced by the seconds of introduced.tsv.
 
-    uv run --no-project --with opencv-python-headless python -B faces.py FILMS MODELS [--twelve]        writes faces.tsv beside it, and with --twelve faces-twelve.tsv for the seconds of twelve.tsv: numbers alone
+    uv run --no-project --with opencv-python-headless python -B faces.py FILMS MODELS [--twelve]        writes faces.tsv beside it, or with --twelve faces-twelve.tsv for the seconds of twelve.tsv: numbers alone
     python3 -I faces.py --test
 
 `twelve.tsv` is Hear 2's (`hear-2/who-was-it`, 455c2b82b4): the twelve asked about by other sentences, with how near their voices are. The same seconds are looked at here, so that both halves say something of the same moment.
@@ -90,9 +90,10 @@ def main(films, models, *more):
     for of in known.values():
         for long in of:
             of[long] = spread(most_there(of[long]), KEPT)
-    look_at(eyes, known, rows("asked.tsv"), "faces.tsv")
     if "--twelve" in more:
         look_at(eyes, known, the_twelve(), "faces-twelve.tsv")
+    else:
+        look_at(eyes, known, rows("asked.tsv"), "faces.tsv")
     print(len(known), "introduced;", sum(len(of["60"]) < KEPT for of in known.values()), "with fewer than five prints")
 
 
