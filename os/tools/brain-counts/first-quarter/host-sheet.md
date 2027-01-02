@@ -1,0 +1,50 @@
+# Wednesday, 6 January: for whoever hosts the lamp
+
+**First, before anybody sits down: is the arm on?**
+
+- [ ] **No, it's folded and held.** People may touch the top of its head, with a flat hand, as they'd touch a cat. Nobody pushes, turns or lifts it.
+- [ ] **Yes, it's on.** Then **nobody touches it at all**, and nobody has a hand, a face, a cup or a cable within a metre of it, also when it looks still. Somebody stands at the plug, two metres away. Leave out the lines marked ✋.
+
+If it loses its power or sags: everybody a metre away, and let it fall. Never catch it.
+
+**Before the first one comes:** the slide is open · the town is set in the app · you've said "Hey Lamp" and it answered.
+
+## What you say to each of them
+
+1. "Say **Hey Lamp** first. It often answers without, but not always."
+2. ✋ "Stroke it or tap it. **A hand that lies still on its head for three seconds sends it to sleep.**"
+3. "It takes two to four seconds to answer. With others talking it may take longer."
+
+And before they say yes to sitting there: it listens and looks all the time it's awake, and its pictures go to our AI service. With the slide shut it does neither.
+
+## If something goes wrong
+
+| what you see | what you do |
+|---|---|
+| **It says nothing** | Wait five seconds. Then once more: "Hey Lamp", and the question. |
+| **It's folded and says nothing:** it sleeps | "Hey Lamp." ✋ Or lay a hand on its head for one second, or press the button on its base briefly. **A tap isn't enough.** |
+| **Its light is red** | The slide is shut. Open it. |
+| **It won't stop talking** | ✋ Touch its head, or press the button briefly: it's silent at once. By voice, "Stop!" often isn't heard while it talks. |
+| **It talks into somebody else's talk** | The same. If it goes on doing it: shut the slide until they've finished. |
+| **It still says nothing, or anything looks wrong** | Shut the slide, write it down, call whoever looks after the lamp. With the arm on: pull the plug, from two metres away. |
+
+**The button: press it briefly.** Two seconds put it to sleep, five and more switch it off.
+
+## What they found odd
+
+*Write it down at once, in their words if they don't mind. No names. What somebody finds odd is worth more than what works. Don't explain the lamp to them first.*
+
+| | when | what happened | what they'd have expected |
+|---|---|---|---|
+| 1 | | | |
+| 2 | | | |
+| 3 | | | |
+| 4 | | | |
+| 5 | | | |
+| 6 | | | |
+| 7 | | | |
+| 8 | | | |
+| 9 | | | |
+| 10 | | | |
+
+**One question to each, as they leave:** "Would you want it on your desk? What would have to be different?"
