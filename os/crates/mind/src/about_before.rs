@@ -3,8 +3,8 @@
 //!
 //! Left to the talk, it looked up 3 of 40 such questions, 2 with other words for [`RECALL`] and 2 where it was told that
 //! what it knows is only a part; of the other 37 it answered 20 all the same, some out of nothing (our Qwen, print 4778,
-//! 2 Jan). So the person's words are asked about, beside the talk. That question ([`QUESTION`]) found 119 of 120 and took 3 of
-//! 120 other lines for one (print 4779).
+//! 2 Jan). So the person's words are asked about, beside the talk. That question ([`QUESTION`]) found 190 of 192 and took 9 of
+//! 192 other lines for one; the time they named was right in 85 of 92, and made up in 3 of 98 that named none (print 4782).
 //!
 //! On a yes the mind makes the call the talk would have made, [`RECALL`] by their words and by the days they name, and
 //! the talk is told it back as its own: so it stays for the line after, too. Memory brings what their words find and then what else was said on
