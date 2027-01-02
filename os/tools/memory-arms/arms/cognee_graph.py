@@ -8,8 +8,8 @@ It runs itself again under `sandbox-exec` with SANDBOX, a profile that lets it r
 and won't start if the outside answers or a name there can be looked up; its reports to its
 maker are off. What is set, and where its makers advise it, is in ../cognee/SETTINGS.md.
 `load` only lays the lines by. `settle` gives all that came since the last question in one `remember`, which builds the graph and
-then runs its `improve`; so nothing can be found before a `settle`, and bench.py always asks for one before a question. Where a
-document failed, `cognify` is asked again for those left, twice at most; what still has no place in the graph is told at the end.
+then runs its `improve`; so nothing can be found before a `settle`, and bench.py always asks for one before a question. At the end
+it is told of how many documents it has no facts.
 Found by `recall` with `only_context`: the prompt it would give a model, with the question in it. It can't say which line
 something came from, so `ids` is empty. A forget removes the documents that hold such a line and gives their other lines again."""
 import asyncio, json, os, socket, sys, tempfile, uuid
@@ -75,38 +75,49 @@ class Cognee:
             self.kept[name] = lines
             given.append(self.item(data=document(lines), data_id=name, label=lines[0]["id"], literal_text=True))
         self.waiting = []
-        kept = await self.cognee.remember(given, dataset_name=RECORD, chunk_size=4096, raise_on_error=False)
-        for _ in range(2):
-            if not await self.missing():
-                break
-            print(f"given again: {len(await self.missing())}", file=sys.stderr, flush=True)
-            try:
-                await self.cognee.cognify(datasets=[RECORD])
-                kept.improve = await self.cognee.improve(RECORD)
-            except Exception as fault:  # told by what is missing at the end
-                print(f"failed: {type(fault).__name__}", file=sys.stderr, flush=True)
-        stages = [(stage.stage, stage.status) for stage in kept.improve.stages if stage.status != "skipped"] if kept.improve else None
-        print(f"documents {len(given)}, remember {kept.status}, improve {stages}", file=sys.stderr, flush=True)
+        try:
+            made = (await self.cognee.remember(given, dataset_name=RECORD, chunk_size=4096)).improve
+        except Exception as fault:
+            made = await self.go_on(fault)
+        stages = [(stage.stage, stage.status) for stage in made.stages if stage.status != "skipped"] if made else None
+        print(f"documents {len(given)}, improve {stages}", file=sys.stderr, flush=True)
 
-    async def pieces(self):
-        """How many pieces each document became in its graph."""
-        from cognee.context_global_variables import set_database_global_context_variables
-        from cognee.infrastructure.databases.graph import get_graph_engine
+    async def go_on(self, fault):
+        """One document that fails stops all others of its run; the finished ones stay. So the rest is taken up again until no more get in."""
+        left = len(self.kept) + 1
+        while fault and (now := len(await self.missing())) < left:
+            left = now
+            print(f"stopped by {type(fault).__name__}, going on with {left}", file=sys.stderr, flush=True)
+            try:
+                await self.cognee.cognify(datasets=[RECORD], chunk_size=4096)
+                fault = None
+            except Exception as again:
+                fault = again
+        return await self.cognee.improve(RECORD)
+
+    async def record(self):
         from cognee.modules.data.methods import get_datasets_by_name
         from cognee.modules.users.methods import get_default_user
-        user = await get_default_user()
-        found = {}
-        for dataset in await get_datasets_by_name([RECORD], user.id):
-            async with set_database_global_context_variables(dataset.id, dataset.owner_id):
-                nodes, _ = await (await get_graph_engine()).get_graph_data()
-            for _, node in nodes:
-                if node.get("type") == "DocumentChunk":
-                    found[str(node.get("document_id"))] = found.get(str(node.get("document_id")), 0) + 1
-        return found
+        return (await get_datasets_by_name([RECORD], (await get_default_user()).id))[0]
 
     async def missing(self):
-        found = await self.pieces()
-        return [name for name in self.kept if str(name) not in found]
+        """The documents it has no facts of, by its own mark for each. Their text may be found all the same: it goes in first."""
+        from cognee.modules.data.methods import get_dataset_data
+        from cognee.modules.pipelines.models.DataItemStatus import is_data_item_completed
+        dataset = await self.record()
+        done = {row.id for row in await get_dataset_data(dataset.id)
+                if is_data_item_completed((row.pipeline_status or {}).get("cognify_pipeline", {}).get(str(dataset.id)))}
+        return [name for name in self.kept if name not in done]
+
+    async def cut(self):
+        """How many documents became more than one piece."""
+        from cognee.context_global_variables import set_database_global_context_variables
+        from cognee.infrastructure.databases.graph import get_graph_engine
+        dataset = await self.record()
+        async with set_database_global_context_variables(dataset.id, dataset.owner_id):
+            nodes, _ = await (await get_graph_engine()).get_graph_data()
+        pieces = [str(node.get("document_id")) for _, node in nodes if node.get("type") == "DocumentChunk"]
+        return sum(pieces.count(name) > 1 for name in set(pieces))
 
     async def ask(self, text):
         found = await self.cognee.recall(text, query_type=self.cognee.SearchType.HYBRID_COMPLETION, datasets=[RECORD], only_context=True,
@@ -124,9 +135,9 @@ class Cognee:
 
     async def look(self, words):
         files = [os.path.join(at, name) for at, _, names in os.walk(self.folder) for name in names] if words else []
-        pieces, missing = await self.pieces(), await self.missing()
-        print(f"documents {len(self.kept)}, without a place in the graph {len(missing)}, cut by its embedding's limit {sum(n > 1 for n in pieces.values())}",
-              file=sys.stderr, flush=True)
+        missing = await self.missing() if self.kept else []
+        cut = await self.cut() if self.kept else 0
+        print(f"documents {len(self.kept)}, without facts {len(missing)}, cut by its embedding's limit {cut}", file=sys.stderr, flush=True)
         empty = {line["talk"] for lines in self.kept.values() for line in lines} - {line["talk"] for name, lines in self.kept.items() if name not in missing for line in lines}
         return {"files": sum(words.lower().encode() in open(file, "rb").read().lower() for file in files), "talks": len(self.talks), "empty": len(empty)}
 

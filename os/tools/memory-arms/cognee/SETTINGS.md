@@ -21,8 +21,8 @@ Its makers measured long talk twice. LoCoMo, revised in November 2026, is the ne
 | embedding | `perplexity-ai/pplx-embed-v1-0.6b`, 1,024 numbers, 8 bits, on the processor: what it takes by itself at home when nothing is configured | OpenAI's large one |
 | reports to its maker | off | on |
 
-Its second way over LoCoMo (5 / 5 / 5, with pages written for that test) isn't taken. Where a document failed after all its own tries, `cognify` is asked again
-for those left, twice at most; a talk of which nothing got in counts in `talks_that_left_no_memory`.
+Its second way over LoCoMo (5 / 5 / 5, with pages written for that test) isn't taken. One document that fails after all its own tries stops the others of
+the same `remember`, and the finished ones stay. `cognify` is then asked for the rest again until no more get in; a talk it has no facts of counts in `talks_that_left_no_memory`.
 
 **What differs on an Intel Mac.** It needs macOS 15 or newer. Three packages have no build for it in the version Cognee asks for, so `overrides.in` takes the last
 one that has: `lancedb` 0.25.3 (0.39), `pylance` 0.39.0 (12.0), `onnxruntime` 1.23.2 (1.24 and newer). With them LanceDB doesn't tidy its files, so the size on the
@@ -32,5 +32,5 @@ disk is an upper bound. Over 500 made-up lines, given a talk at a time, both set
     BENCH_CACHE=FOLDER/models SANDBOX=shut.sb BENCH_MODEL_URL=http://127.0.0.1:PORT/cognee/v1 \
       python3 -B ../bench.py RECORD OUT -- FOLDER/venv/bin/python -I ../arms/cognee_graph.py
 
-`shut.sb` lets it reach this machine alone and look up no name outside. The arm's error output says at each `settle` how many documents went in and what `improve` did, and at the end how many have no place in the
-graph and how many were cut. Its size on the disk is that of `OUT/arm`.
+`shut.sb` lets it reach this machine alone and look up no name outside. The arm's error output says at each `settle` how many documents went in and what `improve` did, and at the end it has no facts of how
+many, by its own mark, and how many were cut; their text can be found all the same. Its size on the disk is that of `OUT/arm`.
