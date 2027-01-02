@@ -1,4 +1,4 @@
-"""Stand-in model and made-up arms: a break in the middle, then to the end."""
+"""Stand-in model and made-up arms: a break in the middle, then to the end; then two arms more, a lot of their own, four calls at a time; and an arm with another key is refused."""
 import http.server, json, os, subprocess, sys, tempfile, threading
 D = tempfile.mkdtemp(prefix="gm-"); n = 0; die = [9, 10]
 class H(http.server.BaseHTTPRequestHandler):
@@ -17,4 +17,13 @@ for arm in ("words", "ours"):
 os.makedirs(f"{D}/run-Finance-late"); open(f"{D}/run-Finance-late/found.jsonl", "w").write("{}\n")
 run = lambda *a: print(a[0], subprocess.run([sys.executable, "-B", "judge_parts.py", a[0], D, "Finance"], env=dict(os.environ, BENCH_MODEL_URL=f"http://127.0.0.1:{S.server_port}/v1"), capture_output=True, text=True))
 run("ask"); run("ask"); run("ask"); run("hand")
-P = [json.loads(l) for l in open(f"{D}/hand-Finance.jsonl")]; print(sorted(P[0]), len(P)); json.dump({str(p["n"]): p["answer"] == "blue" for p in P}, open(f"{D}/hand-Finance-mine.json", "w")); run("count"); print("calls in all", n)
+def mark(lot, turn=()):
+    P = [json.loads(l) for l in open(f"{D}/hand-Finance-{lot}.jsonl")]; print("lot", lot, sorted(P[0]), len(P)); json.dump({str(p["n"]): p["answer"] == "blue" for p in P}, open(f"{D}/hand-Finance-{lot}-mine.json", "w"))
+mark(1); run("count"); before = open(f"{D}/run-Finance-ours/verdicts.jsonl").read(), n; os.environ["BENCH_AT_ONCE"] = "4"
+for arm, what in (("third", "red"), ("late", "blue")):
+    os.makedirs(f"{D}/run-Finance-{arm}", exist_ok=True); open(f"{D}/run-Finance-{arm}/found.jsonl", "w").writelines(json.dumps(dict(id=i, who="U1", at_ms=1766600000000, text=f"colour {i}?", found=f"{what} {arm}", rule=dict(key="blue"))) + "\n" for i in range(6))
+run("ask"); run("count"); run("hand"); mark(2); run("count"); run("ask"); run("hand")
+assert before[0] == open(f"{D}/run-Finance-ours/verdicts.jsonl").read(), "an arm judged before was touched"
+J = json.load(open(f"{D}/judged-Finance.json")); assert len(J["arms"]) == 4 and J["too_long"]["run-Finance-ours"] == 1
+os.makedirs(f"{D}/run-Finance-other"); open(f"{D}/run-Finance-other/found.jsonl", "w").writelines(json.dumps(dict(id=i, who="U1", at_ms=1, text=f"colour {i}?", found="blue", rule=dict(key="red"))) + "\n" for i in range(6)); run("ask")
+print("calls in all", n, "for the later two", n - before[1])
