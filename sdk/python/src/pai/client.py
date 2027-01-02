@@ -49,6 +49,34 @@ DEFAULT_PORT = 8765
 
 # Waits wake this often, so Ctrl-C stops a waiting script on Windows too.
 _SLICE = 0.25
+
+
+class _Waited(threading.Condition):
+    """A Condition whose ``with`` block Ctrl-C leaves as KeyboardInterrupt, wherever it strikes.
+
+    wait() gives the lock away and takes it back. A Ctrl-C between the two left the block without
+    the lock, and giving that back raised "release unlocked lock" in KeyboardInterrupt's place: a
+    traceback and exit 1 for a program that ends with 130. The lock is the RLock Condition makes by
+    itself: it knows its owner, so nobody else's is ever given back, and one Ctrl-C left held
+    doesn't stop this thread's close()."""
+
+    def __exit__(self, kind, error, trace):
+        try:
+            return super().__exit__(kind, error, trace)
+        except RuntimeError:  # not held by this thread
+            if kind is None or not issubclass(kind, KeyboardInterrupt):
+                raise
+            return None
+
+
+class _Event(threading.Event):
+    """An Event whose wait() Ctrl-C leaves the same way: it waits on a Condition of its own."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._cond = _Waited()
+
+
 # How long connect() waits for the bridge's first advertisements after its serverInfo.
 _SETTLE = 2.0
 # Data frames (publish, call) waiting to go out before publish() and call() wait for room.
@@ -314,7 +342,7 @@ class Lamp:
     def __init__(self, url: str, *, timeout: float = 5.0, trust: str | None = None) -> None:
         self._pid = os.getpid()  # the process it is used in, checked first at each use (_here)
         self.url = url
-        self._cond = threading.Condition()  # guards the state below; notified on every change
+        self._cond = _Waited()  # guards the state below; notified on every change
         self._open = True
         self._closing = False
         self._closed_whole = False  # close() has done all it does
@@ -2269,7 +2297,7 @@ class _Inbox:
         self.dropped = 0
         self._size = size
         self._items: collections.deque[Item] = collections.deque()
-        self._cond = threading.Condition(threading.Lock())
+        self._cond = _Waited()
         self._ended = False
         self._why: LampError | None = None
         self._overlap: set[str | None] = set()  # kept lines whose own copy may still come (put_first)
@@ -2418,7 +2446,7 @@ class _SendMarks:
     def __init__(self, lamp: Lamp) -> None:
         self._lamp = lamp
         self.before = self.after = 0
-        self.done = threading.Event()
+        self.done = _Event()
 
     def writing(self) -> None:
         self.before = self._lamp._mark()
@@ -2443,7 +2471,7 @@ class _Outbox:
         self._controls_room = controls
         self._data = 0
         self._controls = 0
-        self._cond = threading.Condition(threading.Lock())
+        self._cond = _Waited()
         self._closed = False
         self._sending = False
         self._sending_number = 0  # the frame being written, while one is
@@ -2606,7 +2634,7 @@ class _Call:
     def __init__(self, service: str, service_id: int) -> None:
         self.service = service
         self.service_id = service_id
-        self._done = threading.Event()
+        self._done = _Event()
         self._answer: Any = None
         self._error: LampError | None = None
 
@@ -3061,7 +3089,7 @@ class SlowTask:
         self._pid = os.getpid()  # followed by this process's reader: a forked one's has none
         self.task_id, self.store = task_id, store
         self._state = "queued"  # handed over: at least queued
-        self._done = threading.Event()
+        self._done = _Event()
         self._answer: SlowAnswer | None = None
         self._error: BaseException | None = None
 
@@ -3110,7 +3138,7 @@ class Glow:
         self._owner = owner  # light()'s source, or its claim's when none was given
         self._light = light
         self._ends = None if seconds is None else time.monotonic() + seconds
-        self._done = threading.Event()
+        self._done = _Event()
         self._lock = threading.Lock()  # an asking again and the giving back, one at a time
         self._renewing: threading.Thread | None = None
 

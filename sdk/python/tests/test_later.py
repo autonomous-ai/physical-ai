@@ -5,18 +5,20 @@ from __future__ import annotations
 
 from conftest import registered
 import contextlib
+import itertools
 import os
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
 
 import pai
-from pai import cli
+from pai import cli, client
 from pai.testing import ANSWER, FakeAgent, lamp_bridge
 
 SRC = Path(pai.__file__).resolve().parents[1]
@@ -67,6 +69,63 @@ def test_run_ends_a_program_quietly_with_130_on_ctrl_c(bridge):
     for main, code in (("lambda: None", 0), ("lambda: 3", 3)):  # what main returns, as a command's exit
         assert subprocess.run([sys.executable, "-c", f"import pai; pai.run({main})"],
                               env={**os.environ, "PYTHONPATH": str(SRC)}, timeout=30).returncode == code
+
+
+def struck(cond, step: int) -> BaseException | None:
+    """What leaves a wait on ``cond`` when Ctrl-C strikes at its ``step``th step; None past its end."""
+    steps = itertools.count(1)
+
+    def trace(frame, event, arg):
+        frame.f_trace_opcodes = True
+        if event == "opcode" and frame.f_code.co_filename == threading.__file__ and next(steps) == step:
+            sys.settrace(None)
+            raise KeyboardInterrupt
+        return trace
+
+    def wait():
+        if isinstance(cond, threading.Event):
+            cond.wait(0.001)
+            return
+        with cond:
+            cond.wait(0.001)
+
+    before = sys.gettrace()
+    sys._getframe().f_trace_opcodes = True  # before settrace, or Python 3.12 tells of no step
+    sys.settrace(trace)
+    try:
+        wait()
+    except (KeyboardInterrupt, RuntimeError) as error:
+        return error
+    finally:
+        sys.settrace(before)
+    return None
+
+
+def test_ctrl_c_ends_a_wait_as_ctrl_c_at_every_step_of_it():
+    # Ctrl-C while wait() had given the lock away came out as "release unlocked lock": exit 1, not 130.
+    def every(make):
+        ends = []
+        for step in itertools.count(1):
+            cond = make()
+            ends.append(struck(cond, step))
+            if ends[-1] is None:
+                return {type(end) for end in ends[:-1]}, len(ends)
+            if make is client._Waited:
+                assert cond.acquire(blocking=False), step  # close() still gets it, in this thread
+            elif make is client._Event:
+                cond.set()  # so does this thread when it sets it
+    for ours in (client._Waited, client._Event):
+        kinds, steps = every(ours)
+        assert kinds == {KeyboardInterrupt} and steps > 20, ours
+    for pythons in (lambda: threading.Condition(threading.Lock()), threading.Event):  # so the steps do meet it
+        assert RuntimeError in every(pythons)[0]
+
+
+def test_a_wait_still_says_a_lock_given_back_twice():
+    cond = client._Waited()
+    with pytest.raises(RuntimeError):
+        with cond:
+            cond.release()
 
 
 def test_lm_forward_carries_a_program_to_the_lamp_from_this_computer(bridge):

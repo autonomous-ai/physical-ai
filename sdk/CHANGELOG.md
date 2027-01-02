@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.113rc19.dev0 · not released
+
+- Ctrl-C ends a program that waits for the robot, as in `pai.listen` or a move, quietly with 130. Now and then it ended with a traceback, "release unlocked lock", or hung.
+
 ## 0.1.113rc18 · not released
 
 - It has everything listed under 0.1.113rc17 and 0.1.113rc16 too, which were never published. Above all: FILAMENT's official run is one night, a new one each time, and your own tracks have no points of their own any more. The `PROBLEM.md` that 0.1.113rc15 writes still says they have. If you have a `dj-club` folder already, run `pai env open dj-club` once more after the update: it keeps your files and brings the new `PROBLEM.md`.
