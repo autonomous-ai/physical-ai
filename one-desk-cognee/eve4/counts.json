@@ -1,0 +1,36 @@
+{
+ "arm": {
+  "name": "cognee",
+  "version": "1.6.21",
+  "settings": {
+   "embedding": "perplexity-ai/pplx-embed-v1-0.6b",
+   "dim": 1024,
+   "search": "HYBRID_COMPLETION",
+   "chunks_top_k": 20,
+   "entities_top_k": 20,
+   "facts_top_k": 20,
+   "max_edges_per_entity": 10,
+   "stores": "its own embedded ones",
+   "lines to a document": 6,
+   "given": "all since the last question at once",
+   "model": "hosted_vllm/qwen/qwen4-35b-a3b"
+  }
+ },
+ "exit": 0,
+ "questions": 73,
+ "answer_in_what_was_found": "0 of 0",
+ "of_them_changed_facts": "0 of 0",
+ "only_the_old_value_found": 0,
+ "a_source_line_found": "0 of 0",
+ "forgotten_words_found": 0,
+ "forgets": [],
+ "talks": 118,
+ "talks_that_left_no_memory": 0,
+ "ask_ms_median": 857.7,
+ "ask_ms_p95": 1085.7,
+ "characters_found_median": 20738,
+ "load_s": 2079.6,
+ "lines": 2335,
+ "asked_inside_a_talk": 0,
+ "cannot": {}
+}
