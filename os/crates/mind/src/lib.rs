@@ -4335,6 +4335,12 @@ impl Mind {
                 let found = self
                     .think_back(line, of.clone(), &call.args, &mut answer.kept)
                     .await;
+                let nothing = found["why"] == remembered::why::NOTHING_FOUND;
+                if nothing || found["ok"] == true {
+                    let asked = nothing.then(|| (of.clone(), call.args.clone()));
+                    self.held
+                        .looked_in_memory(&line.line, line.said_us(), asked);
+                }
                 // What brought nothing is nothing to go on with.
                 if found["ok"] == true {
                     self.held.thought_back(held::ThoughtBack {
@@ -6025,8 +6031,8 @@ impl Mind {
                 } else {
                     let words: String = just.text.chars().take(OWN_CHARS).collect();
                     let words = words.replace('"', "'").replace(['\n', '\r'], " ");
-                    let pictured = self.held.from_a_picture(std::slice::from_ref(&just.line));
-                    let (you, it) = held::you(pictured);
+                    let from = self.held.came_from(std::slice::from_ref(&just.line));
+                    let (you, it) = held::you(from);
                     format!(
                         "{you} were saying{it}: \"{words}\" (nobody told you yet how much was heard)"
                     )

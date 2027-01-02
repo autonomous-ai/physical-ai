@@ -286,14 +286,14 @@ impl Mind {
     }
 
     /// The lamp's last words, for the one who heard them to hear once more ([`crate::say_again`]): said to their end, and none that
-    /// are told to nobody again ([`Mind::untold`]). Those that came from a picture too, as what was said then: with whether
-    /// they did.
+    /// are told to nobody again ([`Mind::untold`]). Those that came from a picture or from memory too, as what was said then: with what
+    /// they came from.
     pub(crate) fn last_words<'a>(
         &self,
         own: &'a [Own],
         now: &Sayer,
         world: Option<&Value>,
-    ) -> Option<(&'a str, bool)> {
+    ) -> Option<(&'a str, crate::held::CameFrom)> {
         let told = Told {
             now: Some(now),
             world,
@@ -301,7 +301,7 @@ impl Mind {
             ..Told::default()
         };
         let (_, said) = just_said(own, &told, Some(self))?;
-        let words = (said.text.trim(), self.held.from_a_picture(&said.of));
+        let words = (said.text.trim(), self.held.came_from(&said.of));
         self.untold(&said.of).is_none().then_some(words)
     }
 
@@ -384,6 +384,15 @@ impl Mind {
                     }
                     Err(why) => held_back = Some(why),
                 }
+            }
+            // A look that found nothing stands beside its words too: without it "Let me think back. I don't have that." is a
+            // whole answer, and the next one is made the same, with no look.
+            if at == 0
+                && held_back.is_none()
+                && let Some(call) = self.held.found_nothing(&said.of, person)
+            {
+                let why = crate::remembered::why::NOTHING_FOUND;
+                did.insert(0, (call, json!({"ok": false, "why": why})));
             }
         }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
@@ -650,14 +659,16 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
     }
     let words = quoted(&line.text);
     if !line.theirs {
-        let pictured = mind.is_some_and(|mind| mind.held.from_a_picture(&line.of));
+        let from = mind.map_or(crate::held::CameFrom::Itself, |mind| {
+            mind.held.came_from(&line.of)
+        });
         let waits = mind.is_some_and(|mind| mind.held.waits(&line.of, line.ago, told.world));
         let unheard = if waits && !told.private_room {
             String::new()
         } else {
             quoted(&line.unheard)
         };
-        let said = crate::held::you_said_from(pictured, &words, &unheard, line.cut);
+        let said = crate::held::you_said_from(from, &words, &unheard, line.cut);
         let said = match is_question(line) {
             true => said.replacen("you said: ", "you asked: ", 1),
             false => said,
@@ -804,10 +815,12 @@ fn in_words(
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
         let old = told.private_room && since >= OWN_KEEPS && !said.care && said.withheld.is_none();
         let cut = if said.cut { " (cut short)" } else { "" };
-        let pictured = mind
+        let from = mind
             .zip(said.answers.as_ref())
-            .is_some_and(|(mind, line)| mind.held.from_a_picture(std::slice::from_ref(line)));
-        let (you, it) = crate::held::you(pictured);
+            .map_or(crate::held::CameFrom::Itself, |(mind, line)| {
+                mind.held.came_from(std::slice::from_ref(line))
+            });
+        let (you, it) = crate::held::you(from);
         return (old && !said.text.trim().is_empty())
             .then(|| format!("{you} said{it}: \"{}\"{cut}", quoted(&said.text)));
     }

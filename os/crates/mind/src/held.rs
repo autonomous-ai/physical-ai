@@ -366,8 +366,7 @@ struct Ended {
 struct OnceMore {
     line: String,
     words: String,
-    /// They came from a picture.
-    pictured: bool,
+    from: CameFrom,
     told_us: u64,
 }
 
@@ -479,8 +478,27 @@ impl Asked {
 /// The lines [`Held::answering`] keeps: the one answered now, and the few before it.
 const ASKED_KEPT: usize = 4;
 
-/// The lines answered from a picture that are kept: as many as `world/state` keeps of what was said.
+/// The lines answered from a picture, and those answered from memory, that are kept: as many as `world/state` keeps of what was said.
 const PICTURED_KEPT: usize = 128;
+
+/// What the lamp's own words came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CameFrom {
+    /// What it was told and knew.
+    Itself,
+    /// A picture it took for them.
+    APicture,
+    /// A look in its memory ([`crate::remembered::RECALL`]), also one that found nothing.
+    ItsMemory,
+}
+
+/// A line whose answer looked in its memory.
+struct Remembered {
+    line: String,
+    said_us: u64,
+    /// The look found nothing: whose memory it was ([`ThoughtBack::of`]) and what was asked for.
+    nothing: Option<(Option<String>, Value)>,
+}
 
 /// Before a skill's name, as `pai-skills` writes whose a line is, and as it stands among what a line was said for.
 pub(crate) const A_SKILLS: &str = "skill:";
@@ -577,6 +595,8 @@ pub(crate) struct Why {
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
+    /// The lines whose answers looked in its memory.
+    remembered: Mutex<VecDeque<Remembered>>,
     /// The talks and the decisions on them that are a skill's line.
     skills: Mutex<VecDeque<ASkills>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
@@ -876,6 +896,44 @@ impl Held {
         }
     }
 
+    /// The answer to `line`, said at `said_us`, looked in its memory first. `nothing`: whose it was and what it asked for, where that
+    /// found nothing.
+    pub(crate) fn looked_in_memory(
+        &self,
+        line: &str,
+        said_us: u64,
+        nothing: Option<(Option<String>, Value)>,
+    ) {
+        if let Ok(mut remembered) = self.remembered.lock() {
+            // With a second look for the same line, what either found is there.
+            let before = remembered.iter().position(|had| had.line == line);
+            let before = before.and_then(|at| remembered.remove(at));
+            let nothing = nothing.filter(|_| before.is_none_or(|had| had.nothing.is_some()));
+            if remembered.len() == PICTURED_KEPT {
+                remembered.pop_front();
+            }
+            remembered.push_back(Remembered {
+                line: line.to_owned(),
+                said_us,
+                nothing,
+            });
+        }
+    }
+
+    /// The look in memory for one of the lines `of` that found nothing, as the model asked for it, for `person`'s line: what
+    /// was asked of one person's own memory is told nobody else.
+    pub(crate) fn found_nothing(&self, of: &[String], person: Option<&str>) -> Option<Call> {
+        let remembered = self.remembered.lock().ok()?;
+        let one = remembered.iter().rfind(|one| of.contains(&one.line))?;
+        let (whose, args) = one.nothing.as_ref()?;
+        let theirs = whose.is_none() || whose.as_deref() == person;
+        theirs.then(|| Call {
+            id: String::new(),
+            name: crate::remembered::RECALL.into(),
+            args: args.clone(),
+        })
+    }
+
     /// The talk `id` is what `skill` has the lamp say, picked because of `why`.
     pub(crate) fn is_a_skills(&self, id: &str, skill: &str, why: Option<Why>, now_us: u64) {
         self.keep_a_skills(ASkills {
@@ -938,6 +996,19 @@ impl Held {
         self.pictured
             .lock()
             .is_ok_and(|pictured| pictured.iter().any(|(line, _)| of.contains(line)))
+    }
+
+    /// What the lamp's words for one of the lines `of` came from.
+    pub fn came_from(&self, of: &[String]) -> CameFrom {
+        let looked = || {
+            let remembered = self.remembered.lock();
+            remembered.is_ok_and(|all| all.iter().any(|one| of.contains(&one.line)))
+        };
+        match self.from_a_picture(of) {
+            true => CameFrom::APicture,
+            false if looked() => CameFrom::ItsMemory,
+            false => CameFrom::Itself,
+        }
     }
 
     /// The answer to `line`, said at `said_us`, asked these too, each under its ask's id, and that came of them.
@@ -1114,6 +1185,9 @@ impl Held {
         }
         if let Ok(mut pictured) = self.pictured.lock() {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);
+        }
+        if let Ok(mut remembered) = self.remembered.lock() {
+            remembered.retain(|one| one.said_us > forgot_us);
         }
         if let Ok(mut skills) = self.skills.lock() {
             skills.retain(|one| one.at_us > forgot_us);
@@ -1445,34 +1519,35 @@ impl Held {
         stays(paused, last, stopped_us).then(|| paused.rest())
     }
 
-    /// The answer to `line` may say `words` once more ([`crate::say_again`]), which came from a picture or not; none if
-    /// there are none.
-    pub fn may_say_again(&self, line: &str, words: Option<(&str, bool)>, now_us: u64) {
+    /// The answer to `line` may say `words` once more ([`crate::say_again`]), with what they came from; none if there are none.
+    pub fn may_say_again(&self, line: &str, words: Option<(&str, CameFrom)>, now_us: u64) {
         if let Ok(mut again) = self.again.lock() {
             again.retain(|one| one.line != line);
             if again.len() >= crate::OWN_MOST {
                 again.pop_front();
             }
-            again.extend(words.map(|(words, pictured)| OnceMore {
+            again.extend(words.map(|(words, from)| OnceMore {
                 line: line.to_owned(),
                 words: words.to_owned(),
-                pictured,
+                from,
                 told_us: now_us,
             }));
         }
     }
 
-    /// The words the answer to `line`, said at `said_us`, says once more, if there are any: once, then they are said. What came from a picture is
-    /// from one still: as plain words the next answer copied it for what is in view then (Reviewer 4 on #13006).
+    /// The words the answer to `line`, said at `said_us`, says once more, if there are any: once, then they are said. What came from a picture or from memory is
+    /// so still: as plain words the next answer copied it for what is in view then (Reviewer 4 on #13006).
     pub fn once_more(&self, line: &str, said_us: u64) -> Option<String> {
-        let (words, pictured) = {
+        let (words, from) = {
             let mut again = self.again.lock().ok()?;
             let at = again.iter().position(|one| one.line == line)?;
             let one = again.remove(at)?;
-            (one.words, one.pictured)
+            (one.words, one.from)
         };
-        if pictured {
-            self.took_a_picture(line, said_us);
+        match from {
+            CameFrom::APicture => self.took_a_picture(line, said_us),
+            CameFrom::ItsMemory => self.looked_in_memory(line, said_us, None),
+            CameFrom::Itself => {}
         }
         Some(words)
     }
@@ -1874,12 +1949,12 @@ pub(crate) fn split(words: &str, heard: u32) -> (&str, &str) {
 /// A line of the lamp's as a model is told it: the words `heard`, and those it never got to say,
 /// `unheard`, none when it said them after all or nobody told how much was heard.
 pub fn you_said(heard: &str, unheard: &str, cut: bool) -> String {
-    you_said_from(false, heard, unheard, cut)
+    you_said_from(CameFrom::Itself, heard, unheard, cut)
 }
 
-/// The same of an answer that took a picture first, where `pictured`.
-pub fn you_said_from(pictured: bool, heard: &str, unheard: &str, cut: bool) -> String {
-    let (you, it) = you(pictured);
+/// The same of an answer that came `from` a picture or from memory.
+pub fn you_said_from(from: CameFrom, heard: &str, unheard: &str, cut: bool) -> String {
+    let (you, it) = you(from);
     match (heard, unheard) {
         _ if !cut => format!("{you} said{it}: \"{heard}\""),
         (_, "") => format!("{you} said{it}: \"{heard}\" (cut short)"),
@@ -1892,13 +1967,15 @@ pub fn you_said_from(pictured: bool, heard: &str, unheard: &str, cut: bool) -> S
     }
 }
 
-/// What stands before and after "said" of the lamp's own words, with whether they came from a picture.
+/// What stands before and after "said" of the lamp's own words, by what they came from.
 /// Told alike either way, the talk copied its own earlier answers, "Let me look." and what it saw, and
-/// left out the look: 15 of 144 questions, six talks of 24, and none once told so (Bench M2 (b), 26 Dec).
-pub fn you(pictured: bool) -> (&'static str, &'static str) {
-    match pictured {
-        true => ("you took a picture, and", " from it"),
-        false => ("you", ""),
+/// left out the look: 15 of 144 questions, six talks of 24, and none once told so (Bench M2 (b), 26 Dec). So too with its memory:
+/// "let me think back" stood in 28 of 30 answers that hadn't (Pipeline on #13470, 2 Jan).
+pub fn you(from: CameFrom) -> (&'static str, &'static str) {
+    match from {
+        CameFrom::APicture => ("you took a picture, and", " from it"),
+        CameFrom::ItsMemory => ("you looked in your memory, and", " then"),
+        CameFrom::Itself => ("you", ""),
     }
 }
 
@@ -2125,8 +2202,12 @@ mod tests {
         );
         assert_eq!(you_said(story, "", false), format!("you said: \"{story}\""));
         assert_eq!(
-            you_said_from(true, "Two mugs.", "", false),
+            you_said_from(CameFrom::APicture, "Two mugs.", "", false),
             "you took a picture, and said from it: \"Two mugs.\""
+        );
+        assert_eq!(
+            you_said_from(CameFrom::ItsMemory, "On Monday.", "", false),
+            "you looked in your memory, and said then: \"On Monday.\""
         );
     }
 

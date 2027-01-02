@@ -11845,7 +11845,7 @@ fn only_words_they_heard_whole_are_said_once_more() {
     let whole = own(false);
     assert_eq!(
         mind.last_words(&whole, &by(BEN), None),
-        Some(("Two miles.", false))
+        Some(("Two miles.", held::CameFrom::Itself))
     );
     assert_eq!(mind.last_words(&whole, &by("p-another"), None), None);
     assert_eq!(mind.last_words(&own(true), &by(BEN), None), None);
@@ -11853,7 +11853,7 @@ fn only_words_they_heard_whole_are_said_once_more() {
     mind.held.took_a_picture("l-1", 1);
     assert_eq!(
         mind.last_words(&whole, &by(BEN), None),
-        Some(("Two miles.", true))
+        Some(("Two miles.", held::CameFrom::APicture))
     );
 }
 
@@ -11861,18 +11861,18 @@ fn only_words_they_heard_whole_are_said_once_more() {
 #[test]
 fn words_to_say_once_more_go_with_their_line() {
     let held = held::Held::default();
-    held.may_say_again("l-1", Some(("One.", false)), 10);
-    held.may_say_again("l-2", Some(("Two.", false)), 20);
-    held.may_say_again("l-1", Some(("One and a half.", false)), 30);
+    held.may_say_again("l-1", Some(("One.", held::CameFrom::Itself)), 10);
+    held.may_say_again("l-2", Some(("Two.", held::CameFrom::Itself)), 20);
+    held.may_say_again("l-1", Some(("One and a half.", held::CameFrom::Itself)), 30);
     let words = |line: &str| held.once_more(line, 1);
     assert_eq!(words("l-3"), None);
     assert_eq!(words("l-1").as_deref(), Some("One and a half."));
     assert_eq!(words("l-1"), None, "they are said");
-    held.may_say_again("l-1", Some(("One and a half.", false)), 30);
+    held.may_say_again("l-1", Some(("One and a half.", held::CameFrom::Itself)), 30);
     held.forget(20);
     assert_eq!(words("l-2"), None, "forgotten");
     assert_eq!(words("l-1").as_deref(), Some("One and a half."));
-    held.may_say_again("l-1", Some(("Three.", false)), 40);
+    held.may_say_again("l-1", Some(("Three.", held::CameFrom::Itself)), 40);
     held.may_say_again("l-1", None, 50);
     assert_eq!(words("l-1"), None, "asked anew, there are none");
 }
@@ -34081,6 +34081,63 @@ async fn what_it_thought_back_to_is_there_at_the_next_line() {
     assert_eq!(next("l-3", "l-4", Some(ANA)).0.len(), 1);
     mind.held.forget_asked(u64::MAX);
     assert_eq!(next("l-1", "l-2", Some(ANA)).0.len(), 1);
+}
+
+/// An answer that looked in its memory is told as one, whatever it found, until a forget; one that only says that it did isn't. And a
+/// look that found nothing stands beside the last exchange, for whoever asked for it.
+#[tokio::test]
+async fn an_answer_that_looked_in_its_memory_is_told_as_that() {
+    use crate::remembered::{RECALL, why};
+    let (mind, _, _, _) = remembering(vec![], Stage::default());
+    let args = json!({"words": "the blue vase"});
+    let own = |ago: u64, of: &str| Own {
+        ago: Duration::from_secs(ago),
+        theirs: false,
+        by: Sayer::default(),
+        text: "Let me think back. I don't have that.".into(),
+        cut: false,
+        as_is: false,
+        of: vec![of.into()],
+        unheard: String::new(),
+    };
+    let of = |line: &str| vec![line.to_owned()];
+    mind.held.looked_in_memory("l-1", 1, None);
+    mind.held
+        .looked_in_memory("l-2", 2, Some((Some(ANA.into()), args.clone())));
+    for (line, from) in [
+        ("l-1", held::CameFrom::ItsMemory),
+        ("l-2", held::CameFrom::ItsMemory),
+        ("l-3", held::CameFrom::Itself),
+    ] {
+        assert_eq!(mind.held.came_from(&of(line)), from, "{line}");
+    }
+    let talk = |line: &str, person: &str| {
+        let now = Sayer {
+            person: Some(person.into()),
+            ..Sayer::default()
+        };
+        mind.as_talk(&[own(1, line)], &now, None, "l-9", &mut Vec::new())
+    };
+    let told = talk("l-2", ANA);
+    let call = &told[0]["tool_calls"][0];
+    assert_eq!(call["function"]["name"], RECALL);
+    assert_eq!(call["function"]["arguments"], args.to_string());
+    assert!(
+        told[1]["content"]
+            .as_str()
+            .unwrap()
+            .contains(why::NOTHING_FOUND)
+    );
+    // Somebody else isn't told what was asked for, and what it said without a look has none.
+    for (line, person) in [("l-2", BEN), ("l-3", ANA)] {
+        assert!(talk(line, person)[0]["tool_calls"].is_null(), "{line}");
+    }
+    // A second look for the same line that found something: it isn't told as one that found nothing.
+    mind.held.looked_in_memory("l-2", 2, None);
+    assert!(talk("l-2", ANA)[0]["tool_calls"].is_null());
+    mind.held.forget_asked(1);
+    assert_eq!(mind.held.came_from(&of("l-1")), held::CameFrom::Itself);
+    assert_eq!(mind.held.came_from(&of("l-2")), held::CameFrom::ItsMemory);
 }
 
 /// All calls of one model round were written before it saw any results. A removal must
