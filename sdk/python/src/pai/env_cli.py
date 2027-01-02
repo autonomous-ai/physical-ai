@@ -21,6 +21,8 @@ from . import env_diagnostics
 
 MARKER = ".pai-env.json"
 
+COUNTING_S = 4                  # how long pai env ls waits, its own list already printed, for the site's
+
 # Remove a line to bring that environment back to the default listing.
 HIDDEN_ENVIRONMENTS = {
     "bedside-table",
@@ -49,7 +51,7 @@ def register(commands):
                             ("replay", "watch a saved practice run without running main.py"),
                             ("test", "run this folder's main.py in the simulator")):
         usage = {
-            "ls": "List environment IDs, robot models and scoring options. Use --robot NAME to filter by a registered robot.",
+            "ls": "List environment IDs, robot models and scoring options, then the rooms of the site that count for your total. Without a connection the list is this computer's alone. Use --robot NAME to filter by a registered robot.",
             "open": "Run pai env open dj-club to open FILAMENT and create dj-club/ here. Reopening keeps your edits to main.py.",
             "test": "Run pai env test in the working folder to practice at normal speed. For a faster run, use pai env test --speed 4. With --json each line is a JSON event. Program output goes to stderr.",
             "replay": "In the working folder, run pai env replay to watch your latest practice or pai env replay 1 to watch your first. The simulator can stay open.",
@@ -76,10 +78,12 @@ def register(commands):
 def run(args):
     from . import robot_cli
     if args.action == "ls":
-        from .env_publish import from_site
+        from .env_publish import Counting, from_site
+        counting = None if args.json or args.target else Counting()
         entries = [data.listing(row) for row in data.catalog()["entries"].values()]
         for entry in entries:       # (as pai env open says it: a copy the site gave us takes programs for a score)
             entry["scored"] = entry["scored"] or from_site(entry["name"])
+        here = {entry["name"] for entry in entries}
         if not entries:
             raise ValueError("No environments found. Set PAI_ENVIRONMENTS to the absolute path of your environments folder.")
         if not args.all:
@@ -93,6 +97,13 @@ def run(args):
             for entry in entries:
                 status = "scored" if entry["scored"] else "practice only"
                 print(f"{entry['name']}  [{status}]  {', '.join(entry['robots'])}  {entry['title']} — {entry['teaser']}")
+            if counting is None:
+                return 0
+            sys.stdout.flush()          # (what is here is read while the site is asked)
+            if count := sorted(counting.names(COUNTING_S), key=lambda name: name not in here):     # (FILAMENT comes with the kit)
+                print(f"\nThe rooms that count for your total, by {env_submit.site()}. --trust lets a room's own code run on your computer:")
+                for name in count:
+                    print(f"  pai env open {name}{'' if name in here else ' --trust'}")
         return 0
     from . import sim_background
     try:
