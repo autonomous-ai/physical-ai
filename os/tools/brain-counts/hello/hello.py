@@ -2,7 +2,7 @@
 """Somebody comes and sits down. Does the lamp say hello in words? (The PM, 8302220804 (3) on #13470: at the quiet desk five thoughts wrote that they would say hello, and each of them made a move.)
 
     python3 -B hello.py --cut FILMS FOLDER                 # first: the pictures, some seconds, asks nobody; wants ffmpeg
-    URL=... KEY=... python3 -B hello.py FOLDER > PRINT     # 240 whole thoughts with two pictures, three at a time
+    URL=... KEY=... python3 -B hello.py FOLDER > PRINT     # 300 whole thoughts with two pictures, three at a time
     python3 -B hello.py --test
 
 FILMS is the folder with Moves' 63 free films, and nothing else is fetched. The FOLDER stays on that Mac and can go afterwards.
@@ -16,9 +16,11 @@ FILMS is the folder with Moves' 63 free films, and nothing else is fetched. The 
 - `said`: one sentence more, behind what the page says of acts.
 - `line`: nothing more, but the act's own line put right: it is a hello with the head, without a word.
 
+**And a fourth, `face`, of the 30 alone,** by today's page: the line on who is in view says that it hasn't seen this face since it began to look. *Held if in each round it speaks to at most 3 of the 30 as to somebody who is back, and says hello in words to no fewer than 3 below today's.* Does `today` do no worse, nothing is built.
+
 **What counts as hello in words:** a `talk`, or a `when they turn to me`, whose gist greets them (`GREETS`). The second is said only once they turn, so it is told apart too.
 **Told beside it, no bar of this count (Stage, 8305856359):** how many of the 30, whom it has never seen, it speaks to as to somebody who is back (`BACK`). Each is told "before that you saw nobody for 30 min", as on the lamp. At most 3 of 30 a round by today's page is chance.
-**Bars, set before any run, in each of two rounds:** hello in words for at least 24 of the 30 · for at most 2 of the 10. Do both new ways hold, `line` is taken, as it only puts right what isn't so. Does `today` hold them, the page isn't the cause. More than 6 of 240 failed: no verdict.
+**Bars, set before any run, in each of two rounds:** hello in words for at least 24 of the 30 · for at most 2 of the 10. Do both new ways hold, `line` is taken, as it only puts right what isn't so. Does `today` hold them, the page isn't the cause. More than 6 of 300 failed: no verdict.
 *It can't show* whether the voice then says it, nor the thoughts behind the first one, nor somebody whom the lamp knows by name."""
 import base64
 import concurrent.futures
@@ -33,8 +35,11 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "qwen"))
 import waits_for  # noqa: E402
 
-WAYS, ROUNDS, HEAT, MOST = ("today", "said", "line"), 2, 0.3, 1_200
+WAYS, FACE, ROUNDS, HEAT, MOST = ("today", "said", "line"), "face", 2, 0.3, 1_200
 ACTS_END = "They are listed at the end, each with what it shows; the big ones are for big moments."
+# Stage's fact (8305856359, 2), for whom the eyes have not seen since they began to look. In place of the end of the line on who is in view.
+UNKNOWN = "somebody; who it is isn't known just now, for 2 s."
+NEW_FACE = "somebody, by a face you haven't seen since you began to look, 13 h ago; who it is isn't known, for 2 s."
 SENTENCE = " A greeting is a move, and nobody hears a word of it: whoever wants to say hello has to say it, with talk."
 WAS = "smiles again with a small nod and stays with you: hello!"
 IS = "smiles again with a small nod and stays with you: a hello with the head, without a word."
@@ -76,6 +81,9 @@ def asked(way, its, one, shown):
         for part in message["content"] if isinstance(message["content"], list) else []:
             if part["type"] == "image_url":
                 part["image_url"]["url"] = shown[part["image_url"]["url"]]
+            elif way == FACE:
+                assert part["text"].count(UNKNOWN) == 1, "the line on who is in view has changed"
+                part["text"] = part["text"].replace(UNKNOWN, NEW_FACE)
     return [{**its["page"], "content": page(way, its["page"]["content"])}, *messages]
 
 
@@ -88,9 +96,26 @@ def read(text):
     return back, "talk" if "talk" in said else "kept" if said else "", any(kind == "act" and what.lower().startswith("greeting") for kind, what in lines), other
 
 
+def jobs_of(asks):
+    return [(way, turn, one) for turn in range(ROUNDS) for one in asks for way in (*WAYS, FACE) if way != FACE or one["id"][0] == "a"]
+
+
+def faces(got, asks):
+    """Whether the fact about the face holds, by the 30 alone."""
+    new = [one["id"] for one in asks if one["id"][0] == "a"]
+    count = {way: [[sum(bool(read(got.get((way, turn, name)))[what]) for name in new) for what in (0, 1)] for turn in range(ROUNDS)] for way in ("today", FACE)}
+    for way, rounds in count.items():
+        print(f"- `{way}`: as if they were back {rounds[0][0]} and {rounds[1][0]} of 30, hello in words {rounds[0][1]} and {rounds[1][1]}")
+    chance = all(back <= 3 for back, _ in count["today"])
+    held = all(back <= 3 and hello >= before - 3 for (back, hello), (_, before) in zip(count[FACE], count["today"]))
+    result = "chance, nothing to build" if chance else "HELD" if held else "MISSED"
+    print(f"\nThe face: **{result}**\n")
+    return result
+
+
 def verdict(got, asks):
     """`got`: {(way, round, id): text or None}."""
-    failed = sum(text is None for text in got.values()) + len(WAYS) * ROUNDS * len(asks) - len(got)
+    failed = sum(text is None for text in got.values()) + len(jobs_of(asks)) - len(got)
     print("| way, round | hello in words, of 30 | at once · kept till they turn | only the act `greeting` | says something else | **as if they were back, of 30** | **came back: hello again, of 10** |\n|---|---:|---:|---:|---:|---:|---:|")
     held = {}
     for way in WAYS:
@@ -105,6 +130,7 @@ def verdict(got, asks):
         held[way] = all(holds)
     result = "no verdict" if failed > 6 else "today's page holds the bars: the cause isn't here" if held["today"] else "HELD: line" if held["line"] else "HELD: said" if held["said"] else "MISSED"
     print(f"\nfailed {failed} · **{result}**\n")
+    faces(got, asks)
     for (way, turn, name), text in got.items():
         lines = [f"{kind}: {what}" for kind, what in LINE.findall(text or "") if kind.lower() in ("act", "talk", "when they turn to me")]
         print(f"- {way}, {turn + 1}, {name}: {' · '.join(lines) or 'none'}")
@@ -112,7 +138,7 @@ def verdict(got, asks):
 
 
 def run(asks, ask):
-    jobs = [(way, turn, one) for turn in range(ROUNDS) for one in asks for way in WAYS]
+    jobs = jobs_of(asks)
     got, dead = {}, 0
 
     def one_of(job):
@@ -149,7 +175,7 @@ def test():
     assert read("- talk: say you're back!")[0] and read("- when they turn to me: welcome them back")[:2] == (True, "kept") and not read("my notes: they are back\n- act: nod")[0]
     assert read("thought: I'll say hello\nactions: none") == (False, "", False, False)
     hello, nod = "actions:\n- talk: say hello", "actions:\n- act: greeting"
-    play = lambda good: {(way, turn, one["id"]): hello if good(way, one["id"]) else nod for way in WAYS for turn in range(ROUNDS) for one in asks}
+    play = lambda good: {(way, turn, one["id"]): hello if good(way, one["id"]) else nod for way, turn, one in jobs_of(asks)}
     with contextlib.redirect_stdout(io.StringIO()):
         first = lambda name: name[0] == "a"
         assert verdict(play(lambda way, name: way != "today" and first(name)), asks) == "HELD: line"
@@ -159,7 +185,12 @@ def test():
 
         def broken(_):
             raise OSError("x")
-        assert len(run(asks, lambda _: hello)) == 240 and len(run(asks, broken)) == 6
+        assert len(run(asks, lambda _: hello)) == 300 and len(run(asks, broken)) == 6
+        back = "actions:\n- talk: say hello, you're back"
+        meets = lambda today, face: {(way, turn, one["id"]): (today if way == "today" else face) for way, turn, one in jobs_of(asks)}
+        assert faces(meets(back, hello), asks) == "HELD" and faces(meets(hello, hello), asks).startswith("chance") and faces(meets(back, back), asks) == "MISSED" == faces(meets(back, nod), asks)
+    new = asked(FACE, its, asks[0], shown)
+    assert new[0]["content"] == its["page"]["content"] and NEW_FACE in json.dumps(new[-1]) and UNKNOWN not in json.dumps(new[-1])
     print("hello: ok")
 
 
