@@ -1,0 +1,11 @@
+
+real ones
+
+| | lines | taken for its own |
+|---|---:|---:|
+| real, person | 115 | 3 |
+| real, own | 10 | 7 |
+
+a person's taken for its own: 3 of 115 | its own known: 7 of 10 | MISSED
+
+**MISSED**
