@@ -119,13 +119,15 @@ pub struct Pages {
 
 /// One record the store forgot, for the pages ([`Pages::forget_records`]): whose (for a room's line, who was seen
 /// saying it), when it was said, and its
-/// distinctive words ([`crate::search::content_words`]) and numbers ([`crate::search::digit_runs`]; a heard
-/// line's past the lamp's call, [`crate::search::past_call`]), none for a record without either ("OK.").
+/// distinctive words ([`crate::search::content_words`], a heard line's past the lamp's call,
+/// [`crate::search::past_call`]), none for a record without one ("OK."), and the numbers of one or two digits
+/// the person said past the call ("42", [`crate::search::digit_runs`]), matched only on the days of its time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gone {
     pub person: String,
     pub at_unix_ms: u64,
     pub words: Vec<String>,
+    pub numbers: Vec<String>,
 }
 
 /// What people said of who set the lamp up, by memory's ids alone (contract 0.366). It is kept in the pages'
@@ -1160,8 +1162,9 @@ impl Pages {
     /// go. A line carries a record when it shares one of the record's distinctive words
     /// ([`crate::search::content_words`], as [`Gone::words`] has them), on a day's page of the record's day or later,
     /// and on its person's page (a room's line: who was seen saying it, every person's when nobody was) in a note of
-    /// that day or later or in a line with no day. A number counts as a word whatever its length
-    /// ([`crate::search::digit_runs`], past the line's own day or time). A record with neither ("OK.") can't be
+    /// that day or later or in a line with no day, read past the line's own day or time. A number of one or two
+    /// digits the person said ([`Gone::numbers`]) takes a line with it only on the days of its time: a day's page
+    /// of the days it reaches, a person's note of its day or the next. A record with neither ("OK.") can't be
     /// told by its words (#8031): a day's page loses the lines whose time touches [`NOTE_LEAD_MS`] before it to
     /// [`NOTE_LAG_MS`] after (the day before or the next too, across midnight; a line with no time on such a day
     /// goes), never the whole page, which holds other people's notes too; its person's page, whose notes have
@@ -1194,62 +1197,71 @@ impl Pages {
             return remove_files(&self.root.join("days"))
                 .and(remove_files(&self.root.join("people")));
         };
-        // Each record's first day (a note may come a little before memory keeps it) and the last its time may
-        // reach, for a record with no distinctive word.
-        let days: Vec<(String, String)> = records
+        // The zone read once for the whole forget: under `--zone system` each reading looks at its files.
+        let local = LocalTime::Zone(self.local.time_zone());
+        let day_of = |at: u64| day_name(local.day(at));
+        let reaches: Vec<Reach> = records
             .iter()
             .map(|gone| {
-                (
-                    self.day_name(gone.at_unix_ms.saturating_sub(NOTE_LEAD_MS)),
-                    self.day_name(gone.at_unix_ms.saturating_add(NOTE_LAG_MS)),
-                )
-            })
-            .collect();
-        // A day's page lines of a record with no distinctive word: for each day its time reaches, its first and
-        // last minute there, read minute by minute: a clock put back an hour reads 01:55 then 01:00.
-        let windows: Vec<Vec<(String, u16, u16)>> = records
-            .iter()
-            .map(|gone| {
-                let mut window: Vec<(String, u16, u16)> = Vec::new();
                 let from = gone.at_unix_ms.saturating_sub(NOTE_LEAD_MS);
-                for step in 0..=(NOTE_LEAD_MS + NOTE_LAG_MS) / 60_000 {
-                    let at = from.saturating_add(step * 60_000);
-                    let (day, minute) = (self.day_name(at), self.local.minute_of_day(at));
-                    match window.iter_mut().find(|(known, ..)| *known == day) {
-                        Some((_, first, last)) => {
-                            *first = (*first).min(minute);
-                            *last = (*last).max(minute);
+                let to = gone.at_unix_ms.saturating_add(NOTE_LAG_MS);
+                // A day's page lines of a record with neither a word nor a number: for each day its time
+                // reaches, its first and last minute there, read minute by minute (a clock put back an hour
+                // reads 01:55 then 01:00).
+                let mut window: Vec<(String, u16, u16)> = Vec::new();
+                if gone.words.is_empty() && gone.numbers.is_empty() {
+                    for step in 0..=(NOTE_LEAD_MS + NOTE_LAG_MS) / 60_000 {
+                        let at = from.saturating_add(step * 60_000);
+                        let (day, minute) = (day_of(at), local.minute_of_day(at));
+                        match window.iter_mut().find(|(known, ..)| *known == day) {
+                            Some((_, first, last)) => {
+                                *first = (*first).min(minute);
+                                *last = (*last).max(minute);
+                            }
+                            None => window.push((day, minute, minute)),
                         }
-                        None => window.push((day, minute, minute)),
                     }
                 }
-                window
+                Reach {
+                    from: day_of(from),
+                    to: day_of(to),
+                    own: day_of(gone.at_unix_ms),
+                    next: day_name(local.day(gone.at_unix_ms) + 1),
+                    window,
+                }
             })
             .collect();
         // Whether `line`, on a page of `day` (none: a line with no day) for `who` (none: a day's page), carries one.
         let carries = |line: &str, day: Option<&str>, who: Option<&str>| {
-            let mut words = crate::search::content_words(line);
-            // A number of any length, past the line's own day or time ("- 10:01").
-            words.extend(crate::search::digit_runs(said(line)));
-            records
-                .iter()
-                .zip(&days)
-                .zip(&windows)
-                .any(|((gone, (from, to)), window)| {
-                    let theirs = who.is_none_or(|who| {
-                        gone.person == who || gone.person == crate::Person::EVERYONE
-                    });
-                    let since = day.is_none_or(|day| day >= from.as_str());
-                    theirs
-                        && since
-                        && if !gone.words.is_empty() {
-                            gone.words.iter().any(|word| words.contains(word))
-                        } else if who.is_some() {
-                            day.is_some_and(|day| day <= to.as_str())
-                        } else {
-                            day.is_some_and(|day| touches(line, day, window))
-                        }
-                })
+            // What the line says, past its own day or time ("- 2026-10-13", "- 10:04 to 10:05, 2 times:").
+            let said = said(line);
+            let words = crate::search::content_words(said);
+            let numbers = crate::search::digit_runs(said);
+            records.iter().zip(&reaches).any(|(gone, reach)| {
+                let theirs = who
+                    .is_none_or(|who| gone.person == who || gone.person == crate::Person::EVERYONE);
+                if !theirs || day.is_some_and(|day| day < reach.from.as_str()) {
+                    return false;
+                }
+                // A short number only on the days of its time: a day's page of the days it reaches, a person's
+                // note of its day or the next.
+                let number_day = day.is_some_and(|day| match who {
+                    None => day == reach.from || day == reach.to,
+                    Some(_) => day == reach.own || day == reach.next,
+                });
+                if gone.words.iter().any(|word| words.contains(word))
+                    || (number_day && gone.numbers.iter().any(|number| numbers.contains(number)))
+                {
+                    return true;
+                }
+                if !(gone.words.is_empty() && gone.numbers.is_empty()) {
+                    return false;
+                }
+                match who {
+                    Some(_) => day.is_some_and(|day| day <= reach.to.as_str()),
+                    None => day.is_some_and(|day| touches(line, day, &reach.window)),
+                }
+            })
         };
         let days_done = every_page(pages_in(&self.root.join("days"))?, |file| {
             let Some(day) = file
@@ -1502,6 +1514,17 @@ fn is_day_name(name: &str) -> bool {
         })
 }
 
+/// The days a forgotten record's time reaches ([`Pages::forget_records`]): from the first a note of it may be
+/// on to the last, its own and the next (a person's note of a short number), and for a record with neither a
+/// word nor a number each day's first and last minute of its time.
+struct Reach {
+    from: String,
+    to: String,
+    own: String,
+    next: String,
+    window: Vec<(String, u16, u16)>,
+}
+
 /// Whether a line of `day`'s page, as [`timed`] writes it, says a time that touches `window` (each day and its
 /// first and last minute there); a line with no time in that form, on a day of it, may be of any time, and does.
 fn touches(line: &str, day: &str, window: &[(String, u16, u16)]) -> bool {
@@ -1509,7 +1532,11 @@ fn touches(line: &str, day: &str, window: &[(String, u16, u16)]) -> bool {
         return false;
     };
     match line.strip_prefix("- ").and_then(span) {
-        Some((since, until, _)) => until >= first && since <= last,
+        // A clock put back between its first time and its last ("- 01:50 to 01:10"): to the day's end.
+        Some((since, until, _)) => {
+            let until = if until < since { 23 * 60 + 59 } else { until };
+            until >= first && since <= last
+        }
         None => true,
     }
 }

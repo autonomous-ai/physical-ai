@@ -379,6 +379,7 @@ fn a_forget_of_records_goes_on_past_a_page_that_is_not_text() {
         person: ORLA.to_owned(),
         at_unix_ms: NOON - 86_400_000,
         words: vec![MARK.to_lowercase()],
+        numbers: Vec::new(),
     };
     pages_now.forget_records(Some(&[gone])).unwrap();
     none_left_after_the_damaged_page(&store_dir, "records");
@@ -582,11 +583,12 @@ fn a_forgotten_exchange_with_no_distinctive_word_takes_the_lines_of_its_time() {
     );
 }
 
-/// "Hey Lamp, 42." / "OK.": a number is a word whatever its length, so every line from its day on that holds
-/// 42 goes, at 10:01, at 10:07 (a note written after the time of a wordless record) and the next day; the
-/// other lines of its time stay, and "10" of a line's time is no number of it.
+/// "Hey Lamp, 42." / "OK.": a number of one or two digits the person said takes every line that holds it on
+/// the days of its time, at 10:01 and at 10:07 (a note written after the time of a wordless record); the
+/// next day's "Locker 42" is another day and stays, as do the other lines of its time, and "10" of a line's
+/// time is no number of it.
 #[test]
-fn a_forgotten_number_takes_every_later_line_with_it() {
+fn a_forgotten_short_number_takes_its_days_lines_with_it() {
     let left = forgets_at_ten(
         "w2",
         "Hey Lamp, 42.",
@@ -595,11 +597,13 @@ fn a_forgotten_number_takes_every_later_line_with_it() {
         "Locker 42 is stuck",
     );
     let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
-    assert_eq!(files, ["days/2026-10-13.md"], "{left:?}");
-    assert!(
-        left.iter().all(|(_, text)| !text.contains("42")),
+    assert_eq!(
+        files,
+        ["days/2026-10-13.md", "days/2026-10-14.md"],
         "{left:?}"
     );
+    assert!(!left[0].1.contains("42"), "{left:?}");
+    assert!(left[1].1.contains("Locker 42 was opened"), "{left:?}");
     for line in [
         "- 10:00 Orla said no",
         "- 10:06 The kettle boiled",
@@ -609,10 +613,11 @@ fn a_forgotten_number_takes_every_later_line_with_it() {
     }
 }
 
-/// Only the call is heard, but the reply has a number ("Hey Lamp." / "OK, 42."): not nothing, so the lines
-/// that hold it go, as for "Hey Lamp, 42.".
+/// Only the call is heard, and the lamp's reply has the number ("Hey Lamp." / "OK, 42."): the reply gives no
+/// number, but the exchange is more than the call, so as a record with no word the lines of its time go
+/// (the 10:01 "Locker code is 42" with them), and the 10:07 line and the next day stay.
 #[test]
-fn a_forgotten_call_with_a_number_in_the_reply_takes_the_lines_with_it() {
+fn a_forgotten_call_with_a_number_in_the_reply_takes_the_lines_of_its_time() {
     let left = forgets_at_ten(
         "w3",
         "Hey Lamp.",
@@ -620,9 +625,74 @@ fn a_forgotten_call_with_a_number_in_the_reply_takes_the_lines_with_it() {
         "Locker code is 42",
         "Locker 42 is stuck",
     );
-    assert!(
-        left.iter().all(|(_, text)| !text.contains("42")),
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        ["days/2026-10-13.md", "days/2026-10-14.md"],
         "{left:?}"
     );
-    assert!(left[0].1.contains("- 10:00 Orla said no"), "{left:?}");
+    assert!(
+        !left[0].1.contains("Locker code is 42") && !left[0].1.contains("Orla said no"),
+        "{left:?}"
+    );
+    assert!(left[0].1.contains("- 10:07 Locker 42 is stuck"), "{left:?}");
+    assert!(left[1].1.contains("Locker 42 was opened"), "{left:?}");
+}
+
+/// What a forgotten exchange shares with a line only by chance stays: a short number on a later day ("set 7
+/// alarms" and "bus 7", "21 degrees" and "turned 21"; a person's note two days on), a person's note's date
+/// ("2026"), and a day's line's "N times" ("time").
+#[test]
+fn a_forgotten_exchange_keeps_the_lines_it_shares_only_a_number_date_or_time_with() {
+    const NEXT: u64 = NOON + 86_400_000;
+    for (name, heard, said, day, orla, stays) in [
+        (
+            "p1",
+            "Hey Lamp, set 7 alarms.",
+            "Done.",
+            (NEXT, "Took bus 7 home"),
+            (NEXT + 86_400_000, "rode bus 7"),
+            ["Took bus 7 home", "rode bus 7"],
+        ),
+        (
+            "p2",
+            "Hey Lamp, make it 21 degrees.",
+            "OK.",
+            (NEXT, "Orla turned 21"),
+            (NEXT + 86_400_000, "turned 21"),
+            ["Orla turned 21", "turned 21"],
+        ),
+        (
+            "p3",
+            "Hey Lamp, what year is it?",
+            "It's 2026.",
+            (NOON + 30 * MINUTE, "Watered the roses"),
+            (NEXT, "drinks green tea"),
+            ["Watered the roses", "drinks green tea"],
+        ),
+    ] {
+        let left = forgets_one_exchange(name, NOON, &[day], &[orla], heard, said);
+        for line in stays {
+            assert!(
+                left.iter().any(|(_, text)| text.contains(line)),
+                "{name}: {line}: {left:?}"
+            );
+        }
+    }
+    let left = forgets_one_exchange(
+        "p4",
+        NOON,
+        &[
+            (NOON + 4 * MINUTE, "Orla sat down"),
+            (NOON + 5 * MINUTE, "Orla sat down"),
+        ],
+        &[],
+        "Hey Lamp, what time is it?",
+        "Noon.",
+    );
+    assert!(
+        left.iter()
+            .any(|(_, text)| text.contains("- 12:04 to 12:05, 2 times: Orla sat down")),
+        "{left:?}"
+    );
 }

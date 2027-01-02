@@ -77,9 +77,9 @@ pub(crate) fn content_words(value: &str) -> Vec<String> {
     words
 }
 
-/// Every run of digits in `value`, each once, whatever its length ("42", "7"): a forgotten record's number is
-/// one of its page words ([`crate::days::erase`], [`crate::pages::Pages::forget_records`]), though
-/// [`content_words`] keeps none under three characters.
+/// Every run of digits in `value`, each once ("42", "7"): [`content_words`] keeps none under three
+/// characters, and a forget keeps the short ones a person said for the days of its time
+/// ([`crate::days::erase`], [`crate::pages::Gone::numbers`]).
 pub(crate) fn digit_runs(value: &str) -> Vec<String> {
     let mut runs: Vec<String> = Vec::new();
     for run in value.split(|c: char| !c.is_numeric()) {

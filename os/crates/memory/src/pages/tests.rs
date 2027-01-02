@@ -1143,6 +1143,7 @@ fn a_wordless_record_after_midnight_takes_the_lines_of_its_time_on_both_days() {
         person: "p-0123456789abcdef".into(),
         at_unix_ms: at,
         words: Vec::new(),
+        numbers: Vec::new(),
     };
     pages.forget_records(Some(&[gone])).unwrap();
     let day =
@@ -1172,6 +1173,7 @@ fn a_wordless_record_before_midnight_reaches_the_next_days_pages() {
         person: who.into(),
         at_unix_ms: at,
         words: Vec::new(),
+        numbers: Vec::new(),
     };
     pages.forget_records(Some(&[gone])).unwrap();
     let day = fs::read_to_string(scratch.0.join("Pages/days/2026-12-23.md")).unwrap();
@@ -1211,6 +1213,7 @@ fn a_wordless_record_reads_its_time_across_a_clock_put_back() {
         person: "p-0123456789abcdef".into(),
         at_unix_ms: at,
         words: Vec::new(),
+        numbers: Vec::new(),
     };
     pages.forget_records(Some(&[gone])).unwrap();
     assert_eq!(page(), "# 2026-11-01\n\n- 00:40 early\n- 02:30 later\n");
@@ -1228,11 +1231,68 @@ fn a_forgotten_number_is_read_past_a_lines_time() {
     let gone = Gone {
         person: "p-0123456789abcdef".into(),
         at_unix_ms: MORNING,
-        words: vec!["10".into()],
+        words: Vec::new(),
+        numbers: vec!["10".into()],
     };
     pages.forget_records(Some(&[gone])).unwrap();
     assert_eq!(
         fs::read_to_string(scratch.0.join("Pages/days/2026-12-22.md")).unwrap(),
         "# 2026-12-22\n\n- 10:00 Orla said no\n"
+    );
+}
+
+/// A line whose last time is before its first (a clock put back between them, "- 22:00 to 01:00") runs to
+/// the day's end: a record with no word at 23:00 takes it.
+#[test]
+fn a_line_whose_clock_went_back_runs_to_the_days_end() {
+    let scratch = Scratch::new("went-back");
+    let pages = scratch.pages();
+    // 2026-12-22 23:00 at UTC+7.
+    let at = MORNING + (13 * 60 + 55) * 60_000;
+    pages.note(at - 120 * 60_000, "other").unwrap();
+    let file = scratch.0.join("Pages/days/2026-12-22.md");
+    fs::write(
+        &file,
+        "# 2026-12-22\n\n- 21:00 other\n- 22:00 to 01:00, 2 times: the fan ran\n",
+    )
+    .unwrap();
+    let gone = Gone {
+        person: "p-0123456789abcdef".into(),
+        at_unix_ms: at,
+        words: Vec::new(),
+        numbers: Vec::new(),
+    };
+    pages.forget_records(Some(&[gone])).unwrap();
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "# 2026-12-22\n\n- 21:00 other\n"
+    );
+}
+
+/// A short number the person said just before midnight reaches the next day's page, one of its time's days;
+/// the day after stays.
+#[test]
+fn a_short_number_before_midnight_reaches_the_next_days_page() {
+    let scratch = Scratch::new("number-next");
+    let pages = scratch.pages();
+    // 2026-12-22 23:57 at UTC+7.
+    let at = MORNING + (14 * 60 + 52) * 60_000;
+    pages
+        .note(at + 60 * 60_000, "Locker 42 was opened")
+        .unwrap();
+    pages.note(at + 2 * DAY_MS, "Locker 42 again").unwrap();
+    let gone = Gone {
+        person: "p-0123456789abcdef".into(),
+        at_unix_ms: at,
+        words: Vec::new(),
+        numbers: vec!["42".into()],
+    };
+    pages.forget_records(Some(&[gone])).unwrap();
+    let days = scratch.0.join("Pages/days");
+    assert!(!days.join("2026-12-23.md").exists());
+    assert!(
+        fs::read_to_string(days.join("2026-12-24.md"))
+            .unwrap()
+            .contains("Locker 42 again")
     );
 }

@@ -2618,23 +2618,34 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
   `past_address` của #13449: "Hey Lamp, my coat is blue." là "my coat is
   blue."), vì câu nghe được nào cũng mở đầu như vậy: "hey" và "lamp" của lời gọi
   từng xóa mọi dòng có một trong hai từ ("Likes the desk lamp dim") trên trang
-  của ngày đó và mọi ngày sau, và trên trang của người. Một con số là một từ dù
-  dài bao nhiêu, đọc sau ngày hay giờ của chính dòng: "Hey Lamp, 42." / "OK." xóa
-  mọi dòng có 42 từ ngày đó trở đi, kể cả ghi chú viết sau. Điều đã xóa không có
-  từ đặc trưng hay con số nào ("OK.", "Hey Lamp, no." / "OK.", "Hey Lamp, I like
-  it.") thì theo luật #8031: trang của ngày mất những dòng có giờ ("- HH:MM" hoặc
+  của ngày đó và mọi ngày sau, và trên trang của người. Từ của một dòng được đọc
+  sau ngày hay giờ của chính dòng đó ("- 2026-10-13", "- 10:04 to 10:05, 2
+  times:"), nên "2026" của ngày tháng hay "N times" không bao giờ khớp. Một số có
+  từ ba chữ số trở lên là một từ như mọi từ khác. Một số chỉ có một hay hai chữ
+  số chỉ được tính khi chính người đó nói nó, sau lời gọi ("Hey Lamp, 42."),
+  không bao giờ lấy từ câu trả lời của đèn hay lời của một điều đã giữ, và chỉ
+  trên những ngày của thời điểm đó: trang của những ngày mà khoảng thời gian của
+  nó chạm tới, ghi chú trên trang của người đó vào ngày đó hoặc ngày hôm sau. Vì
+  vậy "Hey Lamp, 42." / "OK." xóa các dòng có 42 trong ngày đó, kể cả ghi chú
+  viết sau, còn "set 7 alarms" không bao giờ xóa "bus 7" của một ngày sau. Số
+  "42" trong câu trả lời ("Hey Lamp." / "OK, 42.") không phải là từ: luật thời
+  gian dưới đây lo phần đó. Điều đã xóa không có từ đặc trưng hay con số như vậy
+  ("OK.", "Hey Lamp, no." / "OK.", "Hey Lamp, I like it.") thì theo luật #8031: trang của ngày mất những dòng có giờ ("- HH:MM" hoặc
   "- HH:MM to HH:MM, N times:") chạm khoảng từ mười phút trước đến năm phút sau
   điều đó, đọc từng phút một (đồng hồ lùi một giờ thì đọc cả hai giờ), cả trên
   ngày hôm trước hay ngày hôm sau khi qua nửa đêm; một dòng "- " không có giờ như
   vậy trên những ngày đó cũng bị xóa. Trang của người đó (của mọi người với câu
-  của phòng) mất các ghi chú của những ngày đó, vì ghi chú chỉ có ngày. Trang của
+  của phòng) mất các ghi chú của những ngày đó, vì ghi chú chỉ có ngày. Một dòng
+  có giờ cuối trước giờ đầu (đồng hồ lùi giữa hai lần) được coi là kéo dài đến
+  hết ngày. Trang của
   ngày là của mọi người, nên trước đây chỉ một "OK." đã xóa cả ngày, cùng ghi chú
   của người khác. Ghi chú viết sau năm phút đó thì còn: đó là một sự đánh đổi,
   không phải một số đo. Với `--zone system`, múi giờ đổi sau khi ghi chú được viết
   thì được đọc theo múi mới: một giới hạn đã biết. Chỉ một lượt nói không có gì
   ngoài lời gọi, câu trả lời không có từ hay con số nào ("Hey Lamp." / "Hi!"),
   không mang gì một trang có thể giữ: nó không xóa dòng nào ("Hey Lamp." / "OK,
-  42." thì có).
+  42." thì có). Múi giờ được đọc một lần cho mỗi lần quên, và thời điểm của một
+  điều đã xóa chỉ được tính khi nó không có từ lẫn con số.
 - Chỉ ở trên đèn, và không skill nào được đọc.
 
 ## Dịch vụ bộ nhớ
