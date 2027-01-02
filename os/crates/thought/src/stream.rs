@@ -2691,9 +2691,9 @@ pub struct Stream {
     /// The conversation is a fresh one since then: lines, notes and kept moments from before it are
     /// still told.
     carried_us: Option<u64>,
-    /// When it was last polled: nothing it is told of before a fresh conversation is newer.
     /// The newest forget it has begun afresh for ([`View::knows_us`]), as of the last look: each page it has now was written behind it.
     knows_us: u64,
+    /// When it was last polled: nothing it is told of before a fresh conversation is newer.
     polled_us: u64,
 }
 
