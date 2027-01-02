@@ -31,3 +31,6 @@ That it can't read what stands beside it also means that it can't find a questio
     LETTA_AT=L NODE=$(which node) BENCH_MODEL=… BENCH_MODEL_URL=http://127.0.0.1:PORT/letta/v1 python3 -B bench.py RECORD OUT -- python3 -B arms/letta_code.py
 
 Node has to be 22.23.4, 24.22.1, 26.15.1 or later in the same line. Tried to the end with a stand-in behind `broker.py`: 30 pieces, a dream, two questions.
+
+**Stopped among its questions?** `LETTA_KEEP=THE OLD OUT` with a new OUT takes up the agent as it was: it has heard no question, as those went to copies. Every
+piece of the record has to be in it, word for word, and answered; else it says so and ends before it has asked the model anything. All questions are asked anew.

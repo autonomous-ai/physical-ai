@@ -10,7 +10,7 @@ could read what stands beside it. The broker has to run with BENCH_WHOLE=1, and 
 A question goes to a copy of it, made once all that came before has been worked through: no question is heard by the next one.
 What it hands on is its own reply, and under it what its look-ups in that turn brought. It can't say which lines they came
 from, so `ids` is empty, and nothing that it once heard can be taken from it: there is no forget."""
-import contextlib, json, os, queue, shutil, signal, subprocess, sys, threading, time
+import contextlib, glob, json, os, queue, shutil, signal, subprocess, sys, threading, time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -18,6 +18,7 @@ ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 MODEL = os.environ.get("BENCH_MODEL", "stand-in")
 WAIT_S = int(os.environ.get("LETTA_WAIT_S", "900"))
 AT, NODE = (os.path.realpath(os.environ[name]) for name in ("LETTA_AT", "NODE"))
+KEEP = os.environ.get("LETTA_KEEP")  # the OUT of an earlier run of this same record that was stopped among its questions
 TRIES = """
 const [beside, own, url] = process.argv.slice(1), fs = require('fs'), net = require('net'), told = {};
 const can = (name, what) => { try { what(); told[name] = 'yes' } catch (e) { told[name] = e.code } };
@@ -150,7 +151,10 @@ class Letta:
         print(f"letta: the wall, {told}", file=sys.stderr, flush=True)
         if len(told) != 8 or any((answer == "yes") != (name in OPEN) for name, answer in told.items()):
             raise SystemExit("letta: the wall isn't as it has to be")
-        self.main, self.folder = Agent(os.path.join(folder, "letta")), folder
+        self.talks, self.lost, self.asked, self.kept = 0, 0, 0, None
+        if KEEP:
+            return self.take_up(folder, own)
+        self.main, self.folder = Agent(own), folder
         self.main.once("connect", "openai-compatible", "--base-url", os.environ["BENCH_MODEL_URL"], "--api-key", "none")
         made = json.loads(self.main.once("--new-agent", "--model", f"openai-compatible/{MODEL}", "-p", "Hello.", "--output-format", "json"))
         self.agent, self.talk = made["agent_id"], made["conversation_id"]
@@ -159,7 +163,25 @@ class Letta:
             file.write(FOR)
         subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=letta", "-c", "user.email=letta@localhost", "-C", notes, "commit", "-qam", "what I am here for"], check=True)
         self.main.open(self.talk)
-        self.talks, self.lost, self.asked = 0, 0, 0
+
+    def take_up(self, folder, own):
+        """The agent of an earlier run that had taken everything in and was stopped while it was asked. Questions went to copies, so it has heard none."""
+        shutil.copytree(os.path.join(KEEP, "arm", "letta"), own, symlinks=True, dirs_exist_ok=True)
+        self.main, self.folder = Agent(own), folder
+        (self.agent,) = os.listdir(os.path.join(own, "state", "memfs"))
+        rows = []
+        for path in glob.glob(f"{own}/state/conversations/*/messages.jsonl"):
+            with open(path, encoding="utf-8") as file:
+                one = [json.loads(row) for row in file]
+            if len(one) > len(rows):
+                rows = one
+        self.talk, self.kept, answered = rows[0]["id"], set(), False
+        for row in reversed(rows):  # a piece counts only if it has answered something after it
+            said = row.get("message") or {}
+            answered |= said.get("role") == "assistant"
+            if said.get("role") == "user" and answered:
+                self.kept |= {part["text"] for part in said["content"] if part.get("type") == "text"}
+        self.main.open(self.talk)
 
     def notes(self, of):
         return os.path.join(of.folder, "state", "memfs", self.agent, "memory")
@@ -167,6 +189,10 @@ class Letta:
     def load(self, lines):
         self.talks += 1
         text = "\n".join(f"[{at(line['at_ms'])}] {line['who']}: {line['text']}" for line in lines)
+        if self.kept is not None:
+            if text not in self.kept:
+                raise SystemExit(f"letta: piece {self.talks} isn't in the run that was to be taken up, or was never answered; begin from the start")
+            return
         for again in range(3):
             try:
                 self.main.say(text)
