@@ -100,6 +100,11 @@ class Beat(unittest.TestCase):
                 self.assertEqual(frames[0], [0.0] * 5)
                 self.assertEqual(frames[-1], [0.0] * 5)
                 self.assertTrue(all(len(f) == 5 for f in frames))
+                # whole counts, within the body's reach and speed (os/crates/body/src/moves.rs FARTHEST, FASTEST)
+                self.assertTrue(all(isinstance(v, int) for f in frames for v in f))
+                self.assertTrue(all(abs(f[j]) <= (200, 200, 150, 350, 350)[j] for f in frames for j in range(5)))
+                fastest = max(abs(b[j] - a[j]) * 1000 / step_ms for a, b in zip(frames, frames[1:]) for j in range(5))
+                self.assertLess(fastest, 800, (bpm, beats))
 
     def test_a_sway_goes_left_and_right_on_the_beat(self):
         frames, step_ms = beat.sway(120, 8)
@@ -111,6 +116,7 @@ class Beat(unittest.TestCase):
 class StandInLamp:
     def __init__(self):
         self.played, self.moves, self.answers, self.stopped = [], [], [], 0
+        self.leases = []
         self.next_id = 1
 
     async def say(self, text):
@@ -124,10 +130,22 @@ class StandInLamp:
         self.next_id += 1
         if on_id:
             on_id(id_)
-        if op == "move":
-            self.moves.append(fields)
-        else:
-            self.played.append((time.monotonic(), op, fields.get("name")))
+        self.played.append((time.monotonic(), op, fields.get("name")))
+        return {"ok": True}
+
+    def lease(self, *parts, **_):
+        lamp = self
+
+        class Held:
+            async def __aenter__(self):
+                lamp.leases.append(parts)
+
+            async def __aexit__(self, *_):
+                pass
+        return Held()
+
+    async def move(self, frames, step_ms, *, wait=False):  # lampos's `move`: the door's op, frames and step_ms only
+        self.moves.append({"frames": frames, "step_ms": step_ms})
         return {"ok": True}
 
     async def stop(self):
@@ -228,6 +246,7 @@ class Answers(unittest.TestCase):
             self.assertLess(heard_at, downbeat + 0.25)
             await asyncio.sleep(0.05)
             self.assertEqual(len(lamp.moves), 1, "a sway with the line")
+            self.assertEqual(lamp.leases, [("body",)], "under the body's lease")
             a.singer.stop("test")
         self.run_case(case)
 

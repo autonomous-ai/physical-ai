@@ -59,12 +59,14 @@ class InTime(singing.Singer):
         super().__init__(lamp)
         self.clock = clock
         self.grid: beat.Grid | None = None
+        self.bpm: float | None = None  # sways in tempo even when the beat's phase isn't known
         self.onset: float | None = None
         self.line_s = 0.0
         self.sways = 0
 
-    def begin(self, grid: beat.Grid | None, line_s: float) -> None:
+    def begin(self, grid: beat.Grid | None, line_s: float, bpm: float | None = None) -> None:
         self.grid, self.onset, self.line_s = grid, None, line_s
+        self.bpm = grid.bpm if grid is not None else bpm
 
     async def play(self, name: str) -> None:
         if self.grid is not None and self.onset is None:
@@ -72,19 +74,20 @@ class InTime(singing.Singer):
             wait = beat.send_at(self.onset, PLAY_LATENCY_S) - self.clock()
             if wait > 0:
                 await asyncio.sleep(wait)
-        if self.grid is not None:
+        if self.bpm:
             asyncio.ensure_future(self.sway())
         await super().play(name)
 
     async def sway(self) -> None:
         """A sway for this line, on its beat. The body may refuse (talk, a hand, asleep): said, and the song goes on."""
-        grid = self.grid
-        frames, step_ms = beat.sway(grid.bpm, round(self.line_s / grid.period))
+        frames, step_ms = beat.sway(self.bpm, round(self.line_s * self.bpm / 60))
         if not frames:
             return
         self.sways += 1
         try:
-            await self.lamp.request("move", frames=frames, step_ms=step_ms, name="sing-along-sway")
+            # a move needs the body's lease (docs/control.md `no_lease`): held for this line's sway only, and let go
+            async with self.lamp.lease("body", why="swaying to the music"):
+                await self.lamp.move(frames, step_ms, wait=True)
         except Exception as error:
             log(f"sway: {type(error).__name__}")
 
@@ -173,7 +176,7 @@ class App:
         if singer.stops != stops:
             asyncio.get_running_loop().run_in_executor(None, singing.cancel, queued["id"])
             return {"result": {"stopped": True, "now": "it was stopped before it began"}}
-        singer.begin(grid if words is None else None, line_s)
+        singer.begin(grid if words is None else None, line_s, score["bpm"])
         singer.start(singer.sing(score, queued))
         log(f"joining in: {len(score['lines'])} lines at {score['bpm']} bpm, "
             f"{'on the beat' if grid else 'in tempo, phase unknown'}, {'words' if words else 'humming'}")

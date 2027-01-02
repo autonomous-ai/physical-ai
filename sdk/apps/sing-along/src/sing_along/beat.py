@@ -12,6 +12,13 @@ STEP_MS_LEAST, STEP_MS_MOST = 40, 1000
 MOVE_S_LEAST, MOVE_S_MOST = 1.5, 10.0
 # How far it sways, in degrees of base yaw and head roll: small, as the brief's own moves (sdk/AGENTS.md, "Moves").
 SWAY_YAW, SWAY_ROLL = 6.0, 3.0
+# The door's `move` takes encoder counts from standing (os/docs/control.md, `move`): 4096 a turn, as
+# `pai.client.move_counts` converts; yaw and roll keep their sign.
+COUNTS_A_DEGREE = 4096 / 360
+
+
+def counts(degrees: float) -> int:
+    return round(degrees * COUNTS_A_DEGREE)
 
 
 @dataclass(frozen=True)
@@ -50,8 +57,8 @@ def send_at(onset: float, play_latency: float) -> float:
     return onset - play_latency
 
 
-def sway(bpm: float, beats: int) -> tuple[list[list[float]], int]:
-    """A sway to the beat for the door's `move`: frames `[head_pitch, head_roll, base_yaw, shoulder, elbow]`, one a
+def sway(bpm: float, beats: int) -> tuple[list[list[int]], int]:
+    """A sway to the beat for the door's `move`: frames `[head_pitch, head_roll, base_yaw, shoulder, elbow]` in counts, one a
     beat, left and right in turn, starting and ending standing; and its step in ms. Halved or doubled until the step
     is within the door's limits; fewer beats where the whole would run past 10 s. Returns ([], 0) when no sway
     fits."""
@@ -67,9 +74,9 @@ def sway(bpm: float, beats: int) -> tuple[list[list[float]], int]:
     beats = min(beats, most - 1)
     if beats < 2 or (beats + 1) * step_ms < MOVE_S_LEAST * 1000:
         return [], 0
-    frames = [[0.0, 0.0, 0.0, 0.0, 0.0]]
+    frames = [[0, 0, 0, 0, 0]]
     for n in range(beats):
         side = 1 if n % 2 == 0 else -1
-        frames.append([0.0, SWAY_ROLL * side, SWAY_YAW * side, 0.0, 0.0])
-    frames.append([0.0, 0.0, 0.0, 0.0, 0.0])
+        frames.append([0, counts(SWAY_ROLL) * side, counts(SWAY_YAW) * side, 0, 0])
+    frames.append([0, 0, 0, 0, 0])
     return frames, step_ms
