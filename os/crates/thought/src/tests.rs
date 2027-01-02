@@ -1322,7 +1322,7 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     let ask = conversation.summary_ask(&told[..2]);
     let words = ask.messages[1]["content"].as_str().unwrap();
     assert!(words.contains("moment 1") && !words.contains("moment 2"));
-    conversation.swap("He came in at nine.".into(), 2);
+    conversation.swap("He came in at nine.".into(), 2, false);
     assert_eq!(conversation.exchanges(), 4);
     let ask = conversation.ask(&told[2..], "now");
     assert_eq!(
@@ -1343,7 +1343,7 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     );
     // It goes on over midnight from where it began.
     conversation.keep(Entry::new(6, "08:02 on Tuesday", "answer".into()), true);
-    conversation.swap("He went to bed on Tuesday.".into(), 5);
+    conversation.swap("He went to bed on Tuesday.".into(), 5, false);
     assert_eq!(
         conversation.ask(&[], "now").messages[0]["content"],
         "opening\n\nYour page of what was, from 23:50 on Monday to 08:02 on Tuesday:\nHe went to bed on Tuesday."
@@ -1423,6 +1423,22 @@ async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() 
     let_pass(20).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(words.contains("You spoke last, 0 s ago"), "{words}");
+    // Written of words that no record may have, the page stays with the thinking.
+    assert!(stream.conversation().summary().is_some());
+    assert_eq!(stream.noticed().page, None);
+}
+
+/// Once withheld, each page written from it is too; and a fresh conversation has none to tell.
+#[test]
+fn a_page_written_from_a_withheld_one_is_withheld() {
+    let mut conversation = Conversation::new("opening".into());
+    for n in 0..4 {
+        conversation.keep(Entry::new(n, "23:50 on Monday", "answer".into()), true);
+    }
+    for (withheld, told) in [(false, false), (true, true), (false, true)] {
+        conversation.swap("A page.".into(), 1, withheld);
+        assert_eq!(conversation.page_withheld(), told);
+    }
 }
 
 /// Polls at one instant until `done` holds of what was said, or 3 s pass; all that was said.
@@ -1469,6 +1485,12 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         stream.conversation().summary(),
         Some("He worked all morning.")
     );
+    // The talk is told that very page, with from when to when it is (contract 0.NNN), until a fresh conversation has none.
+    let page = stream.noticed().page.unwrap();
+    assert_eq!(page.text, "He worked all morning.");
+    assert_eq!(page.from, "09:32 on Tuesday");
+    assert_eq!(page.until, "09:32 on Tuesday");
+    assert!(page.forgot_us.is_some());
     assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES + 1);
     // The next step is asked with the day so far and the entries after it. (Five long ones are still
     // past the size, so a second summary is asked beside it.)

@@ -6142,6 +6142,30 @@ flowers on the desk.";
     assert_eq!(awareness(None, "", 49_000_000, 0), None);
 }
 
+/// Asked what others talked about, the talk has the thinking's page once their lines are gone from the list: in a private room alone, and not
+/// one from before a forget.
+#[test]
+fn the_thinkings_page_of_what_was_is_told_in_a_private_room_until_a_forget() {
+    let world = |page: Value| json!({"signals": {"mind": {"at_us": 9, "thinking": true, "since_us": 1, "page": page}}});
+    let page = world(json!({
+        "from": "09:02 on Tuesday", "until": "09:31 on Tuesday",
+        "text": "Two people planned a trip to the lake.", "forgot_us": 7,
+    }));
+    let told = page_note(Some(&page), 7, true);
+    assert!(
+        told.contains("from 09:02 on Tuesday to 09:31 on Tuesday"),
+        "{told}"
+    );
+    assert!(
+        told.ends_with("\nTwo people planned a trip to the lake."),
+        "{told}"
+    );
+    assert_eq!(page_note(Some(&page), 8, true), "");
+    assert_eq!(page_note(Some(&page), 7, false), "");
+    assert_eq!(page_note(Some(&world(Value::Null)), 0, true), "");
+    assert_eq!(page_note(None, 0, true), "");
+}
+
 /// An act goes to `pai-act` by the name the model called, whatever it is: which acts there are is
 /// `pai-act`'s to say (contract 0.197).
 #[tokio::test]

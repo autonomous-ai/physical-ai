@@ -17,7 +17,7 @@ fn topics(part: &str) -> &'static str {
     match part {
         "who it is" => "ours and setup/character",
         "remembered" | "learned" => "memory/page",
-        "room" | "sign-in" | "photo" | "aware" => WORLD,
+        "room" | "sign-in" | "photo" | "aware" | "page" => WORLD,
         "time" => "the clock",
         "recall" => "memory/recall",
         "due" => "world/state and pai-mind, its own list",

@@ -2,7 +2,7 @@
 //! ([`crate::thinking`]), what it attends to ([`crate::stream::Stream::attends`]) and what it noticed
 //! ([`Noticed`], 0.162). `pai-world` passes it on, and nobody else reads it.
 
-use pai_msgs::{MindNotice, MindReason, MindState, MindWithheld, ThoughtAttends};
+use pai_msgs::{MindNotice, MindPage, MindReason, MindState, MindWithheld, ThoughtAttends};
 
 /// What the thinking knows that the talk doesn't see for itself.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -10,6 +10,8 @@ pub struct Noticed {
     pub aware: Option<MindNotice>,
     pub saw: Option<MindNotice>,
     pub people: Option<MindNotice>,
+    /// Its page of what was ([`crate::stream::Stream::page`]).
+    pub page: Option<MindPage>,
     pub chose: Vec<MindReason>,
     pub withheld: Option<MindWithheld>,
     /// The last entry of the world's list that a whole thought was told ([`crate::list::Taken::told`]).
@@ -58,6 +60,7 @@ impl Back {
             && said.attends.as_ref() == attends
             && (&said.aware, &said.saw) == (&noticed.aware, &noticed.saw)
             && (&said.people, &said.chose) == (&noticed.people, &noticed.chose)
+            && said.page == noticed.page
             && (said.withheld, said.near, said.told)
                 == (noticed.withheld, noticed.near, noticed.told)
             && self.wished == noticed.waits
@@ -75,6 +78,7 @@ impl Back {
             aware: noticed.aware,
             saw: noticed.saw,
             people: noticed.people,
+            page: noticed.page,
             chose: noticed.chose,
             withheld: noticed.withheld,
             told: noticed.told,

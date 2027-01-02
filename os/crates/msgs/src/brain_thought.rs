@@ -487,6 +487,36 @@ pub struct MindNotice {
     pub forgot_us: Option<u64>,
 }
 
+/// The thinking's own page of what was before its newest moments, as it wrote it: who was here, what was said and done.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindPage {
+    /// The time its first and its last moment were told, in words: "09:32 on Tuesday".
+    pub from: String,
+    pub until: String,
+    pub text: String,
+    /// The newest forget it knows of, as [`MindNotice::forgot_us`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
+}
+
+impl MindPage {
+    /// The most bytes of its text. It is asked for in 150 words, and came to 235.
+    pub const TEXT_MOST: usize = 4_000;
+    const WHEN_MOST: usize = 64;
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let fits = |text: &str, most: usize| !text.trim().is_empty() && text.len() <= most;
+        if !fits(&self.text, Self::TEXT_MOST)
+            || ![&self.from, &self.until]
+                .iter()
+                .all(|when| fits(when, Self::WHEN_MOST))
+        {
+            return invalid("a page has a text and its times, none too long".into());
+        }
+        Ok(())
+    }
+}
+
 /// Why a step asked for the acts it asked for: what it thought, and why it chose them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindReason {
@@ -551,6 +581,10 @@ pub struct MindState {
     /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<MindNotice>,
+    /// Its page of what was (contract 0.NNN). None before there is one, and while it was written of words the record may not
+    /// have. It goes as `saw` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<MindPage>,
     /// Why its newest steps that asked for an act did, the newest last, as many as the world keeps last acts
     /// ([`crate::WorldSelf::LAST_MOST`]). None of a step told of words the record may not have. They go as `saw` does.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -675,6 +709,7 @@ impl MindState {
             aware: None,
             saw: None,
             people: None,
+            page: None,
             chose: Vec::new(),
             withheld: None,
             told: None,
@@ -723,6 +758,7 @@ impl MindState {
                 }
             }
         }
+        self.page.as_ref().map_or(Ok(()), MindPage::check)?;
         if (self.withheld).is_some_and(|told| told.at_us == 0 || told.at_us > self.at_us) {
             return invalid("withheld is at 0 or after at_us".into());
         }

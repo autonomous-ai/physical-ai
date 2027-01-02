@@ -3604,6 +3604,7 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
                         "at": {"x": 0.5, "y": 0.25}},
             "aware": {"at_us": 5, "what": "Sam is back."},
             "saw": {"at_us": 4, "what": "A mug by the window."},
+            "page": {"from": "09:02 on Tuesday", "until": "09:31 on Tuesday", "text": "Sam read.", "forgot_us": 2},
             "withheld": {"at_us": 2, "why": "care"},
             "waits": [{"skill": "stuffy-air", "kind": "dusty", "since_us": 3}, {"skill": "quiet-focus", "since_us": 4, "people": ["p-1"]}],
             "said": [{"skill": "stuffy-air", "kind": "stuffy", "at_us": 4}],
@@ -3640,6 +3641,13 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
         },
         MindState {
             since_us: 0,
+            ..read.clone()
+        },
+        MindState {
+            page: Some(pai_msgs::MindPage {
+                text: "x".repeat(pai_msgs::MindPage::TEXT_MOST + 1),
+                ..read.page.clone().unwrap()
+            }),
             ..read.clone()
         },
         // It noticed nothing that says nothing, nor from after it was said.
