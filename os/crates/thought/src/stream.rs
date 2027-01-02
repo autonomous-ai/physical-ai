@@ -2692,6 +2692,8 @@ pub struct Stream {
     /// still told.
     carried_us: Option<u64>,
     /// When it was last polled: nothing it is told of before a fresh conversation is newer.
+    /// The newest forget it has begun afresh for ([`View::knows_us`]), as of the last look: each page it has now was written behind it.
+    knows_us: u64,
     polled_us: u64,
 }
 
@@ -3062,6 +3064,7 @@ impl Stream {
             record: None,
             withheld: None,
             carried_us: None,
+            knows_us: 0,
             polled_us: 0,
         }
     }
@@ -3643,7 +3646,7 @@ impl Stream {
             from: page.from.clone(),
             until: page.until.clone(),
             text: text.to_owned(),
-            forgot_us: Some(self.forgot_us),
+            forgot_us: Some(self.knows_us),
         };
         told.check().is_ok().then_some(told)
     }
@@ -7075,6 +7078,7 @@ impl Stream {
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         self.polled_us = now_us;
+        self.knows_us = view.knows_us;
         self.found(now_us);
         for said in &mut self.once_said {
             if let Some((_, heard)) = fresh.ended.iter().rfind(|(ended, _)| *ended == said.ask) {
