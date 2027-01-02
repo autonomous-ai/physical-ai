@@ -2,8 +2,8 @@ name: lampOS documentation links
 
 on:
   pull_request:
-    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
-    branches: [lamp-voice, main]
+    # Brain v3's pull requests too until it is main (5 January): quick, and red for the first time on #13336.
+    branches: [lamp-voice, main, first/brain-v3]
     paths:
       - 'README.md'
       - '**/README.md'

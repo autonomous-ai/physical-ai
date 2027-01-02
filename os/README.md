@@ -69,7 +69,7 @@ establish that Linux formatting was checked.
 ## Current components
 
 Cargo packages and programs under `os/crates/` generally use `pai-`.
-For example, `cargo build -p pai-voice` produces `target/debug/pai-voice`.
+For example, `cargo build -p pai-mind` produces `target/debug/pai-mind`.
 The `pai-update` package still builds `lamp-update`.
 
 | Package | Responsibility |
