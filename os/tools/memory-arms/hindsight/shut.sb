@@ -1,0 +1,4 @@
+(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))(allow network-outbound (remote unix-socket))
+
+; a name is looked up over a socket of this machine, and the lookup goes out
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))

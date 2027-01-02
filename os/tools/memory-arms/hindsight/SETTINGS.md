@@ -28,5 +28,5 @@ An Intel Mac without a container. Its makers say how: the slim package with ONNX
 A store that is full is asked once more with `HINDSIGHT_KEPT=OUT/arm`, which takes nothing in and asks no model. One run each, nothing tried beforehand but the made-up month with `broker.py --stand-in`, which asks no model.
 
     ./fetch.sh FOLDER
-    HINDSIGHT=FOLDER/venv/bin/hindsight-api HINDSIGHT_MODELS=FOLDER/models SANDBOX=../groupmem/shut.sb \
+    HINDSIGHT=FOLDER/venv/bin/hindsight-api HINDSIGHT_MODELS=FOLDER/models SANDBOX=shut.sb \
       BENCH_MODEL_URL=http://127.0.0.1:PORT/hindsight/v1 python3 -B ../bench.py RECORD OUT -- python3 -B ../arms/hindsight.py

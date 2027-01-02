@@ -27,6 +27,7 @@ ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 BANK = f"http://127.0.0.1:{PORT}/v1/default/banks/lamp"
 NETWORK = os.environ.get("HINDSIGHT_NETWORK", "memory-arms")
 OUTSIDE = "import socket; socket.create_connection(('1.1.1.1', 443), 4)"
+NAME = "import socket; socket.getaddrinfo('example.com', 443)"  # a lookup goes out too, and a program can put words into the name
 CONTEXT = os.environ.get("HINDSIGHT_CONTEXT", "What was said to a desk robot (`lamp`) and what it answered. Each row: when, who said it, the words.")
 ASK = {"budget": "high", "max_tokens": 32768, "include": {"entities": None, "chunks": {"max_tokens": 16384}}}
 TOGETHER = int(os.environ.get("HINDSIGHT_TOGETHER", "1"))
@@ -79,8 +80,9 @@ class Hindsight:
     def start_here(self, folder, settings):
         shut = ["sandbox-exec", "-f", os.path.abspath(os.environ["SANDBOX"])]
         subprocess.run([*shut, "/usr/bin/true"], check=True)  # a lock that isn't there would look like one that holds
-        if subprocess.run([*shut, sys.executable, "-c", OUTSIDE], stderr=subprocess.DEVNULL).returncode == 0:
-            raise SystemExit("hindsight: the sandbox lets it reach the outside")
+        for way in (OUTSIDE, NAME):
+            if subprocess.run([*shut, sys.executable, "-c", way], stderr=subprocess.DEVNULL).returncode == 0:
+                raise SystemExit("hindsight: the sandbox lets it reach the outside")
         for path in (ONNX["EMBEDDINGS_ONNX_MODEL_PATH"], ONNX["RERANKER_ONNX_MODEL_PATH"]):
             if not os.path.isfile(path):
                 raise SystemExit("hindsight: HINDSIGHT_MODELS lacks a model; ../hindsight/fetch.sh first")
