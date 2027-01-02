@@ -79,8 +79,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: the kit, as a developer installs it
-        run: python -m pip install -e sdk/python
+      # A trial, not to be merged: the lamp is this tree's (Brain v3), the kit is the released one that sdk/start.sh installs, and the
+      # programs, lessons and the comparer are main's, as somebody has them who began before Tuesday.
+      - name: the released kit, and main's programs
+        run: |
+          python -m pip install physical-ai-sdk==0.1.113rc15
+          git fetch --depth 1 origin 3750faa30be4f3a11922e63e7b2620f0ff6553e2
+          rm -rf sdk/examples sdk/guide sdk/python os/tools/guide-parity
+          git checkout 3750faa30be4f3a11922e63e7b2620f0ff6553e2 -- sdk/examples sdk/guide os/tools/guide-parity
+          python -c "import pai; print(pai.__file__)"
       - name: start the virtual lamp
         run: |
           # Silent: nobody listens here, and this run compares timings with a real lamp's recordings (a fresh Phonon would still be downloading).
