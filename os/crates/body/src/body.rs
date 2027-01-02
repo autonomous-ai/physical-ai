@@ -14253,9 +14253,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let touched = limping && contact[index] >= CONTACT_STEPS;
             let resisted = over_load[index] >= limits.load_steps.max(1);
             // Something is in the way of a move: the move ends there, whoever asked for it, and the lamp eases back. A
-            // joint that gives way with no move playing does so below.
+            // joint that gives way with no move playing does so below. The contact floor counts as the joint's own bound
+            // does: a firm hand is over it first, and the joint alone gave way while the move went on around it.
             if in_a_hand
-                && resisted
+                && (resisted || touched)
                 && !held[index]
                 && playing_by.0 != Priority::Safety
                 && let Some((clip, _)) = playing
