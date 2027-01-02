@@ -3160,7 +3160,7 @@ impl Days {
     pub fn take_erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
         let records = self
             .db
-            .prepare("SELECT person,at_unix_ms,words FROM erased")
+            .prepare("SELECT person,at_unix_ms,words,near,numbers FROM erased")
             .and_then(|mut statement| {
                 statement
                     .query_map([], |r| {
@@ -3169,6 +3169,16 @@ impl Days {
                             at_unix_ms: r.get(1)?,
                             words: r
                                 .get::<_, String>(2)?
+                                .split_whitespace()
+                                .map(str::to_owned)
+                                .collect(),
+                            near: r
+                                .get::<_, String>(3)?
+                                .split_whitespace()
+                                .map(str::to_owned)
+                                .collect(),
+                            numbers: r
+                                .get::<_, String>(4)?
                                 .split_whitespace()
                                 .map(str::to_owned)
                                 .collect(),
@@ -6069,15 +6079,83 @@ fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<Gone>> {
 pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
     // The pages' notes have no ids: they go by the record's words ([`Days::take_erased`]).
     // A room's line is noted on the page of who was seen saying it.
-    let records: Vec<(String, i64, String)> = tx
-        .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard||' '||e.said||' '||e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
-        .query_map([Person::EVERYONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+    let records: Vec<(String, i64, String, String, String)> = tx
+        .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard,e.said,e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
+        .query_map([Person::EVERYONE], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?
         .collect::<rusqlite::Result<_>>()?;
-    for (person, at, text) in records {
-        let words: Vec<String> = walk_words(&[text]).into_iter().collect();
+    let openers = search::content_words(&OPENERS.join(" "));
+    for (person, at, heard, said, text) in records {
+        // Past the lamp's call: its "hey" and "lamp" took every page line with either word, on that
+        // day's page and every later one and on the person's page. Without the observation writer's
+        // openers and no fallback to them: "I like it." would take every "Likes ..." line. The words the
+        // person said past the call and the record's own text (a kept thing's, an observation's: the
+        // person's content) reach every later day, a number of three digits or more among them, and so
+        // does a bare long number of the lamp's reply ("4417."); the other words only the lamp's reply
+        // has, and a number of one or two digits the person said ("Hey Lamp, 42."), only the time of
+        // the record (`pages::Gone::near`, `numbers`): a reply's "rồi" or "set"
+        // took every later line of everyone's, and "set 7 alarms" a later "bus 7". A record with no word
+        // or number of the person's ("Hey Lamp, no." / "Okay.", "Hey Lamp." / "OK, 42."; a reply's own
+        // words don't stop it) is wordless: the day's page lines of its time go, and its person's notes
+        // of those days (#8031, `Pages::forget_records`). Only an exchange that was nothing but the call, with no word
+        // and no digit in the reply ("Hey Lamp." / "Hi!"), writes nothing: no page could hold it.
+        let past = search::past_call(&heard);
+        let distinct = |text: &str| -> Vec<String> {
+            search::content_words(text)
+                .into_iter()
+                .filter(|word| !openers.contains(word))
+                .collect()
+        };
+        // A bare number of three digits or more in the reply ("the gate code is 4417.") is content, not
+        // filler: it reaches every later day too. Not a part of a formatted one ("30.000", "1,000",
+        // "12:30"), whose "000" took every later price, nor a year (1900 to 2099: "On March 3, 2027."
+        // took every later "2027"). A name only the reply has stays near too (a known limit).
+        let long: Vec<&str> = said
+            .split_whitespace()
+            .map(|token| token.trim_end_matches(|c: char| !c.is_alphanumeric()))
+            .filter(|token| {
+                token.chars().count() >= 3
+                    && token.chars().all(|c| c.is_ascii_digit())
+                    && !token
+                        .parse::<u32>()
+                        .is_ok_and(|year| (1900..=2099).contains(&year))
+            })
+            .collect();
+        let mut words = distinct(&format!("{past} {text}"));
+        let mut near: Vec<String> = Vec::new();
+        for word in distinct(&said) {
+            if words.contains(&word) {
+                continue;
+            }
+            if long.contains(&word.as_str()) {
+                words.push(word);
+            } else {
+                near.push(word);
+            }
+        }
+        let numbers: Vec<String> = search::digit_runs(past)
+            .into_iter()
+            .filter(|run| run.chars().count() <= 2)
+            .collect();
+        if words.is_empty()
+            && near.is_empty()
+            && numbers.is_empty()
+            && past.is_empty()
+            && !heard.trim().is_empty()
+            && !said.chars().chain(text.chars()).any(char::is_numeric)
+        {
+            continue;
+        }
         tx.execute(
-            "INSERT INTO erased(person,at_unix_ms,words) VALUES(?1,?2,?3)",
-            params![person, at, words.join(" ")],
+            "INSERT INTO erased(person,at_unix_ms,words,near,numbers) VALUES(?1,?2,?3,?4,?5)",
+            params![
+                person,
+                at,
+                words.join(" "),
+                near.join(" "),
+                numbers.join(" ")
+            ],
         )?;
     }
     let people: Vec<String> = tx

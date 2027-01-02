@@ -200,24 +200,34 @@ fn forgets_from_the_pages(name: &str, forget: impl Fn(&Value) -> Value, one: boo
     }
 }
 
-/// A kept thing with no distinctive word ("Stop.") can't be told by its words: its day's page goes, and its
-/// person's notes of that day; another person's page and other days stay (#8031's rule).
+/// A kept thing with no distinctive word ("OK.") can't be told by its words (#8031): its day's page loses the
+/// lines of its time, never another time's (the page is everybody's), and its person's page that day's notes;
+/// another person's page and other days stay.
 #[test]
-fn a_forgotten_thing_without_a_distinctive_word_takes_its_days_page() {
+fn a_forgotten_thing_without_a_distinctive_word_takes_the_lines_of_its_time() {
     let scratch = Scratch::new("x");
     let store_dir = scratch.0.join("store");
     let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
     pages_now.note(BEFORE, "watered the garden").unwrap();
-    pages_now.note(NOON, "Orla said stop").unwrap();
+    pages_now.note(NOON, "Orla said it was fine").unwrap();
+    pages_now
+        .note(NOON + 3 * 3_600_000, "Bram fixed his bike")
+        .unwrap();
     pages_now
         .note_about(ORLA, BEFORE, "likes the garden")
         .unwrap();
-    pages_now.note_about(ORLA, NOON, "said stop").unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "said it was fine")
+        .unwrap();
+    // The next day's note: a record with no word reaches the days its window touches only.
+    pages_now
+        .note_about(ORLA, NOON + 86_400_000, "drinks coffee")
+        .unwrap();
     pages_now.note_about(BRAM, NOON, "fixed his bike").unwrap();
     let (socket, stop) = serve(&scratch, pages_now);
     let kept = ask(
         &socket,
-        &json!({"op":"remember","person":ORLA,"at_unix_ms":NOON,"text":"Stop."}),
+        &json!({"op":"remember","person":ORLA,"at_unix_ms":NOON,"text":"OK."}),
     )["id"]
         .clone();
     let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":kept}));
@@ -229,15 +239,20 @@ fn a_forgotten_thing_without_a_distinctive_word_takes_its_days_page() {
         files,
         [
             "days/2026-10-10.md".to_owned(),
+            "days/2026-10-13.md".to_owned(),
             format!("people/{ORLA}.md"),
             format!("people/{BRAM}.md"),
         ],
         "{left:?}"
     );
+    assert_eq!(left[1].1, "# 2026-10-13\n\n- 15:00 Bram fixed his bike\n");
     assert!(
-        !left[1].1.contains("stop") && left[1].1.contains("likes the garden"),
+        !left[2].1.contains("said it was fine")
+            && left[2].1.contains("likes the garden")
+            && left[2].1.contains("drinks coffee"),
         "{left:?}"
     );
+    assert!(left[3].1.contains("fixed his bike"), "{left:?}");
 }
 
 #[test]
@@ -370,6 +385,8 @@ fn a_forget_of_records_goes_on_past_a_page_that_is_not_text() {
         person: ORLA.to_owned(),
         at_unix_ms: NOON - 86_400_000,
         words: vec![MARK.to_lowercase()],
+        near: Vec::new(),
+        numbers: Vec::new(),
     };
     pages_now.forget_records(Some(&[gone])).unwrap();
     none_left_after_the_damaged_page(&store_dir, "records");
@@ -383,4 +400,521 @@ fn a_forget_about_a_thing_goes_on_past_a_page_that_is_not_text() {
         .forget_about(&[vec![MARK.to_lowercase()]])
         .unwrap();
     none_left_after_the_damaged_page(&store_dir, "about");
+}
+
+/// Every heard line begins with the lamp's call ("Hey Lamp, ..."): a forgotten exchange's words are what
+/// was said past it. Its "hey" and "lamp" once took every page line with either word, that day and every
+/// later one; now only the coat's line goes. An exchange that was only the call carries no word or number,
+/// and takes nothing: not even the lines of its time (#8031's rule for a record with no word).
+#[test]
+fn a_forgotten_exchange_takes_no_page_line_by_the_lamps_call() {
+    const NEXT: u64 = NOON + 86_400_000;
+    let scratch = Scratch::new("c");
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    pages_now.note(NOON, "Orla's coat is blue").unwrap();
+    pages_now.note(NOON, "Likes the desk lamp dim").unwrap();
+    pages_now
+        .note(NOON, "Bram said hey to the neighbours")
+        .unwrap();
+    pages_now
+        .note(NEXT, "Moved the lamp by the window")
+        .unwrap();
+    pages_now.note(NEXT, "Hey, the kettle is fixed").unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "likes the desk lamp dim")
+        .unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "her coat is blue")
+        .unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
+    let append = |heard: &str, said: &str, at: u64| {
+        ask(
+            &socket,
+            &json!({"op":"append","person":ORLA,"at_unix_ms":at,"heard":heard,"said":said}),
+        )["id"]
+            .clone()
+    };
+    let coat = append("Hey Lamp, my coat is blue.", "Okay.", NOON);
+    let call = append("Hey Lamp.", "Hi!", NOON + 1000);
+    for id in [coat, call] {
+        let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":id}));
+        assert_eq!(answer["removed"], 1, "{answer}");
+    }
+    let left = pages(&store_dir);
+    stop();
+    let page = |file: &str| {
+        left.iter()
+            .find(|(at, _)| at == file)
+            .map_or("", |(_, text)| text.as_str())
+    };
+    let today = page("days/2026-10-13.md");
+    let next = page("days/2026-10-14.md");
+    let orla = page(&format!("people/{ORLA}.md"));
+    assert!(
+        !today.contains("coat") && !orla.contains("coat"),
+        "{left:?}"
+    );
+    for (text, line) in [
+        (today, "Likes the desk lamp dim"),
+        (today, "Bram said hey to the neighbours"),
+        (next, "Moved the lamp by the window"),
+        (next, "Hey, the kettle is fixed"),
+        (orla, "likes the desk lamp dim"),
+    ] {
+        assert!(text.contains(line), "{line}: {left:?}");
+    }
+}
+
+/// Orla's exchange `heard` / `said` at `at` forgotten by id, after `day` notes (when, line) and notes on her
+/// page (when, line); the pages left.
+fn forgets_one_exchange(
+    name: &str,
+    at: u64,
+    day: &[(u64, &str)],
+    orla: &[(u64, &str)],
+    heard: &str,
+    said: &str,
+) -> Vec<(String, String)> {
+    let scratch = Scratch::new(name);
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    for (at, line) in day {
+        pages_now.note(*at, line).unwrap();
+    }
+    for (at, line) in orla {
+        pages_now.note_about(ORLA, *at, line).unwrap();
+    }
+    let (socket, stop) = serve(&scratch, pages_now);
+    let id = ask(
+        &socket,
+        &json!({"op":"append","person":ORLA,"at_unix_ms":at,"heard":heard,"said":said}),
+    )["id"]
+        .clone();
+    let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":id}));
+    assert_eq!(answer["removed"], 1, "{answer}");
+    let left = pages(&store_dir);
+    stop();
+    left
+}
+
+/// Past the call, "I like it." has only an opener of the observation writer ("like"): never a word of its
+/// own, or every "Likes ..." line would go. It has no distinctive word, so #8031's rule takes the day's page
+/// lines of its time (here the page's only line, and the page with it) and Orla's notes of that day; her
+/// other lines and the next day's page stay.
+#[test]
+fn a_forgotten_exchange_of_only_an_opener_takes_its_times_lines_not_every_likes_line() {
+    const NEXT: u64 = NOON + 86_400_000;
+    let left = forgets_one_exchange(
+        "o1",
+        NOON,
+        &[
+            (NOON, "Orla liked the song"),
+            (NEXT, "Likes tea in the morning"),
+        ],
+        &[(BEFORE, "Likes jazz"), (NOON, "liked the song")],
+        "Hey Lamp, I like it.",
+        "Ok.",
+    );
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        ["days/2026-10-14.md".to_owned(), format!("people/{ORLA}.md")],
+        "{left:?}"
+    );
+    assert!(left[0].1.contains("Likes tea in the morning"), "{left:?}");
+    assert!(
+        left[1].1.contains("Likes jazz") && !left[1].1.contains("liked the song"),
+        "{left:?}"
+    );
+}
+
+/// 10:00 on the forgotten exchange's day, and the minutes around it.
+const TEN: u64 = NOON - 2 * 3_600_000;
+const MINUTE: u64 = 60_000;
+
+/// The pages after Orla's `heard` / `said` at 10:00 is forgotten, with lines on its day at 09:00, 09:49,
+/// 09:50, 10:00, `ten_oh_one`, 10:04 to 10:05 (twice), 10:06, `ten_oh_seven` and Bram's at 15:00, and one the
+/// next day; each page's file name and text.
+fn forgets_at_ten(
+    name: &str,
+    heard: &str,
+    said: &str,
+    ten_oh_one: &str,
+    ten_oh_seven: &str,
+) -> Vec<(String, String)> {
+    forgets_one_exchange(
+        name,
+        TEN,
+        &[
+            (TEN - 60 * MINUTE, "Watered the roses"),
+            (TEN - 11 * MINUTE, "Opened the window"),
+            (TEN - 10 * MINUTE, "Orla came in"),
+            (TEN, "Orla said no"),
+            (TEN + MINUTE, ten_oh_one),
+            (TEN + 4 * MINUTE, "Orla sat down"),
+            (TEN + 5 * MINUTE, "Orla sat down"),
+            (TEN + 6 * MINUTE, "The kettle boiled"),
+            (TEN + 7 * MINUTE, ten_oh_seven),
+            (TEN + 5 * 60 * MINUTE, "Bram fixed his bike"),
+            (TEN + 24 * 60 * MINUTE, "Locker 42 was opened"),
+        ],
+        &[],
+        heard,
+        said,
+    )
+}
+
+/// No distinctive word or number past the call ("no" is common, "OK" short), but more than the call: the
+/// day's page loses the lines from ten minutes before to five after (#8031: the time a page may have noted
+/// it in), and keeps the rest of the day, which holds other people's notes too, and the next day.
+#[test]
+fn a_forgotten_exchange_with_no_distinctive_word_takes_the_lines_of_its_time() {
+    let left = forgets_at_ten(
+        "w1",
+        "Hey Lamp, no.",
+        "OK.",
+        "Orla nodded",
+        "The cat came in",
+    );
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        ["days/2026-10-13.md", "days/2026-10-14.md"],
+        "{left:?}"
+    );
+    assert_eq!(
+        left[0].1,
+        "# 2026-10-13\n\n- 09:00 Watered the roses\n- 09:49 Opened the window\n- 10:06 The kettle \
+         boiled\n- 10:07 The cat came in\n- 15:00 Bram fixed his bike\n"
+    );
+}
+
+/// "Hey Lamp, 42." / "OK.": a number of one or two digits the person said takes every line that holds it on
+/// the days of its time, at 10:01 and at 10:07 (a note written after the time of a wordless record); the
+/// next day's "Locker 42" is another day and stays, as do the other lines of its time, and "10" of a line's
+/// time is no number of it.
+#[test]
+fn a_forgotten_short_number_takes_its_days_lines_with_it() {
+    let left = forgets_at_ten(
+        "w2",
+        "Hey Lamp, 42.",
+        "OK.",
+        "Locker code is 42",
+        "Locker 42 is stuck",
+    );
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        ["days/2026-10-13.md", "days/2026-10-14.md"],
+        "{left:?}"
+    );
+    assert!(!left[0].1.contains("42"), "{left:?}");
+    assert!(left[1].1.contains("Locker 42 was opened"), "{left:?}");
+    for line in [
+        "- 10:00 Orla said no",
+        "- 10:06 The kettle boiled",
+        "- 15:00 Bram",
+    ] {
+        assert!(left[0].1.contains(line), "{line}: {left:?}");
+    }
+}
+
+/// Only the call is heard, and the lamp's reply has the number ("Hey Lamp." / "OK, 42."): the reply gives no
+/// number, but the exchange is more than the call, so as a record with no word the lines of its time go
+/// (the 10:01 "Locker code is 42" with them), and the 10:07 line and the next day stay.
+#[test]
+fn a_forgotten_call_with_a_number_in_the_reply_takes_the_lines_of_its_time() {
+    let left = forgets_at_ten(
+        "w3",
+        "Hey Lamp.",
+        "OK, 42.",
+        "Locker code is 42",
+        "Locker 42 is stuck",
+    );
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        ["days/2026-10-13.md", "days/2026-10-14.md"],
+        "{left:?}"
+    );
+    assert!(
+        !left[0].1.contains("Locker code is 42") && !left[0].1.contains("Orla said no"),
+        "{left:?}"
+    );
+    assert!(left[0].1.contains("- 10:07 Locker 42 is stuck"), "{left:?}");
+    assert!(left[1].1.contains("Locker 42 was opened"), "{left:?}");
+}
+
+/// What a forgotten exchange shares with a line only by chance stays: a short number on a later day ("set 7
+/// alarms" and "bus 7", "21 degrees" and "turned 21"; a person's note two days on), a person's note's date
+/// ("2026"), and a day's line's "N times" ("time").
+#[test]
+fn a_forgotten_exchange_keeps_the_lines_it_shares_only_a_number_date_or_time_with() {
+    const NEXT: u64 = NOON + 86_400_000;
+    for (name, heard, said, day, orla, stays) in [
+        (
+            "p1",
+            "Hey Lamp, set 7 alarms.",
+            "Done.",
+            (NEXT, "Took bus 7 home"),
+            (NEXT + 86_400_000, "rode bus 7"),
+            ["Took bus 7 home", "rode bus 7"],
+        ),
+        (
+            "p2",
+            "Hey Lamp, make it 21 degrees.",
+            "OK.",
+            (NEXT, "Orla turned 21"),
+            (NEXT + 86_400_000, "turned 21"),
+            ["Orla turned 21", "turned 21"],
+        ),
+        (
+            "p3",
+            "Hey Lamp, what year is it?",
+            "It's 2026.",
+            (NOON + 30 * MINUTE, "Watered the roses"),
+            (NEXT, "drinks green tea"),
+            ["Watered the roses", "drinks green tea"],
+        ),
+    ] {
+        let left = forgets_one_exchange(name, NOON, &[day], &[orla], heard, said);
+        for line in stays {
+            assert!(
+                left.iter().any(|(_, text)| text.contains(line)),
+                "{name}: {line}: {left:?}"
+            );
+        }
+    }
+    let left = forgets_one_exchange(
+        "p4",
+        NOON,
+        &[
+            (NOON + 4 * MINUTE, "Orla sat down"),
+            (NOON + 5 * MINUTE, "Orla sat down"),
+        ],
+        &[],
+        "Hey Lamp, what time is it?",
+        "Noon.",
+    );
+    assert!(
+        left.iter()
+            .any(|(_, text)| text.contains("- 12:04 to 12:05, 2 times: Orla sat down")),
+        "{left:?}"
+    );
+}
+
+/// What the person said past the call reaches every later day; what only the lamp's reply has, the time of
+/// the exchange alone. "Lamp ơi, bật đèn" / "Dạ, em bật đèn rồi nhé.": "bật" and "đèn" are heard, so Bram's
+/// "bật đèn" three days on goes; "rồi" is only the reply's, so "Bram về nhà rồi" that afternoon stays.
+#[test]
+fn a_forgotten_replys_own_words_take_only_lines_of_its_time() {
+    const DAY: u64 = 86_400_000;
+    let left = forgets_one_exchange(
+        "pe",
+        TEN,
+        &[
+            (TEN + 2 * MINUTE, "Orla said rồi"),
+            (TEN + 5 * 60 * MINUTE, "Bram về nhà rồi"),
+            (TEN + 3 * DAY, "Bram bật đèn phòng khách"),
+            (TEN + 3 * DAY + MINUTE, "Bram về rồi"),
+        ],
+        &[(TEN + 3 * DAY, "về nhà rồi")],
+        "Lamp ơi, bật đèn",
+        "Dạ, em bật đèn rồi nhé.",
+    );
+    assert_eq!(
+        left,
+        [
+            (
+                "days/2026-10-13.md".to_owned(),
+                "# 2026-10-13\n\n- 15:00 Bram về nhà rồi\n".to_owned()
+            ),
+            (
+                "days/2026-10-16.md".to_owned(),
+                "# 2026-10-16\n\n- 10:01 Bram về rồi\n".to_owned()
+            ),
+            (format!("people/{ORLA}.md"), left[2].1.clone()),
+        ],
+        "{left:?}"
+    );
+    assert!(left[2].1.contains("về nhà rồi"), "{left:?}");
+}
+
+/// "Hey Lamp, set a timer for 100 seconds." / "OK, off it goes.": "set", "timer", "second" and 100 (three
+/// digits, a word) are heard and reach every later day; "off" and "goes" are only the reply's, and a later
+/// day's line with them stays.
+#[test]
+fn a_forgotten_timer_takes_its_heard_words_every_day_and_the_replys_only_at_its_time() {
+    const DAY: u64 = 86_400_000;
+    let left = forgets_one_exchange(
+        "pd",
+        TEN,
+        &[
+            (TEN + 3 * DAY, "Bram set the table"),
+            (TEN + 3 * DAY + MINUTE, "The timer rang"),
+            (TEN + 3 * DAY + 2 * MINUTE, "Room 100 is cold"),
+            (TEN + 3 * DAY + 3 * MINUTE, "Bram turned off the fan"),
+            (TEN + 3 * DAY + 4 * MINUTE, "The bus goes at noon"),
+        ],
+        &[],
+        "Hey Lamp, set a timer for 100 seconds.",
+        "OK, off it goes.",
+    );
+    assert_eq!(
+        left,
+        [(
+            "days/2026-10-16.md".to_owned(),
+            "# 2026-10-16\n\n- 10:03 Bram turned off the fan\n- 10:04 The bus goes at noon\n"
+                .to_owned()
+        )],
+        "{left:?}"
+    );
+}
+
+/// A kept thing's own text is the person's content, not the lamp's reply: its words reach every later day.
+/// Forgetting "The camping stove is in the blue trunk" takes Bram's "opened the blue trunk" three days on.
+#[test]
+fn a_forgotten_kept_things_words_take_a_later_days_line_naming_it() {
+    const DAY: u64 = 86_400_000;
+    let scratch = Scratch::new("kt");
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    pages_now
+        .note(TEN + 3 * DAY, "Bram opened the blue trunk")
+        .unwrap();
+    pages_now
+        .note(TEN + 3 * DAY + MINUTE, "Bram fixed his bike")
+        .unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
+    let kept = ask(
+        &socket,
+        &json!({"op":"remember","person":ORLA,"at_unix_ms":TEN,"text":"The camping stove is in the blue trunk"}),
+    )["id"]
+        .clone();
+    let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":kept}));
+    assert_eq!(answer["removed"], 1, "{answer}");
+    let left = pages(&store_dir);
+    stop();
+    assert_eq!(
+        left,
+        [(
+            "days/2026-10-16.md".to_owned(),
+            "# 2026-10-16\n\n- 10:01 Bram fixed his bike\n".to_owned()
+        )],
+        "{left:?}"
+    );
+}
+
+/// A reply's own words don't stop the wordless window: with no word or number of the person's past the
+/// call, the lines of its time go whatever the lamp said, the 10:01 "Orla nodded" among them. The second case
+/// is a Vietnamese fixture on purpose ("Lamp, no." / "Yes."; "không" is a common word).
+#[test]
+fn a_forgotten_exchange_with_only_reply_words_takes_the_lines_of_its_time() {
+    for (name, heard, said) in [
+        ("r1", "Hey Lamp, no.", "Okay."),
+        ("r2", "Lamp ơi, không.", "Dạ vâng."),
+        ("r3", "Hey Lamp, I like it.", "Great!"),
+    ] {
+        let left = forgets_at_ten(name, heard, said, "Orla nodded", "The cat came in");
+        assert_eq!(
+            left[0].1,
+            "# 2026-10-13\n\n- 09:00 Watered the roses\n- 09:49 Opened the window\n- 10:06 The kettle \
+             boiled\n- 10:07 The cat came in\n- 15:00 Bram fixed his bike\n",
+            "{name}: {left:?}"
+        );
+    }
+}
+
+/// A number of three digits or more in the lamp's reply is content: "Orla said the gate code is 4417."
+/// takes every later line with 4417, that afternoon and three days on. "gate" and "code" are only the
+/// reply's, so a line with them and no 4417 would stay.
+#[test]
+fn a_forgotten_replys_long_number_takes_every_later_line_with_it() {
+    const DAY: u64 = 86_400_000;
+    let left = forgets_one_exchange(
+        "gc",
+        TEN,
+        &[
+            (TEN + 4 * 60 * MINUTE, "Gate code 4417"),
+            (TEN + 3 * DAY, "Gate code is 4417 now"),
+            (TEN + 3 * DAY + MINUTE, "Bram fixed his bike"),
+        ],
+        &[],
+        "Hey Lamp, what did Orla tell you?",
+        "Orla said the gate code is 4417.",
+    );
+    assert_eq!(
+        left,
+        [(
+            "days/2026-10-16.md".to_owned(),
+            "# 2026-10-16\n\n- 10:01 Bram fixed his bike\n".to_owned()
+        )],
+        "{left:?}"
+    );
+}
+
+/// Only the call is heard and the reply holds a long number ("Hey Lamp." / "OK, 4417."): the number is a
+/// word, so the afternoon's "code 4417" goes, not only the lines of its time.
+#[test]
+fn a_forgotten_call_with_a_long_number_in_the_reply_takes_its_later_line() {
+    let left = forgets_one_exchange(
+        "gw",
+        TEN,
+        &[
+            (TEN + 4 * 60 * MINUTE, "code 4417"),
+            (TEN + 4 * 60 * MINUTE + MINUTE, "Bram fixed his bike"),
+        ],
+        &[],
+        "Hey Lamp.",
+        "OK, 4417.",
+    );
+    assert_eq!(
+        left,
+        [(
+            "days/2026-10-13.md".to_owned(),
+            "# 2026-10-13\n\n- 14:01 Bram fixed his bike\n".to_owned()
+        )],
+        "{left:?}"
+    );
+}
+
+/// A reply's number that is part of a formatted one, or a year, is no word of the person's: forgetting
+/// "Lamp ơi, vé xe buýt bao nhiêu?" / "Dạ, 30.000 đồng ạ." (a Vietnamese fixture: "how much is the bus
+/// ticket?" / "30,000 dong.") keeps Bram's "50.000 đồng" and Orla's "1,000" three days on, and "On March 3,
+/// 2027." keeps every later "2027".
+#[test]
+fn a_forgotten_replys_formatted_number_or_year_keeps_later_lines() {
+    const DAY: u64 = 86_400_000;
+    for (name, heard, said, day, orla) in [
+        (
+            "fn",
+            "Lamp ơi, vé xe buýt bao nhiêu?",
+            "Dạ, 30.000 đồng ạ.",
+            "Bram mua vé 50.000 đồng",
+            "paid 1,000 for the rent",
+        ),
+        (
+            "yr",
+            "Hey Lamp, when is my dentist?",
+            "On March 3, 2027.",
+            "Bram's passport expires in 2027",
+            "marathon in 2027",
+        ),
+    ] {
+        let left = forgets_one_exchange(
+            name,
+            TEN,
+            &[(TEN + 3 * DAY, day)],
+            &[(TEN + 3 * DAY, orla)],
+            heard,
+            said,
+        );
+        for line in [day, orla] {
+            assert!(
+                left.iter().any(|(_, text)| text.contains(line)),
+                "{name}: {line}: {left:?}"
+            );
+        }
+    }
 }
