@@ -12,6 +12,7 @@ import shutil
 import ssl
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -142,10 +143,11 @@ def _patient(ask):
     return asked
 
 
-def _get(path, most):
+def _get(path, most, *, anyone=False):
     """A file of the site, or None when there is no such thing. Signed in, it is asked for as that person: an environment
-    that is not approved yet is its author's alone. No redirects, so the sign-in goes nowhere else."""
-    token = env_submit.signed_in()
+    that is not approved yet is its author's alone. No redirects, so the sign-in goes nowhere else.
+    ``anyone``: what everybody may read, asked for without the sign-in."""
+    token = None if anyone else env_submit.signed_in()
     origin = urlsplit(env_submit.site())
     connect = http.client.HTTPSConnection if origin.scheme == "https" else http.client.HTTPConnection
     connection = connect(origin.hostname, origin.port, timeout=45)
@@ -187,6 +189,27 @@ def published(name):
     if not isinstance(found, dict) or found.get("id") != name:
         raise Unreachable(f"Could not read what {env_submit.site()} says about {name}. Try again in a few minutes.")
     return found
+
+
+class Counting(threading.Thread):
+    """The environments that count for a total in the hackathon, by the site's own list, asked for beside other work.
+    Nobody has to wait for it: no connection, a slow one or a strange answer is no names."""
+
+    def __init__(self):
+        super().__init__(name="environments that count", daemon=True)
+        self._names = []
+        self.start()
+
+    def run(self):
+        try:
+            said = json.loads(_get("/api/hackathon", 5_000_000, anyone=True) or "{}")
+            self._names = [name for name in said["environments"][:50] if re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", name)]
+        except Exception:               # (whatever it is, the list of this computer stands by itself)
+            pass
+
+    def names(self, within):
+        self.join(within)
+        return list(self._names)
 
 
 def _downloads():

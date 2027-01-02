@@ -31,6 +31,10 @@ pai env test --speed 4
 pai env replay
 ```
 
+With a connection, `pai env ls` ends with the rooms that count for your total,
+each with the command that opens it. `--trust` lets a room's own code run on
+your computer.
+
 Enable sound in the viewer. Read `PROBLEM.md` for the challenge, `TOPICS.md`
 for messages and `AGENTS.md` for the programming loop. Edit `main.py` to change
 the opening track. Check the first `music/play` in `runs/last.json`, then rerun
