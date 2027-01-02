@@ -2481,7 +2481,7 @@ impl Turns {
                         .cloned(),
                     drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).map(
                         |drawn| match self.theirs_under(request, now_us) {
-                            Some(theirs) => warm_in(drawn, &theirs),
+                            Some((hue, theirs)) => hue_in(drawn, hue, &theirs),
                             None => drawn.clone(),
                         },
                     ),
@@ -2656,18 +2656,29 @@ impl Turns {
     /// `glow("warm")`, and world told the lamp's warm in place of the green they had asked for). The light there
     /// now is as [`Turns::light_of`] has it: one the mind asked while it holds, else the person's own. A move
     /// drawn in other colours (a light show, a dance) keeps them; a light asked by name carries no drawing; with
-    /// no colour there, one off, or a warm one, the move is as drawn.
-    fn theirs_under(&self, request: &ActRequest, now_us: u64) -> Option<String> {
+    /// no colour there, one off, or a warm one, the move is as drawn. A move that is the lamp's own idea (no line
+    /// asked for it: one marked in its words, a thought's) takes it in the colour it is named by as well: a curious
+    /// drawn in yellow turned the pink they had just asked for yellow for 13 s (Finn 1 Jan, E20 k13 and k22). One a
+    /// person asked for keeps its colours. Given: the hue whose pixels take it, and the colour there.
+    fn theirs_under(&self, request: &ActRequest, now_us: u64) -> Option<(&'static str, String)> {
         let drawn = (request.drawn.as_ref()).and_then(Drawn::a_light)?;
-        let named_warm = request.action.what.trim().eq_ignore_ascii_case("warm");
-        let some_warm = drawn.frames.iter().flatten().any(is_warm);
+        let what = request.action.what.trim().to_ascii_lowercase();
+        let own_idea = request.asked_by.is_none();
+        let (hue, _) = (pai_msgs::Light::TINTS.iter())
+            .find(|(name, _)| *name == what && (what == "warm" || own_idea))?;
+        let some_warm = drawn
+            .frames
+            .iter()
+            .flatten()
+            .any(|pixel| in_tint(pixel, hue));
         let ours = self.shown.as_ref().filter(|shown| shown.until_us > now_us);
         let there = match (ours, self.person.as_ref()) {
             (Some(ours), _) => (ours.on, ours.colour.as_str()),
             (None, Some(own)) => (own.on, own.colour.as_str()),
             (None, None) => return None,
         };
-        (named_warm && some_warm && there.0 && there.1 != "warm").then(|| there.1.to_owned())
+        (some_warm && there.0 && there.1 != "warm" && there.1 != *hue)
+            .then(|| (*hue, there.1.to_owned()))
     }
 
     /// A light request as `light/request`'s `light`, and whether it is
@@ -2713,7 +2724,7 @@ impl Turns {
             "lift" => (true, colour, (level + 1).min(brightest), false),
             named if pai_msgs::Light::COLOURS.contains(&named) => {
                 let theirs = self.theirs_under(request, now_us);
-                let named = theirs.as_deref().unwrap_or(named);
+                let named = theirs.as_ref().map_or(named, |(_, theirs)| theirs.as_str());
                 let level = match action.args.get("level") {
                     None | Some(Value::Null) => person
                         .filter(|own| own.on)
@@ -2746,26 +2757,27 @@ impl Turns {
     }
 }
 
-/// How far a pixel's channel shares may be from `warm`'s tint and still be the lamp's resting amber.
-const WARM_WITHIN: f32 = 0.12;
+/// How far a pixel's channel shares may be from a colour's tint and still be that colour (`warm`'s: the lamp's resting
+/// amber).
+const TINT_WITHIN: f32 = 0.12;
 
-/// Whether a pixel is lit in `warm`'s tint ([`pai_msgs::Light::TINTS`]), at any brightness.
-fn is_warm(pixel: &[u8; 3]) -> bool {
-    let Some((_, tint)) = (pai_msgs::Light::TINTS.iter()).find(|(name, _)| *name == "warm") else {
+/// Whether a pixel is lit in the tint of `hue` ([`pai_msgs::Light::TINTS`]), at any brightness.
+fn in_tint(pixel: &[u8; 3], hue: &str) -> bool {
+    let Some((_, tint)) = (pai_msgs::Light::TINTS.iter()).find(|(name, _)| *name == hue) else {
         return false;
     };
     let bright = f32::from(*pixel.iter().max().unwrap_or(&0));
-    bright > 0.0 && (0..3).all(|c| (f32::from(pixel[c]) / bright - tint[c]).abs() <= WARM_WITHIN)
+    bright > 0.0 && (0..3).all(|c| (f32::from(pixel[c]) / bright - tint[c]).abs() <= TINT_WITHIN)
 }
 
-/// A drawn light with its `warm` pixels in another of [`pai_msgs::Light::COLOURS`]: each keeps how bright it
+/// A drawn light with its pixels of `hue` in another of [`pai_msgs::Light::COLOURS`]: each keeps how bright it
 /// is, its brightest channel, in that colour's tint. Every other pixel, and an unknown colour, stays as drawn.
-fn warm_in(drawn: &DrawnLight, colour: &str) -> DrawnLight {
+fn hue_in(drawn: &DrawnLight, hue: &str, colour: &str) -> DrawnLight {
     let Some((_, tint)) = (pai_msgs::Light::TINTS.iter()).find(|(name, _)| *name == colour) else {
         return drawn.clone();
     };
     let lit = |pixel: &[u8; 3]| {
-        if !is_warm(pixel) {
+        if !in_tint(pixel, hue) {
             return *pixel;
         }
         let bright = f32::from(*pixel.iter().max().unwrap_or(&0));
@@ -7926,6 +7938,70 @@ mod tests {
             assert_eq!(dimmed["colour"], json!("green"), "after {first}");
             assert_eq!(dimmed["level"], json!(4 - DIM_BY), "after {first}");
         }
+    }
+
+    /// A move that is the lamp's own idea takes the colour asked in the pixels of the colour it is named by: curious,
+    /// drawn in yellow, covered the pink the talk had just asked, and the red the person had, for as long as it looked
+    /// about (Finn 1 Jan, E20 k13 and k22). One a person asked for in a line keeps its own colour.
+    #[test]
+    fn the_lamps_own_move_glows_in_the_colour_asked() {
+        // Curious's sun, and a pixel of another colour beside it that stays.
+        let drawn = DrawnLight {
+            step_ms: 42,
+            frames: vec![
+                vec![[255, 179, 13], [0, 56, 255]],
+                vec![[128, 90, 6], [0, 0, 0]],
+            ],
+        };
+        let curious = |asked_by: Option<&str>| {
+            let mut request = req(
+                asked_by.map_or("c1", |_| "c2"),
+                "m1",
+                "talk",
+                "light",
+                "yellow",
+            );
+            request.drawn = Some(Drawn::Light(drawn.clone()));
+            request.asked_by = asked_by.map(str::to_owned);
+            request
+        };
+        let asked = |turns: &mut Turns, request: &ActRequest, at_us| match turns.request(
+            request,
+            &open(),
+            &unjudged,
+            at_us,
+        ) {
+            Taken::Given(Ask::Light { light, drawn, .. }) => {
+                (light["colour"].clone(), drawn.unwrap())
+            }
+            other => panic!("{other:?}"),
+        };
+        // k13: the pink the mind asked holds over their green.
+        let mut turns = Turns::new();
+        turns.person_light(pai_msgs::Light::new(true, "green", 5).unwrap());
+        let pink = req("p1", "l", "talk", "light", "pink");
+        assert!(matches!(
+            turns.request(&pink, &open(), &unjudged, 0),
+            Taken::Given(Ask::Light { .. })
+        ));
+        let (colour, shown) = asked(&mut turns, &curious(None), 2_000_000);
+        assert_eq!(colour, json!("pink"));
+        assert_eq!(
+            shown.frames,
+            vec![
+                vec![[255, 56, 107], [0, 56, 255]],
+                vec![[128, 28, 54], [0, 0, 0]]
+            ]
+        );
+        // k22: the person's own red.
+        let mut turns = Turns::new();
+        turns.person_light(pai_msgs::Light::new(true, "red", 2).unwrap());
+        let (colour, shown) = asked(&mut turns, &curious(None), 0);
+        assert_eq!(colour, json!("red"));
+        assert_eq!(shown.frames[0][0], [255, 0, 0]);
+        // Asked for in a line, it is as drawn.
+        let (colour, shown) = asked(&mut turns, &curious(Some("line-1")), 1);
+        assert_eq!((colour, shown), (json!("yellow"), drawn.clone()));
     }
 
     /// A light the person sets after one the mind asked is the light there now, while the mind's still holds: a thought
