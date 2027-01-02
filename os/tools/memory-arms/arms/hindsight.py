@@ -81,8 +81,10 @@ class Hindsight:
         shut = ["sandbox-exec", "-f", os.path.abspath(os.environ["SANDBOX"])]
         subprocess.run([*shut, "/usr/bin/true"], check=True)  # a lock that isn't there would look like one that holds
         for way in (OUTSIDE, NAME):
-            if subprocess.run([*shut, sys.executable, "-c", way], stderr=subprocess.DEVNULL).returncode == 0:
-                raise SystemExit("hindsight: the sandbox lets it reach the outside")
+            # It has to say that it was refused: a Python that falls over before it tries would look the same.
+            tries = "try:\n " + way.replace("; ", "\n ") + "\nexcept OSError: print('refused')"
+            if subprocess.run([*shut, sys.executable, "-c", tries], stdout=subprocess.PIPE, text=True).stdout.strip() != "refused":
+                raise SystemExit("hindsight: the sandbox lets it reach the outside, or the try itself failed")
         for path in (ONNX["EMBEDDINGS_ONNX_MODEL_PATH"], ONNX["RERANKER_ONNX_MODEL_PATH"]):
             if not os.path.isfile(path):
                 raise SystemExit("hindsight: HINDSIGHT_MODELS lacks a model; ../hindsight/fetch.sh first")
