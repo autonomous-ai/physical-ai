@@ -11,6 +11,7 @@
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { lookup } from 'node:dns/promises'
 import { connect } from 'node:net'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -27,6 +28,8 @@ const open = await new Promise((done) => {
   out.on('connect', () => done(true)).on('error', () => done(false)).on('timeout', () => done(false))
 })
 if (open) throw new Error('mastra: the sandbox lets it reach the outside')
+// A name asked for goes out too, even where no connection does.
+if (await lookup('example.com').then(() => true, () => false)) throw new Error('mastra: the sandbox lets it look up names outside')
 
 const from = createRequire(join(resolve(process.env.MASTRA_AT), 'package.json'))
 const take = (name) => import(pathToFileURL(from.resolve(name)).href)
