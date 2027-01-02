@@ -686,3 +686,61 @@ fn an_every_that_the_build_in_homes_would_refuse_is_stored_as_one_it_does_not_kn
         assert_eq!(engine.counts(&now(0)), (1, 0, 0), "{when:?}");
     }
 }
+
+/// For the run of the way back: what this build stores, for the build in homes to open.
+#[test]
+fn zz_writes_the_store_for_the_way_back() {
+    let Ok(to) = std::env::var("WAY_BACK") else {
+        return;
+    };
+    let disk = Memory::default();
+    let mut engine = Engine::open(disk.clone(), "Etc/UTC", &now(0), STORE).unwrap();
+    engine.allow_every(true);
+    for when in [
+        When::After { seconds: 600 },
+        When::Daily {
+            time: "08:20".into(),
+            zone: None,
+        },
+        When::Weekdays {
+            time: "08:20".into(),
+            zone: None,
+        },
+        When::Every {
+            minutes: Some(5),
+            hours: None,
+            from: None,
+            to: None,
+            zone: None,
+        },
+    ] {
+        let request = set(&engine, when);
+        engine.answer(request, &now(0)).unwrap();
+    }
+    let bytes = disk.load().unwrap().unwrap();
+    fs::write(format!("{to}/mended.json"), &bytes).unwrap();
+    fs::write(
+        format!("{to}/today.json"),
+        String::from_utf8(bytes)
+            .unwrap()
+            .replace("every_wider", "every"),
+    )
+    .unwrap();
+}
+
+/// Back in Brain v3, with what the build in homes has written meanwhile.
+#[test]
+fn zz_reads_what_came_back() {
+    let Ok(to) = std::env::var("CAME_BACK") else {
+        return;
+    };
+    let disk = Memory::default();
+    *disk.0.borrow_mut() = Some(fs::read(format!("{to}/back.json")).unwrap());
+    let engine = Engine::open(disk, "Etc/UTC", &now(1_300_000), FRESH).unwrap();
+    assert_eq!(engine.store_id(), STORE);
+    assert_eq!(
+        engine.counts(&now(1_300_000)).0,
+        4,
+        "all four are there again"
+    );
+}
