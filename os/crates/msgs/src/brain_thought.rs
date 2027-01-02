@@ -581,7 +581,7 @@ pub struct MindState {
     /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<MindNotice>,
-    /// Its page of what was (contract 0.NNN). None before there is one, and while it was written of words the record may not
+    /// Its page of what was (contract 0.621). None before there is one, and while it was written of words the record may not
     /// have. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<MindPage>,

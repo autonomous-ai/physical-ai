@@ -1485,7 +1485,7 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         stream.conversation().summary(),
         Some("He worked all morning.")
     );
-    // The talk is told that very page, with from when to when it is (contract 0.NNN), until a fresh conversation has none.
+    // The talk is told that very page, with from when to when it is (contract 0.621), until a fresh conversation has none.
     let page = stream.noticed().page.unwrap();
     assert_eq!(page.text, "He worked all morning.");
     assert_eq!(page.from, "09:32 on Tuesday");

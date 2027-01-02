@@ -883,7 +883,7 @@ each thing has its day by name, also in place of "tomorrow". Called "the day so 
 morning: the day's calendar was taken for read in 9 of 30, against 0 of 30 now, and "the dentist tomorrow" stayed
 tomorrow in 9 of 10, against none.
 
-**The talk is told it too** (`page` in `mind/state`, [0.NNN](contract/0.NNN.md), `Stream::page`): asked what others talked about an hour ago, it had only the last minutes of it. Nothing more is asked for that.
+**The talk is told it too** (`page` in `mind/state`, [0.621](contract/0.621.md), `Stream::page`): asked what others talked about an hour ago, it had only the last minutes of it. Nothing more is asked for that.
 A page written while words that no record may have were among what the thinking was told stays with the thinking, and so does each page written from that one, until a fresh conversation. A forget takes it from both.
 
 ## What it saw today
