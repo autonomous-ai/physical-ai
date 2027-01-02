@@ -2584,6 +2584,19 @@ pub struct MindDecision {
     /// The skills whose wish ([`crate::MindState::waits`]) its words have told them of, so that it isn't said once more (contract 0.612). Only of what was said.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tells: Vec<String>,
+    /// The lamp has been put to sleep for this line, and why: told again with this once the gate has done it (contract 0.622).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sleeps: Option<Sleeps>,
+}
+
+/// Why a line put the lamp to sleep ([`MindDecision::sleeps`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sleeps {
+    /// The talk called for it, as they asked it to sleep.
+    Asked,
+    /// The mind by itself, as its question beside the talk took the words for a wish not to be heard.
+    Unheard,
 }
 
 /// How an answer that was said ended ([`MindDecision::over`]).
@@ -2651,6 +2664,9 @@ impl MindDecision {
         }
         if self.over.is_some() && !(self.said && self.cause == MindCause::Line) {
             return invalid("only an answer that was said is told as over".into());
+        }
+        if self.sleeps.is_some() && self.cause != MindCause::Line {
+            return invalid("only somebody's line puts the lamp to sleep".into());
         }
         if let Some(about) = &self.about {
             check_id("about", about)?;

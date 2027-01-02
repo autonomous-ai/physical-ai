@@ -761,6 +761,9 @@ pub struct Decision {
     /// The skills whose wish its words told them of (contract 0.612).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tells: Vec<String>,
+    /// It put the lamp to sleep, and why (contract 0.622).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sleeps: Option<pai_msgs::Sleeps>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -2771,7 +2774,9 @@ impl Mind {
             over: over.filter(|_| answer.said),
             about: None,
             tells,
+            sleeps: None,
         };
+        self.decided_before_sleep(&decision);
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Overtaken by a newer line with nothing said or done, it is answered with that one or right
         // after it: what becomes of it is told then.
@@ -6858,6 +6863,7 @@ impl Answer {
             over: None,
             about: None,
             tells: Vec::new(),
+            sleeps: None,
         }
     }
 

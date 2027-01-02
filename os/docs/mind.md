@@ -278,7 +278,8 @@ For the current calls and replies, see [the program's service table](programs/pa
   the lamp's has one, also a stop, a "wait" and a line let go of (`Mind::decides_nothing`,
   [0.349](contract/0.349.md)). An answer that was said is told again, the same id, with `over` (`whole`
   or `cut`), once the last of its parts is over ([0.359](contract/0.359.md)). `models` names the models that
-  answered, each once ([0.422](contract/0.422.md)). The mind
+  answered, each once ([0.422](contract/0.422.md)). Where the line put the lamp to sleep it is told once more, with
+  `sleeps`: `asked`, or `unheard` by the question below ([0.622](contract/0.622.md)). The mind
   is listed as its publisher from its start, between decisions too: it shows it is alive every
   third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left. The voice
   looks at that while it waits for an answer: when the mind it asked is gone, or has started again, the
@@ -749,7 +750,7 @@ what the call gave back. With a later yes the lamp sleeps once that answer is ov
 any wish to sleep ("no, stay with us"). Each line has its own question, and a yes to a later one counts while an earlier line's is still out:
 "What's the time?", "And stop listening for a bit." Behind the mind's own call the answer isn't looked back at, and what a look already on its way finds waits
 for the question and is let go with a yes: after "Mute your microphone" it had muted the speaker, for when the lamp is awake again. With no yes or no within 3 s nothing is done, and the talk may still say that it doesn't hear while it
-does. The journal says what came and after how long. Not asked: a wish for later ("don't listen when my mother calls"), which nothing keeps for
+does. The journal says what came and after how long, and `mind/decision` that the lamp sleeps for it (`sleeps: unheard`). Not asked: a wish for later ("don't listen when my mother calls"), which nothing keeps for
 them yet; and a line that also answers what the lamp had asked ("Yes, send it, and then don't listen for a while."): that is done, and the rest
 is left to the talk.
 

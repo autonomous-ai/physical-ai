@@ -518,6 +518,8 @@ pub(crate) struct ToSleep {
     wanted: Option<(crate::unheard::Asking, crate::model::Call, u64)>,
     /// The mind's own call ([`crate::unheard`]), or one it makes with a yes.
     own: bool,
+    /// What the answer to its line came to: told once more as the lamp sleeps ([`crate::Decision::sleeps`]).
+    decision: Option<crate::Decision>,
     /// The same of lines said after it, each with its own question, while nobody has asked for it yet.
     behind: Vec<ToSleep>,
 }
@@ -536,6 +538,7 @@ impl ToSleep {
             watched: false,
             wanted: None,
             own: call == crate::unheard::call_of(line),
+            decision: None,
             behind: Vec::new(),
         }
     }
@@ -1203,6 +1206,7 @@ impl Mind {
             over: None,
             about: None,
             tells: Vec::new(),
+            sleeps: None,
         });
     }
 
@@ -1469,6 +1473,25 @@ impl Mind {
         });
     }
 
+    /// Keeps `decision` for the sleep its line may bring.
+    pub(crate) fn decided_before_sleep(&self, decision: &Decision) {
+        let Ok(mut to_sleep) = self.to_sleep.lock() else {
+            return;
+        };
+        let Some(first) = to_sleep.as_mut() else {
+            return;
+        };
+        let its = |sleep: &ToSleep| {
+            sleep.line == decision.cause_id || decision.also.contains(&sleep.line)
+        };
+        if its(first) {
+            first.decision = Some(decision.clone());
+        }
+        for sleep in first.behind.iter_mut().filter(|sleep| its(sleep)) {
+            sleep.decision = Some(decision.clone());
+        }
+    }
+
     /// Whether the mind itself puts the lamp to sleep for `line`, by what is known now. There is nothing to look back at then:
     /// the look turned the voice off after "Mute your microphone now", twice of 34, for when it is awake again (28 Dec).
     pub(crate) fn sleeps_by_itself(&self, line: &str) -> bool {
@@ -1646,6 +1669,17 @@ impl Mind {
         };
         let Err(why) = slept else {
             self.held.done(&sleep.line, &sleep.call);
+            // The gate's file and the journal alone had it: a lamp that slept on "give me fifteen seconds" was found in no list.
+            if let Some(decision) = sleep.decision {
+                let why = match sleep.own {
+                    true => pai_msgs::Sleeps::Unheard,
+                    false => pai_msgs::Sleeps::Asked,
+                };
+                self.publish_soon(Decision {
+                    sleeps: Some(why),
+                    ..decision
+                });
+            }
             return;
         };
         eprintln!(
@@ -2189,6 +2223,7 @@ impl Mind {
             over: said.then_some(AnswerOver::Whole),
             about: None,
             tells: Vec::new(),
+            sleeps: None,
         })
         .await;
     }
@@ -2376,6 +2411,7 @@ impl Talk<'_> {
             over: None,
             about: None,
             tells: Vec::new(),
+            sleeps: None,
         }
     }
 }
