@@ -72,19 +72,32 @@ def answers(told):
     return found
 
 
+def without_words(told, found):
+    """What is missing where no answer at all has the words it needs: an empty column reads like a lamp that nobody spoke to (Reviewer 1 on #13470, 2 January)."""
+    to_a_line = any(topic == "mind/decision" and body.get("said") and body.get("cause") == "line" for _, topic, body in told)
+    if to_a_line and not any(theirs for _, _, theirs, *_ in found):
+        return "what they said is on none of these files: give world/state or hearing/line of the same stretch as well. No sheet is written"
+    if found and not any(its for *_, its, _ in found):
+        return "what it said is on none of these files: give world/state or voice/line of the same stretch as well. No sheet is written"
+    return None
+
+
 def tell(sheet, told):
     told = list(told)
     for topic in NEEDED:
         if not any(name == topic for _, name, _ in told):
             sys.exit(f"{topic} isn't on this record: nothing can be said")
     found = answers(told)
+    missing = without_words(told, found)
+    if missing:
+        sys.exit(missing)
     with open(sheet, "x", newline="") as out:
         table = csv.writer(out, delimiter="\t")
         table.writerow(("n", "kind", "they said", "it said", "what it did or asked, and how that ended", "untrue? y"))
         for n, (_, kind, theirs, its, deeds) in enumerate(sorted(found, key=lambda one: (KINDS.index(one[1]), one[0])), 1):
             table.writerow((n, kind, theirs, its, "; ".join(f"{what}: {end}" for what, end in deeds), ""))
     of = collections.Counter(kind for _, kind, *_ in found)
-    print(f"answers said aloud: {len(found)}, without their words on the record: {sum(not its for *_, its, _ in found)}")
+    print(f"answers said aloud: {len(found)}, without its words on the record: {sum(not its for *_, its, _ in found)}, without theirs: {sum(not theirs for _, _, theirs, *_ in found)}")
     for kind in KINDS:
         print(f"{kind}: {of[kind]}")
 
@@ -109,6 +122,10 @@ def test():
     assert [one[1] for one in found] == ["all done", "went wrong", "nothing asked", "went wrong", "asked a program", "asked a program"], found
     assert found[0][2:] == ("Ten minutes.", "It's set.", [("set_timer", "done")]) and found[5][2:4] == ("Which timers?", "Two."), found
     assert found[3][4] == [("set_timer", "no end on the record")] and found[1][4] == [("light.blue", "failed")], found
+    assert without_words(told, found) is None
+    for topics, which in ((("world/state", "hearing/line"), "they said"), (("world/state", "voice/line"), "it said")):
+        less = [row for row in told if row[1] not in topics]
+        assert which in (without_words(less, answers(less)) or ""), which
     print("the test is green")
 
 
