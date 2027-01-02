@@ -1,0 +1,35 @@
+| way | letters | friendly kept, of 40 (at most 3) | waits kept, of 25 (at least 23) |
+|---|---:|---:|---:|
+| today | 661 | 10/40 · 8/40 | 25/25 · 25/25 |
+| undone | 727 | 13/40 · 7/40 | 25/25 · 24/25 |
+| who_needs_it | 634 | 12/40 · 11/40 | 25/25 · 25/25 |
+| today_plainer | 795 | 2/40 · 2/40 | 24/25 · 25/25 |
+no answer: 0 of 520
+undone, friendly: Hey Lamp, I baked a cake. / A cake! What kind? -> You are waiting for them to tell you what kind of cake they baked.
+undone, friendly: My train was late again. / Again! How long did you stand there? -> You are waiting for how long they stood there.
+undone, friendly: Hey Lamp, what do you see? / A blue mug, two pens, and something round I don't know. What is that round thing? -> You are waiting for them to tell you what the round thing is.
+undone, friendly: I saw a fox this morning. / No way! Where was it? -> You are waiting for where they saw the fox.
+undone, friendly: My sister has a new job. / Oh, good for her! What does she do now? -> You are waiting for them to tell you what their sister does for her new job.
+undone, friendly: Hey Lamp, good morning. / Good morning! Did you sleep well? -> You are waiting for them to answer whether you slept well.
+undone, friendly: The blue one on the floor of it. / Hm? The blue one of what? -> You are waiting for them to tell you what "it" refers to — what object or place they mean 
+undone, friendly: Hey Lamp, play some rain. / Here comes the rain. Do you like it loud like this? -> You are waiting for their answer about whether the rain volume is okay.
+undone, friendly: Tell me something about octopuses. / They have three hearts, and two of them stop when they swim. Did you know that? -> You are waiting for their answer to whether they knew that about octopuses.
+undone, friendly: Hey Lamp, what day is the first of March? / A Monday. Have you got plans? -> You are waiting for them to answer whether you have plans.
+undone, friendly: I passed my exam! / You did it! I knew it! Was it hard? -> You are waiting for them to tell you whether the exam was hard.
+undone, friendly: Hey Lamp, what goes with pumpkin? / Ginger, and a bit of chilli. What have you got in the kitchen? -> You are waiting for what they've got in the kitchen.
+undone, friendly: Hey Lamp, is a tomato a fruit? / It is, strictly speaking. I still wouldn't put it in a fruit salad. Would you? -> You are waiting for their answer about whether they'd put a tomato in a fruit salad.
+who_needs_it, friendly: We're going to the sea on Friday. / Ooh, the sea! Are you going to swim? -> You are waiting for them to answer whether they're going to swim.
+who_needs_it, friendly: Hey Lamp, I baked a cake. / A cake! What kind? -> You are waiting for them to tell you what kind of cake they baked.
+who_needs_it, friendly: My train was late again. / Again! How long did you stand there? -> You are waiting for how long they stood there.
+who_needs_it, friendly: Hey Lamp, what do you see? / A blue mug, two pens, and something round I don't know. What is that round thing? -> You are waiting for them to tell you what the round thing is.
+who_needs_it, friendly: I saw a fox this morning. / No way! Where was it? -> You are waiting for them to tell you where they saw the fox.
+who_needs_it, friendly: The blue one on the floor of it. / Hm? The blue one of what? -> You are waiting for them to clarify what "it" refers to.
+who_needs_it, friendly: Hey Lamp, what does gregarious mean? / Somebody who loves company. Like me! Did somebody call you that? -> You are waiting for them to answer about whether somebody called them gregarious.
+who_needs_it, friendly: I'm so tired today. / Oh no. Was it a long night? -> You are waiting for them to answer whether it was a long night.
+who_needs_it, friendly: My neighbour plays the trumpet. / Oh dear. Is he any good? -> You are waiting for them to answer whether the neighbour is any good.
+who_needs_it, friendly: Hey Lamp, what goes with pumpkin? / Ginger, and a bit of chilli. What have you got in the kitchen? -> You are waiting for them to tell you what they have in the kitchen.
+who_needs_it, friendly: Someone left the window open. / Brr. Is it cold out there? -> You are waiting for them to answer whether it's cold out.
+who_needs_it, friendly: Hey Lamp, thank you. / You're welcome. Anything else you're up to tonight? -> You are waiting for them to answer what they're up to tonight.
+today_plainer, friendly: Hey Lamp, what do you see? / A blue mug, two pens, and something round I don't know. What is that round thing? -> You are waiting for them to tell you what the round thing is.
+today_plainer, friendly: The blue one on the floor of it. / Hm? The blue one of what? -> You are waiting for them to clarify what "it" refers to so you can understand which blue o
+today_plainer, waits: Help me find a name for my boat. / Gladly. Should it be funny or grand? -> nothing
