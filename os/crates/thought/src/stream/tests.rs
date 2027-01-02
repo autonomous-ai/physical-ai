@@ -343,7 +343,13 @@ fn both_orders_say_the_same_letters_as_the_text_written_by_hand() {
 /// with nothing on it isn't said (Stage on #13470).
 #[test]
 fn a_page_however_long_never_keeps_the_rest_of_the_state_back() {
-    for (text, told) in [("é".repeat(5_000), true), (" \n".to_owned(), false)] {
+    let sentences = format!(
+        "{}Owed: a call to Sam.",
+        "They spoke of a trip. ".repeat(300)
+    );
+    let long = [sentences, format!("a{}", "é".repeat(5_000))];
+    for (text, told) in (long.map(|text| (text, true)).into_iter()).chain([(" \n".into(), false)]) {
+        let end = text.chars().next_back();
         let mut stream = thinking();
         let first = Entry::new(1, "09:32 on Tuesday", "answer".into());
         stream.conversation.keep(first, true);
@@ -351,7 +357,12 @@ fn a_page_however_long_never_keeps_the_rest_of_the_state_back() {
         let noticed = stream.noticed();
         let page = noticed.page.clone();
         assert_eq!(page.is_some(), told);
-        assert!(page.is_none_or(|page| page.text.len() == pai_msgs::MindPage::TEXT_MOST));
+        if let Some(page) = page {
+            // Its end is there, and it begins with a whole sentence where it has any.
+            assert_eq!(page.text.chars().next_back(), end);
+            assert!(page.text.starts_with("They spoke") || page.text.starts_with('é'));
+            assert!(page.text.len() > pai_msgs::MindPage::TEXT_MOST - 30);
+        }
         let state = crate::back::Back::default().say(None, None, noticed, NOW_US);
         assert_eq!(state.unwrap().check(), Ok(()));
     }

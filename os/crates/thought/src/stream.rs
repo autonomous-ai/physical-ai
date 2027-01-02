@@ -3634,11 +3634,18 @@ impl Stream {
     /// asked "what did they talk about?" the talk had nothing else of it (2 January, #13470).
     fn page(&self) -> Option<pai_msgs::MindPage> {
         let page = (self.conversation.summary.as_ref()).filter(|page| !page.withheld)?;
-        let most = page.text.floor_char_boundary(pai_msgs::MindPage::TEXT_MOST);
+        // Too long, its first sentences go: what is still owed stands last.
+        let over = page
+            .text
+            .len()
+            .saturating_sub(pai_msgs::MindPage::TEXT_MOST);
+        let rest = &page.text[page.text.ceil_char_boundary(over)..];
+        let whole = (over > 0).then(|| rest.split_once(". ")).flatten();
+        let text = whole.map_or(rest, |(_, whole)| whole);
         let told = pai_msgs::MindPage {
             from: page.from.clone(),
             until: page.until.clone(),
-            text: page.text[..most].to_owned(),
+            text: text.to_owned(),
             forgot_us: Some(self.forgot_us),
         };
         told.check().is_ok().then_some(told)
