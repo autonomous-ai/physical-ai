@@ -22,8 +22,12 @@ ALSO = ("world/state", "humans/faces/tracked", "speaker/played")   # wanted, not
 HEARD = re.compile(r"[0-9a-f]{16}-line-[0-9]{1,12}")
 HEAD = ("line", "db", "faced", "seen", "voice", "put_right", "open", "why", "said_to", "face_h", "big_h", "since_lamp_s")
 def lines_of(p):
-    with (gzip.open if p.endswith(".gz") else lzma.open if p.endswith(".xz") else open)(p, "rt") as f:
+    with (gzip.open if p.endswith(".gz") else lzma.open if p.endswith(".xz") else open)(p, "rt", errors="replace") as f:
         yield from f
+def until_broken(p, bad, what):
+    """a packed file cut off while it was written ends there, and is counted"""
+    try: yield from lines_of(p)
+    except (EOFError, OSError, lzma.LZMAError) as e: bad[(what, type(e).__name__, "the file ends here")] += 1
 def one(d, n):
     return next((os.path.join(d, s, n + e) for s in ("", "fast") for e in ("", ".gz", ".xz") if os.path.exists(os.path.join(d, s, n + e))), None)
 def of_world(b):
@@ -43,7 +47,7 @@ def read(d):
         if not files[0][1]: sys.exit(f"{d}: needs {' and '.join(map(name, TOPICS))}, or bus.jsonl")
     for topic, p in files:
         if not p: continue
-        for row in lines_of(p):
+        for row in until_broken(p, bad, topic or "bus"):
             if topic is None and not any(t in row for t in TOPICS + ALSO): continue
             try:
                 m = json.loads(row)
@@ -52,26 +56,30 @@ def read(d):
                 else:
                     t = m.get("t") or m["header"]["topic"]
                     b = m["b"] if "b" in m else json.loads(base64.b64decode(m["payload_b64"]))
+                if not isinstance(b, dict): raise TypeError("not an object")
                 if t in TOPICS: out.append((t, b, b["line"], None))
                 elif t == "world/state": out.append((t, of_world(b), None, None))
                 elif t in ALSO: out.append((t, b, None, (m.get("header") or {}).get("at_us")))
-            except (ValueError, KeyError, TypeError) as e:
+            except Exception as e:
                 bad[(topic or next((t for t in TOPICS + ALSO if t in row), "?"), type(e).__name__, "whole" if row.endswith("\n") else "cut off")] += 1
     return out, bad
-def table(M):
+def table(M, bad=None):
     L, V, now, first = {}, {}, {}, {}
     looks, played, over, opened = [], [], {}, {}
+    bad = collections.Counter() if bad is None else bad
     for t, b, line, at in M:
-        if t == "world/state":
-            over.update(b["over"]); opened.update(b["open"])
-        elif t == "humans/faces/tracked":
-            if at is not None: looks.append((at, {f.get("id"): f["ymax"] - f["ymin"] for f in b.get("faces") or []}))
-        elif t == "speaker/played":
-            if isinstance(b.get("start_us"), int) and isinstance(b.get("end_us"), int): played.append((b["start_us"], b["end_us"]))
-        elif t == "hearing/line":
-            for x in b.get("voices") or []: now[x.get("of")] = x.get("voice")   # known better later (contract 0.512); no number: like nobody's
-            if b.get("final"): L[line] = b; first.setdefault(line, (b.get("sound") or {}).get("voice"))   # said again once it is read better: the last one counts
-        elif b.get("settled"): V[line] = b
+        try:
+            if t == "world/state":
+                over.update(b["over"]); opened.update(b["open"])
+            elif t == "humans/faces/tracked":
+                if at is not None: looks.append((at, {f.get("id"): f["ymax"] - f["ymin"] for f in b.get("faces") or []}))
+            elif t == "speaker/played":
+                if isinstance(b.get("start_us"), int) and isinstance(b.get("end_us"), int): played.append((b["start_us"], b["end_us"]))
+            elif t == "hearing/line":
+                for x in b.get("voices") or []: now[x.get("of")] = x.get("voice")   # known better later (contract 0.512); no number: like nobody's
+                if b.get("final"): L[line] = b; first.setdefault(line, (b.get("sound") or {}).get("voice"))   # said again once it is read better: the last one counts
+            elif b.get("settled"): V[line] = b
+        except Exception as e: bad[(t, type(e).__name__, "odd shape")] += 1
     yes = lambda x: "yes" if x else "no"
     gap = lambda x: "-" if x is None else str(x)
     def number(x): return str(x) if isinstance(x, int) else "-"
@@ -89,8 +97,8 @@ def table(M):
         return f"{max(0, a - max(before)) / 1e6:.1f}" if before else "-"
     rows, voices = [], {}
     def nth(x): return str(voices.setdefault(x, len(voices) + 1)) if isinstance(x, int) else "-"
-    for line, b in L.items():
-        if not HEARD.fullmatch(line) or not (b.get("words") or b.get("words_unknown")): continue
+    def one_row(line, b):
+        if not HEARD.fullmatch(line) or not (b.get("words") or b.get("words_unknown")): return
         s, v = b.get("sound") or {}, V.get(line)
         called = (v or {}).get("called") or {}
         w = over.get(line) or opened.get(line)   # as HearingLine::as_seen_in: what is over counts before what was open
@@ -99,6 +107,9 @@ def table(M):
         rows.append((line, number(s.get("over_room_db")), faced, "yes" if face else ("no" if w else "-"), nth(now[line] if line in now else s.get("voice")),
                      yes((now[line] if line in now else s.get("voice")) != first[line]),
                      gap(None if v is None else yes(called.get("open"))), code(called.get("why")), code((v or {}).get("said_to")), *sizes(b, face), since(b)))
+    for line, b in L.items():
+        try: one_row(line, b)
+        except Exception as e: bad[("hearing/line", type(e).__name__, "odd shape")] += 1
     return rows
 def test():
     said, clock = "a secret sentence", 86400123456
@@ -138,6 +149,21 @@ def test():
     R = table([heard(n(1)), heard(n(2)), heard(n(3)), face(9_000_000, f1=0.2, f2=0.4), W])
     assert [(r[2], r[3], r[9]) for r in R] == [("yes", "yes", "0.40"), ("no", "yes", "0.20"), ("-", "-", "-")], R
     assert said not in str(W) and "Ann" not in str(W)
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        pack = lambda b: json.dumps({"header": {"at_us": 1}, "payload_b64": base64.b64encode(json.dumps(b).encode()).decode()})
+        odd = [said, [said], 5, None, {"line": [said], "final": True}, {"line": said, "final": True, "sound": said}]
+        for name, extra in (("hearing_line", [real(n(1))]), ("call_verdict", []), ("world_state", []), ("humans_faces_tracked", []), ("speaker_played", [])):
+            with open(os.path.join(d, name + ".jsonl"), "w") as f:
+                f.write("\n".join([pack(b) for b in odd + extra] + [json.dumps([said]), "5"]) + "\n")
+        M2, bad = read(d)
+        R2 = table(M2, bad)
+        assert [r[0] for r in R2] == [n(1)] and bad and said not in str(bad) + str(R2), (R2, bad)
+        whole = gzip.compress(("\n".join(pack(real(n(k))) for k in range(200)) + "\n").encode())
+        os.remove(os.path.join(d, "hearing_line.jsonl"))
+        with open(os.path.join(d, "hearing_line.jsonl.gz"), "wb") as f: f.write(whole[:len(whole) // 2])
+        M3, bad = read(d)
+        assert any(k[2] == "the file ends here" for k in bad), bad
     print("test: all as it should be")
 def main():
     if "--test" in sys.argv: return test()
@@ -145,7 +171,7 @@ def main():
     print("\t".join(HEAD))
     for d in sys.argv[1:]:
         M, bad = read(d.rstrip("/"))
-        R = table(M)
+        R = table(M, bad)
         for r in R: print("\t".join(r))
         print(f"{len(R)} lines, {sum(bad.values())} rows not read" + "".join(f"; {n} of {t} ({e}, {how})" for (t, e, how), n in sorted(bad.items())), file=sys.stderr)
 if __name__ == "__main__": main()
