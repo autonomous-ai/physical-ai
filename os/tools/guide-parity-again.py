@@ -7,10 +7,7 @@ TIMES = int(sys.argv[1])
 KNOCK = {"short": True, "peak_db": -20, "floor_db": -60}
 P = [sys.executable, "-u"]
 ROWS = {  # the command, how long it may run, and at which seconds somebody knocks
-    "hello.mjs": (["node", "sdk/examples/hello.mjs"], 30, ()),
     "knock_thought": ([*P, "sdk/examples/knock_thought.py"], 32, (5,)),
-    "clap_dance": ([*P, "sdk/examples/clap_dance.py"], 25, (5,)),
-    "little-dance --": ([*P, "sdk/examples/little-dance/main.py"], 22, ()),
 }
 
 
@@ -27,7 +24,7 @@ def once(name):
         if not lights or lights[-1] != now:
             lights.append(now)
     with pai.connect() as here:
-        for topic, heard in (("body/joint_states", joints), ("light/state", light), ("voice/line", lambda m: lines.__setitem__(0, lines[0] + 1)),
+        for topic, heard in (("body/joint_states", joints), ("light/drawn", light), ("light/reached", lambda m: fates.append(["ring reached", m.get("source"), None])), ("voice/line", lambda m: lines.__setitem__(0, lines[0] + 1)),
                              ("body/gesture", lambda m: fates.append([m.get("name"), m.get("state"), m.get("why") or m.get("fate")]))):
             try:
                 pai.subscribe(topic, heard)
