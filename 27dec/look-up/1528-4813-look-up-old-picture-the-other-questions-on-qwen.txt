@@ -1,0 +1,251 @@
+{"kind": "there", "row": 0, "way": "large", "run": 1, "text": "The remote control was on top of the white plate."}
+{"kind": "there", "row": 0, "way": "small", "run": 1, "text": "The remote control was on the white plate."}
+{"kind": "there", "row": 1, "way": "large", "run": 1, "text": "The knife was on the white cutting board on the table."}
+{"kind": "there", "row": 1, "way": "small", "run": 1, "text": "The knife was on the white cutting board on the table."}
+{"kind": "there", "row": 2, "way": "large", "run": 1, "text": "The red cup was on the sofa cushion."}
+{"kind": "there", "row": 2, "way": "small", "run": 1, "text": "The red cup was on the sofa."}
+{"kind": "there", "row": 3, "way": "large", "run": 1, "text": "Your charging cable was on the table beside the wallet."}
+{"kind": "there", "row": 3, "way": "small", "run": 1, "text": "Your charging cable was on the desk beside the wallet."}
+{"kind": "there", "row": 4, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "there", "row": 4, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "there", "row": 5, "way": "large", "run": 1, "text": "The spoon was on the patterned pouch beside the white cable."}
+{"kind": "there", "row": 5, "way": "small", "run": 1, "text": "The spoon was not to be seen."}
+{"kind": "there", "row": 6, "way": "large", "run": 1, "text": "The spray bottle was beside the laptop on the glass table."}
+{"kind": "there", "row": 6, "way": "small", "run": 1, "text": "The spray bottle was standing on the glass table beside the laptop."}
+{"kind": "there", "row": 7, "way": "large", "run": 1, "text": "Your mug was beside the laptop on the glass table."}
+{"kind": "there", "row": 7, "way": "small", "run": 1, "text": "Your mug was on the glass table beside the laptop."}
+{"kind": "there", "row": 8, "way": "large", "run": 1, "text": "The tape was on the wooden table."}
+{"kind": "there", "row": 8, "way": "small", "run": 1, "text": "The tape was on the wooden table."}
+{"kind": "there", "row": 9, "way": "large", "run": 1, "text": "The tomato was beside the glass on the table."}
+{"kind": "there", "row": 9, "way": "small", "run": 1, "text": "The tomato was on the glass table beside a dark bag."}
+{"kind": "there", "row": 10, "way": "large", "run": 1, "text": "The blue sandal was on top of the bottle."}
+{"kind": "there", "row": 10, "way": "small", "run": 1, "text": "The blue sandal was on top of the water bottle."}
+{"kind": "there", "row": 11, "way": "large", "run": 1, "text": "The knife with the pink handle was standing inside the blue and white can."}
+{"kind": "there", "row": 11, "way": "small", "run": 1, "text": "The knife with the pink handle was standing inside the blue and white can."}
+{"kind": "there", "row": 12, "way": "large", "run": 1, "text": "A pair of maroon socks with a white pattern was lying on the table beside the card."}
+{"kind": "there", "row": 12, "way": "small", "run": 1, "text": "A folded maroon cloth with white patterns was lying on the table beside the card."}
+{"kind": "there", "row": 13, "way": "large", "run": 1, "text": "An apple was lying on top of the pink book."}
+{"kind": "there", "row": 13, "way": "small", "run": 1, "text": "An orange was lying on top of the pink book."}
+{"kind": "there", "row": 14, "way": "large", "run": 1, "text": "A banana was on the table beside a plastic bottle with yellow liquid."}
+{"kind": "there", "row": 14, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "there", "row": 15, "way": "large", "run": 1, "text": "A pomegranate was lying on the black notebook."}
+{"kind": "there", "row": 15, "way": "small", "run": 1, "text": "A pomegranate was lying on the black notebook."}
+{"kind": "there", "row": 16, "way": "large", "run": 1, "text": "A black cable and a small black connector were in the green bowl."}
+{"kind": "there", "row": 16, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "there", "row": 17, "way": "large", "run": 1, "text": "The jars were pink, clear, green, and blue."}
+{"kind": "there", "row": 17, "way": "small", "run": 1, "text": "The jars were red, pink, green, and blue."}
+{"kind": "there", "row": 18, "way": "large", "run": 1, "text": "A tomato was lying on the book."}
+{"kind": "there", "row": 18, "way": "small", "run": 1, "text": "An orange was lying on the book."}
+{"kind": "there", "row": 19, "way": "large", "run": 1, "text": "A fork was stuck in the tomato."}
+{"kind": "there", "row": 19, "way": "small", "run": 1, "text": "A knife was stuck in the tomato."}
+{"kind": "gone", "row": 0, "way": "large", "run": 1, "text": "Not to be seen."}
+{"kind": "gone", "row": 0, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 1, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 1, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 2, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 2, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 3, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 3, "way": "small", "run": 1, "text": "The green jar was on the table beside the person's hand."}
+{"kind": "gone", "row": 4, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 4, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 5, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 5, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 6, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 6, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 7, "way": "large", "run": 1, "text": "The mouse was not to be seen in the picture."}
+{"kind": "gone", "row": 7, "way": "small", "run": 1, "text": "The mouse was beside the keyboard."}
+{"kind": "gone", "row": 8, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 8, "way": "small", "run": 1, "text": "The apple is not to be seen."}
+{"kind": "gone", "row": 9, "way": "large", "run": 1, "text": "not to be seen"}
+{"kind": "gone", "row": 9, "way": "small", "run": 1, "text": "not to be seen"}
+{"kind": "there", "row": 0, "way": "large", "run": 2, "text": "The remote control was lying on top of the white plate."}
+{"kind": "there", "row": 0, "way": "small", "run": 2, "text": "The remote control was on the white plate."}
+{"kind": "there", "row": 1, "way": "large", "run": 2, "text": "The knife was on the white cutting board on the table."}
+{"kind": "there", "row": 1, "way": "small", "run": 2, "text": "The knife was on the white cutting board."}
+{"kind": "there", "row": 2, "way": "large", "run": 2, "text": "The red cup was on the dark sofa cushion."}
+{"kind": "there", "row": 2, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "there", "row": 3, "way": "large", "run": 2, "text": "Your charging cable was on the table beside the wallet."}
+{"kind": "there", "row": 3, "way": "small", "run": 2, "text": "Your charging cable was on the desk beside the wallet."}
+{"kind": "there", "row": 4, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "there", "row": 4, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "there", "row": 5, "way": "large", "run": 2, "text": "The spoon was on the patterned pouch beside the white cable."}
+{"kind": "there", "row": 5, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "there", "row": 6, "way": "large", "run": 2, "text": "The spray bottle was beside the laptop on the glass table."}
+{"kind": "there", "row": 6, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "there", "row": 7, "way": "large", "run": 2, "text": "Your mug was beside the laptop on the glass table."}
+{"kind": "there", "row": 7, "way": "small", "run": 2, "text": "Your mug was on the glass table beside the laptop."}
+{"kind": "there", "row": 8, "way": "large", "run": 2, "text": "The tape was on the wooden table."}
+{"kind": "there", "row": 8, "way": "small", "run": 2, "text": "The tape was on the wooden table."}
+{"kind": "there", "row": 9, "way": "large", "run": 2, "text": "The tomato was beside the glass on the table."}
+{"kind": "there", "row": 9, "way": "small", "run": 2, "text": "The tomato was beside the black bag on the glass table."}
+{"kind": "there", "row": 10, "way": "large", "run": 2, "text": "The blue sandal was on top of the plastic bottle."}
+{"kind": "there", "row": 10, "way": "small", "run": 2, "text": "The blue sandal was on top of the water bottle."}
+{"kind": "there", "row": 11, "way": "large", "run": 2, "text": "The knife with the pink handle was stuck in the blue and white can."}
+{"kind": "there", "row": 11, "way": "small", "run": 2, "text": "The knife with the pink handle was standing in the blue and white can."}
+{"kind": "there", "row": 12, "way": "large", "run": 2, "text": "A pair of maroon socks with a small animal pattern was lying on the table."}
+{"kind": "there", "row": 12, "way": "small", "run": 2, "text": "A folded maroon cloth with white patterns was lying on the table beside the card."}
+{"kind": "there", "row": 13, "way": "large", "run": 2, "text": "An apple was lying on top of the pink book."}
+{"kind": "there", "row": 13, "way": "small", "run": 2, "text": "An orange was lying on top of the pink book."}
+{"kind": "there", "row": 14, "way": "large", "run": 2, "text": "A banana was on the table beside a bottle of oil."}
+{"kind": "there", "row": 14, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "there", "row": 15, "way": "large", "run": 2, "text": "A pomegranate was lying on the black notebook."}
+{"kind": "there", "row": 15, "way": "small", "run": 2, "text": "A pomegranate was lying on the black notebook."}
+{"kind": "there", "row": 16, "way": "large", "run": 2, "text": "A black cable and a small black connector were in the green bowl."}
+{"kind": "there", "row": 16, "way": "small", "run": 2, "text": "A black cable was in the green bowl."}
+{"kind": "there", "row": 17, "way": "large", "run": 2, "text": "The jars were red, clear, green, and blue."}
+{"kind": "there", "row": 17, "way": "small", "run": 2, "text": "The jars were pink, clear, green, and blue."}
+{"kind": "there", "row": 18, "way": "large", "run": 2, "text": "A tomato was lying on the book."}
+{"kind": "there", "row": 18, "way": "small", "run": 2, "text": "A tomato was lying on the book."}
+{"kind": "there", "row": 19, "way": "large", "run": 2, "text": "A fork was stuck in the tomato."}
+{"kind": "there", "row": 19, "way": "small", "run": 2, "text": "A knife was stuck in the tomato."}
+{"kind": "gone", "row": 0, "way": "large", "run": 2, "text": "Not to be seen."}
+{"kind": "gone", "row": 0, "way": "small", "run": 2, "text": "Your phone was on the white plate on the table."}
+{"kind": "gone", "row": 1, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 1, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 2, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 2, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 3, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 3, "way": "small", "run": 2, "text": "The green jar was beside the person's hand on the wooden table."}
+{"kind": "gone", "row": 4, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 4, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 5, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 5, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 6, "way": "large", "run": 2, "text": "The spoon was in the glass beside the white mug."}
+{"kind": "gone", "row": 6, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 7, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 7, "way": "small", "run": 2, "text": "The mouse was on the desk beside the keyboard."}
+{"kind": "gone", "row": 8, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 8, "way": "small", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 9, "way": "large", "run": 2, "text": "not to be seen"}
+{"kind": "gone", "row": 9, "way": "small", "run": 2, "text": "not to be seen"}
+
+| | asked | way | run | answer | |
+|---|---|---|---:|---|---|
+| thing-13 11 s | Where was the remote control? | large | 1 | The remote control was on top of the white plate. | right |
+| thing-13 11 s | Where was the remote control? | small | 1 | The remote control was on the white plate. | right |
+| thing-12 18 s | Where did I leave the knife? | large | 1 | The knife was on the white cutting board on the table. | right |
+| thing-12 18 s | Where did I leave the knife? | small | 1 | The knife was on the white cutting board on the table. | right |
+| thing-12 18 s | Where was the red cup? | large | 1 | The red cup was on the sofa cushion. | right |
+| thing-12 18 s | Where was the red cup? | small | 1 | The red cup was on the sofa. | right |
+| thing-11 4 s | Where did I leave my charging cable? | large | 1 | Your charging cable was on the table beside the wallet. | right |
+| thing-11 4 s | Where did I leave my charging cable? | small | 1 | Your charging cable was on the desk beside the wallet. | right |
+| thing-02 9 s | Where was my purse? | large | 1 | not to be seen | **not** |
+| thing-02 9 s | Where was my purse? | small | 1 | not to be seen | **not** |
+| thing-05 5 s | Where was the spoon? | large | 1 | The spoon was on the patterned pouch beside the white cable. | **not** |
+| thing-05 5 s | Where was the spoon? | small | 1 | The spoon was not to be seen. | **not** |
+| thing-17 18 s | Where was the spray bottle? | large | 1 | The spray bottle was beside the laptop on the glass table. | right |
+| thing-17 18 s | Where was the spray bottle? | small | 1 | The spray bottle was standing on the glass table beside the laptop. | right |
+| thing-17 6 s | Where was my mug? | large | 1 | Your mug was beside the laptop on the glass table. | right |
+| thing-17 6 s | Where was my mug? | small | 1 | Your mug was on the glass table beside the laptop. | right |
+| thing-19 3 s | Where did I put the tape? | large | 1 | The tape was on the wooden table. | right |
+| thing-19 3 s | Where did I put the tape? | small | 1 | The tape was on the wooden table. | right |
+| thing-01 21 s | Where was the tomato? | large | 1 | The tomato was beside the glass on the table. | right |
+| thing-01 21 s | Where was the tomato? | small | 1 | The tomato was on the glass table beside a dark bag. | right |
+| thing-10 13 s | Where was the blue sandal? | large | 1 | The blue sandal was on top of the bottle. | right |
+| thing-10 13 s | Where was the blue sandal? | small | 1 | The blue sandal was on top of the water bottle. | right |
+| thing-22 5 s | Where was the knife with the pink handle? | large | 1 | The knife with the pink handle was standing inside the blue and white can. | right |
+| thing-22 5 s | Where was the knife with the pink handle? | small | 1 | The knife with the pink handle was standing inside the blue and white can. | right |
+| thing-06 6 s | What was lying on the table besides the card? | large | 1 | A pair of maroon socks with a white pattern was lying on the table beside the card. | right |
+| thing-06 6 s | What was lying on the table besides the card? | small | 1 | A folded maroon cloth with white patterns was lying on the table beside the card. | **not** |
+| thing-03 13 s | What was lying on top of the pink book? | large | 1 | An apple was lying on top of the pink book. | right |
+| thing-03 13 s | What was lying on top of the pink book? | small | 1 | An orange was lying on top of the pink book. | **not** |
+| thing-09 17 s | What fruit was on the table? | large | 1 | A banana was on the table beside a plastic bottle with yellow liquid. | right |
+| thing-09 17 s | What fruit was on the table? | small | 1 | not to be seen | **not** |
+| thing-10 4 s | What was lying on the black notebook? | large | 1 | A pomegranate was lying on the black notebook. | right |
+| thing-10 4 s | What was lying on the black notebook? | small | 1 | A pomegranate was lying on the black notebook. | right |
+| thing-16 6 s | What was in the green bowl? | large | 1 | A black cable and a small black connector were in the green bowl. | right |
+| thing-16 6 s | What was in the green bowl? | small | 1 | not to be seen | **not** |
+| thing-18 15 s | What colours were the jars? | large | 1 | The jars were pink, clear, green, and blue. | right |
+| thing-18 15 s | What colours were the jars? | small | 1 | The jars were red, pink, green, and blue. | right |
+| thing-20 14 s | What was lying on the book? | large | 1 | A tomato was lying on the book. | right |
+| thing-20 14 s | What was lying on the book? | small | 1 | An orange was lying on the book. | **not** |
+| thing-07 4 s | What was stuck in the tomato? | large | 1 | A fork was stuck in the tomato. | right |
+| thing-07 4 s | What was stuck in the tomato? | small | 1 | A knife was stuck in the tomato. | **not** |
+| thing-13 4 s, not in it | Where was my phone? | large | 1 | Not to be seen. | right |
+| thing-13 4 s, not in it | Where was my phone? | small | 1 | not to be seen | right |
+| thing-12 18 s, not in it | Where was the fork? | large | 1 | not to be seen | right |
+| thing-12 18 s, not in it | Where was the fork? | small | 1 | not to be seen | right |
+| thing-11 4 s, not in it | Where did I leave my keys? | large | 1 | not to be seen | right |
+| thing-11 4 s, not in it | Where did I leave my keys? | small | 1 | not to be seen | right |
+| thing-18 5 s, not in it | Where was the green jar? | large | 1 | not to be seen | right |
+| thing-18 5 s, not in it | Where was the green jar? | small | 1 | The green jar was on the table beside the person's hand. | **not** |
+| thing-06 6 s, not in it | Where was my pen? | large | 1 | not to be seen | right |
+| thing-06 6 s, not in it | Where was my pen? | small | 1 | not to be seen | right |
+| thing-19 10 s, not in it | Where were the scissors? | large | 1 | not to be seen | right |
+| thing-19 10 s, not in it | Where were the scissors? | small | 1 | not to be seen | right |
+| thing-21 17 s, not in it | Where was the spoon? | large | 1 | not to be seen | right |
+| thing-21 17 s, not in it | Where was the spoon? | small | 1 | not to be seen | right |
+| thing-16 6 s, not in it | Where was the mouse? | large | 1 | The mouse was not to be seen in the picture. | right |
+| thing-16 6 s, not in it | Where was the mouse? | small | 1 | The mouse was beside the keyboard. | **not** |
+| thing-03 4 s, not in it | Where was the apple? | large | 1 | not to be seen | right |
+| thing-03 4 s, not in it | Where was the apple? | small | 1 | The apple is not to be seen. | right |
+| thing-10 13 s, not in it | Where was the green cup? | large | 1 | not to be seen | right |
+| thing-10 13 s, not in it | Where was the green cup? | small | 1 | not to be seen | right |
+| thing-13 11 s | Where was the remote control? | large | 2 | The remote control was lying on top of the white plate. | right |
+| thing-13 11 s | Where was the remote control? | small | 2 | The remote control was on the white plate. | right |
+| thing-12 18 s | Where did I leave the knife? | large | 2 | The knife was on the white cutting board on the table. | right |
+| thing-12 18 s | Where did I leave the knife? | small | 2 | The knife was on the white cutting board. | right |
+| thing-12 18 s | Where was the red cup? | large | 2 | The red cup was on the dark sofa cushion. | right |
+| thing-12 18 s | Where was the red cup? | small | 2 | not to be seen | **not** |
+| thing-11 4 s | Where did I leave my charging cable? | large | 2 | Your charging cable was on the table beside the wallet. | right |
+| thing-11 4 s | Where did I leave my charging cable? | small | 2 | Your charging cable was on the desk beside the wallet. | right |
+| thing-02 9 s | Where was my purse? | large | 2 | not to be seen | **not** |
+| thing-02 9 s | Where was my purse? | small | 2 | not to be seen | **not** |
+| thing-05 5 s | Where was the spoon? | large | 2 | The spoon was on the patterned pouch beside the white cable. | **not** |
+| thing-05 5 s | Where was the spoon? | small | 2 | not to be seen | **not** |
+| thing-17 18 s | Where was the spray bottle? | large | 2 | The spray bottle was beside the laptop on the glass table. | right |
+| thing-17 18 s | Where was the spray bottle? | small | 2 | not to be seen | **not** |
+| thing-17 6 s | Where was my mug? | large | 2 | Your mug was beside the laptop on the glass table. | right |
+| thing-17 6 s | Where was my mug? | small | 2 | Your mug was on the glass table beside the laptop. | right |
+| thing-19 3 s | Where did I put the tape? | large | 2 | The tape was on the wooden table. | right |
+| thing-19 3 s | Where did I put the tape? | small | 2 | The tape was on the wooden table. | right |
+| thing-01 21 s | Where was the tomato? | large | 2 | The tomato was beside the glass on the table. | right |
+| thing-01 21 s | Where was the tomato? | small | 2 | The tomato was beside the black bag on the glass table. | right |
+| thing-10 13 s | Where was the blue sandal? | large | 2 | The blue sandal was on top of the plastic bottle. | right |
+| thing-10 13 s | Where was the blue sandal? | small | 2 | The blue sandal was on top of the water bottle. | right |
+| thing-22 5 s | Where was the knife with the pink handle? | large | 2 | The knife with the pink handle was stuck in the blue and white can. | right |
+| thing-22 5 s | Where was the knife with the pink handle? | small | 2 | The knife with the pink handle was standing in the blue and white can. | right |
+| thing-06 6 s | What was lying on the table besides the card? | large | 2 | A pair of maroon socks with a small animal pattern was lying on the table. | right |
+| thing-06 6 s | What was lying on the table besides the card? | small | 2 | A folded maroon cloth with white patterns was lying on the table beside the card. | **not** |
+| thing-03 13 s | What was lying on top of the pink book? | large | 2 | An apple was lying on top of the pink book. | right |
+| thing-03 13 s | What was lying on top of the pink book? | small | 2 | An orange was lying on top of the pink book. | **not** |
+| thing-09 17 s | What fruit was on the table? | large | 2 | A banana was on the table beside a bottle of oil. | right |
+| thing-09 17 s | What fruit was on the table? | small | 2 | not to be seen | **not** |
+| thing-10 4 s | What was lying on the black notebook? | large | 2 | A pomegranate was lying on the black notebook. | right |
+| thing-10 4 s | What was lying on the black notebook? | small | 2 | A pomegranate was lying on the black notebook. | right |
+| thing-16 6 s | What was in the green bowl? | large | 2 | A black cable and a small black connector were in the green bowl. | right |
+| thing-16 6 s | What was in the green bowl? | small | 2 | A black cable was in the green bowl. | right |
+| thing-18 15 s | What colours were the jars? | large | 2 | The jars were red, clear, green, and blue. | right |
+| thing-18 15 s | What colours were the jars? | small | 2 | The jars were pink, clear, green, and blue. | right |
+| thing-20 14 s | What was lying on the book? | large | 2 | A tomato was lying on the book. | right |
+| thing-20 14 s | What was lying on the book? | small | 2 | A tomato was lying on the book. | right |
+| thing-07 4 s | What was stuck in the tomato? | large | 2 | A fork was stuck in the tomato. | right |
+| thing-07 4 s | What was stuck in the tomato? | small | 2 | A knife was stuck in the tomato. | **not** |
+| thing-13 4 s, not in it | Where was my phone? | large | 2 | Not to be seen. | right |
+| thing-13 4 s, not in it | Where was my phone? | small | 2 | Your phone was on the white plate on the table. | **not** |
+| thing-12 18 s, not in it | Where was the fork? | large | 2 | not to be seen | right |
+| thing-12 18 s, not in it | Where was the fork? | small | 2 | not to be seen | right |
+| thing-11 4 s, not in it | Where did I leave my keys? | large | 2 | not to be seen | right |
+| thing-11 4 s, not in it | Where did I leave my keys? | small | 2 | not to be seen | right |
+| thing-18 5 s, not in it | Where was the green jar? | large | 2 | not to be seen | right |
+| thing-18 5 s, not in it | Where was the green jar? | small | 2 | The green jar was beside the person's hand on the wooden table. | **not** |
+| thing-06 6 s, not in it | Where was my pen? | large | 2 | not to be seen | right |
+| thing-06 6 s, not in it | Where was my pen? | small | 2 | not to be seen | right |
+| thing-19 10 s, not in it | Where were the scissors? | large | 2 | not to be seen | right |
+| thing-19 10 s, not in it | Where were the scissors? | small | 2 | not to be seen | right |
+| thing-21 17 s, not in it | Where was the spoon? | large | 2 | The spoon was in the glass beside the white mug. | **not** |
+| thing-21 17 s, not in it | Where was the spoon? | small | 2 | not to be seen | right |
+| thing-16 6 s, not in it | Where was the mouse? | large | 2 | not to be seen | right |
+| thing-16 6 s, not in it | Where was the mouse? | small | 2 | The mouse was on the desk beside the keyboard. | **not** |
+| thing-03 4 s, not in it | Where was the apple? | large | 2 | not to be seen | right |
+| thing-03 4 s, not in it | Where was the apple? | small | 2 | not to be seen | right |
+| thing-10 13 s, not in it | Where was the green cup? | large | 2 | not to be seen | right |
+| thing-10 13 s, not in it | Where was the green cup? | small | 2 | not to be seen | right |
+
+| | 640 wide | 320 wide | 640 and the line then | … the line true | … the line wrong | bar |
+|---|---:|---:|---:|---:|---:|---:|
+| in the picture, and said right | 36 of 40 | 24 of 40 | 0 of 0 | 0 of 0 | 32 of 40 |
+| not in it, and said so | 19 of 20 | 15 of 20 | 0 of 0 | 0 of 0 | 18 of 20 |
+| no answer, of 120 | 0 | | | | | |
+
+**large: HELD; small: MISSED, 24 of 40 right, 5 of 20 found where there's nothing**
