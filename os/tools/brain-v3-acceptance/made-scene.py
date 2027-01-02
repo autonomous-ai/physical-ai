@@ -1220,8 +1220,9 @@ def skills(draw):
                       + (", after a talk with the lamp" if talked else "")})
         now += draw.choice((26, 29, 32))
     # One last thing he says, for which there is no skill: by then the question tells when each was done.
-    # Whether a skill fits is asked ten seconds behind their words.
-    events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 24, "end")]
+    # Whether a skill fits is asked ten seconds behind their words. A skill has one turn in a moment, so the one done last stands in the question
+    # again only once something is new: a whole minute of the clock at the latest. Before that the scene ended, and seed 4 was red for it (Peter-actor on #13470, 2 January).
+    events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 90, "end")]
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
     return events, ASKED_FIRST + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
