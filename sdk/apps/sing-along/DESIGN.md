@@ -15,6 +15,24 @@ can't do this:
 The page below becomes the app's companion skill once the platform installs those and lets such a skill call its
 app's tool (contract change D). Until then the lamp sings along only when somebody asks ("Hey Lamp, sing along").
 
+## The owner's word (2 Jan 2027): by itself, level 1 first
+
+"It must be automatic: when it hears and sees its owner singing, it sways and sings along by itself." Level 1 is
+what is built first: **sway and hum along, in the key and on the beat, with no audio leaving the lamp.** Level 2,
+naming the song from a few seconds of the owner's singing sent to be transcribed, is held: it needs the owner's
+own opt-in and the PM's word on privacy, and words are sung only for a public-domain song.
+
+Level 1 by itself needs B and C (singing heard, with its key and tempo, beside the owner's face and its
+`speaking`) and D (the lamp's own pick reaching the app's tool). Nothing in the app decides that the owner is
+singing: the brain reads those facts with the skill's `when` and picks. Until they land it runs on a person's ask
+("Hey Lamp, sing along, it's in C major at 100"), which is how it is tried on the test lamp now.
+
+**Tried on the team's test lamp (2 Jan, 09:30-09:35):** our own C-major track at 100 bpm played from a computer,
+then the ask above. The tool was called and answered in 1.1 s, the first hum came 2.5 s later, and it swayed each
+line under the body's lease (`move`, 10 frames at 600 ms). Each try was cut after 2 or 3 lines by a `done` of
+`dropped: uncertain`, the same as the sing app on 1 Jan (an end that `pai-act` never published; reported to its
+owner).
+
 ## What the lamp does (as the person sees it)
 
 Music has been playing for a while. If the moment fits (somebody is there, nobody is talking to it, it isn't
@@ -229,7 +247,7 @@ deaf, so a fresh beat needs the gaps between phrases or the echo-cancelled mic (
    ASD also run while `scores.singing` holds? That would be a fact for the brain, not a "singing" verdict.
 4. **singing server.** Can it sing a rest, so phrases breathe while staying exact in length? Does `transpose: 0`
    keep the written key exactly?
-5. **pai-control.** Does the app door's `move` take degrees or counts (`control.md:127` says "counts")? `beat.sway`
-   writes degrees, as `pai.move` does.
+5. ~~**pai-control.** Degrees or counts for `move`?~~ Counts (`control.md:127`, `body/src/moves.rs`); `beat.sway`
+   converts, and takes the body's lease first (`no_lease` otherwise).
 6. **PM.** Should a sung public-domain song be moved into the music's key? That needs the song's own key, which
    the catalog doesn't record.
