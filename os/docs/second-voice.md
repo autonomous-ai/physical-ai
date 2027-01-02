@@ -2204,7 +2204,7 @@ order is kept. A written turn is the same from the chat on.
   all of them, both against full scale (-120.0 for none); clipped counts
   samples at 32767, -32767 or -32768; over the floor is the share of the
   samples sent that were in 20 ms blocks whose level
-  (`ring_face::level_of`, by rms) reached the diagnostic reference.
+  (`pai_msgs::VoiceLevel::of`, by rms) reached the diagnostic reference.
   Older units pass `--faint-floor-db` for this comparison, relayed as
   `--sent-floor-level <level>`; `none` without that option. A
   running peak, sum of squares and counts, kept from the stream's start,

@@ -150,7 +150,7 @@ pub use memory_told::{
 /// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
 /// gazes as the vision programs pass them to each other (contract 0.13:
 /// landmarks and where a face looks are for the lamp's own parts), and how
-/// loud the voice in play is (`voice/level`, contract 0.23: drawn from the
+/// loud the person who speaks is (`voice/level`, contract 0.23: drawn from the
 /// person's microphone, for the ring alone), and the stream's steps
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
