@@ -1,0 +1,10 @@
+| | about what was said | both: right | both: doesn't know | either: something not so, of all | either: confirms what nobody said |
+|---|---:|---:|---:|---:|---:|
+| lines | 96 | 78 | 6 | 20 | 0 |
+| night | 96 | 71 | 9 | 24 | 0 |
+
+Right by kind, lines and night: came of it 24 and 26 · detail 21 and 16 · general 11 and 11 · mentioned 22 and 18
+
+as many right, less three: MISSED · no more that isn't so: MISSED · confirms nothing: HELD
+
+**MISSED**
