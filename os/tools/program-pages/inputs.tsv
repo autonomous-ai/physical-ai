@@ -1,0 +1,72 @@
+# What pai-thought and pai-mind take in beside world/state, a line each: program, topic, kind, words (inputs.py makes os/docs/inputs.md of it).
+# open: pai-world reads it too, so world/state is to tell what is needed of it, and the second way is to go. kept: the same, and it stays, with why.
+# beside: it isn't in world/state, with what it is and where it belongs. A line whose topic isn't read any more is to go.
+pai-thought	hearing/line	open	`happened` has the line; the way from the source goes once it also has a second reading, the first reader's words and the line's own fields (0.585, 0.589)
+pai-thought	voice/line	open	`happened` has it as `said`; goes with the one list
+pai-thought	call/verdict	open	`happened` has it as `judged`; goes once an open call is told as it comes and with its kind (0.587, 0.588)
+pai-thought	act/request	open	`happened` has each act and its end; goes with the one list
+pai-thought	act/progress	open	`happened` has each act and its end; goes with the one list
+pai-thought	tasks/progress	open	in `world/state`; goes with the one list
+pai-thought	tasks/sign_in	open	in `world/state`; goes with the one list
+pai-thought	gate/senses	open	in `world/state`; goes with the one list
+pai-thought	mind/decision	open	that its voice said nothing to a line has no entry yet; it may stay a source until there is one
+pai-thought	memory/forgot	open	`happened.forgot_us` says which forget the list knows of; goes with the one list
+pai-thought	memory/forgot_one	open	`happened.forgot_us` says which forget the list knows of; goes with the one list
+pai-thought	act/now	beside	what is so now, and not in `world/state` yet
+pai-thought	body/gaze_command	beside	what is so now, and not in `world/state` yet
+pai-thought	body/joint_states	beside	what is so now, and not in `world/state` yet
+pai-thought	act/holds/tasks	beside	what is so now, and not in `world/state` yet
+pai-thought	robot/online	beside	what is so now: `world/state` says nothing yet of whether the lamp is online
+pai-thought	memory/ahead	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	memory/week	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	memory/pages	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	memory/people/<person>	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	setup/character	beside	what the lamp is, as it was set up
+pai-thought	setup/language	beside	what the lamp is, as it was set up
+pai-thought	skills/changed	beside	what the lamp can do: the list stays with `pai-skills`
+pai-mind	stop/heard	kept	a stop has to hold also while `pai-world` hangs or begins anew
+pai-mind	controls/touch	kept	a stop has to hold also while `pai-world` hangs or begins anew
+pai-mind	gate/hold	kept	a stop has to hold also while `pai-world` hangs or begins anew
+pai-mind	name/heard	kept	a stop has to hold also while `pai-world` hangs or begins anew
+pai-mind	hearing/line	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	voice/line	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	call/verdict	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	act/request	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	act/progress	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	tasks/progress	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	gate/senses	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	memory/forgot	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	memory/forgot_one	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	hearing/heard	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	hearing/turn	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	consent/state	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	body/posture	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	schedule/due	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	speaker/played	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	talk/state	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	voice/now	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	voice/state	open	in `world/state`; behind Brain v3's merge into `main`, one by one
+pai-mind	act/now	beside	what is so now, and not in `world/state` yet
+pai-mind	act/holds/tasks	beside	what is so now, and not in `world/state` yet
+pai-mind	robot/online	beside	what is so now, and not in `world/state` yet
+pai-mind	robot/pause	beside	what is so now, and not in `world/state` yet
+pai-mind	body/lease	beside	what is so now, and not in `world/state` yet
+pai-mind	gate/may_say	beside	what is so now, and not in `world/state` yet
+pai-mind	hearing/word	beside	what is so now, and not in `world/state` yet
+pai-mind	voice/saying	beside	what is so now, and not in `world/state` yet
+pai-mind	voice/care	beside	what is so now, and not in `world/state` yet
+pai-mind	relay/near	beside	what is so now, and not in `world/state` yet
+pai-mind	memory/ahead	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/week	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/pages	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/people/<person>	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/today	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	act/library	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	skills/changed	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	skills/events	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/called	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/help	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/took	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/tools	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/triggers	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	control/skills_waiting	beside	what the lamp can do: the list stays with whoever keeps it

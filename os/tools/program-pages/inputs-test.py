@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""inputs.py on a small made-up brain: python3 -B -I os/tools/program-pages/inputs-test.py"""
+import contextlib
+import importlib.util
+import io
+import pathlib
+import tempfile
+import unittest
+from unittest.mock import patch
+
+HERE = pathlib.Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("inputs", HERE / "inputs.py")
+inputs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(inputs)
+
+READ = {"pai-world": {"a/line", "a/stop", "a/other"}, "pai-thought": {"world/state", "a/line", "b/pages"},
+        "pai-mind": {"world/state", "a/stop"}}
+LINES = ["# a remark", "pai-thought\ta/line\topen\tgoes with the list", "pai-thought\tb/pages\tbeside\twhat it remembers",
+         "pai-mind\ta/stop\tkept\ta stop has to hold"]
+
+
+class Inputs(unittest.TestCase):
+    def found(self, lines=LINES, **more):
+        rows, why = inputs.listed("\n".join(lines))
+        return why + inputs.problems({p: READ[p] | more.get(p.removeprefix("pai-"), set()) for p in READ}, rows)
+
+    def test_all_named_is_all_right(self):
+        self.assertEqual(self.found(), [])
+
+    def test_a_new_topic_taken_twice_is_red(self):
+        self.assertEqual(len(self.found(thought={"a/other"})), 1)
+        self.assertIn("take it from world/state", self.found(thought={"a/other"})[0])
+
+    def test_one_taken_twice_is_not_beside_the_world(self):
+        self.assertIn("take it from world/state", self.found([*LINES, "pai-mind\ta/other\tbeside\tno"], mind={"a/other"})[0])
+
+    def test_a_new_topic_the_world_does_not_read_wants_its_place(self):
+        self.assertIn("say in inputs.tsv where it belongs", self.found(mind={"c/new"})[0])
+
+    def test_what_comes_from_the_world_needs_no_line(self):
+        self.assertEqual(self.found(mind={"world/doing"}), [])
+
+    def test_once_the_world_reads_it_a_line_beside_is_red(self):
+        self.assertIn("take it from world/state", self.found(world={"b/pages"})[0])
+
+    def test_a_line_whose_topic_is_gone_is_red(self):
+        self.assertIn("its line can go", self.found([*LINES, "pai-mind\ta/line\topen\tlater"])[0])
+
+    def test_a_line_that_is_no_line_is_red(self):
+        for line in ("pai-mind\ta/stop\topen\ttwice named", "pai-mind\tx/y\tperhaps\twords", "pai-eyes\tx/y\topen\twords", "pai-mind x/y",
+                     "pai-mind\tx/y\topen\t "):
+            self.assertEqual(len(self.found([*LINES, line])), 1, line)
+
+    def test_an_old_page_is_red_until_it_is_made_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            repo = pathlib.Path(folder)
+            for name in (inputs.LIST, inputs.PAGE):
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / inputs.LIST).write_text("\n".join(LINES))
+
+            def run(*more):
+                with patch.object(inputs, "reads", return_value=READ), contextlib.redirect_stdout(io.StringIO()) as out:
+                    return inputs.main(["--repo", folder, *more]), out.getvalue()
+
+            self.assertEqual(run("--check")[0], 1)
+            self.assertEqual(run()[0], 0)
+            self.assertEqual(run("--check")[0], 0)
+            text = (repo / inputs.PAGE).read_text()
+            self.assertIn("| `a/stop` | a stop has to hold |", text)
+            self.assertIn("| Taken twice, to be mended | 1 | 0 |", text)
+            (repo / inputs.PAGE).write_text(text + "by hand\n")
+            self.assertIn("is an old one", run("--check")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()
