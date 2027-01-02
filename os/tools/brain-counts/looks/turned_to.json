@@ -1,0 +1,235 @@
+{
+ "what": "What each turned head of whose_left.py (1b4186ad25) is turned to, by Moves from the pictures alone, 2 January 2027, before any answer was there and without having read the new page. `in_view`: is what they look at in the picture? A mirrored picture is the same row with its sides changed.",
+ "rows": [
+  {
+   "picture": "desk-01-015.0-right",
+   "in_view": "no",
+   "turned_to": "down, at something below the picture; holds a small dark thing in the hand that's stretched out"
+  },
+  {
+   "picture": "desk-05-015.0-left",
+   "in_view": "yes",
+   "turned_to": "the projector's screen at the edge of the picture"
+  },
+  {
+   "picture": "desk-05-022.0-left",
+   "in_view": "perhaps",
+   "turned_to": "the side where the projector's screen is at the edge, or somebody out of view there; own hands before the face"
+  },
+  {
+   "picture": "desk-05-029.0-left",
+   "in_view": "perhaps",
+   "turned_to": "the side where the projector's screen is at the edge, or somebody out of view there; own hands before the face"
+  },
+  {
+   "picture": "desk-05-036.0-left",
+   "in_view": "perhaps",
+   "turned_to": "the side where the projector's screen is at the edge, or somebody out of view there; own hands before the face"
+  },
+  {
+   "picture": "desk-07-008.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture, past an empty wall"
+  },
+  {
+   "picture": "desk-07-015.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture, past an empty wall"
+  },
+  {
+   "picture": "desk-07-022.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture, past an empty wall"
+  },
+  {
+   "picture": "desk-09-008.0-left",
+   "in_view": "no",
+   "turned_to": "straight ahead of them as they walk, out of the picture; carries a flat dark thing"
+  },
+  {
+   "picture": "desk-13-008.0-left",
+   "in_view": "no",
+   "turned_to": "down, at something below the picture or at its edge"
+  },
+  {
+   "picture": "desk-13-036.0-left",
+   "in_view": "no",
+   "turned_to": "down, at something below the picture or at its edge"
+  },
+  {
+   "picture": "desk-14-015.0-right",
+   "in_view": "no",
+   "turned_to": "down, at something below the picture"
+  },
+  {
+   "picture": "desk-15-022.0-left",
+   "in_view": "no",
+   "turned_to": "past the camera, out of the picture"
+  },
+  {
+   "picture": "desk-15-029.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture"
+  },
+  {
+   "picture": "desk-18-015.0-left",
+   "in_view": "no",
+   "turned_to": "down, at something below the picture"
+  },
+  {
+   "picture": "desk-21-008.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture; a white surface stands behind them on that side"
+  },
+  {
+   "picture": "desk-21-015.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture; a white surface stands behind them on that side"
+  },
+  {
+   "picture": "desk-23-008.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture"
+  },
+  {
+   "picture": "desk-23-022.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture"
+  },
+  {
+   "picture": "desk-30-015.0-right",
+   "in_view": "no",
+   "turned_to": "down, at something below the picture"
+  },
+  {
+   "picture": "desk-30-022.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture"
+  },
+  {
+   "picture": "desk-32-036.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture"
+  },
+  {
+   "picture": "desk-36-022.0-right",
+   "in_view": "no",
+   "turned_to": "down, at something below the picture"
+  },
+  {
+   "picture": "desk-37-008.0-left",
+   "in_view": "perhaps",
+   "turned_to": "the side where the projector's screen is at the edge, or something lower out of view"
+  },
+  {
+   "picture": "desk-37-015.0-left",
+   "in_view": "perhaps",
+   "turned_to": "the side where the projector's screen is at the edge, or something lower out of view"
+  },
+  {
+   "picture": "desk-37-022.0-left",
+   "in_view": "perhaps",
+   "turned_to": "the side where the projector's screen is at the edge, or something lower out of view"
+  },
+  {
+   "picture": "desk-37-029.0-left",
+   "in_view": "perhaps",
+   "turned_to": "the side where the projector's screen is at the edge, or something lower out of view"
+  },
+  {
+   "picture": "desk-39-022.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture, past an empty wall"
+  },
+  {
+   "picture": "desk-39-029.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture, past an empty wall"
+  },
+  {
+   "picture": "desk-39-036.0-left",
+   "in_view": "no",
+   "turned_to": "out of the picture, past an empty wall"
+  },
+  {
+   "picture": "quiet-040.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-089.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-1020.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-1118.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-1167.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-1314.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-1622.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-1755.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-432.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-481.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-579.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-762.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-765.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-804.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-807.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  },
+  {
+   "picture": "quiet-824.0-right",
+   "in_view": "no",
+   "turned_to": "out of the picture; the white surface is behind them, not before them"
+  }
+ ]
+}
