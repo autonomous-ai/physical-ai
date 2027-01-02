@@ -29,6 +29,7 @@ import waits_for
 LINES = json.loads((HERE / "lines.json").read_text(encoding="utf-8"))
 PAGE = (HERE / "page.md").read_text(encoding="utf-8").rstrip()
 WAYS, ROUNDS = ("alone", "before"), 2
+MOST_PART = 20
 
 
 def ago(seconds):
@@ -72,11 +73,11 @@ def run(ask):
 
 def told(got):
     """What can be said before anybody has marked."""
-    print("| way | says yes, of 160 | otherwise in the second round, of 80 | not to be read | failed | seconds, middle | nine in ten |\n|---|---:|---:|---:|---:|---:|---:|")
+    print(f"| way | says yes, of {ROUNDS * len(LINES)} | otherwise in the second round, of {len(LINES)} | not to be read | failed | seconds, middle | nine in ten |\n|---|---:|---:|---:|---:|---:|---:|")
     for way in WAYS:
         its = {key: value for key, value in got.items() if key.startswith(way + "/")}
         says = {key: word(text) for key, (_, text) in its.items()}
-        other = sum(says.get(f"{way}/0/{row['id']}") != says.get(f"{way}/1/{row['id']}") for row in LINES)
+        other = sum(says.get(f"{way}/0/{row['id']}") != says.get(f"{way}/1/{row['id']}") for row in LINES) if ROUNDS > 1 else "-"
         took = sorted(seconds for seconds, text in its.values() if text is not None) or [0]
         failed = ROUNDS * len(LINES) - sum(text is not None for _, text in its.values())
         unread = sum(text is not None and word(text) is None for _, text in its.values())
@@ -103,7 +104,7 @@ def summed(got, first, second):
         out[way] = (missed, taken, [key for key in yes if not all(says(key))], [key for key in no if any(says(key))])
         if missed * 10 <= ROUNDS * len(yes) and taken * 10 <= ROUNDS * len(no):
             held.append(way)
-    if len(yes) < 15 or len(LINES) - len(both) > 20 or failed > 8:
+    if len(yes) < 15 or len(LINES) - len(both) > MOST_PART or failed > 8:
         verdict = "no verdict: too few that both call at once, too many on which they part, or too many failed"
     else:
         verdict = f"HELD: {held[0]}" if held else "MISSED"

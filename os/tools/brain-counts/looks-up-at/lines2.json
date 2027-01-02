@@ -1,0 +1,938 @@
+[
+ {
+  "id": "n01",
+  "before": [
+   [
+    1380,
+    "The person types on a laptop with both hands, eyes on the screen."
+   ],
+   [
+    420,
+    "They are typing, a mug stands to the left of the laptop."
+   ],
+   [
+    35,
+    "They type quickly, lips closed, eyes on the screen."
+   ]
+  ],
+  "now": "The person now has one hand on the trackpad and the other on their chin. Their eyes move along the lines on the screen."
+ },
+ {
+  "id": "n02",
+  "before": [
+   [
+    2100,
+    "They write in a lined notebook with a blue pen, a textbook open beside it."
+   ],
+   [
+    600,
+    "The person is writing, head bent low over the notebook."
+   ],
+   [
+    40,
+    "They write the last lines of a page, their left hand holding the paper."
+   ]
+  ],
+  "now": "The notebook and the textbook are closed and lie on top of each other. The person sits back in the chair with their hands in their lap."
+ },
+ {
+  "id": "n03",
+  "before": [
+   [
+    900,
+    "The person sews a button onto a white shirt, needle in the right hand."
+   ],
+   [
+    300,
+    "They pull the thread upward through the cloth."
+   ],
+   [
+    20,
+    "They push the needle into the cloth, eyes close to the button."
+   ]
+  ],
+  "now": "The person's right arm is raised high, pulling a long thread tight. Their eyes are on the shirt in their left hand."
+ },
+ {
+  "id": "n04",
+  "before": [
+   [
+    1700,
+    "They read a thick paperback, holding it in both hands."
+   ],
+   [
+    750,
+    "The person reads, the book resting on the edge of the desk."
+   ],
+   [
+    50,
+    "They read with their chin on their left hand."
+   ]
+  ],
+  "now": "The person holds the book up in front of their face now, before, it lay on the desk. Their eyes go from left to right."
+ },
+ {
+  "id": "n05",
+  "before": [
+   [
+    1500,
+    "The person draws a tree in pencil on a large sheet."
+   ],
+   [
+    480,
+    "They shade the trunk with the side of the pencil."
+   ],
+   [
+    30,
+    "They draw small leaves, a glass of water close to their elbow."
+   ]
+  ],
+  "now": "The glass lies on its side and water runs across the drawing. The person holds both hands in the air above the sheet, mouth open."
+ },
+ {
+  "id": "n06",
+  "before": [
+   [
+    3000,
+    "They type on a keyboard, two windows open on the monitor."
+   ],
+   [
+    1100,
+    "The person types slowly, their back bent forward."
+   ],
+   [
+    45,
+    "They look at the monitor with half-closed eyes, one hand on the mouse."
+   ]
+  ],
+  "now": "The person's head lies on their folded arms on the desk. Their eyes are closed."
+ },
+ {
+  "id": "n07",
+  "before": [
+   [
+    1200,
+    "The person glues a small wheel onto a model truck."
+   ],
+   [
+    500,
+    "They hold the truck in the left hand and a tube of glue in the right."
+   ],
+   [
+    25,
+    "They press a mirror onto the cab with tweezers."
+   ]
+  ],
+  "now": "The person has turned the truck upside down and looks at its underside. The tweezers are still in their right hand."
+ },
+ {
+  "id": "n08",
+  "before": [
+   [
+    800,
+    "They talk on the phone, the phone at their right ear."
+   ],
+   [
+    260,
+    "The person is on the phone and draws circles on a notepad."
+   ],
+   [
+    40,
+    "They speak into the phone, eyes on the notepad."
+   ]
+  ],
+  "now": "The person holds the phone to their left ear now. Their mouth is moving and the pen goes on drawing circles."
+ },
+ {
+  "id": "n09",
+  "before": [
+   [
+    540,
+    "The person talks on the phone, elbow on the desk."
+   ],
+   [
+    180,
+    "They hold the phone to their ear, mouth closed, eyes on the desk."
+   ],
+   [
+    30,
+    "The phone is at their ear, their other hand lies flat on a folder."
+   ]
+  ],
+  "now": "The phone lies face down on the folder. The person holds a hand over their mouth, and their eyes are wet."
+ },
+ {
+  "id": "n10",
+  "before": [
+   [
+    1000,
+    "They eat noodles from a bowl with chopsticks."
+   ],
+   [
+    400,
+    "The person eats, a video playing on a tablet in front of them."
+   ],
+   [
+    15,
+    "They lift noodles to their mouth, eyes on the tablet."
+   ]
+  ],
+  "now": "The person holds the bowl at their lips with both hands and tips it. Their eyes are on the tablet over the rim."
+ },
+ {
+  "id": "n11",
+  "before": [
+   [
+    1900,
+    "The person fills in a printed form with a black pen."
+   ],
+   [
+    700,
+    "They write numbers into small boxes, a calculator next to the form."
+   ],
+   [
+    55,
+    "They write on the second page of the form."
+   ]
+  ],
+  "now": "The person presses keys on the calculator with the left hand. The pen in their right hand rests on the form."
+ },
+ {
+  "id": "n12",
+  "before": [
+   [
+    2400,
+    "They knit something green, the yarn ball in a bowl."
+   ],
+   [
+    900,
+    "The person knits, a long green strip hanging over the desk edge."
+   ],
+   [
+    60,
+    "They pull the yarn through the last loop on the needle."
+   ]
+  ],
+  "now": "The needles lie empty beside the bowl. The person holds a long green scarf out by both ends and looks along it."
+ },
+ {
+  "id": "n13",
+  "before": [
+   [
+    1600,
+    "The person lays playing cards in seven columns."
+   ],
+   [
+    650,
+    "They move a red card onto a black one."
+   ],
+   [
+    20,
+    "They turn over cards from the pile, one after another."
+   ]
+  ],
+  "now": "The person now sits with a card held in the air, their eyes going over the columns. The pile is under their other hand."
+ },
+ {
+  "id": "n14",
+  "before": [
+   [
+    1300,
+    "The person has a headset on and talks, several faces on the screen."
+   ],
+   [
+    500,
+    "They listen in the video call, hands folded."
+   ],
+   [
+    30,
+    "They speak into the headset and nod at the screen."
+   ]
+  ],
+  "now": "The headset hangs on its stand and the faces are gone from the screen. The person rubs both ears and sits back."
+ },
+ {
+  "id": "n15",
+  "before": [
+   [
+    2700,
+    "They build a model ship, its hull in a wooden stand."
+   ],
+   [
+    1000,
+    "The person ties a thread to the mast with tweezers."
+   ],
+   [
+    40,
+    "They lean over the ship and pull a thread through a tiny ring."
+   ]
+  ],
+  "now": "The mast is broken off and hangs by its threads. The person's hands are still on both sides of the ship, the tweezers lie on the desk."
+ },
+ {
+  "id": "n16",
+  "before": [
+   [
+    1450,
+    "The person paints a small figure with a fine brush."
+   ],
+   [
+    620,
+    "They hold the figure close to their eyes and paint its cloak red."
+   ],
+   [
+    30,
+    "They dip the brush into the red paint."
+   ]
+  ],
+  "now": "The person swirls the brush in a jar of water and wipes it on a cloth. The figure is still in their left hand, its boots unpainted."
+ },
+ {
+  "id": "n17",
+  "before": [
+   [
+    1100,
+    "They do sums in an exercise book, pencil in the left hand."
+   ],
+   [
+    350,
+    "The person writes a row of numbers."
+   ],
+   [
+    25,
+    "They write under a long line, tongue between their lips."
+   ]
+  ],
+  "now": "The person rubs something out with an eraser, holding the page flat. The pencil is between their fingers."
+ },
+ {
+  "id": "n18",
+  "before": [
+   [
+    2000,
+    "The person types, a large spreadsheet on the monitor."
+   ],
+   [
+    840,
+    "They scroll with the mouse, leaning on the left elbow."
+   ],
+   [
+    50,
+    "They type numbers on the right side of the keyboard."
+   ]
+  ],
+  "now": "The person has pulled the chair in and sits upright, before, they leaned on one elbow. Both hands are on the keyboard."
+ },
+ {
+  "id": "n19",
+  "before": [
+   [
+    1800,
+    "They read papers from a folder, a highlighter in one hand."
+   ],
+   [
+    660,
+    "The person marks a line in yellow."
+   ],
+   [
+    45,
+    "They put the papers back into the folder."
+   ]
+  ],
+  "now": "The person stands beside the chair in a coat and has a bag over one shoulder. One hand is pushing the chair under the desk."
+ },
+ {
+  "id": "n20",
+  "before": [
+   [
+    960,
+    "The person takes apart an old camera, small screws in a dish."
+   ],
+   [
+    410,
+    "They turn a screwdriver in the side of the camera."
+   ],
+   [
+    20,
+    "They lift off the camera's top plate."
+   ]
+  ],
+  "now": "The person holds the open camera up against the light and looks through it with one eye. The screwdriver is in their other hand."
+ },
+ {
+  "id": "n21",
+  "before": [
+   [
+    1250,
+    "The person types, a glass of water next to the keyboard."
+   ],
+   [
+    380,
+    "They type with one hand, the other on their forehead."
+   ],
+   [
+    35,
+    "They look at the screen with narrowed eyes."
+   ]
+  ],
+  "now": "The person presses the heels of both hands against their temples. Their eyes are shut tight and the head hangs down."
+ },
+ {
+  "id": "n22",
+  "before": [
+   [
+    700,
+    "They sort letters into two stacks."
+   ],
+   [
+    240,
+    "The person opens an envelope with a knife."
+   ],
+   [
+    15,
+    "They unfold a letter and read it."
+   ]
+  ],
+  "now": "The person tears a sheet in two and drops it into the bin beside the desk. Their other hand already holds the next envelope."
+ },
+ {
+  "id": "n23",
+  "before": [
+   [
+    3300,
+    "The person reads on a tablet that leans against some books."
+   ],
+   [
+    1400,
+    "They read, one finger on the edge of the tablet."
+   ],
+   [
+    60,
+    "They read, arms crossed on the desk."
+   ]
+  ],
+  "now": "The person now leans back with crossed arms, before, they leaned on the desk. Their eyes are on the tablet and one finger reaches out to swipe."
+ },
+ {
+  "id": "n24",
+  "before": [
+   [
+    1560,
+    "They work at a laptop, a cable running to the wall."
+   ],
+   [
+    720,
+    "The person types, many lines of text on the screen."
+   ],
+   [
+    20,
+    "They type fast, eyes on the screen."
+   ]
+  ],
+  "now": "The laptop screen is black. The person holds a finger down on the power key, their eyebrows drawn together."
+ },
+ {
+  "id": "n25",
+  "before": [
+   [
+    2600,
+    "The person puts pieces into a jigsaw puzzle of a harbour."
+   ],
+   [
+    1150,
+    "They try a blue piece in the sky part."
+   ],
+   [
+    30,
+    "They hold a piece over a small gap, a few more pieces lie beside it."
+   ]
+  ],
+  "now": "The harbour picture has no gaps and no pieces lie beside it. The person moves a flat hand slowly over it."
+ },
+ {
+  "id": "n26",
+  "before": [
+   [
+    880,
+    "They cut shapes out of coloured paper with scissors."
+   ],
+   [
+    330,
+    "The person cuts along a pencil line in yellow paper."
+   ],
+   [
+    25,
+    "They cut out a star, turning the paper as they go."
+   ]
+  ],
+  "now": "The person sweeps paper scraps to the side with their forearm. They hold the scissors and a new blue sheet in the other hand."
+ },
+ {
+  "id": "n27",
+  "before": [
+   [
+    1350,
+    "The person plays a small keyboard with both hands, headphones on."
+   ],
+   [
+    570,
+    "They play, eyes on a sheet of music."
+   ],
+   [
+    40,
+    "They play the same keys several times with the right hand."
+   ]
+  ],
+  "now": "The person's hands jump to the far left end of the keyboard and their whole body leans after them. Their eyes are on the sheet of music."
+ },
+ {
+  "id": "n28",
+  "before": [
+   [
+    1980,
+    "They hem a pair of trousers by hand, pins in the cloth."
+   ],
+   [
+    780,
+    "The person sews small stitches along the edge."
+   ],
+   [
+    18,
+    "They push the needle through a thick fold."
+   ]
+  ],
+  "now": "The trousers lie on the desk with the needle hanging from them. The person squeezes a fingertip that has a drop of blood on it."
+ },
+ {
+  "id": "n29",
+  "before": [
+   [
+    1050,
+    "The person writes a card with a fountain pen."
+   ],
+   [
+    360,
+    "They write slowly, the card close to the desk edge."
+   ],
+   [
+    45,
+    "They write, a small stack of envelopes beside them."
+   ]
+  ],
+  "now": "The person holds the card up and blows on it. The pen is in their other hand, and two blank cards lie in front of them."
+ },
+ {
+  "id": "n30",
+  "before": [
+   [
+    2250,
+    "They type at a desktop computer, glasses on."
+   ],
+   [
+    930,
+    "The person reads from the screen, lips moving slightly."
+   ],
+   [
+    30,
+    "They type, glasses low on the nose."
+   ]
+  ],
+  "now": "The person wipes their glasses with the hem of their shirt and leans close to the screen. Their eyes follow the text."
+ },
+ {
+  "id": "n31",
+  "before": [
+   [
+    1740,
+    "The person draws a portrait with charcoal."
+   ],
+   [
+    690,
+    "They rub the cheek of the portrait with a finger."
+   ],
+   [
+    35,
+    "They draw over the same line of the mouth again and again."
+   ]
+  ],
+  "now": "The portrait is crushed into a ball in the person's fist. They stare at the bare desk, jaw tight."
+ },
+ {
+  "id": "n32",
+  "before": [
+   [
+    1150,
+    "They eat a sandwich and read a newspaper."
+   ],
+   [
+    450,
+    "The person chews, the newspaper flat on the desk."
+   ],
+   [
+    20,
+    "They hold the sandwich in one hand and read."
+   ]
+  ],
+  "now": "The person spreads both arms wide to turn the large newspaper page. The rest of the sandwich is between their fingers."
+ },
+ {
+  "id": "n33",
+  "before": [
+   [
+    3500,
+    "The person solders wires inside an old radio."
+   ],
+   [
+    1300,
+    "They hold a wire with pliers, a little smoke rising."
+   ],
+   [
+    50,
+    "They screw the back onto the radio."
+   ]
+  ],
+  "now": "The radio's dial is lit and the soldering iron is unplugged, its cord wound up. The person's hand rests on top of the radio, tools all back in the box."
+ },
+ {
+  "id": "n34",
+  "before": [
+   [
+    820,
+    "They look through a drawer and put pens into a cup."
+   ],
+   [
+    310,
+    "The person wipes the desk with a cloth."
+   ],
+   [
+    25,
+    "They put a pile of books in order of size."
+   ]
+  ],
+  "now": "The person bends down low so that only their back is seen, then lifts another pile of books onto the desk. The cloth is over their shoulder."
+ },
+ {
+  "id": "n35",
+  "before": [
+   [
+    1420,
+    "The person is in a video call, talking with both hands."
+   ],
+   [
+    530,
+    "They listen, a pen between their fingers."
+   ],
+   [
+    30,
+    "They look at the screen and say something."
+   ]
+  ],
+  "now": "The person talks and throws both hands apart, then points at the screen. Three faces are in the call window."
+ },
+ {
+  "id": "n36",
+  "before": [
+   [
+    2900,
+    "They write with a pen, a dictionary open beside them."
+   ],
+   [
+    1250,
+    "The person writes half a page of text."
+   ],
+   [
+    200,
+    "The pen lies on the paper, the person looks toward the window."
+   ]
+  ],
+  "now": "The pen lies in the same place and the page has no new words. The person's hands hang at their sides and their eyes are turned to the window."
+ },
+ {
+  "id": "n37",
+  "before": [
+   [
+    1080,
+    "The person eats soup, a laptop open behind the bowl."
+   ],
+   [
+    390,
+    "They eat and scroll with the other hand."
+   ],
+   [
+    28,
+    "They lift the spoon to their mouth."
+   ]
+  ],
+  "now": "The person is bent forward, coughing into a fist, face red. The spoon lies on the desk in a small puddle of soup."
+ },
+ {
+  "id": "n38",
+  "before": [
+   [
+    1650,
+    "They crochet a small round piece in white yarn."
+   ],
+   [
+    610,
+    "The person crochets, the hook moving quickly."
+   ],
+   [
+    22,
+    "They count stitches with a fingertip."
+   ]
+  ],
+  "now": "The person pulls out a row of stitches and the yarn falls in curls on the desk. The hook is between their lips."
+ },
+ {
+  "id": "n39",
+  "before": [
+   [
+    1950,
+    "The person studies a map and writes in a small book."
+   ],
+   [
+    760,
+    "They follow a road on the map with a finger."
+   ],
+   [
+    50,
+    "They write a place name in the small book."
+   ]
+  ],
+  "now": "The person stands now and leans over the map with both hands on it, before, they sat. Their eyes follow a line near the top edge."
+ },
+ {
+  "id": "n40",
+  "before": [
+   [
+    1320,
+    "They play solitaire with a worn deck."
+   ],
+   [
+    470,
+    "The person lays a king in an empty column."
+   ],
+   [
+    35,
+    "Four piles of cards are nearly full, they add one more."
+   ]
+  ],
+  "now": "The person slides the whole deck into its box and folds the lid shut. The desk in front of them is bare."
+ },
+ {
+  "id": "n41",
+  "before": [
+   [
+    2300,
+    "The person types with two fingers on a small laptop."
+   ],
+   [
+    1020,
+    "They type, a sheet with handwriting beside the laptop."
+   ],
+   [
+    40,
+    "They look from the sheet to the keys."
+   ]
+  ],
+  "now": "The person now holds the handwritten sheet up next to the screen. Their other hand types single letters."
+ },
+ {
+  "id": "n42",
+  "before": [
+   [
+    990,
+    "They fold paper into a crane, several cranes beside them."
+   ],
+   [
+    340,
+    "The person presses a fold flat with a thumbnail."
+   ],
+   [
+    15,
+    "They turn the paper over and fold a corner."
+   ]
+  ],
+  "now": "The person sets a red crane beside the others and takes a fresh square of paper from the pack. Their fingers line up two corners."
+ },
+ {
+  "id": "n43",
+  "before": [
+   [
+    2050,
+    "The person reads printed pages, a pen in the hand."
+   ],
+   [
+    870,
+    "They read and write a note in the margin."
+   ],
+   [
+    45,
+    "They hold one page with both hands and read it, lips pressed together."
+   ]
+  ],
+  "now": "The page has slipped to the floor. The person's face is in both hands and their shoulders shake."
+ },
+ {
+  "id": "n44",
+  "before": [
+   [
+    1500,
+    "They type, a potted plant at the corner of the desk."
+   ],
+   [
+    560,
+    "The person moves the mouse, eyes on the monitor."
+   ],
+   [
+    30,
+    "They reach past the plant for a notebook."
+   ]
+  ],
+  "now": "The plant pot is in pieces and dark soil covers the keyboard. The person has pushed the chair back and holds the notebook against their chest."
+ },
+ {
+  "id": "n45",
+  "before": [
+   [
+    1850,
+    "The person sharpens pencils and draws a house plan with a ruler."
+   ],
+   [
+    680,
+    "They draw a long line along the ruler."
+   ],
+   [
+    30,
+    "They measure a wall on the plan."
+   ]
+  ],
+  "now": "The person turns the whole sheet around and lays the ruler across it. The pencil is behind their ear."
+ },
+ {
+  "id": "n46",
+  "before": [
+   [
+    740,
+    "They talk on the phone with a headset, hands free."
+   ],
+   [
+    290,
+    "The person speaks and types at the same time."
+   ],
+   [
+    20,
+    "They listen, one hand on the headset's microphone."
+   ]
+  ],
+  "now": "The person pushes a hand through their hair and speaks into the headset. The other hand types a short line."
+ },
+ {
+  "id": "n47",
+  "before": [
+   [
+    3100,
+    "The person writes on a laptop, notes spread around it."
+   ],
+   [
+    1200,
+    "They type, the notes now in one stack."
+   ],
+   [
+    30,
+    "They read the screen from top to bottom, one hand on the trackpad."
+   ]
+  ],
+  "now": "The laptop is shut and both of the person's palms lie on the lid. They breathe out with round cheeks, eyes on nothing in particular."
+ },
+ {
+  "id": "n48",
+  "before": [
+   [
+    1170,
+    "They play a game on a handheld console, thumbs moving."
+   ],
+   [
+    440,
+    "The person plays, leaning back in the chair."
+   ],
+   [
+    25,
+    "They press buttons quickly, mouth a little open."
+   ]
+  ],
+  "now": "The person jerks the console to the left and their shoulders go with it. Their thumbs keep pressing and their eyes stay on its screen."
+ },
+ {
+  "id": "n49",
+  "before": [
+   [
+    2150,
+    "The person threads beads onto a string."
+   ],
+   [
+    810,
+    "They pick a green bead from a tray."
+   ],
+   [
+    40,
+    "They slide a bead down the string."
+   ]
+  ],
+  "now": "The person holds the string up by one end and lets the beads hang, then lowers it again. Their fingers are in the tray, on a green bead."
+ },
+ {
+  "id": "n50",
+  "before": [
+   [
+    1600,
+    "They write labels and stick them onto jars."
+   ],
+   [
+    590,
+    "The person sticks a label on a jar and presses it smooth."
+   ],
+   [
+    40,
+    "They screw a lid onto a jar, two jars have no label."
+   ]
+  ],
+  "now": "All the jars stand labelled in a row. The person is on their feet with their back to the desk, one hand on the light switch by the door."
+ },
+ {
+  "id": "n51",
+  "before": [
+   [
+    2500,
+    "The person reads a textbook and underlines words."
+   ],
+   [
+    1060,
+    "They read with a hand in their hair."
+   ],
+   [
+    55,
+    "They underline a sentence with a ruler."
+   ]
+  ],
+  "now": "The person drinks from a bottle, head tipped back a little, the other hand flat on the open textbook. Their eyes are turned down to the page."
+ },
+ {
+  "id": "n52",
+  "before": [
+   [
+    1400,
+    "They type an email, a phone lying next to the keyboard."
+   ],
+   [
+    520,
+    "The person types a few words and deletes them."
+   ],
+   [
+    25,
+    "They read a message on the screen, hand still on the mouse."
+   ]
+  ],
+  "now": "The person's fist is on the desk and the mouse lies upside down at the far edge. Their face is red and their teeth are pressed together."
+ }
+]
