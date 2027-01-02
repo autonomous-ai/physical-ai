@@ -1,18 +1,29 @@
 #!/usr/bin/env python3
-"""Arm 4: Graphiti 1.0.1 as shipped, with Relate, the graph database that runs inside it. One talk is one episode.
+"""Arm 4: Graphiti 1.0.1 as shipped, with Neo4j 5.26, the database of its makers' own quick start. One talk is one episode.
 
-    uv venv -q --python 3.12 V && uv pip install -q --python V/bin/python 'graphiti-core[relate]==1.0.1'
-    V/bin/python graphiti_graph.py FOLDER     BENCH_MODEL_URL the broker; EMBED_URL and EMBED_MODEL an embedding server
+    uv venv -q --python 3.12 V && uv pip install -q --python V/bin/python graphiti-core==1.0.1
+    V/bin/python graphiti_graph.py FOLDER     BENCH_MODEL_URL the broker; EMBED_URL and EMBED_MODEL an embedding server,
+                                              GRAPH_BOLT its own empty Neo4j, e.g. bolt://127.0.0.1:17687, on this machine alone
 
 It runs itself again under `sandbox-exec` with SANDBOX, a profile that lets it reach this machine alone, and won't start if
 the outside answers; its reports to its maker are off. The search is its default: facts, by words and by meaning, ten of
 them, each told with the days it was true. It says which talk a fact came from, not which line, so `ids` is empty. A forget
-removes the talk's episode and adds the talk again without the lines."""
-import asyncio, contextlib, json, os, socket, sys
-from datetime import datetime
+removes the talk's episode and adds the talk again without the lines.
+
+**Not with Relate, the database that runs inside it:** there Graphiti's search by words wants the question's first word to stand
+in a fact and lets the others count for nothing, as relate-db 1.0.1 reads `group_id:"g" AND (a b c)` so. "Where does the sister
+fly to?" finds nothing by words. Nor with the FalkorDB that runs inside it, which isn't made for a Mac with an Intel chip.
+
+The embedding is the one its makers name for running at home, `nomic-embed-text` with 768 numbers. Talks go in one after the
+other, as its makers ask for. GRAPH_AT is a folder for the graph that stays: a run that was stopped goes on behind the last talk
+that is in `talks.jsonl` there. A talk that can't be taken in, after its own tries and once more, is left out, counted in
+`look` as `broken`, and its reason is written there without a word of it."""
+import asyncio, contextlib, json, os, socket, sys, time
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
+DIM = int(os.environ.get("EMBED_DIM", "768"))
 GROUP, SOURCE = "lamp", "What was said to a desk robot (lamp) and what it answered"
 
 
@@ -33,7 +44,7 @@ class Graph:
     def __init__(self, folder):
         from graphiti_core import Graphiti
         from graphiti_core.cross_encoder.openai_reranker_client import OpenAIRerankerClient
-        from graphiti_core.driver.relate_driver import RelateDriver
+        from graphiti_core.driver.neo4j_driver import Neo4jDriver
         from graphiti_core.embedder.openai import OpenAIEmbedder, OpenAIEmbedderConfig
         from graphiti_core.llm_client import LLMRuntime, LLMTransport
         from graphiti_core.llm_client.config import LLMConfig
@@ -41,28 +52,50 @@ class Graph:
         name = os.environ.get("BENCH_MODEL", "stand-in")
         config = LLMConfig(api_key="none", model=name, base_url=os.environ["BENCH_MODEL_URL"])
         client = OpenAIGenericClient(config=config)
-        embed = OpenAIEmbedderConfig(api_key="none", embedding_model=os.environ["EMBED_MODEL"], embedding_dim=1024, base_url=os.environ["EMBED_URL"])
-        self.store = os.path.join(folder, "graph.relate")
-        self.graph = Graphiti(graph_driver=RelateDriver(self.store), llm_runtime=LLMRuntime(model=LLMTransport(client).model(name)),
+        embed = OpenAIEmbedderConfig(api_key="none", embedding_model=os.environ["EMBED_MODEL"], embedding_dim=DIM, base_url=os.environ["EMBED_URL"])
+        folder = os.environ.get("GRAPH_AT", folder)
+        self.store, self.kept = os.environ.get("GRAPH_FILES", ""), os.path.join(folder, "talks.jsonl")
+        self.graph = Graphiti(graph_driver=Neo4jDriver(uri=os.environ["GRAPH_BOLT"], user="neo4j", password="none"), llm_runtime=LLMRuntime(model=LLMTransport(client).model(name)),
                               embedder=OpenAIEmbedder(config=embed), cross_encoder=OpenAIRerankerClient(client=client, config=config))
-        self.talks, self.episodes, self.empty = {}, {}, set()
+        self.talks, self.episodes, self.empty, self.broken = {}, {}, set(), set()
+        self.before = {}
+        if os.path.exists(self.kept):
+            with open(self.kept, encoding="utf-8") as rows:
+                self.before = {row["talk"]: row for row in map(json.loads, rows)}
 
     async def keep(self, name):
         lines = self.talks[name]
         if not lines:
             return
         body = "\n".join(f"{line['who']}: {line['text']}" for line in lines)
-        kept = await self.graph.add_episode(name=name, episode_body=body, source_description=SOURCE, group_id=GROUP,
-                                            reference_time=datetime.fromtimestamp(lines[0]["at_ms"] / 1000, ZONE))
-        self.episodes[name] = kept.episode.uuid
-        (self.empty.discard if kept.edges or kept.nodes else self.empty.add)(name)
+        begun, kept, why = time.monotonic(), None, None
+        for _ in range(2):
+            try:
+                kept = await self.graph.add_episode(name=name, episode_body=body, source_description=SOURCE, group_id=GROUP,
+                                                    reference_time=datetime.fromtimestamp(lines[0]["at_ms"] / 1000, timezone.utc))
+                break
+            except Exception as error:  # whatever it is, the record goes on; what it said may hold people's words
+                why = type(error).__name__
+        self.note(name, {"talk": name, "episode": kept and kept.episode.uuid, "facts": len(kept.edges) if kept else 0, "things": len(kept.nodes) if kept else 0,
+                         "s": round(time.monotonic() - begun, 1), "why": why}, write=True)
+
+    def note(self, name, row, write=False):
+        self.episodes[name] = row["episode"]
+        (self.broken.discard if row["episode"] else self.broken.add)(name)
+        (self.empty.discard if row["facts"] or row["things"] else self.empty.add)(name)
+        if write:
+            with open(self.kept, "a", encoding="utf-8") as rows:
+                rows.write(json.dumps(row) + "\n")
 
     async def do(self, asked):
         op = asked["op"]
         if op == "load":
             name = "talk-" + asked["lines"][0]["id"]
             self.talks[name] = asked["lines"]
-            await self.keep(name)
+            if name in self.before:
+                self.note(name, self.before[name])
+            else:
+                await self.keep(name)
         elif op == "ask":
             found = await self.graph.search(asked["text"], group_ids=[GROUP])
             return {"found": "\n".join(json.dumps({key: value for key, value in (("fact", edge.fact), ("true_from", day(edge.valid_at)),
@@ -72,18 +105,19 @@ class Graph:
                 left = [line for line in lines if line["id"] not in asked["ids"]]
                 if len(left) < len(lines):
                     self.talks[name] = left
-                    await self.graph.remove_episode(self.episodes[name], GROUP)
+                    if self.episodes[name]:
+                        await self.graph.remove_episode(self.episodes[name], GROUP)
                     await self.keep(name)
         elif op == "look":
-            return {**await self.look(asked["words"]), "talks": len(self.talks), "empty": len(self.empty)}
+            return {**await self.look(asked["words"]), "talks": len(self.talks), "empty": len(self.empty), "broken": len(self.broken)}
         elif op == "about":
-            return {"name": "graphiti", "version": "1.0.1", "settings": {"graph": "relate", "search": "its default", "embedding": os.environ["EMBED_MODEL"], "dim": 1024}}
+            return {"name": "graphiti", "version": "1.0.1", "settings": {"graph": "neo4j 5.26", "search": "its default", "embedding": os.environ["EMBED_MODEL"], "dim": DIM, "one_after_the_other": True}}
         elif op != "settle":
             return {"cannot": f"no op {op}"}
         return {"ok": True}
 
     async def look(self, words):
-        """`places`: facts, things and talks in its graph; `files`: its files on the disk."""
+        """`places`: facts, things and talks in its graph; `files`: its files on the disk, in GRAPH_FILES."""
         if not words:
             return {"places": 0, "files": 0}
         from graphiti_core.errors import GraphitiError
