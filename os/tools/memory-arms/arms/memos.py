@@ -7,7 +7,7 @@
 Its settings are docker/.env.example's, but for the model and the embedding; ../memos/SETTINGS.md has each with its reason.
 
 - Two lines are one `add`, each with its speaker in front and its own time as `chat_time`, as in its makers' benchmarks
-  (evaluation/scripts/locomo). The lamp is the assistant, everybody else the user.
+  (evaluation/scripts/locomo). The lamp and its own log are the assistant, everybody else the user.
 - `async_mode` is "sync", as in the README's example: by its code an add in the background can't be waited for without Redis,
   as `/scheduler/wait` then says "idle" at once. So each add is through when it answers.
 - One cube for the whole room: a question may be about anybody.
@@ -26,6 +26,7 @@ HOME = os.environ.get("MEMOS", "")
 PORT = int(os.environ.get("MEMOS_PORT", "18960"))  # its server; then Neo4j's two and Qdrant's two
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 TOLD, AT_ONCE, WORKERS = 20, 2, 10  # TOPK, batch_size and WORKERS of evaluation/scripts/run_locomo_eval.sh and its ingestion
+OWN = ("lamp", "log")  # what it said, and what it tells of its own deeds
 ROOM, WORD = "room", "only-on-this-machine"
 TRY = "import socket\ntry: {}\nexcept OSError: print('refused')"  # silence is no pass: a Python that can't start behind the lock has tried nothing
 WAYS = {"reach the outside": "socket.create_connection(('1.1.1.1', 443), 4)", "look up a name outside": "socket.getaddrinfo('example.com', 443)"}
@@ -117,7 +118,7 @@ class MemOS:
             time.sleep(0.5)
 
     def add(self, lines):
-        said = [{"role": "assistant" if x["who"] == "lamp" else "user", "content": f"{x['who']}: {x['text']}", "chat_time": local(x["at_ms"]).isoformat()} for x in lines]
+        said = [{"role": "assistant" if x["who"] in OWN else "user", "content": f"{x['who']}: {x['text']}", "chat_time": local(x["at_ms"]).isoformat()} for x in lines]
         asked = {"user_id": ROOM, "writable_cube_ids": [ROOM], "session_id": str(lines[0].get("talk", "talk")), "async_mode": "sync", "messages": said}
         for left in (2, 1, 0):  # a relay's hiccup is not the product's fault
             try:

@@ -16,7 +16,7 @@ Neo4j and Qdrant beside it in the versions of their `docker/docker-compose.yml`,
 | search | `fast`, **20** memories, least score 0.45, near doubles left out, the question's own time as `reference_time` | `TOPK=20` and `SEARCH_MODE` of the same scripts; the rest is the default |
 | handed over | the memories' words, one a line, as it orders them | `locomo_search.py` |
 
-**What we add:** nothing to its page, no word on habits, things or places. The lamp is its `assistant`, everybody else its `user`. One cube for the whole room.
+**What we add:** nothing to its page, no word on habits, things or places. The lamp and `log`, where it tells what it did itself, are its `assistant`, everybody else its `user` (Touch's ruling, 17:05, for all systems that know these two roles alone; the small week has no `log`). One cube for the whole room.
 
 **What to know of it**
 
