@@ -10,6 +10,7 @@
 The film's older half and its newer one apart: whoever asks an hour later asks of what is old.
 
 **Said on 2 January, 7:02, before any run (8294207845), by the older half, chance taken off:** the page has a word of at least half of the lines: **the way is enough,** the talk needs only to be told it · under a fifth: **the page is the wrong thing** to hand over · between: neither.
+**Read, 2 January, 7:18 (tests-9674, 8294492757):** of the older half's lines the page has a word of 54 in 100 on S+B, 50 on train 7, 30 in the meeting; by chance 2, 0, 2. *And the bar was the wrong one:* two blind readers found 6 of the film's 26 moments on S+B's page. A word of a line on it isn't enough to know what was said.
 *It can't say* whether a word on the page would be enough to answer from, nor how old the page's own lines are after a day."""
 import contextlib, datetime, io, json, pathlib, re, sys, tempfile  # noqa: E401
 
@@ -18,6 +19,8 @@ from with_me import ZONE, of, rows, told
 HEARD = re.compile(r"^Heard since the last moment:\n((?:  .*\n?)*)", re.M)
 LINE = re.compile(r'"words":"((?:[^"\\]|\\.)*)"')
 PAGE = re.compile(r"^Your page of what was(?:, from [^\n]*)?:\n(.*)\Z", re.M | re.S)
+# As the program reads it (`record::parse`): behind a dash, without one, or right behind "actions:".
+NOTE = re.compile(r"^(?:actions: *)?[-* ]*note: *(.+)$", re.M)
 EVERYDAY = set("about after again always around because before being could didnt doesnt doing every first going gonna hello little maybe might never other people please really right should since something still thank thanks their there these thing "
                "things think those today would where which while yeah youre whats thats theyre wasnt isnt havent nothing anything everything without through under until".split())
 PLACES = ("the page", "the history behind it", "a note, which the talk is told", "any of the three")
@@ -47,7 +50,7 @@ def film(folder, since, until):
             opening = words(messages[0][:page.start()] if page else messages[0])
             part = HEARD.search(messages[-1])
             lines += [(at, its) for its in (words(line) - opening for line in LINE.findall(part[1] if part else "")) if its]
-            notes += re.findall(r"^- note: *(.+)$", of(row, "words", "text") or "", re.M)
+            notes += NOTE.findall(of(row, "words", "text") or "")
             last = page[1] if page else "", "\n".join(messages[1:-1])
     return last and {"lines": lines, "page": last[0], "history": last[1], "notes": notes, "thoughts": thoughts, "half": (since + until) // 2}
 
@@ -106,6 +109,7 @@ def test():
             assert stands(old, whole)[0] == 100 and stands(old, whole)[2] == 100 / 12 and stands([line for _, line in thin["lines"]], whole)[0] == 0
             assert tell([("whole", whole), ("thin", thin), ("none", none)]) == ["the way is enough", "the page is the wrong thing", "no page was written yet"]
             assert film(a, 10**9, 10**9 + 1) is None
+            assert [NOTE.findall(f"my notes: x\nactions:{text}") for text in ("\n- note: a", "\nnote: a", " note: a", "\n* note: a", "\n- act: nod")] == [["a"]] * 4 + [[]]
         assert "SECRET" not in shown.getvalue() and "casablanca" not in shown.getvalue()
     finally:
         words = plain
