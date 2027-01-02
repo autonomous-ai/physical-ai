@@ -29,7 +29,9 @@ ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 ROOM = {"user_id": "room"}
 DATES = ("Each message begins with the date and time it was said, in square brackets. That is its Observation Date: work out "
          "'yesterday', 'next week' and the like from it, and from no other date. Leave the brackets out of the memory.")
-SEEN = " A line from 'camera' was said by nobody: it tells what was seen at that time."  # the same words every arm gets for such lines, and only where there are some
+# The same words every arm gets for lines that nobody said, and only where there are some.
+UNSAID = {"camera": " A line from 'camera' was said by nobody: it tells what was seen at that time.",
+          "log": " A line from 'log' was said by nobody: it tells what the lamp did or noticed itself."}
 
 
 def told(memory):
@@ -70,7 +72,7 @@ class Mem0:
 
     def add(self, lines):
         at = datetime.fromtimestamp(lines[0]["at_ms"] / 1000, timezone.utc).isoformat()
-        page = DATES + (SEEN if any(line["who"] == "camera" for line in lines) else "")
+        page = DATES + "".join(words for who, words in UNSAID.items() if any(line["who"] == who for line in lines))
         for wait in (2, 8, 30, None):  # a relay's hiccup is not the product's fault
             try:
                 made = self.memory.add([said(line) for line in lines], **ROOM, metadata={"created_at": at}, prompt=page)["results"]

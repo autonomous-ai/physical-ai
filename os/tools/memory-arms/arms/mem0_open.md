@@ -20,8 +20,8 @@ other settings and by somebody else; what came of that wasn't looked at for this
 - **One memory for the whole room** (`user_id` = "room"), who spoke stands in front of each line.
 
 - **Who is who:** it knows two roles. `lamp`, and `log`, in which the lamp tells what it did itself, are the assistant; everybody else is the user, a `camera` too.
-- **What a camera saw** (test C): only for lines of `camera` its instructions have one sentence more, "was said by nobody: it tells what was seen at that time", the same as for the other systems.
-  Without such lines each call is the same to the letter as before.
+- **Lines nobody said:** only where there are some, its instructions have a sentence more for each kind, in the words every arm gets: a line from `camera` "was said by nobody: it tells what was seen at
+  that time", one from `log` "was said by nobody: it tells what the lamp did or noticed itself". Without such lines each call is the same to the letter as before.
 
 **What to know of it**
 - **Why two lines and not a whole talk:** an answer is cut off at 2,000 tokens. One that is cut off can't be read, and its code takes that for "nothing to remember", with no error (`memory/main.py`,
