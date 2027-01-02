@@ -20079,6 +20079,116 @@ fn a_firm_hand_on_the_base_ends_a_move_whoever_asked_for_it() {
     }
 }
 
+/// A push on the base in the middle of a fold lets the head and base go for five seconds, and the fold was forgotten
+/// there: the lamp slept with its arm half up (Echo's 8297905863). Once the hand has gone it folds the rest of the way,
+/// whether a `fold` or a sleep asked it, unless it was asked to stand while it lay let go.
+#[test]
+fn a_fold_a_hand_stopped_goes_on_once_the_hand_has_gone() {
+    let ms = Duration::from_millis;
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Since {
+        Nothing,
+        Stand,
+        Woken,
+    }
+    for (by_sleep, since) in [
+        (false, Since::Nothing),
+        (true, Since::Nothing),
+        (false, Since::Stand),
+        (true, Since::Woken),
+    ] {
+        let what = format!("by sleep {by_sleep}, since {since:?}");
+        let (mut lamp, mut clock) = folded(ms(40_000));
+        lamp.arm_moves = true;
+        lamp.may_take_hold = true;
+        lamp.overload_clears = 1;
+        let (from, until) = (ms(11_500), ms(14_000));
+        lamp.hand = Some((from, until, YAW, f32::from(HOME[2]) + 40.0));
+        lamp.strains = vec![(from, until, YAW, 400)];
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mood_at = clock.time.clone();
+        let (mut fold_asked, mut up_asked) = (false, false);
+        let (mut fates, mut steps) = (Vec::new(), Vec::new());
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                give_way: Some(GiveWay::Return),
+                limp: true,
+                force: Some(600),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            move || {
+                let spoken_to = mood_at.get() < ms(6_000);
+                Some((
+                    if spoken_to {
+                        Mood::Listening
+                    } else {
+                        Mood::Resting
+                    },
+                    0,
+                ))
+            },
+            move || {
+                let now = time.get();
+                let folds = !by_sleep && !fold_asked && now >= ms(10_000);
+                fold_asked |= folds;
+                // Two seconds or so into the five it lies let go.
+                let ups = since != Since::Nothing && !up_asked && now >= ms(15_000);
+                up_asked |= ups;
+                let asleep = by_sleep && now >= ms(10_000) && !up_asked;
+                let asked = Asked {
+                    gesture: if folds {
+                        Some(&crate::clips::FOLD)
+                    } else {
+                        (ups && since == Since::Stand).then_some(&crate::clips::STAND)
+                    },
+                    woken: ups && since == Since::Woken,
+                    ..if asleep {
+                        Asked::ASLEEP
+                    } else {
+                        Asked::default()
+                    }
+                };
+                // As `pai-act` asks for a person: the newer of two such asks is the one that holds.
+                let source = asked.gesture.map(|_| {
+                    let mut source = Source::new("pai-act").unwrap();
+                    source.claim = Some(crate::moves::MoveTag {
+                        ticket: if ups { 2 } else { 1 },
+                        until_us: u64::MAX,
+                        asked_at_us: None,
+                        instead: crate::moves::Instead::Unsaid,
+                        from: None,
+                    });
+                    source
+                });
+                (asked, Priority::Person, source)
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates);
+                steps.push((seen_at.get(), glimpse.stand, glimpse.limp));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+        assert_eq!(report.released.len(), 1, "{what}: {report:?}");
+        let limp: Vec<_> = steps.iter().filter(|step| step.2).collect();
+        let (first, last) = (limp[0], limp[limp.len() - 1]);
+        assert!(first.1 > 0.1 && first.1 < 0.9, "{what}: {first:?}");
+        assert!(first.0 < ms(15_000) && last.0 > ms(15_000), "{what}");
+        let end = steps.iter().rfind(|step| step.0 < ms(39_000)).unwrap().1;
+        let wanted = if since == Since::Nothing { 0.0 } else { 1.0 };
+        assert_eq!(end, wanted, "{what}: {fates:?}");
+        if since == Since::Nothing {
+            assert!(fates.is_empty(), "{what}: {fates:?}");
+        } else if since == Since::Stand {
+            assert!(fates.iter().all(|fate| fate.0 == "fold"), "{fates:?}");
+        }
+    }
+}
+
 /// A hand on the head in the middle of a move, with a motor that may give no more than the product's 600 (#12964): it reads
 /// 280 to 430 there, over its 240 and far under the 700 a move was allowed, so no hand on a moving head was ever felt. It
 /// is one within a fifth of a second, and the head goes back without pushing into it again. The same move with nobody

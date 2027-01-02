@@ -9123,6 +9123,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut slump_again: Option<(Joint, u16)> = None;
     let mut left_as_is = false;
     let mut slumped = false;
+    // Whether it is on its way down or down, whoever or whatever asked for that.
+    let mut goes_down = false;
+    // A posture asked while a hand's rest had a folding lamp let go, with whose it is, and whether it was woken or
+    // spoken to there: taken up with the fold, which it may end.
+    let mut asked_limp: Option<(&'static Clip, Priority, Option<Source>)> = None;
+    let (mut woken_limp, mut addressed_limp) = (false, false);
     // How far into its lean a speaking lamp is, 0 to 1 (`LEAN`).
     let mut lean = 0.0f32;
     // What the lean is toward, counts of the shoulder and the elbow: `LEAN`
@@ -9176,7 +9182,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             heard = Some((mood, level, now));
         }
         // What its eyes saw and a gesture asked of it, since the last step.
-        let (mut asked_now, asked_by, mut asked_source) = asked();
+        let (mut asked_now, mut asked_by, mut asked_source) = asked();
+        asked_now.woken |= std::mem::take(&mut woken_limp);
+        asked_now.addressed |= std::mem::take(&mut addressed_limp);
+        if let Some((clip, by, source)) = asked_limp.take() {
+            if asked_now.gesture.is_none() {
+                asked_now.gesture = Some(clip);
+                (asked_by, asked_source) = (by, source);
+            } else {
+                gesture_fates.push_told(
+                    (clip.name, "dropped: another was asked after it"),
+                    Told {
+                        source,
+                        by: asked_source,
+                    },
+                );
+            }
+        }
         // While an app holds the body, a change of height waits: by
         // `pai-control`'s lease, or with its own move playing through
         // `pai-bridge`, which takes no lease and ends by itself. The share
@@ -10092,6 +10114,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 0.0
             };
+            goes_down = wanted <= 0.0;
             // A fold under a head held far down waits for the head first (`far_head_holds_fold`).
             fold_waits_for_head = far_head_holds_fold(
                 commanded[0],
@@ -14651,9 +14674,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
             let mut by_hand = true;
+            // A fold on its way: a hand lets go of the head and the base only, so the arm can still go down.
+            let folds_on = !slumped && stand > 0.0 && (goes_down || chosen == Some(false));
             let mut during_rest = || {
-                let next = asked();
+                let mut next = asked();
                 unplug_latched |= next.0.unplug;
+                if folds_on {
+                    woken_limp |= next.0.woken;
+                    addressed_limp |= next.0.addressed;
+                    // The last one asked is kept; `let_go` says that the one before it is dropped.
+                    if let Some(clip) = next.0.gesture.take_if(|clip| clips::is_posture(clip))
+                        && let Some((old, _, source)) = asked_limp.replace((clip, next.1, next.2))
+                    {
+                        (next.0.gesture, next.2) = (Some(old), source);
+                    }
+                }
                 next
             };
             // A hand's rest that strains the held arm past its cut-off ends
@@ -14872,7 +14907,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
             stand_velocity = 0.0;
-            slumped = true;
+            // The arm lies where it slumped, or stands where it was held, until something asks it to stand. A fold a hand
+            // stopped goes on.
+            slumped = !(by_hand && folds_on);
             home_now = home_with(home, standing, stand);
             (low, high) = bounds(home_now, stand, limits.stand_roll);
             // The head, its roll and the base brought home as a lamp wakes
