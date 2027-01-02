@@ -23399,7 +23399,8 @@ async fn in_doubt_whether_they_want_to_be_heard_the_look_back_decides() {
             false => Turn::says(&["nothing"]),
         };
         let turns = vec![
-            Turn::says(&["Okay. Ears shut."]),
+            // Its words take a moment to write, and the questions are over by then.
+            Turn::says(&["Okay. Ears shut."]).every(Duration::from_millis(200)),
             look.undone(),
             Turn::says(&["I'll only hear my name now."]),
         ];
@@ -23440,20 +23441,28 @@ async fn in_doubt_whether_they_want_to_be_heard_the_look_back_decides() {
     }
 }
 
-/// The talk is held back by nothing: with a question that never ends, its answer is as quick as without one, and so is the
-/// answer to the next line.
+/// The talk is held back by nothing: with a question that never ends, the first or the second, its answer is as quick as without
+/// one, and so is the answer to the next line.
 #[tokio::test]
 async fn nobody_waits_for_whether_they_want_not_to_be_heard() {
-    let turns = vec![Turn::says(&["Half past four."]), Turn::says(&["Any time."])];
-    let (mind, _, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-    let hangs = || Turn::says(&[]).ending(crate::model::End::Hang).unheard();
-    mind.thinks_first_with(Scripted::new(vec![hangs(), hangs()]));
-    for (id, words) in [("h-1.2-3", "what time is it?"), ("h-1.2-4", "thank you")] {
-        let answered = mind.hear_aloud(said_ago(id, words, 0));
-        let answered = tokio::time::timeout(Duration::from_secs(2), answered).await;
-        assert!(answered.is_ok(), "{words}: held back");
+    let hangs = || Turn::says(&[]).ending(crate::model::End::Hang);
+    for (which, judged) in [
+        ("the first", vec![hangs().unheard()]),
+        (
+            "the second",
+            vec![Turn::says(&["yes"]).unheard(), hangs().sure()],
+        ),
+    ] {
+        let turns = vec![Turn::says(&["Half past four."]), Turn::says(&["Any time."])];
+        let (mind, _, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        mind.thinks_first_with(Scripted::new([judged.clone(), judged].concat()));
+        for (id, words) in [("h-1.2-3", "what time is it?"), ("h-1.2-4", "thank you")] {
+            let answered = mind.hear_aloud(said_ago(id, words, 0));
+            let answered = tokio::time::timeout(Duration::from_secs(2), answered).await;
+            assert!(answered.is_ok(), "{which}, {words}: held back");
+        }
+        assert_eq!(stage.said.lock().unwrap().len(), 2, "{which}");
     }
-    assert_eq!(stage.said.lock().unwrap().len(), 2);
 }
 
 /// Once the mind puts the lamp to sleep by itself, nothing is looked back at: after "Mute your microphone now" the look turned

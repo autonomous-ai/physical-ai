@@ -50,10 +50,9 @@ pub(crate) enum Wants {
 /// Nothing until the questions are over.
 pub(crate) type Told = watch::Receiver<Option<Wants>>;
 
-/// Whether they ended in a doubt, once they are over.
-pub(crate) async fn in_doubt(mut told: Told) -> bool {
-    let over = told.wait_for(Option::is_some).await;
-    over.is_ok_and(|wants| *wants == Some(Wants::Doubt))
+/// Whether they have ended in a doubt by now. Nobody waits for it.
+pub(crate) fn in_doubt(told: &Told) -> bool {
+    *told.borrow() == Some(Wants::Doubt)
 }
 
 /// That question on its way. Dropped, it is closed at the model too.

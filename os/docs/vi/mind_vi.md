@@ -208,7 +208,7 @@ Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết c
 - **Ai không muốn bị nghe** (`unheard.rs`): cạnh mỗi câu trả lời, mô hình suy nghĩ trước được hỏi người đó có muốn đèn không nghe
   họ từ lúc này không (`unheard.md`), và nếu có thì hỏi thêm: có phải nói với đèn, về tai của chính nó, và cho ngay bây giờ không
   (`unheard_sure.md`). Cả hai đều có thì đèn đi ngủ. Chỉ câu đầu có thì là còn ngờ: không làm gì, và lượt nhìn lại câu trả lời được
-  cho biết điều đó, rồi tự gọi `go_to_sleep` hoặc để tai mở.
+  cho biết điều đó, rồi tự gọi `go_to_sleep` hoặc để tai mở. Nếu câu trả lời không được ai trông cậy vào thì lượt ấy chỉ được làm một việc đó. Không ai phải chờ: lúc đó chưa biết là còn ngờ thì bỏ qua.
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
   giờ có lời. Mọi câu nói với đèn đều có một quyết định, kể cả câu bảo dừng, câu bảo chờ và câu bị bỏ qua

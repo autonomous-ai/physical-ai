@@ -2924,15 +2924,6 @@ impl Mind {
                 if !std::mem::replace(&mut counted, true) {
                     // From here on: the next answer may be made before this ends.
                     (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
-                    // In doubt whether they want to be heard there is a look, also where nobody counts on what it said.
-                    if let Some(told) = answer.may_be_unheard.take() {
-                        let turned = self.turned.notified();
-                        in_doubt = self.newest.load(Ordering::SeqCst) == turn
-                            && tokio::select! {
-                                () = turned => false,
-                                doubt = unheard::in_doubt(told) => doubt,
-                            };
-                    }
                     // One that chose silence, and did nothing or only stopped, promised nothing: a look back at a "stop" took a
                     // reminder away that nobody heard of (30 Dec). A no to what a skill had it say is still asked about below.
                     if answer.chose_quiet
@@ -2950,6 +2941,10 @@ impl Mind {
                             None => return ended::WHOLE,
                         }
                     }
+                    // In doubt whether they want to be heard there is a look, also where nobody counts on what it said. Asked
+                    // since before the answer, it is known by now or not at all: whoever speaks next waits behind this one.
+                    in_doubt =
+                        (answer.may_be_unheard.take()).is_some_and(|told| unheard::in_doubt(&told));
                 }
                 if in_doubt {
                     eprintln!(
