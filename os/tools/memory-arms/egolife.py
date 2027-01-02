@@ -229,6 +229,15 @@ def make(data, out):
                       "a_place_behind_the_question": sum(any(order[e] > order[q["after"]] for e in q["evidence"]) for q in questions)}))
 
 
+def letter_of(said):
+    """The one letter of a reply: it alone, the one it ends on, or the only one in it. No letter is easier to read than another: "A" counts as the others do."""
+    found = re.fullmatch(r"\W*([ABCD])\W*", said) or re.search(r"(?:answer|option|choice)\W+(?:is\W+)?([ABCD])\b(?!\s+[a-z])", said) or re.search(r"(?:^|\n|[:*(])\s*\**([ABCD])[.)*\s]*$", said)
+    if found:
+        return found[1]
+    only = set(re.findall(r"(?<![\w'])([ABCD])(?![\w'])", said))
+    return only.pop() if len(only) == 1 and not re.search(r"\bA\s+[a-z]", said) else None
+
+
 def choose(record, *outs):
     turned = int(outs[outs.index("--turned") + 1]) if "--turned" in outs else 0
     outs = outs[:outs.index("--turned")] + outs[outs.index("--turned") + 2:] if "--turned" in outs else outs
@@ -241,8 +250,8 @@ def choose(record, *outs):
             now = datetime.fromtimestamp(row["at_ms"] / 1000, ZONE)
             answers = "\n".join(f"{letter}. {text}" for letter, text in zip("ABCD", key[row["id"]]["answers"][turned:] + key[row["id"]]["answers"][:turned]))
             said = model(CHOOSE, f"Now: {now:%A %Y-%m-%d %H:%M}\nJake asks: {row['text']}\n{answers}\n\nWhat his memory found:\n{row['found'] or '(nothing)'}")
-            letter = re.match(r"\W*([ABCD])\b", said) or re.search(r"\b([BCD])\b", said)
-            return {"id": row["id"], "chosen": "ABCD"[("ABCD".index(letter[1]) + turned) % 4] if letter else None}
+            letter = letter_of(said)
+            return {"id": row["id"], "chosen": "ABCD"[("ABCD".index(letter) + turned) % 4] if letter else None, "alone": bool(re.fullmatch(r"\W*[ABCD]\W*", said)), "said": said[:200]}
         os.makedirs(out, exist_ok=True)
         write(os.path.join(out, f"chosen-{turned}.jsonl" if turned else "chosen.jsonl"), each(one, found))
 
@@ -258,8 +267,8 @@ def score(record, *outs):
     key = {row["id"]: row for row in rows(record, "choices.jsonl") if not twice(row)}
     kinds = ("EntityLog", "EventRecall", "RelationMap", "HabitInsight", "TaskMaster")
     ages = (("under 2 h ago", 0, 2), ("2 to 24 h", 2, 24), ("over a day", 24, 1e9))
-    print(f"| arm | of {len(key)} | " + " | ".join((*kinds, *(name for name, *_ in ages), "the place was found", "no letter")) + " |")
-    print("|---" * (5 + len(kinds) + len(ages)) + "|")
+    print(f"| arm | of {len(key)} | " + " | ".join((*kinds, *(name for name, *_ in ages), "the place was found", "orders asked", "no letter")) + " |")
+    print("|---" * (6 + len(kinds) + len(ages)) + "|")
     for out in outs:
         chosen = {row["id"]: row["chosen"] for row in rows(out, "chosen.jsonl")}
         if set(chosen) != every:
@@ -278,7 +287,7 @@ def score(record, *outs):
             place = f"{sum(bool(set(row['ids']) & set(row['evidence'])) for row in sourced)} of {len(sourced)}"
         cells = [part([n for n, row in key.items() if row["category"] == kind]) for kind in kinds]
         cells += [part([n for n, row in key.items() if least <= row["hours_ago"] < most]) for _, least, most in ages]
-        print(f"| {os.path.basename(out.rstrip('/'))} | **{sum(times.values()):.4g}** | " + " | ".join((*cells, place, str(sum(one[name] is None for one in asked for name in key)))) + " |")
+        print(f"| {os.path.basename(out.rstrip('/'))} | **{sum(times.values()):.4g}** | " + " | ".join((*cells, place, str(len(asked)), str(sum(one[name] is None for one in asked for name in key)))) + " |")
 
 
 if __name__ == "__main__":
