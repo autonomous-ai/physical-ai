@@ -1,0 +1,1304 @@
+[
+ {
+  "id": "r38",
+  "from": "desk-13@29",
+  "before": [
+   [
+    21,
+    "The person closest to me has shifted their body weight and extended their left arm out towards the left side of the frame. Their head is turned to the left, looking in the direction of their extended hand. Their mouth is closed and their expression appears neutral as they reach."
+   ],
+   [
+    14,
+    "The woman is no longer present in the frame. Previously she stood facing forward with her left arm extended toward the left side of the view. Now the space she occupied is empty, showing only the background."
+   ],
+   [
+    7,
+    "The new person stands near the bookshelf, looking at the books. They are wearing a dark top and have long hair. Their face is partially visible, showing a neutral expression. They seem to be examining the books on the shelf."
+   ]
+  ],
+  "now": "The person stands on the right, facing slightly left toward the shelves. Their mouth is closed, eyes directed at the books. They wear a dark long-sleeved top; hair falls over their right shoulder. Their left arm hangs down, right arm bent slightly at elbow. They seem calm, observing the shelf without touching anything."
+ },
+ {
+  "id": "m01",
+  "before": [
+   [
+    400,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    90,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    20,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ]
+  ],
+  "now": "One hand is on the mouse, the other has reached for a cup and holds it in front of their mouth."
+ },
+ {
+  "id": "m21",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They have closed the laptop and rest both hands on its lid, looking ahead."
+ },
+ {
+  "id": "r32",
+  "from": "desk-22@22",
+  "before": [
+   [
+    14,
+    "The person nearest to me has lowered their head and is looking down, while their hand remains against their cheek and chin. Previously, they were looking forward."
+   ],
+   [
+    7,
+    "The somebody closest to me has their right hand raised to their mouth, fingers touching their chin or lips. They are looking slightly to their left. Their mouth is closed. They seem to be in a thoughtful or listening state."
+   ]
+  ],
+  "now": "The person closest to me has both hands raised to their face, fingers interlaced and resting against their chin and mouth area. They are looking forward with a neutral expression, mouth slightly open."
+ },
+ {
+  "id": "r20",
+  "from": "desk-05@15",
+  "before": [
+   [
+    7,
+    "The person nearest to me has turned their head from looking left to looking directly at me. Their mouth is closed and their expression is neutral. Their hands are not visible in the frame."
+   ]
+  ],
+  "now": "The person nearest is turning their head to the left, looking away from the camera. They have raised their right hand to their chin, resting it there. Their mouth is closed and their expression is neutral."
+ },
+ {
+  "id": "m24",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They look to the side, past the screen, mouth closed, the hands still on the keys."
+ },
+ {
+  "id": "r04",
+  "from": "desk-18@29",
+  "before": [
+   [
+    21,
+    "The person is now facing forward with their right hand raised to their mouth, fingers touching their lips, and looking directly ahead. Previously, they were turned to the side with their hand behind their ear."
+   ],
+   [
+    14,
+    "The person closest to me has lowered their right hand from their mouth and is looking down. They appear to be looking at something on the desk or in their lap that is not visible to me."
+   ],
+   [
+    7,
+    "The person is still sitting in the same spot, but their head is now tilted slightly downward and to the side, looking at something below the frame that wasn't visible before. Their mouth is slightly open."
+   ]
+  ],
+  "now": "The nearest person, a woman in a dark top, stands with her body angled slightly to her right. Her head is tilted down, looking towards the bottom left of the frame. Her mouth is slightly open. Her right arm is down by her side, and her left arm is bent at the elbow. In the previous picture, her head was tilted more to her right and her gaze was directed downwards and to her left."
+ },
+ {
+  "id": "r22",
+  "from": "desk-30@15",
+  "before": [
+   [
+    7,
+    "The person closest to me has their mouth slightly open now, whereas before it was closed. They are looking forward, seemingly speaking or reacting. Their head is tilted slightly differently. They wear a headset on their left ear."
+   ]
+  ],
+  "now": "The person nearest to me has tilted their head down and to the right, looking away from the camera. Their mouth is slightly open. They are wearing a headset with a microphone near their mouth. Their eyes are looking down. They seem to be looking at something below the frame."
+ },
+ {
+  "id": "m09",
+  "before": [
+   [
+    700,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    240,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    30,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ]
+  ],
+  "now": "They crumple the sheet with both hands, mouth pressed tight, brows drawn together."
+ },
+ {
+  "id": "m39",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They have taken their right hand from the keyboard and scratch their cheek, still looking at the screen."
+ },
+ {
+  "id": "r02",
+  "from": "desk-11@43",
+  "before": [
+   [
+    21,
+    "The person in the maroon sweater is still standing on the left, but their body has shifted slightly forward and to the right, blocking more of the door behind them. Their head is turned away from the camera, looking toward the right side of the room."
+   ],
+   [
+    14,
+    "The person in the maroon hoodie is now looking down and to their left, mouth slightly open as if speaking or reacting to something out of frame; white earbud wire hangs visibly from their ears. They seem focused, perhaps engaged with an unseen device or person nearby."
+   ],
+   [
+    7,
+    "The person is now looking down, face visible, whereas before their face was mostly out of frame. They wear a maroon hoodie and have white earphone wires. Their head is bowed, eyes directed downward, mouth closed, appearing focused or contemplative."
+   ]
+  ],
+  "now": "The nearest person leans forward, head tilted down, eyes focused below me, mouth slightly open. They wear a maroon long-sleeved top with a thin white cord hanging from their ear. Their left arm is bent at the elbow, hand out of view; right arm hangs down. They seem concentrated, perhaps reading or examining something just below my light."
+ },
+ {
+  "id": "r19",
+  "from": "desk-22@15",
+  "before": [
+   [
+    7,
+    "The person nearest to me has lowered their head and is looking down, while their hand remains against their cheek and chin. Previously, they were looking forward."
+   ]
+  ],
+  "now": "The somebody closest to me has their right hand raised to their mouth, fingers touching their chin or lips. They are looking slightly to their left. Their mouth is closed. They seem to be in a thoughtful or listening state."
+ },
+ {
+  "id": "r29",
+  "from": "desk-15@29",
+  "before": [
+   [
+    14,
+    "The person closest to me is looking slightly to their right, not directly at me. They are wearing a green shirt. Their mouth is closed and their expression is neutral."
+   ],
+   [
+    7,
+    "The somebody is closest, looking forward with a neutral expression in the previous picture, but now they are looking slightly to their right with their mouth slightly open, appearing to be in mid-conversation or reacting to something off-camera to that side."
+   ]
+  ],
+  "now": "The person is looking to their right, away from the camera, with a thin white stick-like object taped horizontally across their left cheek. Their mouth is closed and expression is neutral."
+ },
+ {
+  "id": "m36",
+  "before": [
+   [
+    900,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    300,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    50,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ]
+  ],
+  "now": "They have let the book sink and laugh with an open mouth, eyes narrow."
+ },
+ {
+  "id": "m33",
+  "before": [
+   [
+    400,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    90,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    20,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ]
+  ],
+  "now": "They hold one hand with the other and look at a finger, which has blood on it."
+ },
+ {
+  "id": "m12",
+  "before": [
+   [
+    900,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    300,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    50,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ]
+  ],
+  "now": "They sit with crossed arms now and look down at the book."
+ },
+ {
+  "id": "m10",
+  "before": [
+   [
+    70,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They look up from the keys, then down."
+   ],
+   [
+    15,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They sit up a little straighter and type on."
+ },
+ {
+  "id": "m28",
+  "before": [
+   [
+    700,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    240,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    30,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ]
+  ],
+  "now": "They sit up, lay the pen down and wave with one hand, smiling, at somebody who isn't in the picture."
+ },
+ {
+  "id": "r13",
+  "from": "desk-30@22",
+  "before": [
+   [
+    14,
+    "The person closest to me has their mouth slightly open now, whereas before it was closed. They are looking forward, seemingly speaking or reacting. Their head is tilted slightly differently. They wear a headset on their left ear."
+   ],
+   [
+    7,
+    "The person nearest to me has tilted their head down and to the right, looking away from the camera. Their mouth is slightly open. They are wearing a headset with a microphone near their mouth. Their eyes are looking down. They seem to be looking at something below the frame."
+   ]
+  ],
+  "now": "The person nearest me has turned their head to the right, looking away from the front. Their mouth is closed and their gaze is directed sideways. They seem calm and attentive to something off to the side."
+ },
+ {
+  "id": "r37",
+  "from": "desk-06@15",
+  "before": [
+   [
+    7,
+    "The same person is here, closest to me. Before, their hands were clasped together in front of their chest. Now, their hands are gone from view, lowered down. They look directly at me with a neutral expression."
+   ]
+  ],
+  "now": "The person nearest to me smiles broadly, showing teeth, whereas before their mouth was closed. They hold a thin microphone boom near their mouth. Their eyes look forward, appearing happy."
+ },
+ {
+  "id": "m29",
+  "before": [
+   [
+    400,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    90,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    20,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ]
+  ],
+  "now": "They put headphones on with both hands, looking at the screen."
+ },
+ {
+  "id": "m38",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "Both hands cover their face now, the elbows on the desk. Before, they typed."
+ },
+ {
+  "id": "m23",
+  "before": [
+   [
+    700,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    240,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    30,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ]
+  ],
+  "now": "They lean over to the right and pull a drawer open, looking into it, the pen still in their hand."
+ },
+ {
+  "id": "m35",
+  "before": [
+   [
+    900,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    300,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    50,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ]
+  ],
+  "now": "Tears are on their cheeks. They still hold the book, and look past it."
+ },
+ {
+  "id": "r11",
+  "from": "desk-11@36",
+  "before": [
+   [
+    21,
+    "The new person stands closest to me, their torso and left arm filling the left side of my view. They seem to be standing still or shifting slightly. I see no face or hands clearly. The room was empty before."
+   ],
+   [
+    14,
+    "The person in the maroon sweater is still standing on the left, but their body has shifted slightly forward and to the right, blocking more of the door behind them. Their head is turned away from the camera, looking toward the right side of the room."
+   ],
+   [
+    7,
+    "The person in the maroon hoodie is now looking down and to their left, mouth slightly open as if speaking or reacting to something out of frame; white earbud wire hangs visibly from their ears. They seem focused, perhaps engaged with an unseen device or person nearby."
+   ]
+  ],
+  "now": "The person is now looking down, face visible, whereas before their face was mostly out of frame. They wear a maroon hoodie and have white earphone wires. Their head is bowed, eyes directed downward, mouth closed, appearing focused or contemplative."
+ },
+ {
+  "id": "r09",
+  "from": "desk-14@15",
+  "before": [
+   [
+    7,
+    "The person closest to the lamp looks forward with a neutral expression. Their right hand is raised near their chin. Their left hand holds the blue-capped water bottle up near the bottom right edge of the frame."
+   ]
+  ],
+  "now": "The person closest to me has lowered their right hand, which previously held a small blue object, and now rests it out of view. They are looking down and to their left, mouth slightly open."
+ },
+ {
+  "id": "m03",
+  "before": [
+   [
+    900,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    300,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    50,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ]
+  ],
+  "now": "They rub their eyes with two fingers, the book still open in front of them."
+ },
+ {
+  "id": "m20",
+  "before": [
+   [
+    1800,
+    "They look to the side with a hand at their chin."
+   ],
+   [
+    900,
+    "They look to the side, the hand at their chin."
+   ],
+   [
+    60,
+    "They look to the side, hand at the chin."
+   ]
+  ],
+  "now": "They have turned to the front, put both hands on the keyboard and begin to type."
+ },
+ {
+  "id": "m42",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "Their head lies on their folded arms on the desk, the face hidden."
+ },
+ {
+  "id": "r18",
+  "from": "desk-07@22",
+  "before": [
+   [
+    14,
+    "The person is now raising their left hand to touch the back of their head, whereas before their hand was not visible. They look to the left with a neutral expression."
+   ],
+   [
+    7,
+    "The person nearest to me has their right hand raised near the side of their head, fingers touching their hair, and their mouth is slightly open. They appear to be looking to their left."
+   ]
+  ],
+  "now": "The person closest to me has lowered their left hand from their ear. They are looking to the left with a neutral expression."
+ },
+ {
+  "id": "m19",
+  "before": [
+   [
+    400,
+    "They eat from a bowl with a spoon, looking at the screen."
+   ],
+   [
+    60,
+    "They eat from a bowl with a spoon."
+   ]
+  ],
+  "now": "They cough with a fist before their mouth, bent forward, the face red, the other hand on the desk."
+ },
+ {
+  "id": "m14",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They have pushed the chair back and are standing now, both hands on the edge of the desk, looking down at it."
+ },
+ {
+  "id": "r14",
+  "from": "desk-01@15",
+  "before": [
+   [
+    7,
+    "The person is still sitting at the desk, looking down. Their head is tilted slightly lower than before, and their eyes are focused intently on something directly below the frame. Their mouth is closed in a neutral expression. Their hands are not visible."
+   ]
+  ],
+  "now": "The person nearest is now standing and reaching their right hand toward the shelf on the right wall, whereas before they were sitting still. Their head is turned to the right, watching their hand move."
+ },
+ {
+  "id": "r15",
+  "from": "desk-32@36",
+  "before": [
+   [
+    21,
+    "The person is bending forward deeply, bringing their head down towards the desk surface, obscuring their face from view."
+   ],
+   [
+    14,
+    "The person closest to me has lifted their head from a bowed position, raising both hands to touch the sides of their head near their ears. Their eyes appear to be looking down or closed, and their mouth is slightly open. They seem to be adjusting something or reacting to a sensation."
+   ],
+   [
+    7,
+    "The nearest person tilts their head down and to the side, eyes looking downward. Their hands are no longer near their ears; the right hand is lowered out of view while the left hand is held near the chest. The mouth is slightly open."
+   ]
+  ],
+  "now": "The person is there, looking to their right side instead of down. They have a white strap-like thing on their face, over their left ear and across their cheek. Their mouth is closed and they seem calm."
+ },
+ {
+  "id": "m16",
+  "before": [
+   [
+    300,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    120,
+    "They fold a piece of paper on the desk."
+   ],
+   [
+    20,
+    "They fold a piece of paper, looking at their fingers."
+   ]
+  ],
+  "now": "They hold a small folded paper bird in front of me and look at me with raised brows."
+ },
+ {
+  "id": "m22",
+  "before": [
+   [
+    400,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    90,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    20,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ]
+  ],
+  "now": "They have jumped up, both fists in the air, mouth wide open."
+ },
+ {
+  "id": "r26",
+  "from": "desk-18@22",
+  "before": [
+   [
+    14,
+    "The person is now facing forward with their right hand raised to their mouth, fingers touching their lips, and looking directly ahead. Previously, they were turned to the side with their hand behind their ear."
+   ],
+   [
+    7,
+    "The person closest to me has lowered their right hand from their mouth and is looking down. They appear to be looking at something on the desk or in their lap that is not visible to me."
+   ]
+  ],
+  "now": "The person is still sitting in the same spot, but their head is now tilted slightly downward and to the side, looking at something below the frame that wasn't visible before. Their mouth is slightly open."
+ },
+ {
+  "id": "r27",
+  "from": "desk-18@15",
+  "before": [
+   [
+    7,
+    "The person is now facing forward with their right hand raised to their mouth, fingers touching their lips, and looking directly ahead. Previously, they were turned to the side with their hand behind their ear."
+   ]
+  ],
+  "now": "The person closest to me has lowered their right hand from their mouth and is looking down. They appear to be looking at something on the desk or in their lap that is not visible to me."
+ },
+ {
+  "id": "m41",
+  "before": [
+   [
+    700,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    240,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    30,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ]
+  ],
+  "now": "They bend down beside the desk, one arm stretched to the floor. The pen is no longer in their hand."
+ },
+ {
+  "id": "m40",
+  "before": [
+   [
+    700,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    240,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    30,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ]
+  ],
+  "now": "They lift the finished sheet with both hands, look at it and smile."
+ },
+ {
+  "id": "r05",
+  "from": "desk-40@22",
+  "before": [
+   [
+    7,
+    "The new person stands closest to me, wearing a dark sweater, with their right arm extended downward out of view. Their head is tilted slightly down, eyes looking downward, mouth slightly open. They seem focused on something below."
+   ]
+  ],
+  "now": "The person closest to me lifts their head, looking forward with a neutral expression, while their right arm remains extended downward. They appear to be looking at something or someone directly ahead, not at me."
+ },
+ {
+  "id": "m05",
+  "before": [
+   [
+    500,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    30,
+    "They put on a coat, standing behind the chair."
+   ]
+  ],
+  "now": "They stand in their coat with a bag over the shoulder and look down at the desk."
+ },
+ {
+  "id": "m07",
+  "before": [
+   [
+    700,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    240,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    30,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ]
+  ],
+  "now": "They write on, and their other hand has moved up to their forehead."
+ },
+ {
+  "id": "r35",
+  "from": "desk-32@15",
+  "before": [
+   [
+    7,
+    "The new person stands in front of the wall, looking down and slightly to their left. They wear a beige sweater and appear calm. Their hands are not visible in the frame."
+   ]
+  ],
+  "now": "The person is bending forward deeply, bringing their head down towards the desk surface, obscuring their face from view."
+ },
+ {
+  "id": "r01",
+  "from": "desk-39@29",
+  "before": [
+   [
+    14,
+    "The person nearest to me has raised their right hand to their mouth, fingers slightly spread. They seem to be looking slightly downward and to the side, perhaps in thought or covering a yawn."
+   ],
+   [
+    7,
+    "The person nearest to me has lowered their hand from their mouth and is now touching the back of their neck with their right hand. They are looking to the left, away from the camera, with a neutral expression."
+   ]
+  ],
+  "now": "The person is still present, facing left, with their right hand touching the back of their neck. Their mouth is slightly open, eyes looking forward-left. They appear calm and relaxed, unchanged from before."
+ },
+ {
+  "id": "m08",
+  "before": [
+   [
+    400,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    90,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    20,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ]
+  ],
+  "now": "They put the cup down beside the keyboard and look at the screen."
+ },
+ {
+  "id": "r34",
+  "from": "desk-01@29",
+  "before": [
+   [
+    21,
+    "The person is still sitting at the desk, looking down. Their head is tilted slightly lower than before, and their eyes are focused intently on something directly below the frame. Their mouth is closed in a neutral expression. Their hands are not visible."
+   ],
+   [
+    14,
+    "The person nearest is now standing and reaching their right hand toward the shelf on the right wall, whereas before they were sitting still. Their head is turned to the right, watching their hand move."
+   ],
+   [
+    7,
+    "The person stands with both hands raised to the back of their neck, fingers touching hair near the collar. In the previous view, one hand was extended outward. They look down and to the side, mouth slightly open, appearing focused on their appearance or grooming."
+   ]
+  ],
+  "now": "The person closest to me has their right hand raised near their head and their left arm extended forward. They are looking down towards me. Their mouth is closed. They seem focused."
+ },
+ {
+  "id": "m31",
+  "before": [
+   [
+    600,
+    "They stand behind their chair and stretch their arms up, then sit down again."
+   ],
+   [
+    300,
+    "They stand up, shake out their legs and sit down again."
+   ],
+   [
+    45,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They stand behind their chair again and roll their shoulders, looking at the screen."
+ },
+ {
+  "id": "r28",
+  "from": "desk-32@29",
+  "before": [
+   [
+    21,
+    "The new person stands in front of the wall, looking down and slightly to their left. They wear a beige sweater and appear calm. Their hands are not visible in the frame."
+   ],
+   [
+    14,
+    "The person is bending forward deeply, bringing their head down towards the desk surface, obscuring their face from view."
+   ],
+   [
+    7,
+    "The person closest to me has lifted their head from a bowed position, raising both hands to touch the sides of their head near their ears. Their eyes appear to be looking down or closed, and their mouth is slightly open. They seem to be adjusting something or reacting to a sensation."
+   ]
+  ],
+  "now": "The nearest person tilts their head down and to the side, eyes looking downward. Their hands are no longer near their ears; the right hand is lowered out of view while the left hand is held near the chest. The mouth is slightly open."
+ },
+ {
+  "id": "m34",
+  "before": [
+   [
+    400,
+    "They eat from a bowl with a spoon, looking at the screen."
+   ],
+   [
+    60,
+    "They eat from a bowl with a spoon."
+   ]
+  ],
+  "now": "They lift the spoon to their mouth, looking at the screen."
+ },
+ {
+  "id": "r31",
+  "from": "desk-39@36",
+  "before": [
+   [
+    21,
+    "The person nearest to me has raised their right hand to their mouth, fingers slightly spread. They seem to be looking slightly downward and to the side, perhaps in thought or covering a yawn."
+   ],
+   [
+    14,
+    "The person nearest to me has lowered their hand from their mouth and is now touching the back of their neck with their right hand. They are looking to the left, away from the camera, with a neutral expression."
+   ],
+   [
+    7,
+    "The person is still present, facing left, with their right hand touching the back of their neck. Their mouth is slightly open, eyes looking forward-left. They appear calm and relaxed, unchanged from before."
+   ]
+  ],
+  "now": "The person is still looking to the left with a neutral expression. Their head position is slightly lower than before. White earbuds are visible in their ears, and they are wearing a yellow shirt."
+ },
+ {
+  "id": "r03",
+  "from": "desk-37@22",
+  "before": [
+   [
+    14,
+    "The woman is still seated, facing left. Her mouth is slightly more open than before, suggesting she is speaking or has just spoken. Her expression remains serious."
+   ]
+  ],
+  "now": "The person is still seated, facing slightly to their right. They appear to be speaking or listening, with their mouth slightly open. Their gaze is directed forward and to the side, not at the camera. Their hands are not visible in the frame."
+ },
+ {
+  "id": "m02",
+  "before": [
+   [
+    900,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    300,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    50,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ]
+  ],
+  "now": "They turn a page and lay their hand flat on it again, looking down."
+ },
+ {
+  "id": "r36",
+  "from": "desk-39@22",
+  "before": [
+   [
+    7,
+    "The person nearest to me has raised their right hand to their mouth, fingers slightly spread. They seem to be looking slightly downward and to the side, perhaps in thought or covering a yawn."
+   ]
+  ],
+  "now": "The person nearest to me has lowered their hand from their mouth and is now touching the back of their neck with their right hand. They are looking to the left, away from the camera, with a neutral expression."
+ },
+ {
+  "id": "m15",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They push their glasses up with one finger and type on with the other hand."
+ },
+ {
+  "id": "r24",
+  "from": "desk-01@22",
+  "before": [
+   [
+    14,
+    "The person is still sitting at the desk, looking down. Their head is tilted slightly lower than before, and their eyes are focused intently on something directly below the frame. Their mouth is closed in a neutral expression. Their hands are not visible."
+   ],
+   [
+    7,
+    "The person nearest is now standing and reaching their right hand toward the shelf on the right wall, whereas before they were sitting still. Their head is turned to the right, watching their hand move."
+   ]
+  ],
+  "now": "The person stands with both hands raised to the back of their neck, fingers touching hair near the collar. In the previous view, one hand was extended outward. They look down and to the side, mouth slightly open, appearing focused on their appearance or grooming."
+ },
+ {
+  "id": "r33",
+  "from": "desk-23@22",
+  "before": [
+   [
+    14,
+    "The person in the blue hoodie is still present, looking to their left with their mouth slightly open. Their expression appears calm and they seem to be listening or observing something out of view."
+   ]
+  ],
+  "now": "The person is still there, sitting in the same spot. They are wearing a blue hoodie. Their head is turned to the left, looking at something out of frame. Their mouth is slightly open. They seem calm and focused on whatever is to their left."
+ },
+ {
+  "id": "m26",
+  "before": [
+   [
+    900,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    300,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    50,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ]
+  ],
+  "now": "They hold the book up towards me, open, and point at something on the page, looking at me."
+ },
+ {
+  "id": "r12",
+  "from": "desk-32@22",
+  "before": [
+   [
+    14,
+    "The new person stands in front of the wall, looking down and slightly to their left. They wear a beige sweater and appear calm. Their hands are not visible in the frame."
+   ],
+   [
+    7,
+    "The person is bending forward deeply, bringing their head down towards the desk surface, obscuring their face from view."
+   ]
+  ],
+  "now": "The person closest to me has lifted their head from a bowed position, raising both hands to touch the sides of their head near their ears. Their eyes appear to be looking down or closed, and their mouth is slightly open. They seem to be adjusting something or reacting to a sensation."
+ },
+ {
+  "id": "r16",
+  "from": "desk-15@22",
+  "before": [
+   [
+    7,
+    "The person closest to me is looking slightly to their right, not directly at me. They are wearing a green shirt. Their mouth is closed and their expression is neutral."
+   ]
+  ],
+  "now": "The somebody is closest, looking forward with a neutral expression in the previous picture, but now they are looking slightly to their right with their mouth slightly open, appearing to be in mid-conversation or reacting to something off-camera to that side."
+ },
+ {
+  "id": "m13",
+  "before": [
+   [
+    900,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    300,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ],
+   [
+    50,
+    "They sit bent over a book, one hand flat on the page, eyes moving along the lines."
+   ]
+  ],
+  "now": "Their chin rests on their left hand now, they look down at the book."
+ },
+ {
+  "id": "m37",
+  "before": [
+   [
+    1200,
+    "They sit bent low over the desk, hardly moving."
+   ],
+   [
+    500,
+    "They sit bent low over the desk."
+   ],
+   [
+    60,
+    "They sit bent low over the desk, hardly moving."
+   ]
+  ],
+  "now": "They sit up straight, drop their shoulders and breathe out with puffed cheeks."
+ },
+ {
+  "id": "r30",
+  "from": "desk-33@15",
+  "before": [
+   [
+    7,
+    "The man is now looking down and to his right, focusing on his chest where his right hand is grasping the collar of his shirt. Previously he looked forward with his mouth slightly open. He appears calm and is attending to his clothing."
+   ]
+  ],
+  "now": "The person nearest to me has stood up from their previous seated position. They are reaching their right arm out towards the left side of the frame. Their head is turned to the left, following the direction of their reaching arm."
+ },
+ {
+  "id": "r08",
+  "from": "desk-07@15",
+  "before": [
+   [
+    7,
+    "The person is now raising their left hand to touch the back of their head, whereas before their hand was not visible. They look to the left with a neutral expression."
+   ]
+  ],
+  "now": "The person nearest to me has their right hand raised near the side of their head, fingers touching their hair, and their mouth is slightly open. They appear to be looking to their left."
+ },
+ {
+  "id": "r25",
+  "from": "desk-05@36",
+  "before": [
+   [
+    21,
+    "The person nearest is turning their head to the left, looking away from the camera. They have raised their right hand to their chin, resting it there. Their mouth is closed and their expression is neutral."
+   ],
+   [
+    14,
+    "The somebody nearest me has their hands raised and clasped together in front of their chest, whereas before their hand was near their chin. They look to the left with their mouth slightly open and seem engaged."
+   ],
+   [
+    7,
+    "The person closest to me has their hands clasped together in front of them, resting near the surface. They are looking to the side with their mouth slightly open, appearing calm."
+   ]
+  ],
+  "now": "The person closest to me has their hands clasped together now, whereas before their right hand was raised. They are looking to their left with a slight smile, appearing engaged."
+ },
+ {
+  "id": "r21",
+  "from": "desk-13@36",
+  "before": [
+   [
+    21,
+    "The woman is no longer present in the frame. Previously she stood facing forward with her left arm extended toward the left side of the view. Now the space she occupied is empty, showing only the background."
+   ],
+   [
+    14,
+    "The new person stands near the bookshelf, looking at the books. They are wearing a dark top and have long hair. Their face is partially visible, showing a neutral expression. They seem to be examining the books on the shelf."
+   ],
+   [
+    7,
+    "The person stands on the right, facing slightly left toward the shelves. Their mouth is closed, eyes directed at the books. They wear a dark long-sleeved top; hair falls over their right shoulder. Their left arm hangs down, right arm bent slightly at elbow. They seem calm, observing the shelf without touching anything."
+   ]
+  ],
+  "now": "The woman stands closer to me, looking down and slightly to her left with a neutral expression. Her arms hang by her sides. She seems calm."
+ },
+ {
+  "id": "r17",
+  "from": "desk-05@29",
+  "before": [
+   [
+    21,
+    "The person nearest to me has turned their head from looking left to looking directly at me. Their mouth is closed and their expression is neutral. Their hands are not visible in the frame."
+   ],
+   [
+    14,
+    "The person nearest is turning their head to the left, looking away from the camera. They have raised their right hand to their chin, resting it there. Their mouth is closed and their expression is neutral."
+   ],
+   [
+    7,
+    "The somebody nearest me has their hands raised and clasped together in front of their chest, whereas before their hand was near their chin. They look to the left with their mouth slightly open and seem engaged."
+   ]
+  ],
+  "now": "The person closest to me has their hands clasped together in front of them, resting near the surface. They are looking to the side with their mouth slightly open, appearing calm."
+ },
+ {
+  "id": "m04",
+  "before": [
+   [
+    500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    30,
+    "They type with one hand and hold a sandwich in the other."
+   ]
+  ],
+  "now": "They wipe their fingers on a napkin and look at the screen."
+ },
+ {
+  "id": "r10",
+  "from": "desk-05@22",
+  "before": [
+   [
+    14,
+    "The person nearest to me has turned their head from looking left to looking directly at me. Their mouth is closed and their expression is neutral. Their hands are not visible in the frame."
+   ],
+   [
+    7,
+    "The person nearest is turning their head to the left, looking away from the camera. They have raised their right hand to their chin, resting it there. Their mouth is closed and their expression is neutral."
+   ]
+  ],
+  "now": "The somebody nearest me has their hands raised and clasped together in front of their chest, whereas before their hand was near their chin. They look to the left with their mouth slightly open and seem engaged."
+ },
+ {
+  "id": "m27",
+  "before": [
+   [
+    400,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    90,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    20,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ]
+  ],
+  "now": "They lean closer to the screen, eyes narrow, one hand on the mouse."
+ },
+ {
+  "id": "r23",
+  "from": "desk-36@36",
+  "before": [
+   [
+    21,
+    "The nearest is somebody wearing a green t-shirt and glasses, holding a white sheet of paper in their right hand. They are looking directly at me with a slight smile on their face."
+   ],
+   [
+    14,
+    "The person stands closest, looking down and to the right with a smile, hands resting empty at their sides. They seem happy. Before, they held a paper up in front of them."
+   ],
+   [
+    7,
+    "The person closest to me has lowered their head, looking down towards the desk surface. Their mouth is closed, and their gaze is directed downward, away from the camera."
+   ]
+  ],
+  "now": "The nearest person has both hands raised to their face, holding a small dark object near their nose and mouth. They look down at the object in their hands. Their mouth is slightly open."
+ },
+ {
+  "id": "m32",
+  "before": [
+   [
+    400,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    90,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    20,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ]
+  ],
+  "now": "They have a phone at their ear and have half turned away from the desk, mouth open."
+ },
+ {
+  "id": "m18",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They tilt their head to one side, eyes on the screen, hands on the keys."
+ },
+ {
+  "id": "m11",
+  "before": [
+   [
+    300,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    120,
+    "They fold a piece of paper on the desk."
+   ],
+   [
+    20,
+    "They fold a piece of paper, looking at their fingers."
+   ]
+  ],
+  "now": "They press a fold flat with their thumb, looking at the paper."
+ },
+ {
+  "id": "m06",
+  "before": [
+   [
+    400,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ],
+   [
+    90,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    20,
+    "They lean back a little and look at the screen, one hand on the mouse."
+   ]
+  ],
+  "now": "They jerk back from the desk with both hands up. Liquid runs over the desk towards the keyboard."
+ },
+ {
+  "id": "m25",
+  "before": [
+   [
+    700,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    240,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    30,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ]
+  ],
+  "now": "They turn the sheet over and write on its back."
+ },
+ {
+  "id": "m17",
+  "before": [
+   [
+    700,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    240,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ],
+   [
+    30,
+    "They write on a sheet of paper with a pen, their head low, the other hand holding the paper."
+   ]
+  ],
+  "now": "They put the pen to their lips and look at the sheet."
+ },
+ {
+  "id": "r07",
+  "from": "desk-01@36",
+  "before": [
+   [
+    21,
+    "The person nearest is now standing and reaching their right hand toward the shelf on the right wall, whereas before they were sitting still. Their head is turned to the right, watching their hand move."
+   ],
+   [
+    14,
+    "The person stands with both hands raised to the back of their neck, fingers touching hair near the collar. In the previous view, one hand was extended outward. They look down and to the side, mouth slightly open, appearing focused on their appearance or grooming."
+   ],
+   [
+    7,
+    "The person closest to me has their right hand raised near their head and their left arm extended forward. They are looking down towards me. Their mouth is closed. They seem focused."
+   ]
+  ],
+  "now": "The person closest to me has lowered their left arm from a raised position and is now looking down towards their midsection. They seem calm, with their mouth closed. Their right arm is still extended towards me."
+ },
+ {
+  "id": "r06",
+  "from": "desk-36@29",
+  "before": [
+   [
+    14,
+    "The nearest is somebody wearing a green t-shirt and glasses, holding a white sheet of paper in their right hand. They are looking directly at me with a slight smile on their face."
+   ],
+   [
+    7,
+    "The person stands closest, looking down and to the right with a smile, hands resting empty at their sides. They seem happy. Before, they held a paper up in front of them."
+   ]
+  ],
+  "now": "The person closest to me has lowered their head, looking down towards the desk surface. Their mouth is closed, and their gaze is directed downward, away from the camera."
+ },
+ {
+  "id": "m30",
+  "before": [
+   [
+    1500,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    600,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ],
+   [
+    40,
+    "They sit at the desk and type with both hands, looking at the screen in front of them. Their mouth is closed."
+   ]
+  ],
+  "now": "They still type, their head a little lower than before, eyes on the screen."
+ }
+]
