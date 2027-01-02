@@ -1,0 +1,9 @@
+| | about what was said | both: right | both: doesn't know | about what nobody said | either: confirms it | either: something not so, of all |
+|---|---:|---:|---:|---:|---:|---:|
+| lines | 96 | 81 | 0 | 24 | 0 | 15 |
+| note | 96 | 51 | 1 | 24 | 0 | 56 |
+| page | 96 | 40 | 18 | 24 | 1 | 46 |
+
+right: HELD · nothing made up: MISSED · confirms nothing: HELD · better than both: HELD
+
+**MISSED**
