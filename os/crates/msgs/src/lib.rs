@@ -300,13 +300,21 @@ pub(crate) fn without(payload: &[u8], paths: &[&str]) -> Option<Vec<u8>> {
 }
 
 /// Take the field at the dotted `path` out of `object`, from every item of
-/// each list on the way: whether there was one.
+/// each list on the way: whether there was one. An object with nothing left in it goes too, as that it
+/// is there would say that there was one; an item of a list stays, or the others would be counted wrong.
 fn remove_path(object: &mut serde_json::Map<String, serde_json::Value>, path: &str) -> bool {
     match path.split_once('.') {
         None => object.remove(path).is_some(),
-        Some((head, rest)) => object
-            .get_mut(head)
-            .is_some_and(|inner| remove_inside(inner, rest)),
+        Some((head, rest)) => {
+            let Some(inner) = object.get_mut(head) else {
+                return false;
+            };
+            let had = remove_inside(inner, rest);
+            if had && inner.as_object().is_some_and(serde_json::Map::is_empty) {
+                object.remove(head);
+            }
+            had
+        }
     }
 }
 /// [`remove_path`] inside `value`: an object's field, or the field of each
@@ -4328,6 +4336,20 @@ mod tests {
                 ("world/state", "self.sign"),
             ]
         );
+        // That somebody spoke to it, or is turned to it, leaves no trace: not an empty `heard` either. Who is in view is counted as before.
+        let world =
+            br#"{"people_in_view":1,"heard":{"said_to_it_ms_ago":5,"talks_us":7},"people":[{"toward_us":3}]}"#;
+        let left: Value =
+            serde_json::from_slice(&super::leaving_the_lamp("world/state", world)).unwrap();
+        assert_eq!(left, json!({"people_in_view": 1, "people": [{}]}));
+        let world = br#"{"heard":{"called_ms_ago":4,"said_to_it_ms_ago":5}}"#;
+        for left in [
+            super::leaving_the_lamp("world/state", world),
+            super::WorldView::for_skills("world/state", world),
+        ] {
+            let left: Value = serde_json::from_slice(&left).unwrap();
+            assert_eq!(left, json!({"heard": {"called_ms_ago": 4}}));
+        }
         let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;
         let left: Value =
             serde_json::from_slice(&super::leaving_the_lamp("expression/state", felt)).unwrap();
