@@ -816,7 +816,7 @@ def _reach(host: str, port: int, within: float) -> _Reached:
 
 
 _CLOSED_PORT_FIX = (
-    "check the address and make sure both devices are on the same network. "
+    "on a real robot, turn on Connect SDK in its app (</>), and check the address. "
     "For a virtual robot, check its status with pai robot ls"
 )
 # macOS's Local Network privacy, said as the start page says it (the Mac 3 tester: "open a new
@@ -889,7 +889,7 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
         terminal.detail(said, sys.stdout)
         fix = each.get("fix", "")
         if fix == _CLOSED_PORT_FIX:
-            fix = "Check the address and Wi-Fi.\nIf you use a virtual lamp, make sure it is running."
+            fix = "On a real robot, turn on Connect SDK in its app (</>), and check the address.\nIf you use a virtual lamp, make sure it is running."
         if not each["ok"] and not retry:
             if fix.startswith("pip install "):
                 retry = fix

@@ -218,7 +218,9 @@ def probe(name: str) -> tuple[str, str]:
             entries = socket.getaddrinfo(host, parts.port, type=socket.SOCK_STREAM)
         except OSError as error:
             raise NotConnected(f"cannot resolve {host}: {error}") from error
-        if len({entry[4][0] for entry in entries}) > 1:
+        # A robot's name often has an IPv6 address beside its one IPv4 address: still one robot.
+        found = {entry[4][0] for entry in entries}
+        if len({each for each in found if ":" not in each} or found) > 1:
             raise ValueError(f"{host} has multiple addresses; select one explicitly")
     profile = identify(target)
     if profile not in MODELS:

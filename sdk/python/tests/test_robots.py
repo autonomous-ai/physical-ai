@@ -190,6 +190,91 @@ def test_ambiguous_address_is_rejected_before_connect(monkeypatch):
         robots.probe("mini")
 
 
+def test_one_ipv4_address_beside_ipv6_is_one_robot(monkeypatch):
+    monkeypatch.setattr(robots.socket, "getaddrinfo", lambda *a, **kw: [
+        (None, None, None, None, (at, 8765)) for at in ("fe80::1", "2001:db8::1", "192.0.2.1")])
+    monkeypatch.setattr(robots, "identify", lambda target: "lamp")
+    assert robots.probe("lamp-1a2b") == ("lamp-1a2b.local", "lamp")
+
+
+@pytest.fixture
+def on_network(monkeypatch):
+    """A lamp that answers at lamp-1a2b.local, and no other."""
+    with closing(lamp_bridge(metadata={"robot_kind": "lamp"})) as bridge:
+        real = client.connect
+        asked = []
+
+        def connect(target, **options):
+            asked.append(target)
+            return real(f"127.0.0.1:{bridge.port}" if target == "lamp-1a2b.local" else target, **options)
+
+        look_up = robots.socket.getaddrinfo
+
+        def found(host, *rest, **options):
+            if host == "127.0.0.1":
+                return look_up(host, *rest, **options)
+            if host != "lamp-1a2b.local":
+                raise robots.socket.gaierror(-2, "Name or service not known")
+            return [(None, None, None, None, ("192.0.2.1", 8765))]
+
+        monkeypatch.setattr(client, "connect", connect)
+        monkeypatch.setattr(robots.socket, "getaddrinfo", found)
+        monkeypatch.setattr(client.Lamp, "gesture", lambda self, name, **kw: None)
+        yield asked
+
+
+@pytest.mark.parametrize("typed", ["lamp-1a2b", "lamp-1a2b.local"])
+def test_use_adds_a_lamp_by_its_network_name(typed, command, on_network, capsys):
+    assert cli.main(["robot", "use", typed]) == 0
+    out, err = capsys.readouterr()
+    assert err == "Looking for lamp-1a2b on your network...\nAdded to your robots: lamp-1a2b\n" and out.startswith("* lamp-1a2b  lamp  real  lamp-1a2b.local")
+    assert robots.read()["robots"]["lamp-1a2b"] == {"model": "lamp", "host": "lamp-1a2b.local"}
+    command("use", "lamp")
+    assert command("use", typed)["name"] == "lamp-1a2b"
+    assert len(robots.read()["robots"]) == 2
+    command("stop", "lamp")
+
+
+def test_use_knows_a_lamp_added_under_another_name(command, on_network):
+    command("add", "kitchen-lamp", "lamp-1a2b.local")
+    assert command("use", "lamp-1a2b")["name"] == "kitchen-lamp"
+    assert len(robots.read()["robots"]) == 2
+
+
+def test_use_says_it_is_looking_before_it_looks(command, on_network, monkeypatch, capsys):
+    command("ls")
+    said = []
+    probe = robots.probe
+
+    def look(name):
+        said.append(capsys.readouterr())
+        return probe(name)
+
+    monkeypatch.setattr(robots, "probe", look)
+    assert command("use", "lamp-1a2b")["current"]  # --json: one object on stdout, nothing else
+    assert [(each.out, each.err) for each in said] == [("", "Looking for lamp-1a2b on your network...\n")]
+    command("use", "lamp-1a2b")
+    assert len(said) == 1  # already one of your robots: nothing is looked for
+
+
+def test_use_says_what_to_do_when_the_lamp_isnt_there(command, on_network, monkeypatch, capsys):
+    command("ls")
+    assert cli.main(["robot", "use", "lamp-9z9z"]) == cli.UNREACHABLE
+    said = capsys.readouterr().err
+    # It may also be a slip in one of their own names, as lamp-kidz for lamp-kids.
+    assert "wasn't found on this network" in said and "your own robots, run pai robot ls" in said
+    assert cli.main(["robot", "use", "127.0.0.1:1"]) == cli.UNREACHABLE
+    assert "Connect SDK" in capsys.readouterr().err
+    assert list(robots.read()["robots"]) == ["lamp"] and robots.read()["current"] == "lamp"
+
+
+def test_a_mistyped_name_asks_the_network_nothing(command, on_network, capsys):
+    assert cli.main(["robot", "use", "my-lmap"]) == cli.USAGE
+    assert "pai robot ls" in capsys.readouterr().err and not on_network
+    assert cli.main(["robot", "info", "lamp-1a2b"]) == cli.USAGE
+    assert "run pai robot use lamp-1a2b" in capsys.readouterr().err and not on_network
+
+
 def test_working_folder_follows_rename_but_never_name_reuse(command, monkeypatch, tmp_path):
     command("ls")
     key = robots.read()["robots"]["lamp"]["id"]
