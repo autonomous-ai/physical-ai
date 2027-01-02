@@ -33,7 +33,6 @@ fn heard(line: &str, who: Option<PersonSlot>) -> HearingLine {
         language: None,
         other_reading: None,
         first_words: None,
-        read_from_us: None,
     }
 }
 

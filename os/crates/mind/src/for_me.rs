@@ -152,11 +152,10 @@ pub struct Heard {
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
-    /// What it said in the sound the line's words were read from: from before they began, where that was read too, and behind
-    /// their last sound to the line's end. Only for the question whether they are its own ([`own_words`]): whose the words are
-    /// hangs on that sound, and whom they were said to on when they began.
-    pub in_its_sound: Option<String>,
-    /// Whether the sentence it was in there is a question. For the same question alone.
+    /// What it said from the line's start to its end, also behind their last sound: all of that is in the sound its words were
+    /// read from. Only for the question whether they are its own ([`own_words`]).
+    pub until_its_end: Option<String>,
+    /// Whether the sentence it was in then is a question.
     pub asking: bool,
     /// What the lamp has said that isn't among those before yet, up to where the line began: an answer is in the room's list
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
@@ -381,7 +380,7 @@ impl Heard {
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
-            in_its_sound: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -936,7 +935,7 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
 /// a line, and the lamp's voice begin before it ends: "One oh four" was read as "104." there, nobody asked, and the lamp broke
 /// off its own answer for it (the test lamp, 29 Dec).
 pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
-    let Some(own) = heard.in_its_sound.as_ref() else {
+    let Some(own) = heard.until_its_end.as_ref().or(heard.saying.as_ref()) else {
         return false;
     };
     let asking = if heard.asking {
@@ -1540,7 +1539,7 @@ mod tests {
             sounded_finished: None,
             speech_ms: None,
             saying: None,
-            in_its_sound: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -2325,7 +2324,7 @@ mod tests {
             sounded_finished: None,
             speech_ms: None,
             saying: None,
-            in_its_sound: None,
+            until_its_end: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -2481,7 +2480,7 @@ mod tests {
     async fn its_own_voice_is_a_question_of_its_own() {
         let heard = |asking| Heard {
             words: "Tea.".into(),
-            in_its_sound: Some("Do you want tea, or".into()),
+            saying: Some("Do you want tea, or".into()),
             asking,
             ..logo()
         };
@@ -2499,7 +2498,7 @@ mod tests {
         // Of a private read it is told that it was one, as the judge is.
         let model = Scripted::new(vec![Turn::says(&["no"])]);
         let reading = Heard {
-            in_its_sound: Some("[reading from a private account]".into()),
+            saying: Some("[reading from a private account]".into()),
             ..heard(false)
         };
         assert!(!own_words(&*model, &reading).await);
@@ -2508,12 +2507,11 @@ mod tests {
             asked.contains("[reading from a private account]"),
             "{asked}"
         );
-        // Also where its voice was over before they began, or began only behind the last sound of the line. To the judge it wasn't
-        // speaking over them.
+        // Also where its voice began only behind the last sound of the line. To the judge it wasn't speaking over them.
         let model = Scripted::new(vec![Turn::says(&["yes"])]);
         let behind = Heard {
             words: "104.".into(),
-            in_its_sound: Some("One oh four at".into()),
+            until_its_end: Some("One oh four at".into()),
             ..logo()
         };
         assert!(own_words(&*model, &behind).await);

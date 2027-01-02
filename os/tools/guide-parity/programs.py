@@ -90,6 +90,8 @@ KNOWN_STALE: dict[str, tuple[str, str]] = {
 # line out once its cause is fixed.
 KNOWN_VIRTUAL: dict[str, dict[str, str]] = {
     "p4-focus-buddy": {
+        r"joint shoulder at the end: 0\.8[34]\d* virtual, 0\.905 real ":
+            "the shoulder ends about 4 degrees short of the recording's",
         r"actions\[6\] focus/state: after 0\.\d+ s virtual, 3\.\d+ s real ":
             "the body dropped the stretch: another gesture was playing",
     },

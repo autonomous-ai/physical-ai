@@ -879,7 +879,6 @@ impl Mind {
             over: None,
             about: None,
             tells: Vec::new(),
-            sleeps: None,
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -1442,7 +1441,6 @@ impl Mind {
             models: models.models(),
             about: judged.get().cloned(),
             tells: Vec::new(),
-            sleeps: None,
             ..decide(said, quiet)
         };
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);

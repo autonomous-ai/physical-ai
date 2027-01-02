@@ -161,18 +161,6 @@ impl Mind {
         Some(stays)
     }
 
-    /// For a test: `newer` leaves the answer to another line alone.
-    #[cfg(test)]
-    pub(crate) fn behind_leaves(&self, newer: (String, String)) {
-        self.behind.leaves.lock().unwrap().push_back(newer);
-    }
-
-    /// Whether a newer line is to be answered behind the answer to `line`.
-    pub(crate) fn is_waited_behind(&self, line: &str) -> bool {
-        (self.behind.leaves.lock())
-            .is_ok_and(|leaves| leaves.iter().any(|(_, stays)| stays == line))
-    }
-
     /// Begins to ask whether `line`, as it stands at a pause or at its end, is the rest of the one whose answer it would leave alone only as
     /// nobody can tell whose it is.
     pub(crate) fn ask_if_it_is_the_rest(

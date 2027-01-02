@@ -46,7 +46,7 @@ struct Lamp {
 /// Something said, by whom, and when it was told.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Told {
-    Heard(u64, Box<HearingLine>),
+    Heard(u64, HearingLine),
     Said(u64, Spoken),
 }
 
@@ -93,7 +93,7 @@ impl Taken {
                 && let Some(line) = entry.line()
             {
                 self.again.insert(entry.n, again);
-                news.push(Told::Heard(entry.at_us, Box::new(line)));
+                news.push(Told::Heard(entry.at_us, line));
             }
             if new && let Some(said) = spoken(entry, &happened.unheard) {
                 // Cut since, `at_us` is when it was cut.
@@ -452,7 +452,7 @@ mod tests {
     fn a_line_comes_once_and_again_as_its_second_reading_ends() {
         let mut taken = Taken::default();
         let first = list(1, json!([heard(1, Some("coming"), "Add six")]));
-        let told = |of: HearingLine| vec![Told::Heard(9 * S, Box::new(of))];
+        let told = |of: HearingLine| vec![Told::Heard(9 * S, of)];
         assert_eq!(
             taken.news(&first),
             told(line("l-1", Some("coming"), "Add six"))
@@ -477,10 +477,7 @@ mod tests {
             let mut taken = Taken::default();
             let mut comes = |again: Option<&str>, words: &str| {
                 let news = taken.news(&list(1, json!([heard(1, again, words)])));
-                assert_eq!(
-                    news,
-                    [Told::Heard(9 * S, Box::new(line("l-1", again, words)))]
-                );
+                assert_eq!(news, [Told::Heard(9 * S, line("l-1", again, words))]);
                 let once = list(1, json!([heard(1, again, words)]));
                 assert_eq!(taken.news(&once), [], "{again:?}");
             };

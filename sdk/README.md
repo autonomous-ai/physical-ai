@@ -12,7 +12,7 @@ Program a robot from your terminal, in Python or in JavaScript. No robot needed:
 You need Python 3.10 to 3.13. Work in a [virtual environment](guide/python-setup.md).
 
 ```sh
-pip install physical-ai-sdk==0.1.113rc15
+pip install physical-ai-sdk==0.1.113rc18
 ```
 
 Check it with `pai --version`.
@@ -20,7 +20,7 @@ Check it with `pai --version`.
 <details>
 <summary><b>Something not working?</b></summary>
 
-- **An old version, or `invalid choice: env`:** run `hash -r`, then `pai --version` again. The commands here need 0.1.113rc10 or later.
+- **An old version, or `invalid choice: env`:** run `hash -r`, then `pai --version` again. The commands here need 0.1.113rc18 or later.
 - **Another package named `pai`:** install the SDK in a virtual environment of its own.
 - **Working on the SDK itself:** run `python -m pip install -e sdk/python` from the repository root.
 

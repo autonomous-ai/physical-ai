@@ -2716,7 +2716,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
 # here, and so are the words on them, each topic's by pattern. The bridge's test
 # `the_pages_list_what_a_program_really_gets` compares the pages with what it sends.
 LEFT_OUT: dict[str, list[str]] = {
-    "MindDecision": ["models", "withheld", "about", "taken_up", "sleeps"],
+    "MindDecision": ["models", "withheld", "about", "taken_up"],
     "MindAct": ["looked_back"],
     "HearingTurn": ["words", "faint"],
     "VoiceState": ["remark", "holds"],
@@ -2732,8 +2732,7 @@ LEFT_OUT: dict[str, list[str]] = {
 LEFT_OUT_WORDS: dict[str, list[tuple[str, str]]] = {
     "mind/decision": [(r" `models` \([^)]*\),", ""), (r", and `looked_back` for one [^;)]*(?=;)", ""),
                       (r", `withheld` \([^)]*\)", ""),
-                      (r", and of a remark of the lamp's own `about` \([^)]*\) and `taken_up` \([^)]*\)", ""),
-                      (r", and `sleeps` \([^)]*\)", "")],
+                      (r", and of a remark of the lamp's own `about` \([^)]*\) and `taken_up` \([^)]*\)", "")],
     "hearing/turn": [(r" `words` says whether .*? isn't known\.", "")],
     "voice/state": [(r"^Resting, listening, thinking or speaking, `remark` .*$",
                      "Resting, listening, thinking or speaking"),

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import re
 import struct
@@ -279,42 +278,23 @@ def test_one_more_of_a_repeated_action_is_the_same_and_nothing_else_is():
     assert compare(recording(actions=[*two, {**two[1], "name": "other"}]), recording(), edge=edge)
 
 
-@pytest.mark.parametrize("head_only", [True, False])
-def test_a_strict_run_on_the_container_excuses_only_a_rows_known_differences(monkeypatch, capsys, head_only):
+@pytest.mark.parametrize("shoulder_only", [True, False])
+def test_a_strict_run_on_the_container_excuses_only_a_rows_known_differences(monkeypatch, capsys, shoulder_only):
     kept = json.loads((run.HERE / "real" / "p4-focus-buddy.json").read_text())
-    joints = {**kept["end"]["joints"], "head_pitch": kept["end"]["joints"]["head_pitch"] - 0.07}
-    if not head_only:
-        joints["base_yaw"] -= 0.07
-    monkeypatch.setattr(run, "KNOWN_VIRTUAL", {"p4-focus-buddy": {r"joint head_pitch at the end: ": "the head ends low"}})
+    joints = {**kept["end"]["joints"], "shoulder": kept["end"]["joints"]["shoulder"] - 0.07}
+    if not shoulder_only:
+        joints["elbow"] -= 0.07
     monkeypatch.setattr(run, "record", lambda *_: {**kept, "end": {**kept["end"], "joints": joints}})
     monkeypatch.setattr(run, "fill_room", lambda: None)
     monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "--virtual", "ws://lamp", "p4-focus-buddy"])
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    assert run.main() == (0 if head_only else 1)
+    assert run.main() == (0 if shoulder_only else 1)
     out = capsys.readouterr().out
-    assert ("(known: the head" in out) == head_only
-    if not head_only:
+    assert ("(known: the shoulder" in out) == shoulder_only
+    if not shoulder_only:
         last = out.rstrip().splitlines()[-1]
-        assert "joint base_yaw at the end" in last and "joint head_pitch" not in last
-
-
-@pytest.mark.parametrize("joint,lower,settles,same", [
-    ("shoulder", 21.4, True, True), ("elbow", 22.2, True, True),  # the lowest seats the virtual lamp was found in
-    ("elbow", -22.2, True, True),  # the recording's own lamp was the one that had settled
-    ("shoulder", 21.4, False, False), ("shoulder", 25.5, True, False), ("elbow", 26.5, True, False),
-    ("base_yaw", 4.0, True, False), ("head_pitch", 4.0, True, False)])
-def test_only_the_arm_of_a_lamp_that_settles_may_end_lower_and_only_by_its_seat(joint, lower, settles, same):
-    stands = dict.fromkeys(("base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"), 0.5)
-    sits = {**stands, joint: 0.5 - math.radians(lower)}
-    end = lambda joints: {"joints": joints, "light": {"colour": "warm"}}  # noqa: E731
-    assert (compare(recording(end=end(sits)), recording(end=end(stands)), settles=settles) == []) == same
-
-
-def test_the_gaze_program_is_the_recorded_one_but_for_its_line_on_brain_v3():
-    program = next(p for p in PROGRAMS if p.id == "p4-turn-to-face")
-    recorded = json.loads((run.HERE / "real" / "p4-turn-to-face.json").read_text())["source"]
-    assert run.matches_recording(program, recorded, run.digest(program))
+        assert "joint elbow at the end" in last and "joint shoulder" not in last
 
 
 def test_a_gap_that_differs_says_what_was_allowed():

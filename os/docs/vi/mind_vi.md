@@ -205,16 +205,11 @@ Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết c
   và một câu của người không bao giờ được trả lời chung.
 - **`mind/moment`** (riêng tư, `pai-act.service` với user `pai`; ngoài Linux và trong container của đèn ảo thì nhận cả user của chính bộ óc): `{talk, opening,
   deadline_ms}` trả về `{taken, said}`. Xem "Khoảnh khắc" và "Lời của dòng suy nghĩ".
-- **Ai không muốn bị nghe** (`unheard.rs`): cạnh mỗi câu trả lời, mô hình suy nghĩ trước được hỏi người đó có muốn đèn không nghe
-  họ từ lúc này không (`unheard.md`), và nếu có thì hỏi thêm: có phải nói với đèn, về tai của chính nó, và cho ngay bây giờ không
-  (`unheard_sure.md`). Cả hai đều có thì đèn đi ngủ. Chỉ câu đầu có thì là còn ngờ: không làm gì, và lượt nhìn lại câu trả lời được
-  cho biết điều đó, rồi tự gọi `go_to_sleep` hoặc để tai mở. Nếu câu trả lời không được ai trông cậy vào thì lượt ấy chỉ được làm một việc đó. Không ai phải chờ: lúc đó chưa biết là còn ngờ thì bỏ qua.
 - **`mind/decision`** (sự kiện): `{id, cause, cause_id, acts, said, quiet}`, đúng kiểu
   `MindDecision` của hợp đồng, được kiểm tra trước khi phát. Chỉ tên và thiết lập đóng, không bao
   giờ có lời. Mọi câu nói với đèn đều có một quyết định, kể cả câu bảo dừng, câu bảo chờ và câu bị bỏ qua
   (`Mind::decides_nothing`, [0.349](../contract/0.349.md)). `models` ghi tên các mô hình đã trả lời, mỗi tên một lần
-  ([0.422](../contract/0.422.md)). Nếu câu nói đó khiến đèn đi ngủ, quyết định được báo thêm một lần với `sleeps`: `asked`,
-  hoặc `unheard` khi bộ óc hiểu là người đó không muốn bị nghe ([0.622](../contract/0.622.md)). Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
+  ([0.422](../contract/0.422.md)). Giọng nói nhìn vào đó trong lúc đợi câu trả lời:
   khi bộ óc nó đã hỏi không còn chạy, hoặc đã khởi động lại, câu trả lời coi như thất bại và người đó được báo ngay.
 
 ## Một câu, từng bước
@@ -654,7 +649,7 @@ bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSO
 và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho mọi bên gọi.
 
 **Lần nhìn lại kết thúc ra sao** (`undone.rs`): câu trả lời đã chọn im lặng (`[quiet]`), và không làm gì hoặc chỉ dừng lại, thì không có lần nhìn lại nào: sau một tiếng "stop", lần nhìn lại đã xóa một lời nhắc mà không ai hay (30 tháng 12). Với mỗi câu trả lời, nhật ký ghi người ta có trông vào câu trả lời đó không, và lần nhìn
-lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không còn gì để làm, có câu mới hơn, không kịp (3 giây), hay không có lần nhìn lại nào và vì sao. Lần nhìn lại không có câu trả lời thì được hỏi thêm một lần nữa, trừ khi có câu của ai đó đang đợi sau câu trả lời này: "I'll remind you at four" đã được nghe thấy mà không có gì được đặt, vì mô hình im lặng đúng 3 giây đó (2 tháng 1).
+lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không còn gì để làm, có câu mới hơn, không kịp (3 giây), hay không có lần nhìn lại nào và vì sao.
 Câu "Xin lỗi! Thế này đỡ hơn chưa?" cũng được tính là trông vào: nó nói rằng đèn đã đổi gì đó.
 Việc lần nhìn lại đã làm thì không nói lại, trừ khi câu trả lời trước đó không có lời nào: lúc đó chưa ai nghe về việc ấy, nên đèn nói ra.
 Lần nhìn lại bỏ qua lệnh dừng (`undone::may_follow`), còn một động tác nó gọi thì được làm và `say` của động tác đó không được nói: "Can you nod for me?" nhận "There." mà không gật khi động tác còn bị bỏ qua và dấu của nó bị bỏ (Nova, 30 tháng 12, #13107). Một động tác mà lời đã đánh dấu (`[nod] There.`) thì bị bỏ qua, trừ khi dấu đó bị bỏ hoặc thất bại: lần nhìn lại chỉ được kể những gì đã gọi, và trong cả 7 lần nhìn lại có gọi động tác trong nhật ký của đèn thử ngày 29-30 tháng 12, dấu đã làm động tác đó rồi (Builder 3 trên #13287). Sau những lời không ai trông vào thì không có lần nhìn lại nào; còn sau những lời có người trông vào, một cái gật tự ý đến chậm một giây thường đến mức nào thì chưa đo (10 trên 100 câu thường trước khi có câu hỏi đó, 27 tháng 12).

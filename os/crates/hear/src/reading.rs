@@ -2139,7 +2139,6 @@ mod tests {
         let mut lines = crate::line::Lines::new("run".into());
         lines.began(
             1,
-            None,
             pai_msgs::HeardBy::Nova,
             pai_msgs::OpenedBy::Person,
             false,

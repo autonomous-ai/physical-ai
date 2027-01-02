@@ -255,8 +255,7 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 lost their beginning, and "For potato." was read for "How long for a potato?", which the mind rightly took for half a sentence and waited 3 to 5 s (1 January).
 When a line begins stays as above. But one that begins where the lamp has just sounded is read from where speech began in `mic2/over_voice`, where
 a person over its voice is kept: as far back as nobody paused for 0.2 s, and as that sound is held, 3 s. It is dated as any line, by its first speech in
-`mic2/audio`, and says from when on it is read, `read_from_us` ([0.623](contract/0.623.md)): the lamp's own words of those seconds may be in it, and
-`pai-mind` has to know them to tell whose they are. In a quiet room nothing changes.
+`mic2/audio`. In a quiet room nothing changes.
 
 **A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in
 `mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and by the room's own reader at

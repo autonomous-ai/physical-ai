@@ -2255,12 +2255,14 @@ impl Turns {
             .extend(cut.into_iter().map(|request| (request, "speech_over")));
     }
 
-    /// The speech `of` was said to its end: its mark that still waits out the one before it goes no
-    /// further, as its words are over, and so behind a move that came another way (`other_plays`, the
-    /// body's word), which may be long. One that waits out a look goes on: it is the first of them.
+    /// The speech `of` was said to its end: its mark that still waits out the one before it goes on, as
+    /// the last the words said the body does ("Ooh, party lights! [light_show] Here they come!"). Only
+    /// the newest waits ([`Self::pass_older_mark`]). An act of the library outlasts a short answer, 9 s
+    /// beside 5: let go here, the party light somebody asked for never came, nor a made-up move's second
+    /// step (Finn, 2 Jan, #13315). Behind a move that came another way (`other_plays`, the body's word),
+    /// which may be long, it ends with its words.
     pub fn speech_said(&mut self, of: &str, other_plays: bool) {
-        let turn = self.held.get(&Device::Head);
-        if other_plays || turn.is_some_and(|turn| turn.speech.as_deref() == Some(of)) {
+        if other_plays {
             self.speech_cut(of);
         }
     }
@@ -7304,8 +7306,8 @@ mod tests {
         let next = turns.outcome("a1", &Went::Did, &open(), 30);
         assert!(next.is_some_and(|next| next.id() == "a2"));
         assert!(turns.has_head("a2"));
-        // The words are over while the next mark waits: it goes no further, and the one that plays is
-        // finished.
+        // The words are over while the next mark waits: it is the last they said the body does, and it
+        // goes once the one that plays is finished.
         assert_eq!(
             turns.request(&marked("a2b"), &open(), no, 35),
             Taken::Follows
@@ -7313,9 +7315,14 @@ mod tests {
         turns.speech_said("l-6", false);
         assert_eq!(turns.waiting(), 1);
         turns.speech_said("l-7", false);
-        let told = turns.passed_over();
-        assert!(matches!(&told[..], [(late, "speech_over")] if late.id == "a2b"));
+        assert!(turns.passed_over().is_empty());
         assert!(turns.has_head("a2"));
+        assert_eq!(turns.waiting(), 1);
+        // Its talker takes it back.
+        assert!(matches!(
+            turns.withdraw("a2b", ActFrom::Talk),
+            Withdrawn::Waited(_)
+        ));
         // Another speech's mark is no next one.
         let other = turns.request(&of("b1", "say-9"), &open(), no, 40);
         assert_eq!(other, Taken::Passed("busy"));
@@ -7730,6 +7737,46 @@ mod tests {
         let told = turns.passed_over();
         assert!(matches!(&told[..], [(laugh, "speech_over")] if laugh.id == "m1"));
         assert_eq!(turns.outcome("t1-0", &Went::Did, &open(), 30), None);
+    }
+
+    /// "Party lights, please!": "[happy_wiggle] Ooh, party lights! [light_show] Here they come!". The
+    /// wiggle plays 9 s, the words are over in 5, and the light show still comes after it (Finn, 2 Jan,
+    /// #13315: it was dropped `speech_over`). Cut by the person, it goes no further. Two of the body's
+    /// moves stand for the two acts here.
+    #[test]
+    fn the_last_mark_of_words_said_to_their_end_still_goes() {
+        let no = &unjudged;
+        let marked = |id: &str, what: &str| {
+            let mut request = req(id, "l-7", "talk", "body", what);
+            request.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+                of: "l-7".into(),
+                mark: id.into(),
+            }));
+            request
+        };
+        for cut in [false, true] {
+            let mut turns = Turns::new();
+            let wiggle = turns.request(&marked("m1", "look_up"), &open(), no, 0);
+            assert!(matches!(wiggle, Taken::Given(_)), "{wiggle:?}");
+            let show = marked("m2", "aim_wall");
+            assert_eq!(turns.request(&show, &open(), no, 2_000_000), Taken::Follows);
+            match cut {
+                false => turns.speech_said("l-7", false),
+                true => turns.speech_cut("l-7"),
+            }
+            let next = turns.outcome("m1", &Went::Did, &open(), 9_000_000);
+            match cut {
+                false => {
+                    assert!(turns.passed_over().is_empty());
+                    assert!(next.is_some_and(|next| next.id() == "m2"));
+                }
+                true => {
+                    let told = turns.passed_over();
+                    assert!(matches!(&told[..], [(m2, "speech_over")] if m2.id == "m2"));
+                    assert!(next.is_none());
+                }
+            }
+        }
     }
 
     /// The same id again renews its turn and claim: a light is asked again

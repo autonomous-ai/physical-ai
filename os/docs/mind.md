@@ -278,8 +278,7 @@ For the current calls and replies, see [the program's service table](programs/pa
   the lamp's has one, also a stop, a "wait" and a line let go of (`Mind::decides_nothing`,
   [0.349](contract/0.349.md)). An answer that was said is told again, the same id, with `over` (`whole`
   or `cut`), once the last of its parts is over ([0.359](contract/0.359.md)). `models` names the models that
-  answered, each once ([0.422](contract/0.422.md)). Where the line put the lamp to sleep it is told once more, with
-  `sleeps`: `asked`, or `unheard` by the question below ([0.622](contract/0.622.md)). The mind
+  answered, each once ([0.422](contract/0.422.md)). The mind
   is listed as its publisher from its start, between decisions too: it shows it is alive every
   third of the bus's lease, so `pai-bus info` names it and its readers aren't told it left. The voice
   looks at that while it waits for an answer: when the mind it asked is gone, or has started again, the
@@ -737,25 +736,20 @@ a model that isn't asked what its words left undone. `mind/decision` names who a
 **What its words left undone** (`undone.rs`): once an answer is out, the model is shown what it has done and does the rest it promised. One that chose silence (`[quiet]`), and did nothing or only stopped, promised none: behind a "stop" a look took a reminder away unheard (30 December). Before
 that the model that thinks first is asked whether they count on the answer (`counts_on.md`): on "Shall I keep that?" nobody does, on "Let me
 look." they do, and on "Sorry! Is this better?" too, which says that something was changed. Only a yes brings the look. Where that one fails or has said neither within 3 s, the talk's own model is asked the same. With
-no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. A look that has no answer is asked
-once more, unless somebody's line waits behind this answer: "I'll remind you at four" was heard and nothing set, as the model was silent for
-just those 3 s (2 Jan). What a
+no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. What a
 look did isn't told again, but where the answer had no word it is: nobody had heard of it. The journal says of each
 answer whether they count on it, and how its look ended: what it called, by our functions' names and with what was left out of it, nothing left
 to do, a newer line, not in time (3 s), or that there was none, and why.
 
 **Who wants not to be heard** (`unheard.rs`): "Stop listening for a while, this is private." Left to the talk, the lamp said "Okay. Ears
 shut." and stayed awake. So a question of its own goes beside the talk's request, of the person's words alone (`unheard.md`, on the model that
-thinks first alone): do they want the lamp not to hear them from now on? **Behind a yes a second one** (`unheard_sure.md`): is it said to the lamp,
-about its own ears, and for now? Both yes, and it sleeps. One question alone lost wishes or slept on "Give me fifteen seconds.", with the timer set
-beside it. **A yes to the first alone is a doubt:** nothing is done, and the look back at the answer is told that they may not want to be heard; it has the
-whole talk before it, and shuts the lamp's ears with `go_to_sleep` or leaves them open; where nobody counts on the answer that is all such a look may do. The look doesn't wait for it: a doubt that isn't known by then is let go, or whoever speaks next would wait for a question that hangs (2.5 s, Welcome on #13470). In a line called by its name it goes out as the answer is begun, in any other once the
+thinks first alone): do they want the lamp not to hear them from now on? In a line called by its name it goes out as the answer is begun, in any other once the
 line is known to be the lamp's. Nobody waits for it. With a yes before the talk's first word the mind itself calls `go_to_sleep`, lets the answer begun meanwhile go, and the talk answers from
 what the call gave back. With a later yes the lamp sleeps once that answer is over, whatever it said, and what they say until then counts as after
 any wish to sleep ("no, stay with us"). Each line has its own question, and a yes to a later one counts while an earlier line's is still out:
 "What's the time?", "And stop listening for a bit." Behind the mind's own call the answer isn't looked back at, and what a look already on its way finds waits
 for the question and is let go with a yes: after "Mute your microphone" it had muted the speaker, for when the lamp is awake again. With no yes or no within 3 s nothing is done, and the talk may still say that it doesn't hear while it
-does. The journal says what came and after how long, and `mind/decision` that the lamp sleeps for it (`sleeps: unheard`). Not asked: a wish for later ("don't listen when my mother calls"), which nothing keeps for
+does. The journal says what came and after how long. Not asked: a wish for later ("don't listen when my mother calls"), which nothing keeps for
 them yet; and a line that also answers what the lamp had asked ("Yes, send it, and then don't listen for a while."): that is done, and the rest
 is left to the talk.
 
