@@ -3,7 +3,6 @@
     sudo KEY=... URL=... python3 -I replay_finn.py --day 2026-12-31 --from 14:00 --to 14:55 [--repeat 10] [--arm exact|no-parts|both]
     sudo KEY=... URL=... python3 -I replay_finn.py --day 2026-12-31 --at 14:09:14 [--at ...] [--before 2] [--repeat 5] [--arm both]
     sudo KEY=... URL=... python3 -I replay_finn.py --day 2026-12-31 --at ... --before 2 --fitting unwell --fitting late --arm greedy:5,live:2
-    sudo KEY=... URL=... python3 -I replay_finn.py --day 2027-01-02 --at ... --heat shoulder:57:69 --arm heat-old:5,heat-new:5
 
 With `--at` (the time of a journal line "the skill NAME fits this moment"; more than one may be given) it takes, for each, the question
 whose answer came at that second or just before it, and the BEFORE questions asked before that one. FROM and TO, HH:MM or HH:MM:SS,
@@ -41,14 +40,6 @@ working now." (with each part that works but not as it should named beside it, w
 `health=none` where the question had none.
 Without `--dump`, `--asked` takes the questions asked in those seconds as well.
 
-`heat-old` and `heat-new` (E23's third cause, Alex 2 Jan) are `words` with the body's warm joint told in the moment, as the
-body words it (`body/src/bus_out.rs` `health`): the moment's own warm line, or, with `--heat JOINT:READING:STOP`
-(`shoulder:57:69`), one added as "Working in you, but not as it should: body, for 4 min: ...". `heat-old` tells it as
-before ("shoulder is warm: it reads 57, and the body stops at 69") with every change of health among what happened kept.
-`heat-new` tells it as the code after the fix does ("..., it still moves, and it only stops moving at 69"), and leaves out
-each change of health at the same level `warn` as the one before it (`world/changes.rs` `health_news`). Their rows say
-`heat=real`, `heat=added` or `heat=none` (not asked).
-
 Each arm's last line gives how many questions got one answer every time (`same`), how many answers the bound cut (`cut`) and the
 seconds an answer took (`s p50`, `s max`).
 
@@ -71,8 +62,6 @@ ARMS = {
     "seed": {"reasoning_effort": "low", "temperature": 0, "seed": 13317, "max_tokens": 5000},
     "after": {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 5000},
     "words": {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 5000},
-    "heat-old": {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 5000},
-    "heat-new": {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 5000},
 }
 # What `fits::parts_told` adds, before "Just now" (`Stream::fits`).
 NONE_DOWN = "No part of you is told as not working now"
@@ -126,55 +115,6 @@ def worded(messages):
     """MESSAGES with each change of health told in words, as the code after #13317 tells it."""
     return [dict(one, content=HEALTH.sub(health_told, one["content"])) if isinstance(one.get("content"), str) else one
             for one in messages]
-
-
-# The body's warm joint, in its words before and after E23's fix (`body/src/bus_out.rs` `health`).
-WARM_OLD = re.compile(r"([a-z_]+) is warm: it reads (\d+), and the body stops at (\d+)")
-WARM_NEW = re.compile(r"([a-z_]+) is warm: it reads (\d+), it still moves, and it only stops moving at (\d+)")
-OLD_WORDS = r"\1 is warm: it reads \2, and the body stops at \3"
-NEW_WORDS = r"\1 is warm: it reads \2, it still moves, and it only stops moving at \3"
-SLOW = "\nWorking in you, but not as it should: "
-# A change of health among what happened, as `fits::health_told` tells it.
-HEALTH_WORDS = re.compile(r"(?m)^(.*?)health: (working in you, but not as it should|a part of you is working, but not as it should"
-                          r"|not working in you now|a part of you is not working now|no part of you is told as not working now)\b.*$")
-
-
-def heated(messages, heat, new):
-    """MESSAGES with the body's warm joint told in the moment in the old or the new words: its own line, else HEAT
-    (joint, reading, stop) added; None where there is neither. NEW also leaves out each change of health at `warn` after
-    one at `warn` (`health_news`). The second value says `real` or `added`."""
-    moment = messages[-1]["content"]
-    if not isinstance(moment, str):
-        return None, "none"
-    if WARM_OLD.search(moment) or WARM_NEW.search(moment):
-        how = "real"
-    elif heat:
-        line = "body, for 4 min: {} is warm: it reads {}, and the body stops at {}".format(*heat)
-        if SLOW in "\n" + moment:
-            at = ("\n" + moment).index(SLOW) + len(SLOW) - 1
-            end = moment.index(".\n", at) if ".\n" in moment[at:] else len(moment)
-            moment = moment[:end] + "; " + line + moment[end:]
-        elif JUST_NOW in moment:
-            at = moment.find(JUST_NOW)
-            moment = moment[: at + 1] + SLOW.lstrip("\n") + line + ".\n" + moment[at + 1:]
-        else:
-            return None, "none"
-        how = "added"
-    else:
-        return None, "none"
-    moment = WARM_NEW.sub(OLD_WORDS, moment)
-    if new:
-        moment = WARM_OLD.sub(NEW_WORDS, moment)
-        kept, level = [], None
-        for line in moment.split("\n"):
-            found = HEALTH_WORDS.match(line)
-            now = found and ("warn" if "working in you, but" in found[2] or "working, but" in found[2] else found[2])
-            if found and now == "warn" and level == "warn":
-                continue
-            level = now or level
-            kept.append(line)
-        moment = "\n".join(kept)
-    return [*messages[:-1], dict(messages[-1], content=moment)], how
 
 
 # A part told as down (`pai_mind::now::Now::words`), and somebody here.
@@ -304,7 +244,6 @@ def main():
     p.add_argument("--most", type=int, help="ask only the first N questions chosen (0 or more)")
     p.add_argument("--dump", action="store_true", help="ask nothing: print the codes of each --asked question")
     p.add_argument("--asked", action="append", default=[], help="HH:MM:SS, local: a question asked in that second; may be given more than once")
-    p.add_argument("--heat", help="JOINT:READING:STOP (shoulder:57:69): for heat-old and heat-new, a warm joint added where the moment has none")
     p.add_argument("--record", default=RECORD)
     args = p.parse_args()
     key, url = os.environ.get("KEY"), os.environ.get("URL")
@@ -332,9 +271,6 @@ def main():
         arms[name] = int(n) if n else args.repeat
     if args.most is not None and args.most < 0:
         sys.exit("--most is 0 or more")
-    heat = tuple(args.heat.split(":")) if args.heat else None
-    if heat and (len(heat) != 3 or not re.fullmatch(r"[a-z_]+", heat[0]) or not all(n.isdigit() for n in heat[1:])):
-        sys.exit("--heat is JOINT:READING:STOP, shoulder:57:69")
     late_from = (tuple(int(n) for n in args.late_from.split(":")) + (0,))[:2]
     if late_from < (12, 0):
         sys.exit("--late-from is 12:00 or later")
@@ -346,7 +282,7 @@ def main():
         for row in rows(path):
             if row.get("what") == "part":
                 parts[row.get("is")] = row.get("text")
-            elif (row.get("what") == "facts" and {"after", "words", "heat-old", "heat-new"} & {one.partition(":")[0] for one in args.arm.split(",")} and str(row.get("id", "")).endswith("-fits")
+            elif (row.get("what") == "facts" and "after" in [one.partition(":")[0] for one in args.arm.split(",")] and str(row.get("id", "")).endswith("-fits")
                   and row["id"] not in worlds):
                 # Only what the new line goes by: a world a step, kept whole for each, is too much for the lamp.
                 world = (row.get("words") or {}).get("world")
@@ -465,28 +401,18 @@ def main():
         told_parts = bool(LAST_RUN.search(system) or OF_LAST.search(system))
         first = named(answers.get(one["id"]), names) if one["id"] in answers else "unknown"
         line = [when, f"fit={fit.get(one['id'], '-')}", f"first={first}", f"parts={'yes' if told_parts else 'no'}", f"offered={len(names)}"]
-        both = bool({"after", "words", "heat-old", "heat-new"} & set(arms))
+        both = "after" in arms or "words" in arms
         after = patched(messages, worlds.get(one["id"])) if both else messages
         if both:
             line.append("after=" + ("unknown" if after is None else "same" if after is messages else "told"))
         if "words" in arms and after is not None:
             line.append("health=" + ("worded" if worded(after) != after else "none"))
-        hot = {}
-        for arm in ("heat-old", "heat-new"):
-            if arm in arms and after is not None:
-                hot[arm], how = heated(worded(after), heat, arm == "heat-new")
-        if hot:
-            line.append(f"heat={how}")
         for arm, repeat in arms.items():
             sent = messages
             if arm in ("after", "words"):
                 if after is None:
                     continue
                 sent = after if arm == "after" else worded(after)
-            if arm in ("heat-old", "heat-new"):
-                sent = hot.get(arm)
-                if sent is None:
-                    continue
             if arm == "no-parts":
                 sent = [dict(messages[0], content=OF_LAST.sub("", LAST_RUN.sub(r"\1.", system))), *messages[1:]]
             came = collections.Counter()

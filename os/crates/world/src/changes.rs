@@ -348,19 +348,6 @@ fn kind(fact: Fact, was: &Value, now: &Value) -> Option<WorldEventKind> {
             _ => Some(Kind::TaskEnded),
         },
         Fact::Air | Fact::AirKnown => Some(Kind::Air),
-        Fact::Health => health_news(was, now).then_some(Kind::Health),
+        Fact::Health => Some(Kind::Health),
     }
-}
-
-/// Whether the health's code going from `was` to `now` is news: its level changed (`ok`, `warn`, `error`, `stale`), or at
-/// `error` or `stale` another part is the worst, one that failed. The worst of two parts at `warn` trading places is neither:
-/// each still works. On Alex on 2 Jan the body and the board took turns as the worst at `warn`, each turn was told as news,
-/// and `not-feeling-well` was picked 5 times with no part failed (E23, #13317).
-fn health_news(was: &Value, now: &Value) -> bool {
-    let level = |value: &Value| match value {
-        Value::Code(code) => code.split(':').next().unwrap_or_default().to_owned(),
-        _ => String::new(),
-    };
-    let level_now = level(now);
-    level(was) != level_now || matches!(level_now.as_str(), "error" | "stale")
 }
