@@ -5634,6 +5634,21 @@ fn over(line: &str, words: Option<&str>, at: u64) -> Value {
     }
     over
 }
+/// The mind goes before it has settled whom a line was for: nobody will, so the signals tell of no verdict that is still to
+/// come. One that is settled stands.
+#[test]
+fn a_verdict_that_nobody_will_settle_goes_with_the_mind() {
+    for settled in [false, true] {
+        let mut run = Replay::new();
+        let said = verdict("l-1", false, settled, T0);
+        run.feed(Input::Verdict, "mind", T0, said);
+        let stands =
+            |run: &mut Replay| run.world.view(T0, false).signals.unwrap().verdict.is_some();
+        assert!(stands(&mut run));
+        run.world.mind_gone();
+        assert_eq!(stands(&mut run), settled);
+    }
+}
 fn verdict(line: &str, open: bool, settled: bool, at: u64) -> Value {
     let called = if open {
         json!({"open": true, "why": "window"})
