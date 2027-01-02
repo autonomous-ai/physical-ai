@@ -107,14 +107,16 @@ def the_twelve():
 
 
 def look_at(eyes, known, asked, name):
-    out = []
+    out, looks = [], []
     for row in asked:
         seen, looked = eyes.prints(row["meeting"], row["camera"], float(row["begins"]), float(row["ends"]))
         for long in ("10", "60"):
             table = sorted((person, alike(seen, of[long])) for (group, person), of in known.items() if group == row["table"])
+            looks += [[row["question"], long, n] + [f"{max((float(one @ kept) for kept in known[row['table'], person][long]), default=-1):.3f}" for person, _ in table] for n, one in enumerate(seen)]
             out.append([row["question"], long, len(seen), looked] + [cell for person, near in table for cell in (person, "" if near is None else f"{near:.4f}")])
     head = ["question", "introduced", "faces", "pictures"] + [cell for n in "1234" for cell in (f"person{n}", f"near{n}")]
     (HERE / name).write_text("# how alike, a cosine; written by faces.py\n" + "\n".join("\t".join(map(str, row)) for row in [head, *out]) + "\n", encoding="utf-8")
+    (HERE / name.replace("faces", "looks")).write_text("# the same picture by picture: of each of the four, in the order of the names, the nearest kept print; written by faces.py\nquestion\tintroduced\tpicture\tnear1\tnear2\tnear3\tnear4\n" + "".join("\t".join(map(str, row)) + "\n" for row in looks), encoding="utf-8")
     print(name, len(out) // 2, "questions,", sum(row[2] == 0 for row in out) // 2, "without a face")
 
 

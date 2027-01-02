@@ -73,6 +73,28 @@ def table(each, kinds):
     print(f"\nThey name two different ones {sum(None not in (f, v) and f != v for (f, _), (v, _) in zip(each['face'], each['voice']))} times. Not sure: {told(each['both'])['unsure']} with both for {alone} with the better one alone; the bar was {alone * 2 / 3:.1f}.")
 
 
+LAMP = .45  # by the laptop team's reading of `pai-eyes` (8304476398): one look, this near, no lead over the second; the name is held then
+
+
+def by_the_lamps_line(part, right, kept):
+    """The face alone as the lamp goes by it: each look by itself, and the first one that gives a name."""
+    looks = {}
+    for row in rows(part):
+        looks.setdefault((row["question"], row["introduced"]), []).append([float(row[f"near{n}"]) for n in "1234"])
+    for long in ("60", "10"):
+        first, each = [], []
+        for question, who in right.items():
+            names_ = []
+            for near_ in looks.get((question, long), []):
+                best = max(range(4), key=near_.__getitem__)
+                names_.append(kept[question][best] if near_[best] >= LAMP else None)
+            each += [(said, who) for said in names_]
+            first.append((next((said for said in names_ if said), None), who))
+        for what, answers in (("the first look that gives a name", first), ("each look by itself", each)):
+            of = told(answers)
+            print(f"| {part[6:-4] or 'asked'}, {long} s, {what} | {of['right']} of {of['of']} | {of['wrong']} | {of['unsure']} | {of['named']} of {of['strangers']} |")
+
+
 def length(begins, ends):
     took = float(ends) - float(begins)
     return "under 1.2 s" if took < 1.2 else "to 3 s" if took < 3 else "longer"
@@ -83,6 +105,12 @@ def main():
     right = {row["question"]: None if row["right"] == "stranger" else row["right"] for row in asked}
     halves = {way: {(row["question"], row["introduced"]): near(row, "near") for row in rows(name)} for way, name in (("face", "faces.tsv"), ("voice", "voices.tsv"))}
     others = {row["question"] for row in rows("not-them.tsv")}
+    if (HERE / "looks.tsv").exists() and (HERE / "looks-twelve.tsv").exists():
+        print(f"\n## The face alone by the lamp's own line, {LAMP}, one look\n\n| | right name | wrong name | not sure | a stranger given a name |\n|---|---:|---:|---:|---:|")
+        table_of = lambda name: {row["question"]: [row[f"person{n}"] for n in "1234"] for row in rows(name)}  # noqa: E731
+        by_the_lamps_line("looks.tsv", {row["question"]: right[row["question"]] for row in asked if row["for"] == "counted"}, table_of("faces.tsv"))
+        its = {f"{row['group']} {row['asked_in']} {row['from_s']} {row['who']}": None if row["stranger"] == "1" else row["who"] for row in rows("twelve.tsv")}
+        by_the_lamps_line("looks-twelve.tsv", its, table_of("faces-twelve.tsv"))
     for long in ("60", "10"):
         setting, counted = ([row for row in asked if row["for"] == part] for part in ("setting", "counted"))
         lines = {way: line_of([(of[row["question"], long], right[row["question"]]) for row in setting if way == "voice" or row["question"] not in others]) for way, of in halves.items()}

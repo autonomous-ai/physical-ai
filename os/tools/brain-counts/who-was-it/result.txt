@@ -1,4 +1,17 @@
 
+## The face alone by the lamp's own line, 0.45, one look
+
+| | right name | wrong name | not sure | a stranger given a name |
+|---|---:|---:|---:|---:|
+| asked, 60 s, the first look that gives a name | 96 of 120 | 0 | 24 | 2 of 60 |
+| asked, 60 s, each look by itself | 1501 of 1630 | 0 | 129 | 2 of 825 |
+| asked, 10 s, the first look that gives a name | 96 of 120 | 0 | 24 | 1 of 60 |
+| asked, 10 s, each look by itself | 1496 of 1630 | 0 | 134 | 1 of 825 |
+| twelve, 60 s, the first look that gives a name | 93 of 120 | 0 | 27 | 10 of 60 |
+| twelve, 60 s, each look by itself | 1659 of 1809 | 0 | 150 | 66 of 907 |
+| twelve, 10 s, the first look that gives a name | 93 of 120 | 0 | 27 | 11 of 60 |
+| twelve, 10 s, each look by itself | 1658 of 1809 | 1 | 150 | 79 of 907 |
+
 ## Introduced with 60 s, the groups it's set on: 87 questions. Line and lead: face 0.44 and 0.18, voice 0.42 and 0.18
 
 | | right name | wrong name | not sure | a stranger given a name | the three bars |
