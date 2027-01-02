@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The face's half of "who was it": for each question of asked.tsv how alike the asked one's face is to each of the four at that table, who were introduced by the seconds of introduced.tsv.
 
-    uv run --no-project --with opencv-python-headless python -B faces.py FILMS MODELS        writes faces.tsv beside it, and faces-twelve.tsv for the seconds of twelve.tsv: numbers alone
+    uv run --no-project --with opencv-python-headless python -B faces.py FILMS MODELS [--twelve]        writes faces.tsv beside it, and with --twelve faces-twelve.tsv for the seconds of twelve.tsv: numbers alone
     python3 -I faces.py --test
 
 `twelve.tsv` is Hear 2's (`hear-2/who-was-it`, 455c2b82b4): the twelve asked about by other sentences, with how near their voices are. The same seconds are looked at here, so that both halves say something of the same moment.
@@ -77,11 +77,13 @@ def alike(asked, kept):
     return sum(max(float(one @ two) for two in kept) for one in asked) / len(asked)
 
 
-def main(films, models):
+def main(films, models, *more):
     eyes, known = Eyes(films, models), {}
     for row in rows("introduced.tsv"):
         of = known.setdefault((row["group"], row["person"]), {"10": [], "60": []})
         begins, ends, before = float(row["begins"]), float(row["ends"]), float(row["seconds_before"])
+        if ends <= begins:  # the 60 s were used up
+            continue
         if before < 10:
             of["10"] += eyes.prints(row["meeting"], row["camera"], begins, min(ends, begins + 10 - before))[0]
         of["60"] += eyes.prints(row["meeting"], row["camera"], begins, ends)[0]
@@ -89,7 +91,8 @@ def main(films, models):
         for long in of:
             of[long] = spread(most_there(of[long]), KEPT)
     look_at(eyes, known, rows("asked.tsv"), "faces.tsv")
-    look_at(eyes, known, the_twelve(), "faces-twelve.tsv")
+    if "--twelve" in more:
+        look_at(eyes, known, the_twelve(), "faces-twelve.tsv")
     print(len(known), "introduced;", sum(len(of["60"]) < KEPT for of in known.values()), "with fewer than five prints")
 
 
@@ -127,4 +130,4 @@ def test():
 
 
 if __name__ == "__main__":
-    test() if sys.argv[1:] == ["--test"] else main(*map(pathlib.Path, sys.argv[1:])) if len(sys.argv) == 3 else sys.exit(__doc__)
+    test() if sys.argv[1:] == ["--test"] else main(*map(pathlib.Path, sys.argv[1:3]), *sys.argv[3:]) if len(sys.argv) in (3, 4) else sys.exit(__doc__)

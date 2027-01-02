@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Who was it: the face alone, the voice alone, and both, over the same 180 moments (twelve.tsv, faces-twelve.tsv).
+"""Who was it: the face alone, the voice alone, and both, over the questions of asked.tsv (faces.tsv, voices.tsv), and once more over Hear 2's own 180 (twelve.tsv, faces-twelve.tsv) where those are there.
 
     python3 -I both.py            the tables, from the numbers that lie beside it
     python3 -I both.py --test
 
-**How it's decided, written before the face's numbers were there:**
-- **A half names somebody** if the nearest of the four is at least as near as its line, and nearer than the second by its lead. Else it's not sure. The voice's line and lead are Hear 2's, set on nine other groups.
-- **The face's line and lead** are set here on ES2002 and IS1000 alone (faces.tsv, 80 questions and 40 strangers): of those by which at most 1 of 50 is a wrong name and at most 1 of 20 strangers gets one, the pair with the most right names; of pairs as good the stricter one.
-- **Both:** do both name the same one, or does one name somebody and the other isn't sure, that's the name. Do they name two, it's not sure. No weight and no number for it."""
+**How it's decided, written before any of the face's numbers was there and before the voice's were opened:**
+- **A half names somebody** if the nearest of the four is at least as near as its line, and nearer than the second by its lead. Else it's not sure.
+- **Each half's line and lead** are set on ES2002 and IS1000 alone (80 questions and 40 strangers), each by itself and both by this one rule: of those by which at most 1 of 50 is a wrong name and at most 1 of 20 strangers gets one, the pair with the most right names; of pairs as good the stricter one.
+- **Both:** do both name the same one, or does one name somebody and the other isn't sure, that's the name. Do they name two, it's not sure. No weight and no number for it.
+- **Over Hear 2's own 180** the voice has his line, set on nine other groups, and the face the one set here."""
 import pathlib, sys  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -55,35 +56,52 @@ def together(face, voice):
     return face if face == voice or voice is None else voice if face is None else None
 
 
+BARS = ((lambda of: of["right"] * 10 >= of["of"] * 9), (lambda of: of["wrong"] * 50 <= of["of"]), (lambda of: of["named"] * 20 <= of["strangers"]))
+
+
+def table(each, kinds):
+    """each: {way: [(said, right)]}, kinds: what length each question has"""
+    print("| | right name | wrong name | not sure | a stranger given a name | the three bars |\n|---|---:|---:|---:|---:|---|")
+    for way, answers in each.items():
+        of = told(answers)
+        print(f"| **{way}** | {of['right']} of {of['of']} | {of['wrong']} | {of['unsure']} | {of['named']} of {of['strangers']} | {' · '.join('HELD' if bar(of) else 'MISSED' for bar in BARS)} |")
+        for kind in ("under 1.2 s", "to 3 s", "longer"):
+            of = told([one for one, its in zip(answers, kinds) if its == kind])
+            print(f"| … {kind} | {of['right']} of {of['of']} | {of['wrong']} | {of['unsure']} | {of['named']} of {of['strangers']} | |")
+    alone = min(told(each[way])["unsure"] for way in ("face", "voice"))
+    print(f"\nThey name two different ones {sum(None not in (f, v) and f != v for (f, _), (v, _) in zip(each['face'], each['voice']))} times. Not sure: {told(each['both'])['unsure']} with both for {alone} with the better one alone; the bar was {alone * 2 / 3:.1f}.")
+
+
+def length(begins, ends):
+    took = float(ends) - float(begins)
+    return "under 1.2 s" if took < 1.2 else "to 3 s" if took < 3 else "longer"
+
+
 def main():
-    asked = {row["question"]: row for row in rows("asked.tsv") if row["for"] == "setting"}
-    faces = {(row["question"], row["introduced"]): row for row in rows("faces-twelve.tsv")}
-    bars = lambda of: " · ".join(("HELD" if ok else "MISSED") for ok in (of["right"] * 10 >= of["of"] * 9, of["wrong"] * 50 <= of["of"], of["named"] * 20 <= of["strangers"]))  # noqa: E731
+    asked = rows("asked.tsv")
+    right = {row["question"]: None if row["right"] == "stranger" else row["right"] for row in asked}
+    halves = {way: {(row["question"], row["introduced"]): near(row, "near") for row in rows(name)} for way, name in (("face", "faces.tsv"), ("voice", "voices.tsv"))}
     for long in ("60", "10"):
-        setting = [(near(row, "near"), None if asked[row["question"]]["right"] == "stranger" else asked[row["question"]]["right"]) for row in rows("faces.tsv") if row["question"] in asked and row["introduced"] == long]
-        line, lead = line_of(setting)
-        each, kinds, apart = {"face": [], "voice": [], "both": []}, [], 0
+        setting, counted = ([row for row in asked if row["for"] == part] for part in ("setting", "counted"))
+        lines = {way: line_of([(of[row["question"], long], right[row["question"]]) for row in setting]) for way, of in halves.items()}
+        for name, questions in (("the groups it's set on", setting), ("**the three that count**", counted)):
+            each = {way: [(names(of[row["question"], long], *lines[way]), right[row["question"]]) for row in questions] for way, of in halves.items()}
+            each["both"] = [(together(face, voice), its) for (face, its), (voice, _) in zip(each["face"], each["voice"])]
+            print(f"\n## Introduced with {long} s, {name}: {len(questions)} questions. Line and lead: " + ", ".join(f"{way} {line:g} and {lead:g}" for way, (line, lead) in lines.items()) + "\n")
+            table(each, [length(row["begins"], row["ends"]) for row in questions])
+        if not (HERE / "faces-twelve.tsv").exists():
+            continue
+        faces, each, kinds = {(row["question"], row["introduced"]): row for row in rows("faces-twelve.tsv")}, {"face": [], "voice": [], "both": []}, []
         for row in rows("twelve.tsv"):
             if row["introduced"] != long:
                 continue
-            seen = faces[f"{row['group']} {row['asked_in']} {row['from_s']} {row['who']}", long]
-            face, voice = names(near(seen, "near"), line, lead), names(near(row, "likeness"), float(row["line"]), float(row["lead"]))
-            right = None if row["stranger"] == "1" else row["who"]
+            face = names(near(faces[f"{row['group']} {row['asked_in']} {row['from_s']} {row['who']}", long], "near"), *lines["face"])
+            voice, its = names(near(row, "likeness"), float(row["line"]), float(row["lead"])), None if row["stranger"] == "1" else row["who"]
             for way, said in (("face", face), ("voice", voice), ("both", together(face, voice))):
-                each[way].append((said, right))
-            apart += None not in (face, voice) and face != voice
-            took = float(row["to_s"]) - float(row["from_s"])
-            kinds.append("under 1.2 s" if took < 1.2 else "to 3 s" if took <= 3 else "longer")
-        print(f"\n**Introduced with {long} s.** The face's line {line:g}, its lead {lead:g}, set on {len(setting)} other questions: {told([(names(one, line, lead), right) for one, right in setting])}\n")
-        print("| | right name | wrong name | not sure | a stranger given a name | the three bars |\n|---|---:|---:|---:|---:|---|")
-        for way, answers in each.items():
-            of = told(answers)
-            print(f"| **{way}** | {of['right']} of {of['of']} | {of['wrong']} | {of['unsure']} | {of['named']} of {of['strangers']} | {bars(of)} |")
-            for kind in ("under 1.2 s", "to 3 s", "longer"):
-                of = told([one for one, its in zip(answers, kinds) if its == kind])
-                print(f"| … {kind} | {of['right']} of {of['of']} | {of['wrong']} | {of['unsure']} | {of['named']} of {of['strangers']} | |")
-        alone = min(told(each[way])["unsure"] for way in ("face", "voice"))
-        print(f"\nThey name two different ones {apart} times. Not sure: {told(each['both'])['unsure']} with both for {alone} with the better one alone; the bar was {alone * 2 / 3:.1f}.")
+                each[way].append((said, its))
+            kinds.append(length(row["from_s"], row["to_s"]))
+        print(f"\n## Introduced with {long} s, Hear 2's own {len(kinds)} questions about the same twelve\n")
+        table(each, kinds)
 
 
 def test():
