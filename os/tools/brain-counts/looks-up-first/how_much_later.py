@@ -9,7 +9,9 @@ RECORD: the day's record, `day.*.jsonl`, plain, gzip or xz: each round of an ans
 **1. What the look-up adds within an answer,** from the record alone: from the round that called it to the first letter of the round that had the find. Nothing else differs there, so that's the number.
 **2. From their last word to the first sound,** answers with a `recall` beside those with no call at all. The questions aren't the same ones, so the difference of the two rows is only a second look at 1.
 An answer may say something before it looks ("let me think"): then its first sound comes early and the find later. Those are counted apart.
-Left out: an answer that was let go before the find's first letter (told how many), and one whose line or whose sound isn't in the bus. Fewer than TEN with a `recall`: no verdict."""
+Left out: an answer that was let go before the find's first letter (told how many), and one whose line or whose sound isn't in the bus. Fewer than TEN with a `recall`: no verdict.
+
+Old records have hardly any: 6 in some 3,700 answers (8297711879). So `look_back30.json` beside this asks a lamp: 20 questions about what was before, ten by a day and ten by a thing, and ten plain ones between them. **Bar, set on 2 January, 10:35, before any play: of the ten by a day it looks something up in 9.** If it doesn't, no design may rest on the talk's asking for it. The ten by a thing are told only: memory lays beside each line what its words bring, so the answer may be there already. The times have no bar."""
 import argparse, base64, bisect, collections, gzip, json, lzma, pathlib, re, sys, tempfile, time  # noqa: E401
 
 TEN, LATEST_MS = 10, 30_000

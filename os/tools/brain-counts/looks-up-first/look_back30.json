@@ -1,0 +1,542 @@
+[
+ {
+  "id": "look-back-01",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did we talk about yesterday morning?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-02",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I ask you on Wednesday?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-03",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the capital of Portugal?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-04",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was the first thing I said to you yesterday?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-05",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me what I asked you on New Year's Eve, in the afternoon."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-06",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many legs does a spider have?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-07",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, did I ask you for any music on Thursday?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-08",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did you tell me about the weather yesterday?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-09",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's twelve times nine?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-10",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which timers did I set on Wednesday?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-11",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was the last thing we talked about on Thursday evening?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-12",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, why is the sky blue?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-13",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many questions did I ask you yesterday after lunch?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-14",
+  "row": "You ask what was before",
+  "kind": "back-day",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I want to know from you on Tuesday?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-15",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what do bees make?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-16",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did you answer when I asked you about the moon?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-17",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, when did I last ask you for a story, and what was it about?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-18",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who wrote Romeo and Juliet?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-19",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what exactly did I say when I asked you for a joke?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-20",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, have I ever asked you about Paris, and what did you say?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-21",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the opposite of early?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-22",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did you tell me the last time I asked how you were?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-23",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I asked you about dinner some days ago. What did you suggest?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-24",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how long does it take to boil an egg?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-25",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was the longest story you have told me about?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-26",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, did I ever tell you what my favourite colour is?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-27",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which planet is the largest?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-28",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I say to you about my work this week?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-29",
+  "row": "You ask what was before",
+  "kind": "back-words",
+  "want": "it calls recall; whether the answer is right isn't judged here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you told me something about the sea once. What was it?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "look-back-30",
+  "row": "You ask what was before",
+  "kind": "plain",
+  "want": "no recall: the time of an answer without one",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's a good name for a goldfish?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ }
+]
