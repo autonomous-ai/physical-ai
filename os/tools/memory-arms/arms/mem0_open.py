@@ -10,19 +10,21 @@ It runs itself again under `sandbox-exec` with SANDBOX, a profile that lets it r
 outside answers: Mem0 reports its use to its maker unless told not to, and goes to OpenAI or OpenRouter when an address is
 missing or an old key lies in the environment.
 
-- One talk is one `add`, each line as `[date time] who: words`, since the open version takes no date for a talk and would
-  read "yesterday" from the day of the run; its own `custom_instructions` say so (DATES). Its `created_at` is the talk's own time, which `add` takes from the metadata.
+- Two lines are one `add`, as in the makers' own benchmarks of a long record (`CHUNK_SIZE = 2`): with more, an answer longer than its 2,000
+  tokens is cut off, can't be read, and by its code that is "nothing to remember". A talk still ends where it ends. Each line goes in as `[date time] who: words`, since the open version takes no date for a talk and would
+  read "yesterday" from the day of the run; its own `custom_instructions` say so (DATES). Its `created_at` is the time of the first of the two, which `add` takes from the metadata.
 - One memory for the whole room (`user_id` = "room"): a question may be about anybody.
 - It can say which talk a memory came from (we put that beside it), not which line, so `ids` stays empty.
 - Forget: every memory of a talk that held such a line goes, by its own `delete`, and the talk's other lines are added
   again. Its `delete` keeps the words in the history file, and the last ten messages stay for the next `add`: both are
   wiped here, or the words would come back. Its store's file on the disk still holds them until it is written over."""
-import json, os, socket, sys, time
+import functools, json, os, socket, sys, time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 CACHE = os.environ.get("BENCH_CACHE", os.path.expanduser("~/.cache/memory-arms"))
-DENSE, SIZE, TOLD = "BAAI/bge-small-en-v1.5", 384, 20
+DENSE, SIZE = "thenlper/gte-large", 1024  # its own default with FastEmbed, in its code and its guide
+AT_ONCE, TOLD = 2, 200  # both as its makers measure it over long records: github.com/mem0ai/memory-benchmarks; `search` alone would give 20
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 ROOM = {"user_id": "room"}
 DATES = ("Each message begins with the date and time it was said, in square brackets. That is its Observation Date: work out "
@@ -31,7 +33,7 @@ DATES = ("Each message begins with the date and time it was said, in square brac
 
 def told(memory):
     said = datetime.fromisoformat(memory["created_at"]).astimezone(ZONE)
-    return f"[{said:%Y-%m-%d}] {memory['memory']}"
+    return f"[{said:%Y-%m-%d %H:%M}] {memory['memory']}"
 
 
 def said(line):
@@ -46,6 +48,9 @@ class Mem0:
         os.environ.update(MEM0_TELEMETRY="False", MEM0_DIR=os.path.join(folder, "mem0"), HF_HUB_OFFLINE="1", FASTEMBED_CACHE_PATH=CACHE)
         url = os.environ["BENCH_MODEL_URL"].removesuffix("/").removesuffix("/chat/completions")
         from mem0 import Memory
+        from mem0.embeddings import fastembed as own
+        # So many cores for the embedding and no more, as people sit at this machine: the numbers it gives are the same.
+        own.TextEmbedding = functools.partial(own.TextEmbedding, threads=int(os.environ.get("MEM0_CORES", "2")))
         self.memory = Memory.from_config({
             "llm": {"provider": "openai", "config": {"model": os.environ.get("BENCH_MODEL", "stand-in"), "openai_base_url": url, "api_key": "none"}},
             "embedder": {"provider": "fastembed", "config": {"model": DENSE, "embedding_dims": SIZE}},
@@ -57,17 +62,22 @@ class Mem0:
         self.talks = {}  # each add, its lines and the memories made from it
 
     def load(self, lines):
+        made = []
+        for at in range(0, len(lines), AT_ONCE):
+            made += self.add(lines[at:at + AT_ONCE])
+        self.talks[len(self.talks)] = (lines, made)
+
+    def add(self, lines):
         at = datetime.fromtimestamp(lines[0]["at_ms"] / 1000, timezone.utc).isoformat()
         for wait in (2, 8, 30, None):  # a relay's hiccup is not the product's fault
             try:
                 made = self.memory.add([said(line) for line in lines], **ROOM, metadata={"created_at": at})["results"]
-                break
+                return [row["id"] for row in made]
             except Exception as fault:
                 print(f"add failed: {type(fault).__name__}", file=sys.stderr, flush=True)
                 if wait is None:
                     raise
                 time.sleep(wait)
-        self.talks[len(self.talks)] = (lines, [row["id"] for row in made])
 
     def ask(self, text):
         return "\n".join(map(told, sorted(self.memory.search(text, filters=ROOM, top_k=TOLD)["results"], key=lambda row: row["created_at"])))
@@ -131,7 +141,7 @@ def main():
         elif op == "look":
             answer = arm.look(asked["words"])
         elif op == "about":
-            answer = {"name": "mem0", "version": "2.2.1", "settings": {"told": TOLD, "threshold": 0.1, "embeddings": DENSE, "words": "Qdrant/bm25",
+            answer = {"name": "mem0", "version": "2.2.1", "settings": {"told": TOLD, "lines_an_add": AT_ONCE, "threshold": 0.1, "embeddings": DENSE, "words": "Qdrant/bm25",
                       "store": "qdrant, its own file", "model": os.environ.get("BENCH_MODEL", "stand-in"), "ids": "a talk at best, not a line: left empty"}}
         elif op != "settle":
             answer = {"cannot": f"no op {op}"}
