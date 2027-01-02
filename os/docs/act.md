@@ -399,14 +399,13 @@ before that.
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`). Behind a move that came another way,
     which may be long, so does a speech said to its end;
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
-    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). Once the words are all
-    said and it still waits, it goes after the one that plays: it is the last the words said the body does ("Ooh, party
-    lights! [light_show] Here they come!"), and an act of the library outlasts a short answer (#13315). An act asked for with the tool
+    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
+    its words: once they are all said and it still waits, it goes no further (`speech_over`). An act asked for with the tool
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A talk given up before its first word (`expired`, `cancelled`) has no phrase, so the
     voice tells no end of one: its ask's `act/progress` is that end, unless a newer talk answers the same line. A phrase begun before the end keeps its move, so a mark at
-    the very end plays, after one before it that still does; a speech that is `cut` keeps none. One asked after that
+    the very end plays, unless one before it still does; a speech that is `cut` keeps none. One asked after that
     end waits: it is for another answer to the same line, which the talker
     writes after a cut. Asked more than
     0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no
