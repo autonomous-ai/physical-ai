@@ -1608,7 +1608,10 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     room.hears(700, false);
     assert_eq!(room.over().words.as_deref(), Some("words"), "of both");
 
+    // Nobody speaks there either any more: what comes next began after the lamp's voice.
+    let kept = room.over_voice.take();
     room.hears(2_000, false);
+    room.over_voice = kept;
     room.hears(1_000, true);
     room.hears(700, false);
     let over = room.over();
