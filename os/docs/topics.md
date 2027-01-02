@@ -237,7 +237,7 @@ One program asks, one answers, within a time limit ([services](bus.md#services))
 | `memory/person` | `pai-memory` | `pai-skills` |
 | `memory/recall` | `pai-memory` | `pai-control`, `pai-learn`, `pai-mind`, `pai-thought` |
 | `memory/record` | `pai-memory` | `pai-act`, `pai-mind`, `pai-thought` |
-| `memory/remember` | `pai-memory` | `pai-learn`, `pai-mind`, `pai-thought` |
+| `memory/remember` | `pai-memory` | `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `memory/routines` | `pai-memory` | `pai-tasks` |
 | `mind/hear` | `pai-mind` | `pai-cloud` |
 | `mind/moment` | `pai-mind` | `pai-act` |
