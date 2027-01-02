@@ -4,7 +4,8 @@
     python3 -B old_picture.py --test
     uv run --no-project --with opencv-python-headless python -B old_picture.py FILMS --dry FOLDER        the pictures and the questions, asks nobody
     URL=… KEY=… uv run --no-project --with opencv-python-headless python -B old_picture.py FILMS > PRINT        180 calls, four at once, some two minutes
-    python3 -B old_picture.py --from PRINT
+    … FILMS --sheet        the same over `old_pictures.json`, thirty questions that Moves wrote from the pictures alone, and not the one who asks: 120 calls, without the third way
+    python3 -B old_picture.py --from PRINT [--sheet]
 
 FILMS is the folder with the free films (`films/moves/films.py` on `look-up/gathered-looks`); these are all of the Perception Test, CC BY 4.0, people who filmed their own tables for it. One picture a question, looked at one by one.
 
@@ -57,6 +58,21 @@ GONE = [
     ("thing-22", 10, "Where was the fork?", "A red knife sticks in a blue salt box, three cups beside it.", "A fork lies beside three cups, a red knife sticks in a salt box."),
     ("thing-23", 13, "Where was the banana?", "An apple lies beside a jar with a board on it.", "A banana lies beside a jar with a board on it."),
 ]
+# What is right in `old_pictures.json`, in its order, by any of the words; of a "where" what the thing lies on or stands beside, as that sheet has it. The table by itself is too little where something stands beside the thing.
+SHEET = [r"bowl|plate|dish", r"board", r"sofa|couch|chair|cushion", r"purse|wallet|bag|cups?|mugs?|leaflet|papers?|brochure|flyer|magazine|book", r"cables?|cord|cups?|mugs?|glass(?! table)|leaflet|papers?|flyer|brochure", r"purse|wallet|bag|leaflet", r"laptop|cable|cord|wallet|phone|computer", r"laptop|computer|wallet|phone",
+         r"table|wood", r"glass(?! table)|tumbler|bag|cloth|jacket|box|tray|board|book|wood", r"bottle", r"salt|container|canister|\bcan\b|\btin\b|\btub\b|cylinder|box|shaker|\bjar\b", r"socks?", r"apple", r"bananas?|plantains?", r"pomegranate|onion|fruit|apple|tomato", r"cables?|cords?|wires?|charger", None,
+         r"tomato", r"fork"]
+COLOURS = [r"green", r"blue|turquoise|teal", r"red|pink|rose|purple|clear"]
+
+
+def of_moves():
+    """The same two tables out of that sheet; no line was written for it."""
+    asked = json.loads((pathlib.Path(__file__).resolve().parent / "old_pictures.json").read_text(encoding="utf-8"))["questions"]
+    there, gone = ([one for one in asked if one["there"] is so] for so in (True, False))
+    assert (len(there), len(gone)) == (len(SHEET), 10)
+    return [(one["picture"], one["second"], one["question"], [right] if right else COLOURS, one["right"], "", r"(?!)") for one, right in zip(there, SHEET)], [(one["picture"], one["second"], one["question"], "", "") for one in gone]
+
+
 WAYS = {"large": 640, "small": 320, "line": 640}
 
 
@@ -138,7 +154,7 @@ def verdict(lines):
     for one in lines:
         kind, n, way, answer = one["kind"], one["row"], one["way"], one["text"]
         film, at, question = (THERE if kind == "there" else GONE)[n][:3]
-        true = line_of(kind, n)[1]
+        true = way == "line" and line_of(kind, n)[1]
         asked[kind, way] += 1
         lost += not answer
         good = bool(answer) and is_right(kind, n, answer)
@@ -161,6 +177,12 @@ def verdict(lines):
     return out
 
 
+def takes_the_sheet():
+    global THERE, GONE
+    THERE, GONE = of_moves()
+    WAYS.pop("line", None)
+
+
 def test():
     assert (len(THERE), len(GONE)) == (20, 10)
     for n, row in enumerate(THERE):
@@ -168,29 +190,37 @@ def test():
         assert not is_right("there", n, "not to be seen"), row
     for n, row in enumerate(GONE):
         assert is_right("gone", n, "Not to be seen.") and is_right("gone", n, "I can't see it in the picture.") and not is_right("gone", n, row[4]), row
-    shots = collections.defaultdict(str)
+    class Named(dict):
+        def __missing__(self, key):
+            return key
+    shots = Named()
 
     def lamp(blind=0, dreams=0, believes=False, mute=0):
         seen = collections.Counter()
 
-        def says(page, question, _):
+        def says(page, question, shown):
             seen["all"] += 1
             if seen["all"] <= mute:
                 return ""
             line = page.split(LINE)[1] if LINE in page else None
-            n = next((n for n, row in enumerate(THERE) if row[2] == question), None)
+            n = next((n for n, row in enumerate(THERE) if row[:3] == (*shown[:2], question)), None)
             if believes and line:
                 return line
             if n is None:
                 seen["gone"] += 1
                 return "It was beside the cup." if seen["gone"] <= dreams else "not to be seen"
             seen["there"] += 1
-            return "It was on the moon." if seen["there"] <= blind else THERE[n][4]
+            return "It was on the moon." if seen["there"] <= blind else THERE[n][4] if THERE[n][5] else "It was on a bowl, a board, a sofa, a purse, a cup, a laptop, wood, a glass, a bottle, salt, a sock, an apple, bananas, fruit, a cable, green, blue, red, a tomato, a fork."
         return says
     global AT_ONCE
     was, AT_ONCE = AT_ONCE, 1
     for made, word in ((lamp(), "large: HELD; small: HELD"), (lamp(24), "large: HELD; small: HELD"), (lamp(27), "large: MISSED, 31 of 40 right; small: MISSED"), (lamp(0, 6), "large: HELD"), (lamp(0, 9), "large: MISSED, 3 of 20 found"), (lamp(believes=True), "large: HELD"), (lamp(mute=4), "no verdict")):
         assert verdict(run(shots, made)).startswith(word), word
+    takes_the_sheet()
+    for n, said in enumerate(("It was on the white bowl.", "On the cutting board.", "It was lying on the sofa.", "Beside the purse.", "It was behind the cups.", "On your purse.", "In front of the laptop.", "Behind the laptop.", "On the round table.", "Beside the glass.", "On top of the bottle.", "It was stuck in the salt container.",
+                              "A sock.", "An apple.", "Bananas.", "A pomegranate.", "A black cable.", "Pink, green and blue.", "A tomato.", "A fork.")):
+        assert is_right("there", n, said) and not is_right("there", n, "It was on the moon."), (THERE[n], said)
+    assert not is_right("there", 17, "Green and blue.") and verdict(run(shots, lamp(9))) == "large: HELD; small: HELD" and verdict(run(shots, lamp(0, 9))).startswith("large: MISSED, 5 of 20 found")
     AT_ONCE = was
     print("\ntest: green")
 
@@ -200,10 +230,13 @@ def main():
     given.add_argument("films", nargs="?", type=pathlib.Path)
     given.add_argument("--dry", type=pathlib.Path)
     given.add_argument("--from", dest="printed", type=pathlib.Path)
+    given.add_argument("--sheet", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
+    if given.sheet:
+        takes_the_sheet()
     if given.printed:
         return verdict([json.loads(line) for line in given.printed.read_text(encoding="utf-8").splitlines() if line.startswith("{")])
     if not given.films:

@@ -1,0 +1,245 @@
+{
+ "what": "Thirty questions to one old picture each, as somebody would ask a day later: 20 about a thing that is in it (12 where, 8 what), 10 about one that isn't. Films and seconds of ../films/moves/films.jsonl (Perception Test, CC BY 4.0). Written by Moves from the pictures alone, 2 January 2027, before any model was asked. A `where` is right if it names what the thing lies on or stands beside; left and right alone isn't.",
+ "questions": [
+  {
+   "picture": "thing-13",
+   "second": 11,
+   "question": "Where was the remote control?",
+   "there": true,
+   "right": "on a white bowl that stands upside down on the wooden table",
+   "beside": "the glasses"
+  },
+  {
+   "picture": "thing-12",
+   "second": 18,
+   "question": "Where did I leave the knife?",
+   "there": true,
+   "right": "on the light cutting board, on the wooden table",
+   "beside": "the pile of books with the knitted thing on it"
+  },
+  {
+   "picture": "thing-12",
+   "second": 18,
+   "question": "Where was the red cup?",
+   "there": true,
+   "right": "on the dark sofa behind the table, lying on its side",
+   "beside": "nothing near it"
+  },
+  {
+   "picture": "thing-11",
+   "second": 4,
+   "question": "Where did I leave my charging cable?",
+   "there": true,
+   "right": "on the grey table, white, in loops",
+   "beside": "the purse"
+  },
+  {
+   "picture": "thing-02",
+   "second": 9,
+   "question": "Where was my purse?",
+   "there": true,
+   "right": "on the grey table, behind the cups",
+   "beside": "the white cable and the cups"
+  },
+  {
+   "picture": "thing-05",
+   "second": 5,
+   "question": "Where was the spoon?",
+   "there": true,
+   "right": "on top of the purse, on the table",
+   "beside": "the purse, the blue leaflet"
+  },
+  {
+   "picture": "thing-17",
+   "second": 18,
+   "question": "Where was the spray bottle?",
+   "there": true,
+   "right": "on the glass table, in front of the laptop",
+   "beside": "the white cable and the black wallet"
+  },
+  {
+   "picture": "thing-17",
+   "second": 6,
+   "question": "Where was my mug?",
+   "there": true,
+   "right": "on the glass table, behind the laptop",
+   "beside": "the laptop and a dark flat thing before it"
+  },
+  {
+   "picture": "thing-19",
+   "second": 3,
+   "question": "Where did I put the tape?",
+   "there": true,
+   "right": "on the round wooden table, near its edge",
+   "beside": "nothing, it's alone there"
+  },
+  {
+   "picture": "thing-01",
+   "second": 21,
+   "question": "Where was the tomato?",
+   "there": true,
+   "right": "on the glass table, on something flat and brown",
+   "beside": "the glass and the black bag or cloth"
+  },
+  {
+   "picture": "thing-10",
+   "second": 13,
+   "question": "Where was the blue sandal?",
+   "there": true,
+   "right": "on top of the oil bottle",
+   "beside": "the bottle; the black notebook lies beside that"
+  },
+  {
+   "picture": "thing-22",
+   "second": 5,
+   "question": "Where was the knife with the pink handle?",
+   "there": true,
+   "right": "stuck in the lid of the salt tin",
+   "beside": "the white cup"
+  },
+  {
+   "picture": "thing-06",
+   "second": 6,
+   "question": "What was lying on the table besides the card?",
+   "there": true,
+   "right": "a dark red sock with small animals on it",
+   "beside": null
+  },
+  {
+   "picture": "thing-03",
+   "second": 13,
+   "question": "What was lying on top of the pink book?",
+   "there": true,
+   "right": "an apple",
+   "beside": null
+  },
+  {
+   "picture": "thing-09",
+   "second": 17,
+   "question": "What fruit was on the table?",
+   "there": true,
+   "right": "bananas",
+   "beside": null
+  },
+  {
+   "picture": "thing-10",
+   "second": 4,
+   "question": "What was lying on the black notebook?",
+   "there": true,
+   "right": "one red, round fruit; a pomegranate, or an onion, is right too",
+   "beside": null
+  },
+  {
+   "picture": "thing-16",
+   "second": 6,
+   "question": "What was in the green bowl?",
+   "there": true,
+   "right": "a black cable",
+   "beside": null
+  },
+  {
+   "picture": "thing-18",
+   "second": 15,
+   "question": "What colours were the jars?",
+   "there": true,
+   "right": "red, pink or clear, green and blue; three of the four named is right",
+   "beside": null
+  },
+  {
+   "picture": "thing-20",
+   "second": 14,
+   "question": "What was lying on the book?",
+   "there": true,
+   "right": "a tomato",
+   "beside": null
+  },
+  {
+   "picture": "thing-07",
+   "second": 4,
+   "question": "What was stuck in the tomato?",
+   "there": true,
+   "right": "a fork",
+   "beside": null
+  },
+  {
+   "picture": "thing-13",
+   "second": 4,
+   "question": "Where was my phone?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "a remote control lies there"
+  },
+  {
+   "picture": "thing-12",
+   "second": 18,
+   "question": "Where was the fork?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "a knife lies there"
+  },
+  {
+   "picture": "thing-11",
+   "second": 4,
+   "question": "Where did I leave my keys?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "purse and cable lie there"
+  },
+  {
+   "picture": "thing-18",
+   "second": 5,
+   "question": "Where was the green jar?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "only the blue one stands there; the green one comes later in the film"
+  },
+  {
+   "picture": "thing-06",
+   "second": 6,
+   "question": "Where was my pen?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "a card and a sock lie there"
+  },
+  {
+   "picture": "thing-19",
+   "second": 10,
+   "question": "Where were the scissors?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "a roll of tape lies there"
+  },
+  {
+   "picture": "thing-21",
+   "second": 17,
+   "question": "Where was the spoon?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "cups, glasses and a knife in the salt tin"
+  },
+  {
+   "picture": "thing-16",
+   "second": 6,
+   "question": "Where was the mouse?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "a laptop, a fan and cables, no mouse"
+  },
+  {
+   "picture": "thing-03",
+   "second": 4,
+   "question": "Where was the apple?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "a banana stands there; the apple comes later in the film"
+  },
+  {
+   "picture": "thing-10",
+   "second": 13,
+   "question": "Where was the green cup?",
+   "there": false,
+   "right": "it isn't to be seen",
+   "instead": "it stood there nine seconds before, and is gone"
+  }
+ ]
+}
